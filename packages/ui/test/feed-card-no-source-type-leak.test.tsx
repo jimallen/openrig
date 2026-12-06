@@ -28,7 +28,7 @@ function makeCard(overrides: Partial<FeedCardModel> = {}): FeedCardModel {
     body: "Sample body",
     receivedAt: 1234567890,
     createdAt: new Date(1234567890 * 1000).toISOString(),
-    source: { seq: 1, type: "queue.enqueued", payload: {} } as unknown as FeedCardModel["source"],
+    source: { seq: 1, type: "queue.enqueued", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 },
     ...overrides,
   };
 }
@@ -43,7 +43,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
           id: "activity-needs-input-rig_delivery-orch.lead",
           kind: "action-required",
           title: "orch.lead needs input",
-          source: { seq: -1, type: "activity.needs_input.synthetic", payload: {} } as unknown as FeedCardModel["source"],
+          source: { seq: -1, type: "activity.needs_input.synthetic", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 },
         })}
       />,
     );
@@ -61,7 +61,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
           id: "queue-attention-qitem-abc",
           kind: "approval",
           title: "Founder sign-off needed: 0.4.1 release brief",
-          source: { seq: -1, type: "queue.attention.synthetic", payload: {} } as unknown as FeedCardModel["source"],
+          source: { seq: -1, type: "queue.attention.synthetic", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 },
         })}
       />,
     );
@@ -73,7 +73,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
 
   it("a real event-derived card still renders its meaningful event token (no over-scrub)", () => {
     const { container } = withQueryClient(
-      <FeedCard card={makeCard({ kind: "shipped", title: "Slice merged", source: { seq: 7, type: "queue.transition.done", payload: {} } as unknown as FeedCardModel["source"] })} />,
+      <FeedCard card={makeCard({ kind: "shipped", title: "Slice merged", source: { seq: 7, type: "queue.transition.done", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 } })} />,
     );
     const text = container.textContent ?? "";
     expect(text).not.toMatch(/synthetic/i);

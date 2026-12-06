@@ -554,8 +554,8 @@ export function isBacklogCandidateSlice(slice: AdapterSliceRow): boolean {
 }
 
 export function buildStorytellingFeedItems(
-  missions: AdapterMissionRow[],
-  slices: AdapterSliceRow[],
+  missions: AdapterMissionRow[] | null | undefined,
+  slices: AdapterSliceRow[] | null | undefined,
   /**
    * Slice 18 §3.5 — when supplied, missions whose name is in the set are
    * filtered out of the progress preview. Powers the Getting Started

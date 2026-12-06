@@ -31,6 +31,8 @@ export interface InspectResult {
     provenance?: InspectProvenance;
     /** Item 2 compatibility block (when bundle carries it). */
     compatibility?: InspectCompatibility;
+    /** Optional per-file integrity digests carried in manifest. */
+    integrity?: { files?: Record<string, string> };
   };
   digestValid: boolean;
   integrityResult: { passed: boolean; mismatches: string[]; missing: string[]; extra: string[]; errors: string[] };

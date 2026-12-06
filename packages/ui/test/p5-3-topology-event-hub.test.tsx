@@ -60,7 +60,7 @@ describe("P5.3 shared topology event hub", () => {
   beforeEach(() => {
     resetTopologyActivityStoreForTests();
     OriginalEventSource = globalThis.EventSource;
-    globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
+    globalThis.EventSource = createMockEventSourceClass();
   });
 
   afterEach(() => {

@@ -91,13 +91,18 @@ if (typeof HTMLCanvasElement !== "undefined" && !HTMLCanvasElement.prototype.get
 
 // React Flow also needs DOMMatrixReadOnly
 if (!globalThis.DOMMatrixReadOnly) {
-  globalThis.DOMMatrixReadOnly = class DOMMatrixReadOnly {
+  class StubDOMMatrixReadOnly {
     m22: number;
     constructor() {
       this.m22 = 1;
     }
     inverse() {
-      return new DOMMatrixReadOnly();
+      return new StubDOMMatrixReadOnly();
     }
-  } as unknown as typeof DOMMatrixReadOnly;
+  }
+  Object.defineProperty(globalThis, "DOMMatrixReadOnly", {
+    writable: true,
+    configurable: true,
+    value: StubDOMMatrixReadOnly,
+  });
 }

@@ -4,6 +4,7 @@
 // the shipped subscription write path.
 
 import type { ReactElement } from "react";
+import { createMockEventSourceClass } from "./helpers/mock-event-source.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, cleanup } from "@testing-library/react";
 import {
@@ -514,14 +515,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   beforeEach(() => {
     OriginalEventSource = globalThis.EventSource;
     // useTopologyActivity surfaces (table + seat page) subscribe to SSE.
-    class StubEventSource {
-      onmessage: ((e: MessageEvent) => void) | null = null;
-      onerror: (() => void) | null = null;
-      addEventListener() {}
-      removeEventListener() {}
-      close() {}
-    }
-    globalThis.EventSource = StubEventSource as unknown as typeof EventSource;
+    globalThis.EventSource = createMockEventSourceClass();
   });
   afterEach(() => {
     if (OriginalEventSource) globalThis.EventSource = OriginalEventSource;

@@ -42,6 +42,14 @@ function getBootstrapErrorMessage(data: BootstrapErrorPayload, status: number): 
   );
 }
 
+class BootstrapHttpError extends Error {
+  readonly data: unknown;
+  constructor(message: string, data: unknown) {
+    super(message);
+    this.data = data;
+  }
+}
+
 export function useBootstrapPlan() {
   return useMutation<BootstrapPlanResult, Error, { sourceRef: string }>({
     mutationFn: async ({ sourceRef }) => {
@@ -52,9 +60,7 @@ export function useBootstrapPlan() {
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as BootstrapErrorPayload;
-        const err = new Error(getBootstrapErrorMessage(data, res.status));
-        (err as unknown as Record<string, unknown>)["data"] = data;
-        throw err;
+        throw new BootstrapHttpError(getBootstrapErrorMessage(data, res.status), data);
       }
       return (await res.json()) as BootstrapPlanResult;
     },
@@ -72,9 +78,7 @@ export function useBootstrapApply() {
       });
       const data = (await res.json()) as BootstrapApplyResult & BootstrapErrorPayload;
       if (!res.ok) {
-        const err = new Error(getBootstrapErrorMessage(data, res.status));
-        (err as unknown as Record<string, unknown>)["data"] = data;
-        throw err;
+        throw new BootstrapHttpError(getBootstrapErrorMessage(data, res.status), data);
       }
       return data;
     },

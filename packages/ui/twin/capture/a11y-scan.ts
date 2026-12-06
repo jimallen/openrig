@@ -162,7 +162,11 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   const reaper = spawn(process.execPath, [...process.execArgv, REAPER, "reap-when-gone", String(OWNER.pid), OWNER.start, held.profile, tmpRoot],
     { detached: true, stdio: ["pipe", "ignore", "ignore"] });
   reaper.unref();
-  (reaper.stdin as unknown as { unref?: () => void }).unref?.();
+  const isUnrefable = (value: unknown): value is { unref: () => void } =>
+    typeof value === "object" && value !== null && "unref" in value && typeof value.unref === "function";
+  if (isUnrefable(reaper.stdin)) {
+    reaper.stdin.unref();
+  }
   held.reaper = reaper;
   const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${held.profile}`, "--no-first-run", ...(noSandbox ? ["--no-sandbox"] : []), "about:blank"];
   const proc = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });

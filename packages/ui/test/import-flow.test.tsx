@@ -13,7 +13,7 @@ let OriginalEventSource: typeof EventSource | undefined;
 beforeEach(() => {
   mockFetch.mockReset();
   OriginalEventSource = globalThis.EventSource;
-  globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
+  globalThis.EventSource = createMockEventSourceClass();
 });
 
 afterEach(() => {

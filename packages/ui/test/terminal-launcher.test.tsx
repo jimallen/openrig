@@ -38,16 +38,23 @@ import {
   type OpenViewResult,
 } from "../src/components/topology/TerminalLauncher.js";
 
-const node = (partial: Partial<NodeInventoryEntry>): NodeInventoryEntry =>
-  ({
-    rigId: "rig-1",
-    rigName: "acme",
-    nodeKind: "agent",
-    canonicalSessionName: null,
-    logicalId: "x",
-    podNamespace: null,
-    ...partial,
-  } as unknown as NodeInventoryEntry);
+const node = (partial: Partial<NodeInventoryEntry>): NodeInventoryEntry => ({
+  rigId: "rig-1",
+  rigName: "acme",
+  nodeKind: "agent",
+  podId: null,
+  canonicalSessionName: null,
+  logicalId: "x",
+  podNamespace: null,
+  runtime: null,
+  sessionStatus: null,
+  startupStatus: null,
+  restoreOutcome: "",
+  tmuxAttachCommand: null,
+  resumeCommand: null,
+  latestError: null,
+  ...partial,
+});
 
 afterEach(() => {
   cleanup();

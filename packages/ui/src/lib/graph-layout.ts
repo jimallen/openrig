@@ -12,7 +12,7 @@ interface LayoutNode {
   [key: string]: unknown;
 }
 
-interface LayoutEdge {
+export interface LayoutEdge {
   id: string;
   source: string;
   target: string;

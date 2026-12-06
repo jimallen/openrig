@@ -37,7 +37,8 @@ export interface VerbActionsProps {
    * is NEVER one-clicked even if a caller forces it in; it falls back to the
    * controlled select+confirm flow. For-You passes ["approve"].
    */
-  oneClickVerbs?: Array<Extract<MissionControlVerb, "approve">>;
+  /** Verbs allowed to execute in one click (runtime ONE_CLICK_SAFE_VERBS allowlist still enforces approve-only). */
+  oneClickVerbs?: readonly MissionControlVerb[];
   onSettled?: () => void;
   /**
    * 0.3.1 demo-bug fix — optimistic outcome callback. Fires on
@@ -195,7 +196,7 @@ export function VerbActions({
   // the ONE_CLICK_SAFE_VERBS allowlist must contain the verb. Act-driven:
   // fires on the operator's click, never on a timer.
   function isOneClick(verb: MissionControlVerb): boolean {
-    return Boolean((oneClickVerbs as MissionControlVerb[] | undefined)?.includes(verb)) && ONE_CLICK_SAFE_VERBS.has(verb);
+    return Boolean(oneClickVerbs?.includes(verb)) && ONE_CLICK_SAFE_VERBS.has(verb);
   }
 
   const destinationsQuery = useMissionControlDestinations(needsDestination);

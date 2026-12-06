@@ -39,6 +39,7 @@ export interface RigGroupNodeData {
   recentActivity?: boolean;
   /** Click handler: owner threads through to toggle expand state. */
   onToggle: (rigId: string) => void;
+  [key: string]: unknown;
 }
 
 function statusToPip(s: RigGroupNodeData["status"]): React.ComponentProps<typeof StatusPip>["status"] {

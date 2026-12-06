@@ -68,7 +68,7 @@ function inRouter(node: ReactElement, path = "/") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={qc}>
-      <RouterProvider router={router as never} />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   );
 }
@@ -275,7 +275,7 @@ describe("OF-136 the refusal helper", () => {
   });
 
   it("a row with a non-list marker renders as DAMAGED, naming 'unknown columns'", async () => {
-    const odd = { ...instance({ currentStepId: "build" }), unreadable: true } as unknown as WorkflowInstanceWithDeadline;
+    const odd: WorkflowInstanceWithDeadline = { ...instance({ currentStepId: "build" }), unreadable: true };
     const view = inRouter(<ul><WorkflowInstanceRow instance={odd} /></ul>);
     const row = await waitFor(() => view.getByTestId("workflow-instance-row-01WFINSTANCEAAAAAAAAAAAAAA"));
     expect(row.textContent).toContain("DAMAGED");

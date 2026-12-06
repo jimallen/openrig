@@ -30,7 +30,7 @@ export const RIG_PADDING = 16;
  *  multi-rig graph has globally-unique IDs. Threads `data.rigId` onto
  *  every node so click handlers can read it without closure capture. */
 export function prefixRigData<
-  N extends { id: string; data?: Record<string, unknown> },
+  N extends { id: string; parentId?: string; data?: Record<string, unknown> },
   E extends { id: string; source: string; target: string },
 >(
   rigId: string,
@@ -44,9 +44,7 @@ export function prefixRigData<
       id: prefixed(n.id),
       // Some node shapes carry parentId for react-flow parent/child;
       // prefix that too if present.
-      ...((n as unknown as { parentId?: string }).parentId
-        ? { parentId: prefixed((n as unknown as { parentId: string }).parentId) }
-        : {}),
+      ...(n.parentId ? { parentId: prefixed(n.parentId) } : {}),
       data: { ...(n.data ?? {}), rigId },
     })),
     edges: edges.map((e) => ({

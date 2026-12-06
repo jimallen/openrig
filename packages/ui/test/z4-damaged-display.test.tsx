@@ -195,7 +195,7 @@ describe("OF-159: a damaged workflow row keeps its age on the first line", () =>
     const rootRoute = createRootRoute();
     const mk = (p: string) => createRoute({ getParentRoute: () => rootRoute, path: p, component: () => <ul><WorkflowInstanceRow instance={damagedInstance} /></ul> });
     const router = createRouter({ routeTree: rootRoute.addChildren([mk("/"), mk("/workflow/instance/$instanceId")]), history: createMemoryHistory({ initialEntries: ["/"] }) });
-    const view = render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router as never} /></QueryClientProvider>);
+    const view = render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>);
     const note = await waitFor(() => view.getByTestId(`workflow-instance-damaged-${damagedInstance.instanceId}`));
     expect(note.className).toContain("basis-full");
     expect(note.className.split(/\s+/)).toContain("order-last");

@@ -115,7 +115,9 @@ describe("For-You quick actions — bare APPROVE + CHAT only (N-1, BR-12)", () =
         seq: 7,
         type: "queue.enqueued",
         payload: { qitem_id: "q-chat-1", source_session: "dev-owner@rig" },
-      } as unknown as FeedCardModel["source"],
+        createdAt: new Date(1234567890 * 1000).toISOString(),
+        receivedAt: 1234567890,
+      },
     };
   }
 

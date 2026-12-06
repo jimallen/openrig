@@ -20,7 +20,6 @@ function createTestQueryClient() {
 
 beforeEach(() => {
   OriginalEventSource = globalThis.EventSource;
-  // @ts-expect-error — replacing the global for the test
   globalThis.EventSource = createMockEventSourceClass();
 });
 

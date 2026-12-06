@@ -214,7 +214,7 @@ export function HostMultiRigGraph() {
         id: `rig-${p.rigId}`,
         type: "rigGroup",
         position: pack.position,
-        data: data as unknown as Record<string, unknown>,
+        data,
         style: { width: pack.width, height: pack.height },
         draggable: false,
         zIndex: 0,
@@ -265,7 +265,7 @@ export function HostMultiRigGraph() {
 
   const activeNodes = useMemo(() => mergedNodes.map((node) => {
     if (node.type === "rigGroup") {
-      const data = node.data as unknown as RigGroupNodeData;
+      const data = node.data as RigGroupNodeData;
       return {
         ...node,
         data: {

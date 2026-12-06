@@ -26,7 +26,7 @@ function inRouter(node: ReactElement) {
   const root = createRootRoute();
   const r = createRoute({ getParentRoute: () => root, path: "/", component: () => node });
   const router = createRouter({ routeTree: root.addChildren([r]), history: createMemoryHistory({ initialEntries: ["/"] }) });
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router as never} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
 const item = (over: Partial<AttentionQueueItem> = {}): AttentionQueueItem => ({

@@ -31,6 +31,7 @@ vi.mock("../src/hooks/useReview.js", () => ({
 }));
 vi.mock("../src/hooks/useScopeMarkdown.js", () => ({ useScopeMarkdown: () => ({ resolved: null, isLoading: false }) }));
 
+import { asFetch, jsonResponse, requestUrl } from "./helpers/mock-fetch.js";
 import { MissionReviewTab } from "../src/components/review/MissionReviewTab.js";
 import { SliceReviewTab } from "../src/components/review/SliceReviewTab.js";
 import { sliceScopePath } from "../src/components/review/review-actions.js";
@@ -41,10 +42,11 @@ const SLICE = "fg1-06-review-not-green";
 let posted: Array<{ url: string; body: Record<string, unknown> | null }> = [];
 beforeEach(() => {
   posted = [];
-  globalThis.fetch = vi.fn((url: unknown, init?: { body?: string }) => {
-    posted.push({ url: String(url), body: init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : null });
-    return Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ ok: true }) } as unknown as Response);
-  }) as unknown as typeof fetch;
+  globalThis.fetch = asFetch(vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+    const bodyText = typeof init?.body === "string" ? init.body : null;
+    posted.push({ url: requestUrl(url), body: bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : null });
+    return Promise.resolve(jsonResponse({ ok: true }, { status: 201 }));
+  }));
 });
 afterEach(() => { cleanup(); sliceState.data = null; missionState.data = null; vi.restoreAllMocks(); });
 
@@ -64,7 +66,7 @@ function missionReview(): ComposedMissionReview {
     needsYou: { items: [], provenance: "none" },
     agents: { scope: `mission:${MISSION}`, rows: [], provenance: "", coordinationHealth: null },
     composedAt: "2026-07-22T07:00:00.000Z",
-  } as unknown as ComposedMissionReview;
+  };
 }
 function needsYouItem(): NeedsYouItem {
   return {
@@ -83,7 +85,7 @@ function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceRevi
     agents: { scope: `slice:${SLICE}`, rows: [], provenance: "", coordinationHealth: null },
     lineage: { candidateSha: "78286a69", mergeSha: null, mainTip: "78286a69", freshness: "fresh", staleBehind: 0, gateCells: [] },
     defects: [], composedAt: "2026-07-22T07:00:00.000Z", ...over,
-  } as unknown as ComposedSliceReview;
+  };
 }
 
 function lastApprovePath(): string {

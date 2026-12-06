@@ -21,11 +21,11 @@
 // write contract).
 
 import { useState } from "react";
-import { useSettings, useSetSetting } from "../../hooks/useSettings.js";
+import { useSettings, useSetSetting, type SettingsKey } from "../../hooks/useSettings.js";
 import { useHosts, usePairHost, usePairPoll, type HostRow } from "../../hooks/useHosts.js";
 
-function settingValue(settings: ReturnType<typeof useSettings>["data"], key: string): string {
-  const raw = settings?.settings?.[key as never] as { value?: unknown } | undefined;
+function settingValue(settings: ReturnType<typeof useSettings>["data"], key: SettingsKey): string {
+  const raw = settings?.settings?.[key];
   return typeof raw?.value === "string" ? raw.value : "";
 }
 
@@ -83,7 +83,7 @@ export function HostConfigCard() {
             onSubmit={(e) => {
               e.preventDefault();
               const v = nameDraft.trim();
-              if (v) void setSetting.mutateAsync({ key: "host.name" as never, value: v });
+              if (v) void setSetting.mutateAsync({ key: "host.name", value: v });
               setRenaming(false);
             }}
           >
@@ -108,7 +108,7 @@ export function HostConfigCard() {
                 type="button"
                 className="df-hosts-btn"
                 data-testid="host-select-local"
-                onClick={() => void setSetting.mutateAsync({ key: "host.selected" as never, value: "local" })}
+                onClick={() => void setSetting.mutateAsync({ key: "host.selected", value: "local" })}
               >
                 Select
               </button>
@@ -148,7 +148,7 @@ export function HostConfigCard() {
                   type="button"
                   className="df-hosts-btn"
                   data-testid={`host-select-${h.id}`}
-                  onClick={() => void setSetting.mutateAsync({ key: "host.selected" as never, value: h.id })}
+                  onClick={() => void setSetting.mutateAsync({ key: "host.selected", value: h.id })}
                 >
                   Select
                 </button>

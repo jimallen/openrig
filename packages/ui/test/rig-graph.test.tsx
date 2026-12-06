@@ -71,7 +71,7 @@ function sampleEdges() {
 beforeEach(() => {
   mockFetch.mockReset();
   OriginalEventSource = globalThis.EventSource;
-  globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
+  globalThis.EventSource = createMockEventSourceClass();
   Object.defineProperty(globalThis.navigator, "clipboard", {
     configurable: true,
     value: { writeText: vi.fn().mockResolvedValue(undefined) },

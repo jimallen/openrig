@@ -5,7 +5,7 @@ import "@xyflow/react/dist/style.css";
 import { useRigGraph } from "../hooks/useRigGraph.js";
 import { useRigEvents } from "../hooks/useRigEvents.js";
 import { getEdgeStyle } from "@/lib/edge-styles";
-import { applyTreeLayout } from "@/lib/graph-layout";
+import { applyTreeLayout, type LayoutEdge } from "@/lib/graph-layout";
 import { RigNode } from "./RigNode.js";
 import { HotPotatoEdge } from "./topology/HotPotatoEdge.js";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -100,7 +100,6 @@ export function RigGraph({
       type?: string;
       data?: { logicalId?: string; podId?: string | null; podNamespace?: string | null };
     };
-    type RigEdgeShape = { source: string; target: string };
     const allowedNodeIds = new Set<string>();
     const filteredNodes = (allRawNodes as RigNodeShape[]).filter((n) => {
       if (n.type === "podGroup" || n.type === "group") {
@@ -117,7 +116,7 @@ export function RigGraph({
       if (matches) allowedNodeIds.add(n.id);
       return matches;
     });
-    const filteredEdges = (allRawEdges as RigEdgeShape[]).filter(
+    const filteredEdges = (allRawEdges as LayoutEdge[]).filter(
       (e) => allowedNodeIds.has(e.source) && allowedNodeIds.has(e.target),
     );
     return { rawNodes: filteredNodes, rawEdges: filteredEdges };
@@ -209,7 +208,7 @@ export function RigGraph({
       }
     }
 
-    const layoutNodes = applyTreeLayout(rawNodes as Node[], rawEdges as unknown as Parameters<typeof applyTreeLayout>[1]);
+    const layoutNodes = applyTreeLayout(rawNodes as Node[], rawEdges as LayoutEdge[]);
     const managed = layoutNodes.map((node, index) => ({
       ...node,
       data: (() => {

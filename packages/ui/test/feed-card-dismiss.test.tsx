@@ -15,7 +15,9 @@ function makeCard(overrides: Partial<FeedCardModel> = {}): FeedCardModel {
       seq: 42,
       type: "queue.enqueued",
       payload: {},
-    } as unknown as FeedCardModel["source"],
+      createdAt: new Date(1234567890 * 1000).toISOString(),
+      receivedAt: 1234567890,
+    },
     ...overrides,
   };
 }
@@ -40,7 +42,7 @@ describe("FeedCard dismiss surfaces", () => {
   // (event-seq vs card-id for queue-derived synthetic cards).
   it("clicking dismiss button calls onDismiss with the full card (includes source.seq)", () => {
     const onDismiss = vi.fn<(card: FeedCardModel) => void>();
-    render(<FeedCard card={makeCard({ source: { seq: 42, type: "queue.enqueued", payload: {} } as unknown as FeedCardModel["source"] })} onDismiss={onDismiss} />);
+    render(<FeedCard card={makeCard({ source: { seq: 42, type: "queue.enqueued", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 } })} onDismiss={onDismiss} />);
     fireEvent.click(screen.getByTestId("feed-card-dismiss"));
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(onDismiss.mock.calls[0]?.[0]?.source.seq).toBe(42);

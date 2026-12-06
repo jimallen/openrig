@@ -74,7 +74,7 @@ const INFRA_DETAIL = {
 describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
   beforeEach(() => {
     OriginalEventSource = globalThis.EventSource;
-    globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
+    globalThis.EventSource = createMockEventSourceClass();
     resetTopologyActivityStoreForTests();
     globalThis.fetch = mockFetch;
   });

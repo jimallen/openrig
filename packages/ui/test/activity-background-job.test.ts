@@ -26,7 +26,7 @@ const lifted: AgentActivitySummary = {
   runtime: "claude-code",
 } as AgentActivitySummary;
 
-const verified = { verdict: "verified" } as never;
+const verified = { verdict: "verified" } as const;
 
 describe("OF-34 UI: getActivityStateWithSource keeps background_job above a quiet terminal", () => {
   it("terminalActive === false (the production case: a waiting shell is silent) -> running / pane_heuristic", () => {
@@ -56,7 +56,7 @@ describe("OF-34 UI: getActivityStateWithSource keeps background_job above a quie
 
   it("needs_input and the identity downrank still win over it", () => {
     expect(getActivityState({ ...lifted, state: "needs_input", evidenceSource: "pane_heuristic" }, false)).toBe("needs_input");
-    expect(getActivityState(lifted, false, { verdict: "mismatch" } as never)).toBe("needs_input");
+    expect(getActivityState(lifted, false, { verdict: "mismatch" })).toBe("needs_input");
     expect(isBackgroundJobRunning({ ...lifted, state: "idle" })).toBe(false);
   });
 

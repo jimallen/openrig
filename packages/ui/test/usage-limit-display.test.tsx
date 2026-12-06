@@ -2,6 +2,38 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { getActivityLabel, getActivityStateWithSource } from "../src/lib/activity-visuals.js";
 import { SeatOverviewTable } from "../src/components/SeatOverviewTable.js";
+import type { NodeDetailData } from "../src/hooks/useNodeDetail.js";
+
+const baseSeatData: NodeDetailData = {
+  rigId: "rig-1",
+  rigName: "rig",
+  logicalId: "build.impl",
+  podId: null,
+  canonicalSessionName: "build-impl@rig",
+  nodeKind: "agent",
+  runtime: "claude-code",
+  sessionStatus: "running",
+  startupStatus: "ready",
+  restoreOutcome: "",
+  tmuxAttachCommand: null,
+  resumeCommand: null,
+  recoveryGuidance: null,
+  latestError: null,
+  model: null,
+  agentRef: null,
+  profile: null,
+  resolvedSpecName: null,
+  resolvedSpecVersion: null,
+  cwd: null,
+  startupFiles: [],
+  startupActions: [],
+  recentEvents: [],
+  infrastructureStartupCommand: null,
+  peers: [],
+  edges: { outgoing: [], incoming: [] },
+  transcript: { enabled: false, path: null, tailCommand: null },
+  compactSpec: { name: null, version: null, profile: null, skillCount: 0, guidanceCount: 0 },
+};
 
 const limit = {
   state: "unknown", reason: "usage_limit", rawEvent: "at_limit",
@@ -30,16 +62,16 @@ describe("current usage-limit display", () => {
   });
 
   it.each(["needs_input", "blocked"] as const)("preserves a newer %s visual over a cached limit", (state) => {
-    render(<SeatOverviewTable data={{ agentActivity: limit, terminalActive: true } as never}
-      activityVisual={{ state, recent: true } as never} />);
+    render(<SeatOverviewTable data={{ ...baseSeatData, agentActivity: limit, terminalActive: true }}
+      activityVisual={{ state, flash: null, recent: true }} />);
     const cell = screen.getByTestId("seat-overview-activity-state");
     expect(cell.getAttribute("data-activity-state")).toBe(state);
     expect(cell.textContent).not.toContain("usage limit");
   });
 
   it("shows the limit in seat details even with a recent activity visual", () => {
-    render(<SeatOverviewTable data={{ agentActivity: limit, terminalActive: true } as never}
-      activityVisual={{ state: "active", recent: true } as never} />);
+    render(<SeatOverviewTable data={{ ...baseSeatData, agentActivity: limit, terminalActive: true }}
+      activityVisual={{ state: "active", flash: null, recent: true }} />);
     const cell = screen.getByTestId("seat-overview-activity-state");
     expect(cell.textContent).toContain("usage limit");
     expect(cell.getAttribute("data-activity-state")).toBe("unknown");

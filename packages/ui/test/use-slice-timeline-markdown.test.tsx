@@ -6,6 +6,7 @@
 // daemon side).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
 import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement, type ReactNode } from "react";
@@ -25,7 +26,7 @@ function makeWrapper() {
 
 beforeEach(() => {
   fetchSpy = vi.fn();
-  globalThis.fetch = fetchSpy as unknown as typeof fetch;
+  globalThis.fetch = asFetch((input, init) => fetchSpy(requestUrl(input), init));
 });
 
 afterEach(() => {

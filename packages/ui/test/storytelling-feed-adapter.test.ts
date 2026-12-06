@@ -134,8 +134,6 @@ describe("buildStorytellingFeedItems — production adapter", () => {
   });
 
   it("tolerates null/undefined inputs without throwing", () => {
-    // @ts-expect-error — intentional shape mismatch to verify defensive
-    // guards against runtime data drift (daemon could return null).
     expect(buildStorytellingFeedItems(null, undefined)).toEqual([]);
   });
 

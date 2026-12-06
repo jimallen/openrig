@@ -21,7 +21,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup, screen } from "@testing-library/react";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ComposedMissionReview, VerifyLineage } from "../src/hooks/useReview.js";
+import type { ComposedMissionReview, NeedsYouItem, VerifyLineage } from "../src/hooks/useReview.js";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, ...rest }: { children?: React.ReactNode }) => <a {...(rest)}>{children}</a>,
@@ -50,7 +50,7 @@ function withQuery(node: React.ReactElement) {
 }
 
 /** A slice-derived insufficient-proof item exactly as compose.ts emits it. */
-function insufficientProof(slice: string) {
+function insufficientProof(slice: string): NeedsYouItem {
   return {
     source: "derived",
     identity: `m/slices/${slice}|insufficient-proof|1`,
@@ -73,7 +73,7 @@ function insufficientProof(slice: string) {
 }
 
 /** A MISSION-scope item — its `where` carries no /slices/ segment. */
-function missionScopeItem() {
+function missionScopeItem(): NeedsYouItem {
   return {
     source: "agent",
     identity: "q-mission-1|overdue|x",
@@ -91,7 +91,7 @@ function missionScopeItem() {
   };
 }
 
-function missionReview(items: unknown[]): ComposedMissionReview {
+function missionReview(items: NeedsYouItem[]): ComposedMissionReview {
   return {
     mission: "m",
     missionId: "OPR.M",
@@ -105,7 +105,7 @@ function missionReview(items: unknown[]): ComposedMissionReview {
     needsYou: { items, provenance: "union" },
     agents: { scope: "mission:m", rows: [], provenance: "0", coordinationHealth: null },
     composedAt: "2026-07-20T00:00:00.000Z",
-  } as unknown as ComposedMissionReview;
+  };
 }
 
 describe("qitem-render-driver D3 — mission NEEDS-YOU shows which slice each item belongs to", () => {

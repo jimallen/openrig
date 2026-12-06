@@ -6,27 +6,26 @@
 
 import { feedEvents } from "./fixtures.js";
 
-type MsgListener = (ev: { data: string }) => void;
-
-class TwinEventSource {
-  static readonly CONNECTING = 0;
-  static readonly OPEN = 1;
-  static readonly CLOSED = 2;
-  readonly CONNECTING = 0;
-  readonly OPEN = 1;
-  readonly CLOSED = 2;
+class TwinEventSource implements EventSource {
+  static readonly CONNECTING = 0 as const;
+  static readonly OPEN = 1 as const;
+  static readonly CLOSED = 2 as const;
+  readonly CONNECTING = 0 as const;
+  readonly OPEN = 1 as const;
+  readonly CLOSED = 2 as const;
   readyState = 0;
   url = "";
   withCredentials = false;
-  onopen: ((ev: unknown) => unknown) | null = null;
-  onmessage: ((ev: unknown) => unknown) | null = null;
-  onerror: ((ev: unknown) => unknown) | null = null;
+  onopen: ((this: EventSource, ev: Event) => unknown) | null = null;
+  onmessage: ((this: EventSource, ev: MessageEvent) => unknown) | null = null;
+  onerror: ((this: EventSource, ev: Event) => unknown) | null = null;
 
-  private listeners = new Map<string, Set<MsgListener>>();
+  private listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
   private closed = false;
 
-  constructor(url: string | URL) {
+  constructor(url: string | URL, eventSourceInitDict?: EventSourceInit) {
     this.url = String(url);
+    this.withCredentials = Boolean(eventSourceInitDict?.withCredentials);
     // Async (setTimeout 0) so the subscriber's addEventListener calls — which run
     // synchronously right after `new EventSource(...)` — are registered before we emit.
     if (this.url.includes("/api/events")) {
@@ -34,17 +33,45 @@ class TwinEventSource {
     }
   }
 
-  addEventListener(type: string, fn: MsgListener): void {
+  addEventListener<K extends keyof EventSourceEventMap>(
+    type: K,
+    listener: (this: EventSource, ev: EventSourceEventMap[K]) => unknown,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | AddEventListenerOptions,
+  ): void;
+  addEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+  ): void {
+    if (!listener) return;
     let set = this.listeners.get(type);
     if (!set) {
       set = new Set();
       this.listeners.set(type, set);
     }
-    set.add(fn);
+    set.add(listener);
   }
 
-  removeEventListener(type: string, fn: MsgListener): void {
-    this.listeners.get(type)?.delete(fn);
+  removeEventListener<K extends keyof EventSourceEventMap>(
+    type: K,
+    listener: (this: EventSource, ev: EventSourceEventMap[K]) => unknown,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | null,
+  ): void {
+    if (!listener) return;
+    this.listeners.get(type)?.delete(listener);
   }
 
   dispatchEvent(): boolean {
@@ -53,24 +80,38 @@ class TwinEventSource {
 
   close(): void {
     this.closed = true;
+    this.readyState = TwinEventSource.CLOSED;
   }
 
-  private fire(type: string, ev: { data?: string }): void {
+  private fireOpen(): void {
     if (this.closed) return;
-    for (const fn of this.listeners.get(type) ?? []) fn(ev as { data: string });
-    if (type === "open" && this.onopen) this.onopen(ev);
-    if (type === "message" && this.onmessage) this.onmessage(ev);
+    const ev = new Event("open");
+    for (const listener of this.listeners.get("open") ?? []) {
+      if (typeof listener === "function") listener.call(this, ev);
+      else listener.handleEvent(ev);
+    }
+    this.onopen?.call(this, ev);
+  }
+
+  private fireMessage(data: string): void {
+    if (this.closed) return;
+    const ev = new MessageEvent("message", { data });
+    for (const listener of this.listeners.get("message") ?? []) {
+      if (typeof listener === "function") listener.call(this, ev);
+      else listener.handleEvent(ev);
+    }
+    this.onmessage?.call(this, ev);
   }
 
   private emitSeeded(): void {
-    this.readyState = 1;
-    this.fire("open", {});
+    this.readyState = TwinEventSource.OPEN;
+    this.fireOpen();
     for (const evt of feedEvents) {
-      this.fire("message", { data: JSON.stringify(evt) });
+      this.fireMessage(JSON.stringify(evt));
     }
   }
 }
 
-(globalThis as unknown as { EventSource: unknown }).EventSource = TwinEventSource;
+globalThis.EventSource = TwinEventSource;
 
 export {};

@@ -24,7 +24,7 @@ beforeEach(async () => {
   mockFetch.mockReset();
   mockFetch.mockImplementation(() => Promise.resolve(new Response("[]")));
   OriginalEventSource = globalThis.EventSource;
-  globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
+  globalThis.EventSource = createMockEventSourceClass();
   const { queryClient } = await import("../src/lib/query-client.js");
   queryClient.clear();
 });

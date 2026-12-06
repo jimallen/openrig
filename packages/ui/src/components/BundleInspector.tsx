@@ -162,7 +162,7 @@ export function BundleInspector() {
             <>
               <h2 className="text-headline-md uppercase mb-spacing-3">FILE INTEGRITY</h2>
               <div className="space-y-spacing-1 mb-spacing-4" data-testid="file-integrity">
-                {Object.keys((result.manifest.packages ?? result.manifest.agents ?? []).length > 0 ? (result as unknown as { manifest: { integrity?: { files: Record<string, string> } } }).manifest?.integrity?.files ?? {} : {}).map((file) => {
+                {Object.keys((result.manifest.packages ?? result.manifest.agents ?? []).length > 0 ? result.manifest.integrity?.files ?? {} : {}).map((file) => {
                   const isMismatch = result.integrityResult.mismatches.includes(file);
                   const isMissing = result.integrityResult.missing.includes(file);
                   const status = isMismatch ? "MISMATCH" : isMissing ? "MISSING" : "OK";

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RequirementsPanel, type RequirementResult } from "./RequirementsPanel.js";
 import { WorkspacePage } from "./WorkspacePage.js";
-import { useBootstrapPlan, useBootstrapApply, type BootstrapPlanResult } from "../hooks/useBootstrap.js";
+import { useBootstrapPlan, useBootstrapApply, type BootstrapApplyResult } from "../hooks/useBootstrap.js";
 import { useSpecsWorkspace } from "./SpecsWorkspace.js";
 import { WorkflowHeader, WorkflowSection, WorkflowStepIndicator } from "./WorkflowScaffold.js";
 
@@ -29,7 +29,7 @@ export function BootstrapWizard() {
   const { bootstrapSourceRef, setBootstrapSourceRef } = useSpecsWorkspace();
   const [step, setStep] = useState<Step>("enter");
   const [sourceRef, setSourceRef] = useState(() => bootstrapSourceRef);
-  const [planResult, setPlanResult] = useState<BootstrapPlanResult | null>(null);
+  const [planResult, setPlanResult] = useState<BootstrapApplyResult | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [autoApprove, setAutoApprove] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -287,15 +287,19 @@ export function BootstrapWizard() {
           </h2>
           <div className="text-label-sm font-mono space-y-spacing-1 mb-spacing-4">
             <div>Status: <span className={planResult.status === "completed" ? "text-success-ink" : "text-warning-ink"}>{planResult.status.toUpperCase()}</span></div>
-            {(planResult as { rigId?: string }).rigId && (
-              <div data-testid="result-rig-id">Rig: {(planResult as { rigId?: string }).rigId}</div>
+            {planResult.rigId && (
+              <div data-testid="result-rig-id">Rig: {planResult.rigId}</div>
             )}
           </div>
-          {(planResult as { rigId?: string }).rigId && (
+          {planResult.rigId && (
             <Button
               variant="tactical"
               data-testid="view-rig-btn"
-              onClick={() => { void navigate({ to: "/rigs/$rigId", params: { rigId: (planResult as unknown as { rigId: string }).rigId } }); }}
+              onClick={() => {
+                if (planResult.rigId) {
+                  void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId } });
+                }
+              }}
             >
               VIEW RIG
             </Button>

@@ -66,7 +66,7 @@ function renderDashboard() {
     history: createMemoryHistory({ initialEntries: ["/"] }),
   });
   // Cast: the test stub tree differs from the app's generated route tree.
-  return render(<RouterProvider router={router as never} />);
+  return render(<RouterProvider router={router} />);
 }
 
 afterEach(cleanup);

@@ -122,7 +122,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
       enabledVerbs: ["approve", "deny", "route"],
       // Misuse on purpose: the prop TYPE is approve-only, so misuse requires a
       // cast — and the runtime allowlist must still refuse it.
-      oneClickVerbs: ["route"] as unknown as Parameters<typeof VerbActions>[0]["oneClickVerbs"],
+      oneClickVerbs: ["route"],
     });
 
     fireEvent.click(getByTestId("mc-verb-route"));
@@ -140,7 +140,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
       enabledVerbs: ["approve", "deny", "route"],
       // deny needs NO input — the approve-only ALLOWLIST (not the input rule)
       // is what must refuse it (PRD scope + section S: approve-only).
-      oneClickVerbs: ["deny"] as unknown as Parameters<typeof VerbActions>[0]["oneClickVerbs"],
+      oneClickVerbs: ["deny"],
     });
 
     fireEvent.click(getByTestId("mc-verb-deny"));

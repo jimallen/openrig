@@ -55,7 +55,7 @@ export interface WorkflowInstanceWithDeadline {
   deadline: WorkflowDeadlineVerdict;
   /** OF-117/OF-136: the saved columns of this instance the daemon could not read. When set, `currentFrontier` and `deadline`
    *  are served empty/"healthy" only to keep the shape: they are UNKNOWN, and nothing may act on the instance. */
-  unreadable?: string[];
+  unreadable?: unknown;
   /** The daemon's named unknowns for this instance (list rows). */
   unknowns?: string[];
 }
@@ -83,7 +83,7 @@ export interface WorkflowSpecSummary {
   cachedAt: string;
   isBuiltIn: boolean;
   /** OF-117/OF-136: saved spec columns the daemon could not read; the spec is listed but cannot be used. */
-  unreadable?: string[];
+  unreadable?: unknown;
 }
 
 export interface WorkflowTrace {
