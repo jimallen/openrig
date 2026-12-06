@@ -69,7 +69,7 @@ function setupIdleGate(firstResult: WatchdogSendResult) {
 
   const jobs = new SqliteWatchdogJobs(db);
   const history = new SqliteWatchdogHistory(db);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const { items: queueItems, transitions: queueTransitions } = sqliteQueuePorts(db);
   const oracle: ArbitratedSeatState = {
     seatNodeId: mintNodeId("node-idle-gate"),
@@ -104,7 +104,6 @@ function setupIdleGate(firstResult: WatchdogSendResult) {
     },
     additionalPolicies: [
       makeIdleGateQitemPolicy({
-        db,
         queueItems,
         queueTransitions,
         watchdogJobs: jobs,
@@ -138,7 +137,7 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
 
   const jobs = new SqliteWatchdogJobs(db);
   const history = new SqliteWatchdogHistory(db);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   let deliveries = 0;
   const job = jobs.register({
     policy: "workflow-keepalive",
@@ -161,7 +160,6 @@ function setupWorkflowKeepalive(firstResult: WatchdogSendResult) {
     },
     additionalPolicies: [
       makeWorkflowKeepalivePolicy({
-        db,
         queueItems: new SqliteQueueItems(db),
         watchdogJobs: jobs,
         workflowInstances: new SqliteWorkflowInstances(db),
