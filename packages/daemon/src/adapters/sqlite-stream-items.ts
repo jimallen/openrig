@@ -6,11 +6,11 @@ import type { StreamEmitInput, StreamListQuery, StreamItems, StoredStreamItem } 
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { namedRows, nameRowsThrottled } from "../domain/named-rows.js";
 import { storedTimeOf } from "../domain/time-values.js";
-import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
 const ulid = monotonicFactory();
 
-type StreamEventConnection = Pick<EventBus, "sharesConnectionWith">;
+type StreamEventConnection = Pick<EventBus, "eventLog">;
 const savedTime = (value: unknown) => typeof value === "string" ? storedTimeOf(value) : { nonText: value };
 
 interface StreamItemRow {
@@ -39,7 +39,7 @@ export class SqliteStreamItems implements StreamItems {
   private readonly hasIdentityProvenanceColumn: boolean;
 
   constructor(db: Database.Database, eventBus: StreamEventConnection) {
-    if (!eventBus.sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
+    if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
     this.db = db;
     this.hasIdentityProvenanceColumn = this.db
       .prepare<[], { name: string }>("PRAGMA table_info(stream_items)")

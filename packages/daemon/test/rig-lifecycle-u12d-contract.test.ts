@@ -2,7 +2,7 @@
 // persistWithinTransaction seams in domain/rig-lifecycle-service.ts, pure in-memory
 // RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
 // commit-failure silence), SqliteRigLifecycleStorage.commitSessionDetach real-SQLite atomicity & rollback pins,
-// composeRigLifecycleService guard-order preservation, and createSqliteInPlaceRestartStore(db, eventBus).persistEvent
+// composeRigLifecycleService guard-order preservation, and createSqliteInPlaceRestartStore(db).persistEvent
 // notify-envelope registration pin (uz3u R8).
 import fs from "node:fs";
 import path from "node:path";
@@ -90,7 +90,6 @@ function makeInMemoryEventLog(): {
   const log: RigEventLog = {
     isInTransaction: () => false,
     isOpen: () => true,
-    isConnectionSharedBy: () => true,
     append: unavailable,
     eventsAfter: (seq: number) => rows.filter((r) => r.seq > seq),
     eventsForRigAfter: (rigId, seq) => rows.filter((r) => r.rigId === rigId && r.seq > seq),
@@ -112,7 +111,6 @@ function makeInMemoryEventLog(): {
     latestRestoreCompletedAfter: unavailable,
     latestNodeReconciliationOfAttempt: unavailable,
     latestDamagedNodeReconciliationSeqAfter: unavailable,
-    sharesConnectionWith: () => true,
   };
   return {
     log,
@@ -529,7 +527,7 @@ describe("workspaces-pocg.9 (S28, U12d): createSqliteInPlaceRestartStore.persist
     const heard: Array<{ type: string; inTransaction: boolean }> = [];
     eventBus.subscribe((ev) => { heard.push({ type: ev.type, inTransaction: db.inTransaction }); });
 
-    const store = createSqliteInPlaceRestartStore(db, eventBus);
+    const store = createSqliteInPlaceRestartStore(db);
     const restartEvent = {
       type: "seat.restart_in_place_started" as const,
       rigId: rig.id,

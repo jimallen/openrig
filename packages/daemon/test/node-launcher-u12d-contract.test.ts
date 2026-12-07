@@ -122,7 +122,6 @@ function makeInMemoryEventLog(): {
   const log: RigEventLog = {
     isInTransaction: () => false,
     isOpen: () => true,
-    isConnectionSharedBy: () => true,
     append: unavailable,
     eventsAfter: (seq: number) => rows.filter((r) => r.seq > seq),
     eventsForRigAfter: (rigId, seq) => rows.filter((r) => r.rigId === rigId && r.seq > seq),
@@ -144,7 +143,6 @@ function makeInMemoryEventLog(): {
     latestRestoreCompletedAfter: unavailable,
     latestNodeReconciliationOfAttempt: unavailable,
     latestDamagedNodeReconciliationSeqAfter: unavailable,
-    sharesConnectionWith: () => true,
   };
   return {
     log,

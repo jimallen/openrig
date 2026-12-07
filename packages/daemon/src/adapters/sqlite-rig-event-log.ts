@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { RigEvent, PersistedEvent } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
@@ -60,6 +61,34 @@ export function sqliteDbForEventLog(log: RigEventLog): Database.Database | undef
   return eventLogDbs.get(log);
 }
 
+export interface SqliteEventLogConnection {
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+}
+
+const UNBOUND_EVENT_LOG_CONNECTION: SqliteEventLogConnection = Object.freeze({
+  sharesConnectionWith: (): boolean => false,
+  isConnectionSharedBy: (): boolean => false,
+});
+
+function boundEventLogConnection(db: Database.Database): SqliteEventLogConnection {
+  return {
+    sharesConnectionWith: (handle: unknown): boolean => handle === db,
+    isConnectionSharedBy: (peer: { sharesConnectionWith(handle: unknown): boolean }): boolean => peer.sharesConnectionWith(db),
+  };
+}
+
+/** Adapter-edge connection identity for a RigEventLog (workspaces-pocg.9 S32). Unknown/non-SQLite logs fail closed in both directions. */
+export function sqliteConnectionForEventLog(log: RigEventLog): SqliteEventLogConnection {
+  const db = eventLogDbs.get(log);
+  return db === undefined ? UNBOUND_EVENT_LOG_CONNECTION : boundEventLogConnection(db);
+}
+
+/** Adapter-edge connection identity for an EventBus backed by SqliteRigEventLog (workspaces-pocg.9 S32). */
+export function sqliteConnectionForEventBus(bus: Pick<EventBus, "eventLog">): SqliteEventLogConnection {
+  return sqliteConnectionForEventLog(bus.eventLog);
+}
+
 export class SqliteRigEventLog implements RigEventLog {
   constructor(private readonly db: Database.Database) {
     eventLogDbs.set(this, db);
@@ -71,10 +100,6 @@ export class SqliteRigEventLog implements RigEventLog {
 
   isOpen(): boolean {
     return this.db.open;
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return peer.sharesConnectionWith(this.db);
   }
 
   append(event: RigEvent): PersistedEvent {
@@ -210,10 +235,5 @@ export class SqliteRigEventLog implements RigEventLog {
       "SELECT seq FROM events WHERE rig_id = ? AND node_id = ? AND type = 'restore.outcome_reconciled' AND NOT json_valid(payload) AND seq > ? ORDER BY seq DESC LIMIT 1",
     ).get(rigId, nodeId, afterSeq) as { seq: number } | undefined;
     return row?.seq;
-  }
-
-  /** TRANSITIONAL (see RigEventLog.sharesConnectionWith). */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 }

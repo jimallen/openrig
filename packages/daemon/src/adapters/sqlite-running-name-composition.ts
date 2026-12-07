@@ -12,6 +12,7 @@ import { nodeRigSpecInstantiatorFiles } from "./sqlite-rigspec-instantiator.js";
 import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-store.js";
 import { SqliteSessionRecords } from "./sqlite-session-records.js";
 import type { RigImportReservations } from "../domain/rig-import-reservations.js";
+import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
 const reservationsByConnection = new WeakMap<Database.Database, RigImportReservations>();
 function reservationsFor(db: Database.Database): RigImportReservations {
@@ -50,7 +51,7 @@ export function composeRigInstantiator(
   if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: sessionRegistry must share the same db handle");
   }
-  if (!deps.eventBus.sharesConnectionWith(deps.db)) {
+  if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: eventBus must share the same db handle");
   }
   if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) {
@@ -87,7 +88,7 @@ export function composePodRigInstantiator(
   if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
   if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
-  if (!deps.eventBus.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
+  if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
   if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
   if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");

@@ -91,7 +91,6 @@ import { composeRunWakeLadderTick, composeQueueRecoveryOwnsWake, composeReadWake
 import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
-import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
@@ -550,10 +549,10 @@ const ROWS: Row[] = [
     })),
   })),
   { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
-    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(db).rigRecords, broadcast: broadcastOver(on(other).eventBus),
+    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(db).rigRecords, eventBus: on(other).eventBus,
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: rigRecords must share the rig repository's db handle",
-    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(other).rigRecords, broadcast: broadcastOver(on(db).eventBus),
+    act: (db, other) => composeRigSpecSourceService(on(db).composedRigRepo, { rigRecords: on(other).rigRecords, eventBus: on(db).eventBus,
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
@@ -1294,7 +1293,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesStore", "sharesConnectionWith"]);
+    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "servesOutbox", "servesStore", "sharesConnectionWith"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 

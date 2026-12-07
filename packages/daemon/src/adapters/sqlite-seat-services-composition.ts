@@ -3,6 +3,7 @@ import { SeatSwitchClientService } from "../domain/seat-switch-client-service.js
 import { SeatHandoverPlanner } from "../domain/seat-handover-planner.js";
 import { SeatHandoverService } from "../domain/seat-handover-service.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
 
 type StatusDeps = Omit<ConstructorParameters<typeof SeatStatusService>[0], "rigRepo">;
 type SwitchDeps = Omit<ConstructorParameters<typeof SeatSwitchClientService>[0], "rigRepo" | "statusService">;
@@ -12,7 +13,7 @@ type HandoverDeps = Omit<ConstructorParameters<typeof SeatHandoverService>[0], "
 };
 
 export function composeSeatStatusService(rig: ComposedRigRepository, deps: StatusDeps): SeatStatusService {
-  if (!rig.connection.isConnectionSharedBy(deps.eventLog)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
+  if (!rig.connection.isConnectionSharedBy(sqliteConnectionForEventLog(deps.eventLog))) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
   if (!rig.connection.isConnectionSharedBy(deps.nativePermissions)) throw new Error("SeatStatusService: nativePermissions must share the same db handle");
   if (!rig.connection.isConnectionSharedBy(deps.launchObservations)) throw new Error("SeatStatusService: launchObservations must share the same db handle");
   return new SeatStatusService({ ...deps, rigRepo: rig.repository });

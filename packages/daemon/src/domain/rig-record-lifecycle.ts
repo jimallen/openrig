@@ -54,10 +54,10 @@ export interface RigRecordTransitions {
   unarchive(rigId: RigId): UnarchiveCommitted;
   delete(rigId: RigId): PersistedEvent;
 }
-/** Tells subscribers of a committed event. TRANSITIONAL `sharesConnectionWith`: whether the bus reads its log on `handle` (the connection the records were committed on), so a bus on another connection is refused, not silently deaf (deleted at U12d). */
-export interface LifecycleBroadcast { notify(event: PersistedEvent): void; sharesConnectionWith(handle: object): boolean }
+/** Tells subscribers of a committed event after the commit. */
+export interface LifecycleBroadcast { notify(event: PersistedEvent): void }
 /** The event bus as the lifecycle's broadcast: subscribers are told after the commit. */
-export const broadcastOver = (eventBus: EventBus): LifecycleBroadcast => ({ notify: (event) => { eventBus.notifySubscribers(event); }, sharesConnectionWith: (handle) => eventBus.sharesConnectionWith(handle) });
+export const broadcastOver = (eventBus: EventBus): LifecycleBroadcast => ({ notify: (event) => { eventBus.notifySubscribers(event); } });
 export interface ArchivedRigReconciler { reconcile(rigId: RigId): Promise<unknown> }
 export interface SeatSimulators {
   seatsForRemoval(rigId: RigId): RemovedSeat[];

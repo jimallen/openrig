@@ -1,6 +1,5 @@
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
-import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // OF-102: an operator records the spec source of a rig that was created before OpenRig recorded one, through
@@ -84,7 +83,7 @@ describe("OF-102 rig spec-source route", () => {
       put("mcpTrust", mcpTrust);
       put("rigSpecSourceService", composeRigSpecSourceService(composedRigRepo, {
         rigRecords: opts.withoutRigRecords ? undefined : new SqliteRigRecords(db, composedRigRepo),
-        broadcast: broadcastOver(eventBus),
+        eventBus,
         trust: specSourceTrustOf(nodeSpecSourceFiles, mcpTrust, () => sharedDocsRigs),
       }));
       await next();

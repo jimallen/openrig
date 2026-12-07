@@ -15,6 +15,7 @@ import { UNAVAILABLE_HOME_RESOLVER } from "../domain/codex-thread-id.js";
 import { createSqliteInPlaceRestartStore, defaultInPlaceRestartIo } from "./node-in-place-restart-io.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
+import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
 /** The adapter owns the one lifecycle store and validates its collaborators before exposing it. */
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
@@ -22,7 +23,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
 }): SeatLifecycleStore {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
-  if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
+  if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
   class CheckedLifecycleStore extends SeatLifecycleStore {
     readonly rigRepo = deps.composedRigRepo.repository;
@@ -36,7 +37,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
         defaultIo: defaultInPlaceRestartIo,
         restarter: (restartDeps) => new CodexInPlaceRestart({
           ...restartDeps,
-          store: createSqliteInPlaceRestartStore(db, restartDeps.eventBus),
+          store: createSqliteInPlaceRestartStore(db),
           baseIo: defaultInPlaceRestartIo(restartDeps.host, restartDeps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER),
           personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
           listProcesses: restartDeps.listProcesses,

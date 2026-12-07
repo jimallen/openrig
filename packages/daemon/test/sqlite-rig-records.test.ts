@@ -17,9 +17,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sqliteConnectionForEventBus, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createApp } from "../src/server.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -415,7 +414,7 @@ describe("RigRecords: the same-connection guards survive", () => {
     const getRig = vi.spyOn(one.rigRepo, "getRig");
     const source = composeRigSpecSourceService(one.composedRigRepo, {
       rigRecords: one.records,
-      broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(one.db))),
+      eventBus: new EventBus(new SqliteRigEventLog(one.db)),
       trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
     });
     expect(source.show(rig.id).ok).toBe(true);
@@ -438,7 +437,7 @@ describe("RigRecords: the same-connection guards survive", () => {
   });
 
   const service = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords | undefined, db: Database.Database) => composeRigSpecSourceService(rig, {
-    rigRecords, broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))),
+    rigRecords, eventBus: new EventBus(new SqliteRigEventLog(db)),
     trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
   });
 
@@ -453,18 +452,18 @@ describe("RigRecords: the same-connection guards survive", () => {
     const one = fresh();
     const other = fresh();
     const onOther = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords) => composeRigSpecSourceService(rig, {
-      rigRecords, broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(other.db))),
+      rigRecords, eventBus: new EventBus(new SqliteRigEventLog(other.db)),
       trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
     });
     expect(() => onOther(one.composedRigRepo, one.records)).toThrow(GUARD_TEXT);
   });
 
-  it("broadcastOver reports whether its bus reads on a given connection", () => {
+  it("sqliteConnectionForEventBus reports whether its bus reads on a given connection", () => {
     const one = fresh();
     const other = fresh();
-    const broadcast = broadcastOver(new EventBus(new SqliteRigEventLog(one.db)));
-    expect(broadcast.sharesConnectionWith(one.db)).toBe(true);
-    expect(broadcast.sharesConnectionWith(other.db)).toBe(false);
+    const conn = sqliteConnectionForEventBus(new EventBus(new SqliteRigEventLog(one.db)));
+    expect(conn.sharesConnectionWith(one.db)).toBe(true);
+    expect(conn.sharesConnectionWith(other.db)).toBe(false);
   });
 
   it("where the port is not wired, set answers rig_records_unavailable and records nothing", () => {

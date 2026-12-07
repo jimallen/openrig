@@ -13,9 +13,12 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { appendEventInTransaction, sqliteConnectionForEventBus, sqliteConnectionForEventLog, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sqliteConnectionForSeatStartupFacts, SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import type { SeatStartupFacts } from "../src/domain/seat-startup-facts.js";
+import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
@@ -32,7 +35,6 @@ class FakeLog implements RigEventLog {
   readonly rows: StoredEvent[] = [];
   private closed = false;
   private writesFail = false;
-  constructor(private readonly handle: object = {}) {}
   close(): void { this.closed = true; }
   failWrites(): void { this.writesFail = true; }
   append(event: RigEvent): PersistedEvent {
@@ -48,8 +50,6 @@ class FakeLog implements RigEventLog {
   eventsAfter(seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq); }
   eventsForRigAfter(rigId: typeof RIG, seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq && row.rigId === rigId); }
   latestSeq(): number { return this.rows.at(-1)?.seq ?? 0; }
-  sharesConnectionWith(handle: object): boolean { return handle === this.handle; }
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean { return peer.sharesConnectionWith(this.handle); }
   private ofType(type: string): StoredEvent[] { return this.rows.filter((row) => row.type === type); }
   private activity(nodeId: string): Array<{ row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }> {
     return this.ofType("agent.activity").filter((row) => row.nodeId === nodeId).map((row) => ({ row, activity: (JSON.parse(row.payload) as { activity: { rawEvent?: string; eventAt?: string } }).activity }));
@@ -123,13 +123,40 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     b.emit(archived());
     expect(b.latestSeq()).toBe(1);
   });
-  it("delegates connection identity to its log (EventBus holds no raw db handle)", () => {
+  it("identifies SQLite connection ownership at the adapter edge (EventBus and RigEventLog carry no connection identity methods)", () => {
     const own = sqliteDb(); const other = sqliteDb();
-    const b = new EventBus(new SqliteRigEventLog(own));
-    expect(b.sharesConnectionWith(own)).toBe(true);
-    expect(b.sharesConnectionWith(other)).toBe(false);
-    expect(b.isConnectionSharedBy(new SqliteRigEventLog(own))).toBe(true);
-    expect(b.isConnectionSharedBy(new SqliteRigEventLog(other))).toBe(false);
+    const log = new SqliteRigEventLog(own);
+    const b = new EventBus(log);
+    expect(sqliteConnectionForEventLog(log).sharesConnectionWith(own)).toBe(true);
+    expect(sqliteConnectionForEventLog(log).sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionForEventBus(b).sharesConnectionWith(own)).toBe(true);
+    expect(sqliteConnectionForEventBus(b).sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionForEventBus(b).isConnectionSharedBy(sqliteConnectionForEventLog(new SqliteRigEventLog(own)))).toBe(true);
+    expect(sqliteConnectionForEventBus(b).isConnectionSharedBy(sqliteConnectionForEventLog(new SqliteRigEventLog(other)))).toBe(false);
+    const fakeLogA = new FakeLog();
+    const fakeLogB = new FakeLog();
+    const fakeBusA = new EventBus(fakeLogA);
+    const fakeBusB = new EventBus(fakeLogB);
+    expect(sqliteConnectionForEventLog(fakeLogA).sharesConnectionWith(own)).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogA).sharesConnectionWith(undefined)).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogA).sharesConnectionWith(null)).toBe(false);
+    expect(sqliteConnectionForEventBus(fakeBusA).sharesConnectionWith(own)).toBe(false);
+    expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(sqliteConnectionForEventLog(log))).toBe(false);
+    // F2 negative pins: unknown logs never match each other, UNAVAILABLE_SESSION_RECORDS, or any always-true peer.
+    expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy(sqliteConnectionForEventLog(fakeLogB))).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogB).isConnectionSharedBy(sqliteConnectionForEventLog(fakeLogA))).toBe(false);
+    expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(sqliteConnectionForEventBus(fakeBusB))).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
+    expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
+    // Same fail-closed rule for SqliteSeatStartupFacts.
+    const ownFacts = new SqliteSeatStartupFacts(own);
+    const fakeFacts: SeatStartupFacts = { contextPollingCandidates: () => [], latestSessionNamed: () => undefined };
+    expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(own)).toBe(true);
+    expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionForSeatStartupFacts(ownFacts).sharesConnectionWith(undefined)).toBe(false);
+    expect(sqliteConnectionForSeatStartupFacts(fakeFacts).sharesConnectionWith(own)).toBe(false);
+    expect(sqliteConnectionForSeatStartupFacts(fakeFacts).sharesConnectionWith(undefined)).toBe(false);
     own.close(); other.close();
   });
 });
@@ -564,6 +591,52 @@ describe("placement and the transitional seam", () => {
     expect(eventLogFiles).toHaveLength(2);
     for (const f of eventLogFiles) {
       expect(/\brunInTransaction\b/.test(code(f.text)), f.path).toBe(false);
+    }
+  });
+
+  it("S32 (workspaces-pocg.9 F001 HEX-002) domain purity: EventBus, RigEventLog, LifecycleBroadcast, and SeatStartupFacts hold zero connection-identity predicates", () => {
+    const cleanDomainFiles = [
+      join("domain", "rig-event-log.ts"),
+      join("domain", "event-bus.ts"),
+      join("domain", "rig-record-lifecycle.ts"),
+      join("domain", "seat-startup-facts.ts"),
+    ];
+    const forbidden = ["sharesConnectionWith", "isConnectionSharedBy", "readsSameEventsAs"];
+    const hits: string[] = [];
+    for (const rel of cleanDomainFiles) {
+      const file = SOURCES.find((f) => f.path === rel);
+      expect(file, `missing ${rel}`).toBeDefined();
+      const stripped = code(file!.text);
+      for (const sym of forbidden) {
+        if (new RegExp(`\\b${sym}\\b`).test(stripped)) {
+          hits.push(`${rel.split("\\").join("/")}:${sym}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
+    expect("sharesConnectionWith" in EventBus.prototype).toBe(false);
+    expect("isConnectionSharedBy" in EventBus.prototype).toBe(false);
+  });
+
+  it("S32 (workspaces-pocg.9) split-DB silent-deafness characterization: notifying an EventBus on another DB silently misses committed rows (justifying keeping the 21 adapter-edge guards)", () => {
+    const dbA = sqliteDb();
+    const dbB = sqliteDb();
+    try {
+      const busOnB = new EventBus(new SqliteRigEventLog(dbB));
+      const heard: PersistedEvent[] = [];
+      busOnB.subscribe((ev) => heard.push(ev));
+      const committedOnA = dbA.transaction(() => appendEventInTransaction(dbA, archived()))();
+      busOnB.notifySubscribers(committedOnA);
+      expect(heard).toEqual([]);
+      const busOnA = new EventBus(new SqliteRigEventLog(dbA));
+      const heardOnA: PersistedEvent[] = [];
+      busOnA.subscribe((ev) => heardOnA.push(ev));
+      const secondOnA = dbA.transaction(() => appendEventInTransaction(dbA, archived()))();
+      busOnA.notifySubscribers(secondOnA);
+      expect(heardOnA).toEqual([secondOnA]);
+    } finally {
+      dbA.close();
+      dbB.close();
     }
   });
 });

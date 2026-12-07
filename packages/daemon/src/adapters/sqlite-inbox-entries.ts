@@ -8,7 +8,7 @@ import type { QitemId } from "../domain/qitem-id.js";
 import { instantOf, timeTextOf } from "../domain/time-values.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { decideInboxAbsorption, decideInboxDenial } from "../domain/inbox-decisions.js";
-import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
 interface InboxEntryRow {
   inbox_id: string; destination_session: string; sender_session: string; body: string;
@@ -21,7 +21,7 @@ export class SqliteInboxEntries implements InboxEntries {
   private readonly hasIdentityProvenanceColumn: boolean;
   constructor(private readonly db: Database.Database, private readonly eventBus: EventBus, private readonly queueRepo: ComposedQueueRepository) {
     if (!queueRepo.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: queue repository must use the same database connection");
-    if (!eventBus.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: event bus must use the same database connection");
+    if (!sqliteConnectionForEventBus(eventBus).sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: event bus must use the same database connection");
     this.hasIdentityProvenanceColumn = (db.prepare("PRAGMA table_info(inbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === "identity_provenance");
   }
 

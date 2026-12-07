@@ -11,7 +11,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
-import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import {
   MissionControlWriteContractError,
   type AnnotationApplied,
@@ -27,7 +27,7 @@ import {
   type MissionControlActionInput,
 } from "../domain/mission-control/mission-control-write-decisions.js";
 
-type WriteStoreEventBus = Pick<EventBus, "sharesConnectionWith" | "notifySubscribers">;
+type WriteStoreEventBus = Pick<EventBus, "eventLog" | "notifySubscribers">;
 
 interface WriteStoreDeps {
   /** The connection the transaction opens on. */
@@ -61,7 +61,7 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
     // Each apply method opens its own db.transaction on deps.db, persists events through appendEventInTransaction(this.db, ...), and notifies
     // eventBus after commit (draining committed rows from deps.db); queueRepo writes through its own handle inside the same transaction. Both
     // must share deps.db or rows/events would fall outside the store's transaction. Refuse both here (error codes and text pinned by same-connection-guards).
-    if (!this.eventBus.sharesConnectionWith(this.db)) {
+    if (!sqliteConnectionForEventBus(this.eventBus).sharesConnectionWith(this.db)) {
       throw new MissionControlWriteContractError(
         "event_bus_other_connection",
         "the event bus persists through a different database connection than the write store's own (deps.db); the verb's event and its notify envelope would fall outside the store's transaction",

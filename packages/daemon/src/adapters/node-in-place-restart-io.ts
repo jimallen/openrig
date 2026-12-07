@@ -7,7 +7,6 @@ import { CodexThreadIdResolver, resolveCodexDbPaths, type ResolveHomeDirByPid } 
 import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "../domain/credential-file.js";
 import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
-import type { EventBus } from "../domain/event-bus.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -26,9 +25,7 @@ const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid ==
 
 export function createSqliteInPlaceRestartStore(
   db: BetterSqlite3.Database,
-  _eventBus?: Pick<EventBus, "sharesConnectionWith">,
 ): InPlaceRestartStore {
-  void _eventBus;
   return {
     readResumeToken(sessionId) {
       const row = db

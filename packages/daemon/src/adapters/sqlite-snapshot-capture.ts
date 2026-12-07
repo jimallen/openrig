@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { SnapshotCapture } from "../domain/snapshot-capture.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { SqliteSnapshotCaptureStore } from "./sqlite-snapshot-capture-store.js";
+import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
 
 /** SQLite composition for capture; domain capture itself never holds the handle. */
 export class SqliteSnapshotCapture extends SnapshotCapture {
@@ -14,7 +15,7 @@ export class SqliteSnapshotCapture extends SnapshotCapture {
     if (!store.isConnectionSharedBy(rest.sessionRegistry.sessionRecords)) {
       throw new Error("SnapshotCapture: sessionRegistry must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(rest.eventBus.eventLog)) {
+    if (!store.isConnectionSharedBy(sqliteConnectionForEventLog(rest.eventBus.eventLog))) {
       throw new Error("SnapshotCapture: eventBus must share the same db handle");
     }
     if (!store.isConnectionSharedBy(rest.snapshotRepo)) {

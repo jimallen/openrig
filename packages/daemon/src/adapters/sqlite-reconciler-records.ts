@@ -14,7 +14,7 @@ import { sessionName as mintSessionName } from "../domain/session-name.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import { INACTIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
 import type { PersistedEvent } from "../domain/types.js";
-import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 
 function readArchivedActiveSessionRow(row: unknown): ArchivedActiveSession {
   if (typeof row !== "object" || row === null) {
@@ -115,7 +115,7 @@ export interface ComposeReconcilerDeps {
  */
 export function composeReconciler(db: Database.Database, deps: ComposeReconcilerDeps): Reconciler {
   const records = new SqliteReconcilerRecords(db, deps.sessionRecords);
-  if (!deps.eventBus.sharesConnectionWith(db)) {
+  if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) {
     throw new Error("Reconciler: eventBus must share the same db handle");
   }
   return new Reconciler({

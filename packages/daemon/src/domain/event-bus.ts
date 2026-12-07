@@ -37,14 +37,6 @@ export class EventBus {
     };
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.log.sharesConnectionWith(handle);
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return this.log.isConnectionSharedBy(peer);
-  }
-
   /**
    * Persist an event and notify subscribers. When called while an outer store transaction
    * is open, appends inside that transaction and defers subscriber drain until after commit.

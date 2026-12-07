@@ -1,5 +1,5 @@
 import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
-import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -142,8 +142,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const emptyDb=stubOf<Database.Database>({});Reflect.set(emptyDb,'prepare',()=>({all:()=>[]}));
- const monitor=composeContextMonitor(emptyDb,stubOf<ContextUsageStore>({}), UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -371,10 +370,9 @@ it('registered cwd: manual route selects a self-ignoring map inside the launch w
 it('registered cwd: automatic monitor forwards the launch workspace and isolates sibling maps',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
  const usage={availability:'known' as const,fresh:true,usedPercentage:90};
- const db=stubOf<Database.Database>({});Reflect.set(db,'prepare',()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]}));
  const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{}});
  const candidate: EligibleSession={node_id:mintNodeId('node-one'),session_id:'session-one',session_name:mintSessionName(seat),runtime:'claude-code',resume_token:null,cwd,startup_status:'ready',status:'running',startup_completed_at:null,binding_id:null,binding_attachment_type:'tmux',binding_session:null,binding_pane:null,binding_window:null,binding_updated_at:null,generation_uuid:null,startup_event_seq:null};
- const monitor=composeContextMonitor(db,store, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

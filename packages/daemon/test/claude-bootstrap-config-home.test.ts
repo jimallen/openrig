@@ -32,6 +32,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 const cleanup: Array<() => void> = [];
@@ -122,7 +123,7 @@ function fakeSessionRecords(db: Database.Database, registry: SessionRegistry, st
   });
 }
 function fakeEventBus(db: Database.Database): EventBus {
-  return stubOf<EventBus>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), emit: vi.fn() });
+  return stubOf<EventBus>({ eventLog: new SqliteRigEventLog(db), emit: vi.fn() });
 }
 
 describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects the launch config home", () => {

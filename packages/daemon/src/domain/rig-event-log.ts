@@ -78,11 +78,4 @@ export interface RigEventLog {
   isInTransaction?(): boolean;
   /** True while the backing store can still be queried by deferred post-commit drain microtasks. Optional for in-memory logs (defaults to true). */
   isOpen?(): boolean;
-  /**
-   * TRANSITIONAL (pocg.9): true when this log writes through the same connection as `handle`.
-   * The guards that refuse an event bus on another connection than their own database ask this.
-   */
-  sharesConnectionWith(handle: unknown): boolean;
-  /** TRANSITIONAL (pocg.9): symmetric connection-identity check against another connection-holding collaborator. */
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }

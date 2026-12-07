@@ -13,6 +13,7 @@ import { writeStartupContext } from "./sqlite-startup-context.js";
 import { SqliteSeatInventoryFacts } from "./sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteSeatStartupRecords } from "./sqlite-seat-startup-records.js";
+import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 
 type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles";
@@ -46,7 +47,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
-  if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
+  if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
   if (!deps.snapshotRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
   if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
   if (!deps.snapshotCapture.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");

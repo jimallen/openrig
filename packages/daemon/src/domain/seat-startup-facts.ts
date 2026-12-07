@@ -2,7 +2,6 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { RigId } from "./rig-id.js";
 import type { LogicalId } from "./logical-id.js";
-import type { RigEventLog } from "./rig-event-log.js";
 import type { TimeText } from "./time-values.js";
 
 export interface EligibleSession {
@@ -32,7 +31,6 @@ export interface SessionStartupRow {
   runtime: string | null; resume_token: string | null; tmux_pane: string | null; latest_error_payload: string | null;
 }
 export interface SeatStartupFacts {
-  readsSameEventsAs(events: RigEventLog): boolean;
   contextPollingCandidates(nodeId?: NodeId): EligibleSession[];
   latestSessionNamed(name: string): SessionStartupRow | undefined;
 }

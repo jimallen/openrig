@@ -16,6 +16,7 @@ import { ClaudeSeatHop, CodexSeatHop, PiSeatHop, type ForegroundGroupOf, type Hc
 import type { HcClient } from "./hc-client.js";
 import type { ClaudeNativeInbox } from "../domain/claude-native-inbox.js";
 import { seatInputPoint } from "../domain/seat-messaging/input-point.js";
+import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
 import type { LastHop, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../domain/seat-messaging/pump-ports.js";
 import type { TargetNode } from "../domain/seat-messaging/target-node.js";
@@ -57,7 +58,7 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
   private readonly codexHop: LastHop;
 
   constructor(private readonly deps: RuntimeSeatPortsDeps) {
-    if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)");
+    if (!sqliteConnectionForEventLog(deps.eventLog).sharesConnectionWith(deps.db)) throw new Error("RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)");
     const { rows, guard, client, input } = deps;
     this.claudeHop = new ClaudeSeatHop({
       rows, guard, client, input, spool: deps.hookStore,

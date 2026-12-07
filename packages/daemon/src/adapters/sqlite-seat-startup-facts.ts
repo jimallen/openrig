@@ -3,14 +3,30 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { EligibleSession, SeatStartupFacts, SessionStartupRow } from "../domain/seat-startup-facts.js";
-import type { RigEventLog } from "../domain/rig-event-log.js";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { timeTextOf } from "../domain/time-values.js";
 
+const startupFactsDbs = new WeakMap<SeatStartupFacts, Database.Database>();
+
+const UNBOUND_STARTUP_FACTS_CONNECTION: { sharesConnectionWith(handle: unknown): boolean } = Object.freeze({
+  sharesConnectionWith: (): boolean => false,
+});
+
+function boundStartupFactsConnection(db: Database.Database): { sharesConnectionWith(handle: unknown): boolean } {
+  return { sharesConnectionWith: (handle: unknown): boolean => handle === db };
+}
+
+/** Adapter-edge connection identity for SeatStartupFacts (workspaces-pocg.9 S32). Unknown/non-SQLite facts fail closed. */
+export function sqliteConnectionForSeatStartupFacts(facts: SeatStartupFacts): { sharesConnectionWith(handle: unknown): boolean } {
+  const db = startupFactsDbs.get(facts);
+  return db === undefined ? UNBOUND_STARTUP_FACTS_CONNECTION : boundStartupFactsConnection(db);
+}
+
 export class SqliteSeatStartupFacts implements SeatStartupFacts {
-  constructor(private readonly db: Database.Database) {}
-  readsSameEventsAs(events: RigEventLog): boolean { return events.sharesConnectionWith(this.db); }
+  constructor(private readonly db: Database.Database) {
+    startupFactsDbs.set(this, db);
+  }
   contextPollingCandidates(nodeId?: NodeId): EligibleSession[] {
     const rows = this.db.prepare(`
       SELECT
