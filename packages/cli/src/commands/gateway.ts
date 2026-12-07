@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { formatHumanRefusal, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
@@ -48,15 +48,44 @@ export interface HumanReadinessView {
 
 export type HumanReadinessLookup = (entityId: string) => Promise<HumanReadinessView>;
 
+class GuidedGatewayRefusalError extends Error {
+  constructor(readonly response: { status: number; data: unknown }) {
+    const hint = refusalHintLine(response.data);
+    const msg = formatHumanRefusal(response.data, response.status);
+    super(hint ? `${msg}\n${hint}` : msg);
+    this.name = "GuidedGatewayRefusalError";
+  }
+}
+
+function handleGatewayGuidedRefusal(
+  response: { status: number; data: unknown },
+  json: boolean,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (reportGuidedRedirect(response, json, partial)) return true;
+  if (json && printJsonRefusal(response.data, partial)) {
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  if (!json && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  return false;
+}
+
 export async function daemonHumanReadiness(entityId: string): Promise<HumanReadinessView> {
   try {
     const { DaemonClient } = await import("../client.js");
     const response = await new DaemonClient().get<{ ok?: boolean; readiness?: HumanReadinessView; error?: unknown; message?: unknown }>(
       `/api/gateway/human/${encodeURIComponent(entityId)}/readiness`,
     );
-    if (isGuidedRedirect(response)) {
-      const hint = refusalHintLine(response.data);
-      throw new Error(hint ? `${formatHumanRefusal(response.data, response.status)}\n${hint}` : formatHumanRefusal(response.data, response.status));
+    if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+      throw new GuidedGatewayRefusalError(response);
     }
     if (response.status !== 200) {
       const detail = [response.data?.error, response.data?.message].filter((value) => typeof value === "string").join(": ");
@@ -75,6 +104,7 @@ export async function daemonHumanReadiness(entityId: string): Promise<HumanReadi
     }
     return readiness;
   } catch (error) {
+    if (error instanceof GuidedGatewayRefusalError) throw error;
     return {
       state: "indeterminate",
       configured: null,
@@ -102,7 +132,7 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
       const res = await client.get<Array<{ qitemId?: string; state?: string; summary?: string | null }>>(
         `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${limit}&compact=1`,
       );
-      if (isGuidedRedirect(res)) {
+      if (isGuidedRedirect(res) || refusalHintLine(res.data) !== null) {
         const hint = refusalHintLine(res.data);
         throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
       }
@@ -239,7 +269,16 @@ Example:
       const { listHumans } = await import("@openrig/daemon/gateway-human-registry");
       const res = listHumans(homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
-      const humans = await Promise.all(res.humans.map(async (record) => ({ ...record, deliveryReadiness: await humanReadiness(record.entityId) })));
+      let humans: Array<(typeof res.humans)[number] & { deliveryReadiness: HumanReadinessView }>;
+      try {
+        humans = await Promise.all(res.humans.map(async (record) => ({ ...record, deliveryReadiness: await humanReadiness(record.entityId) })));
+      } catch (err) {
+        if (err instanceof GuidedGatewayRefusalError) {
+          handleGatewayGuidedRefusal(err.response, Boolean(opts.json), { humans: res.humans, ...(res.advisory ? { advisory: res.advisory } : {}) });
+          return;
+        }
+        throw err;
+      }
       if (opts.json) { console.log(JSON.stringify({ ok: true, humans, ...(res.advisory ? { advisory: res.advisory } : {}) })); return; }
       if (res.humans.length === 0) { console.log("no human configured yet — register one: rig gateway human add <entityId> --display-name … --binding … --delivery-class …"); return; }
       for (const h of humans) {
@@ -258,7 +297,17 @@ Example:
       const { showHuman } = await import("@openrig/daemon/gateway-human-registry");
       const res = showHuman(entityId, homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
-      const r = { ...res.record, deliveryReadiness: await humanReadiness(entityId) };
+      let readiness: HumanReadinessView;
+      try {
+        readiness = await humanReadiness(entityId);
+      } catch (err) {
+        if (err instanceof GuidedGatewayRefusalError) {
+          handleGatewayGuidedRefusal(err.response, Boolean(opts.json), { record: res.record });
+          return;
+        }
+        throw err;
+      }
+      const r = { ...res.record, deliveryReadiness: readiness };
       if (opts.json) { console.log(JSON.stringify({ ok: true, record: r })); return; }
       console.log(`${r.entityId} (${r.address}) — "${r.displayName}"`);
       console.log(`  fragment: ${r.fragmentPath}`);

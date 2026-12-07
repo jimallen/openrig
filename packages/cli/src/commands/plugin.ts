@@ -49,7 +49,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { DaemonClient } from "../client.js";
-import { reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -127,6 +127,23 @@ interface AgentReferenceWire {
   kind?: "consumer" | "definition";
 }
 
+function handlePluginGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
+  if (reportGuidedRedirect(response, json)) return true;
+  if (json && printJsonRefusal(response.data)) {
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  if (!json && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  return false;
+}
+
 export function pluginCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("plugin");
   cmd.description("Inspect plugins (read-only)");
@@ -173,7 +190,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         if (opts.source) params.push(`source=${encodeURIComponent(opts.source)}`);
         const path = `/api/plugins${params.length > 0 ? `?${params.join("&")}` : ""}`;
         const res = await client.get<PluginEntryWire[]>(path);
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const entries = res.data ?? [];
 
@@ -212,7 +229,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
       try {
         const client = await getClient();
         const res = await client.get<PluginDetailWire>(`/api/plugins/${encodeURIComponent(id)}`);
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status === 404) {
           throw new Error(`Plugin not found: "${id}"`);
         }
@@ -305,7 +322,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
       try {
         const client = await getClient();
         const res = await client.get<AgentReferenceWire[]>(`/api/plugins/${encodeURIComponent(id)}/used-by`);
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status === 404) throw new Error(`Plugin "${id}" not found`);
         if (res.status !== 200) {
           throw new Error(`Daemon returned HTTP ${res.status}`);

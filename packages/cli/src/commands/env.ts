@@ -1,11 +1,28 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
 const LONG_RUNNING_TIMEOUT_MS = 45_000;
+
+function handleEnvGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
+  if (reportGuidedRedirect(response, json)) return true;
+  if (json && printJsonRefusal(response.data)) {
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  if (!json && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  return false;
+}
 
 export function envCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("env")
@@ -26,7 +43,7 @@ Examples:
 
   async function resolveRigId(client: DaemonClient, rigRef: string, json = false): Promise<string | null> {
     const summaries = await client.get<Array<{ id: string; name: string }> | { error?: string }>("/api/rigs/summary");
-    if (reportGuidedRedirect(summaries, json)) return null;
+    if (handleEnvGuidedRefusal(summaries, json)) return null;
     if (isDaemonResponseError(summaries)) {
       const error = !Array.isArray(summaries.data) ? summaries.data?.error : undefined;
       throw new Error(error ?? `Failed to list rigs (HTTP ${summaries.status})`);
@@ -54,7 +71,7 @@ Examples:
       if (!rigId) return;
 
       const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/env`);
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleEnvGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (isDaemonResponseError(res)) {
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
@@ -118,7 +135,7 @@ Examples:
       const res = await client.get<{ ok: boolean; output?: string; error?: string }>(
         `/api/rigs/${encodeURIComponent(rigId)}/env/logs?${params.toString()}`,
       );
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleEnvGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Failed to get logs (HTTP ${res.status})`);
@@ -150,7 +167,7 @@ Examples:
         { volumes: opts.volumes ?? false },
         { timeoutMs: LONG_RUNNING_TIMEOUT_MS },
       );
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleEnvGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Failed to stop services (HTTP ${res.status})`);

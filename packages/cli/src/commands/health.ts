@@ -21,7 +21,7 @@ import {
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { identityRoutingHint, resolveIdentitySource } from "./whoami.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
@@ -122,6 +122,22 @@ function parseLimit(value: string): number {
   return parsed;
 }
 
+function handleHealthGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
+  if (reportGuidedRedirect(response, json)) return true;
+  if (json && printJsonRefusal(response.data)) {
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  if (!json && !isDaemonResponseError(response) && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    process.exitCode = 1;
+    return true;
+  }
+  return false;
+}
+
 function emitError(error: HealthCliError, json: boolean): void {
   if (json) {
     console.log(JSON.stringify(error));
@@ -220,7 +236,7 @@ async function readSelfSeatId(client: DaemonClient, deps: HealthDeps, json: bool
   else if (source.sessionName) params.set("sessionName", source.sessionName);
   params.set("compact", "1");
   const response = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
-  if (reportGuidedRedirect(response, json)) return null;
+  if (handleHealthGuidedRefusal(response, json)) return null;
   if (response.status === 409) {
     emitError({
       schema: HEALTH_ERROR_SCHEMA,
@@ -400,7 +416,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
       json,
     );
     if (!response) return;
-    if (reportGuidedRedirect(response, json)) return;
+    if (handleHealthGuidedRefusal(response, json)) return;
     if (isDaemonResponseError(response)) {
       emitError(responseError(response.status, response.data), json);
       return;
@@ -422,7 +438,7 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
         json,
       );
       if (!response) return;
-      if (reportGuidedRedirect(response, json)) return;
+      if (handleHealthGuidedRefusal(response, json)) return;
       if (isDaemonResponseError(response)) {
         emitError(responseError(response.status, response.data), json);
         return;
@@ -438,7 +454,14 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     if (!client) return;
     const response = await guardedRequest(() => payload === undefined ? client.get(`/api/health-diagnosis${path}`) : client.post(`/api/health-diagnosis${path}`, { ...(payload as object), actor: parentOpts.actor }, { timeoutMs: transportWakingWriteBudgetMs() }), json, payload === undefined ? undefined : writeRecheck);
     if (!response) return;
-    if (reportGuidedRedirect(response, json)) return;
+    if (handleHealthGuidedRefusal(response, json)) return;
+    if (!json && refusalHintLine(response.data) !== null) {
+      console.error(formatHumanRefusal(response.data, response.status));
+      printRefusalHint(response.data);
+      const code = daemonResponseExitCode(response);
+      process.exitCode = code === 0 ? 1 : code;
+      return;
+    }
     if (isDaemonResponseError(response)) { console.error(JSON.stringify(response.data)); process.exitCode = 1; return; }
     const occurrenceRead = payload === undefined && path !== "/policy" && path !== "/checkpoints";
     if (options.full || json || path === "/policy" || path === "/checkpoints" || path === "/evaluate" || path.endsWith("/notify")) {

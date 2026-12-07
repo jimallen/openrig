@@ -136,7 +136,7 @@ describe("rig health — daemon-backed read-only projection", () => {
     const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
     const result = await run([...args, "--json"], { ...runningDeps(1), clientFactory: () => client });
     expect(result.exitCode).toBe(1);
-    expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ details: body });
+    expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ ok: false, ...body });
   });
   let server: http.Server;
   let port: number;
