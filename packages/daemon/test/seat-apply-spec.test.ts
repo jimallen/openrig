@@ -132,6 +132,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         { field: "env_passthrough", retained: [], spec: NEW_ENV, changed: true },
         { field: "model_overrides", retained: [], spec: [], changed: false },
         { field: "pi.link_operator_models", retained: [], spec: [], changed: false },
+        { field: "pi.skills", retained: [], spec: [], changed: false },
       ]);
       expect(result.effect).toContain("Dry run");
       expect(changes()).toBe(before);
@@ -144,7 +145,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = seat("eztrack", { env: NEW_ENV });
       const result = await apply(s.ref);
       expect(result).toMatchObject({ ok: true, dryRun: true, changed: false, envAdded: [], envRemoved: [] });
-      expect(result.ok && result.fields.map((f) => f.changed)).toEqual([false, false, false]);
+      expect(result.ok && result.fields.map((f) => f.changed)).toEqual([false, false, false, false]);
     });
 
     it("shows model overrides by provider/model with their window, and a changed window as a change", async () => {
@@ -219,7 +220,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const other = seat("openrig", { env: ["OLD_NAME"] });
       // columns a wrong UPDATE could clobber alongside the three: give them values first
       db.prepare("UPDATE nodes SET effort = 'high', model = 'provider/model', role = 'ops', label = 'Ops seat' WHERE id IN (?, ?)").run(s.node.id, other.node.id);
-      const strip = (r: Record<string, unknown>) => { const { env_passthrough, model_overrides, pi_link_operator_models, ...rest } = r; void env_passthrough; void model_overrides; void pi_link_operator_models; return rest; };
+      const strip = (r: Record<string, unknown>) => { const { env_passthrough, model_overrides, pi_link_operator_models, pi_skills, ...rest } = r; void env_passthrough; void model_overrides; void pi_link_operator_models; void pi_skills; return rest; };
       const nodeBefore = strip(row(s.node.id));
       const otherBefore = row(other.node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id);
@@ -598,7 +599,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       writeSpec(envLines(NEW_ENV));
       const pi = seat("alpha");
       const piDry = await apply(pi.ref);
-      expect(piDry.ok && piDry.fields.map((f) => f.field)).toEqual(["env_passthrough", "model_overrides", "pi.link_operator_models"]);
+      expect(piDry.ok && piDry.fields.map((f) => f.field)).toEqual(["env_passthrough", "model_overrides", "pi.link_operator_models", "pi.skills"]);
       writeSpec(rcLine, "claude-code");
       const cc = claudeSeat("beta");
       const ccDry = await apply(cc.ref);

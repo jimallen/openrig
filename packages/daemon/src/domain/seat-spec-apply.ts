@@ -8,6 +8,7 @@
 // file and no database (the service does), and it prints no environment VALUE: an env_passthrough entry is a variable NAME,
 // and nothing here ever holds a value.
 import type { Runtime } from "./runtime.js";
+import type { PiSkillOverride } from "./pi-skills.js";
 import type { RigSpecPodMember } from "./types.js";
 
 /** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */
@@ -30,9 +31,10 @@ export interface RetainedPiFields {
   envPassthrough: string[];
   modelOverrides: ModelOverrides | undefined;
   piLinkOperatorModels: boolean;
+  piSkills?: readonly PiSkillOverride[];
 }
 
-export type PiRetainedFieldName = "env_passthrough" | "model_overrides" | "pi.link_operator_models";
+export type PiRetainedFieldName = "env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills";
 export type ClaudeRetainedFieldName = "remote_control" | "ask_in_modal" | "code_mode";
 export type RetainedFieldName = PiRetainedFieldName | ClaudeRetainedFieldName;
 
@@ -46,11 +48,12 @@ export interface RetainedFieldDiff {
 }
 
 /** The three fields as the spec member says them: an absent field is "none", which clears the retained one. */
-export function specRetainedFields(member: Pick<RigSpecPodMember, "envPassthrough" | "modelOverrides" | "piLinkOperatorModels">): RetainedPiFields {
+export function specRetainedFields(member: Pick<RigSpecPodMember, "envPassthrough" | "modelOverrides" | "piLinkOperatorModels" | "piSkills">): RetainedPiFields {
   return {
     envPassthrough: [...(member.envPassthrough ?? [])],
     modelOverrides: member.modelOverrides,
     piLinkOperatorModels: member.piLinkOperatorModels === true,
+    ...(member.piSkills && member.piSkills.length > 0 ? { piSkills: [...member.piSkills] } : {}),
   };
 }
 
@@ -66,12 +69,13 @@ export function diffRetainedPiFields(retained: RetainedPiFields, spec: RetainedP
   const env = (r: RetainedPiFields) => [...r.envPassthrough];
   const models = (r: RetainedPiFields) => describeModelOverrides(r.modelOverrides);
   const link = (r: RetainedPiFields) => (r.piLinkOperatorModels ? ["true"] : []);
+  const skills = (r: RetainedPiFields) => [...(r.piSkills ?? [])];
   const row = (field: RetainedFieldName, read: (r: RetainedPiFields) => string[]): RetainedFieldDiff => {
     const a = read(retained);
     const b = read(spec);
     return { field, retained: a, spec: b, changed: JSON.stringify(a) !== JSON.stringify(b) };
   };
-  return [row("env_passthrough", env), row("model_overrides", models), row("pi.link_operator_models", link)];
+  return [row("env_passthrough", env), row("model_overrides", models), row("pi.link_operator_models", link), row("pi.skills", skills)];
 }
 
 /** The names the apply adds to and removes from env_passthrough, for the audit line. */

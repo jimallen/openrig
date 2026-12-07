@@ -51,6 +51,7 @@ import {
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, type ChargeProvenance } from "./pi-openrouter-charge.js";
 import { interpretChargesReply, interpretUsageFactsReply } from "./pi-runner.js";
 import { buildPiTuiChildPlan, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
+import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
 import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
 
@@ -69,6 +70,7 @@ export interface PiTuiRunnerArgs {
   modelOverrides?: PiModelOverrides;
   operatorLoginDir?: string;
   linkOperatorModels?: boolean;
+  piSkills?: readonly PiSkillOverride[];
   assetsDir?: string;
 }
 
@@ -96,6 +98,15 @@ export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
       case "--assets-dir": args.assetsDir = next(); break;
       case "--operator-login-dir": args.operatorLoginDir = next(); break;
       case "--link-operator-models": args.linkOperatorModels = true; break;
+      case "--skills": {
+        let parsed: unknown;
+        try { parsed = JSON.parse(next()); } catch { throw new Error("--skills must be valid JSON"); }
+        const errs = piSkillsErrors(parsed);
+        if (errs.length > 0) throw new Error(`--skills: ${errs.join("; ")}`);
+        const normalized = normalizePiSkills(parsed);
+        if (normalized) args.piSkills = normalized;
+        break;
+      }
       case "--env-pass": {
         const names = next().split(",").map((s) => s.trim()).filter(Boolean);
         if (names.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`--env-pass exceeds ${PI_ENV_PASSTHROUGH_MAX} entries`);
@@ -621,6 +632,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     modelOverrides: args.modelOverrides,
     operatorLoginDir: args.operatorLoginDir,
     linkOperatorModels: args.linkOperatorModels,
+    piSkills: args.piSkills,
   });
   if (!prepared.ok) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${prepared.error}`));

@@ -36,8 +36,9 @@ import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
   piSidecarAlive, PI_SIDECAR_ALIVE_WINDOW_MS,
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
-  type PiModelOverrides,
+  type PiModelOverrides, type PiSkillOverride,
 } from "./pi-runner-protocol.js";
+import { applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { shellQuote } from "./shell-quote.js";
@@ -92,6 +93,10 @@ export interface PiRuntimeAdapterDeps {
   operatorLoginDirFor?: () => string | undefined;
   /** OF-279: the seat's `pi.link_operator_models`, by session name, read at each launch; absent = false. */
   linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
+  /** workspaces-sgwi: the seat's `pi.skills` override list, by session name, read at provisioning and launch; absent = settings.json untouched. */
+  piSkillsFor?: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
+  /** Test seam for settings.json reconciliation I/O (defaults to realPiSettingsFs). */
+  piSettingsFs?: PiSettingsFs;
   /** The clock `sendReadiness` judges the sidecar's alive tick against (tests inject; defaults to the wall clock). */
   now?: () => Date;
   /** HarnessTax 3B-tui: "tui" launches interactive `pi` directly in the pane (with openrig-tui-bridge.mjs);
@@ -121,6 +126,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private modelOverridesFor: (sessionName: SessionName) => PiModelOverrides | undefined;
   private operatorLoginDirFor: () => string | undefined;
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
+  private piSkillsFor: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
+  private piSettingsFs?: PiSettingsFs;
   private now: () => Date;
   private launchMode: PiLaunchMode;
   private tuiAssetsDir?: string;
@@ -138,6 +145,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     this.modelOverridesFor = deps.modelOverridesFor ?? (() => undefined);
     this.operatorLoginDirFor = deps.operatorLoginDirFor ?? (() => undefined);
     this.linkOperatorModelsFor = deps.linkOperatorModelsFor ?? (() => false);
+    this.piSkillsFor = deps.piSkillsFor ?? (() => undefined);
+    this.piSettingsFs = deps.piSettingsFs;
     this.tmux = deps.tmux;
     this.seatLaunchEnvironment = deps.seatLaunchEnvironment;
     this.fs = deps.fsOps;
@@ -209,6 +218,25 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         }
       } catch (err) {
         failed.push({ effectiveId: entry.effectiveId, error: (err as Error).message });
+      }
+    }
+
+    // workspaces-sgwi: reconcile declared `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
+    // at Pi seat provisioning; when absent, settings.json is left untouched.
+    if (this.runtime === "pi" && binding.tmuxSession) {
+      const skills = this.piSkillsFor(binding.tmuxSession);
+      if (skills !== undefined) {
+        const { agentDir } = piSeatPaths(this.stateRoot, binding.tmuxSession);
+        this.fs.mkdirp(agentDir);
+        const applied = applyPiSkillsSettings({
+          stateRoot: this.stateRoot,
+          agentDir,
+          skills,
+          fsOps: this.piSettingsFs,
+        });
+        if (!applied.ok) {
+          failed.push({ effectiveId: "pi.skills", error: applied.error });
+        }
       }
     }
 
@@ -328,6 +356,19 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
+    // workspaces-sgwi: reconcile `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
+    // at launch as well as provisioning; when absent, settings.json is untouched.
+    const piSkills = this.runtime === "pi" ? this.piSkillsFor(sessionName) : undefined;
+    if (piSkills !== undefined) {
+      const applied = applyPiSkillsSettings({
+        stateRoot: this.stateRoot,
+        agentDir: paths.agentDir,
+        skills: piSkills,
+        fsOps: this.piSettingsFs,
+      });
+      if (!applied.ok) return { ok: false, error: `pi.skills: ${applied.error}` };
+    }
+
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a
     // prior runner instance with a pending record BEFORE the command is typed,
     // and only trust sidecar states stamped with THIS attempt's launchId.
@@ -363,6 +404,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       modelOverrides: this.runtime === "pi" ? this.modelOverridesFor(sessionName) : undefined,
       operatorLoginDir: this.runtime === "pi" ? this.operatorLoginDirFor() : undefined,
       linkOperatorModels: this.runtime === "pi" ? this.linkOperatorModelsFor(sessionName) : false,
+      piSkills,
     });
     if (useTui && this.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.tuiAssetsDir)}`;

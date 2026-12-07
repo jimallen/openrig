@@ -20,6 +20,22 @@ import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS } from "../domai
 import nodePath from "node:path";
 import { SEAT_GATE_VERSION } from "./seat-gate-marker.js";
 import { shellQuote } from "./shell-quote.js";
+import {
+  PI_SKILLS_MAX,
+  PI_SKILL_ENTRY_MAX_BYTES,
+  piSkillOverrideRefusal,
+  piSkillsErrors,
+  normalizePiSkills,
+  type PiSkillOverride,
+} from "../domain/pi-skills.js";
+export {
+  PI_SKILLS_MAX,
+  PI_SKILL_ENTRY_MAX_BYTES,
+  piSkillOverrideRefusal,
+  piSkillsErrors,
+  normalizePiSkills,
+  type PiSkillOverride,
+};
 export type RunnerRuntime = "pi";
 
 // ── Seat state layout ────────────────────────────────────────────────────────
@@ -311,6 +327,8 @@ export interface PiRunnerLaunchOpts {
   operatorLoginDir?: string;
   /** OF-279: Pi only. The member's `pi.link_operator_models`: the runner also links models.json to <operatorLoginDir>/models.json. */
   linkOperatorModels?: boolean;
+  /** workspaces-sgwi: Pi only. The member's `pi.skills`: the runner reconciles "skills" into agent/settings.json. */
+  piSkills?: readonly PiSkillOverride[];
   /** Session file path or id to fork from via CLI --fork (FR-6). */
   forkRef?: string;
   /** Launch-attempt scope stamped into every runner sidecar write. */
@@ -349,6 +367,8 @@ export function buildPiRunnerCommand(opts: PiRunnerLaunchOpts): string {
   const operatorLoginDir = opts.operatorLoginDir?.trim();
   if (operatorLoginDir) parts.push("--operator-login-dir", shellQuote(operatorLoginDir));
   if (opts.linkOperatorModels) parts.push("--link-operator-models");
+  const skills = opts.piSkills === undefined ? null : normalizePiSkills(opts.piSkills);
+  if ((opts.runtime ?? "pi") === "pi" && skills) parts.push("--skills", shellQuote(JSON.stringify(skills)));
   return parts.join(" ");
 }
 

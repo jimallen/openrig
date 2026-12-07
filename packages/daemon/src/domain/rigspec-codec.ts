@@ -187,7 +187,12 @@ export class RigSpecCodec {
         if (m.claudeConfigDir) member["claude_config_dir"] = m.claudeConfigDir;
         if (m.envPassthrough && m.envPassthrough.length > 0) member["env_passthrough"] = [...m.envPassthrough];
         if (m.modelOverrides) member["model_overrides"] = JSON.parse(JSON.stringify(m.modelOverrides));
-        if (m.piLinkOperatorModels) member["pi"] = { link_operator_models: true };
+        if (m.piLinkOperatorModels || (m.piSkills && m.piSkills.length > 0)) {
+          const piBlock: Record<string, unknown> = {};
+          if (m.piLinkOperatorModels) piBlock["link_operator_models"] = true;
+          if (m.piSkills && m.piSkills.length > 0) piBlock["skills"] = [...m.piSkills];
+          member["pi"] = piBlock;
+        }
         // OPR.0.4.6.FAC1: role round-trips through spec serialization.
         if (m.role) member["role"] = m.role;
         // OPR.0.4.8.3 Seam B: per-seat permission_policy ref round-trips through spec serialization.

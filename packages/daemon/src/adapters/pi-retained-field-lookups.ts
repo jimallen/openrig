@@ -6,6 +6,7 @@
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { PiModelOverrides } from "./pi-runner-protocol.js";
+import type { PiSkillOverride } from "../domain/pi-skills.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
@@ -16,6 +17,8 @@ export interface PiRetainedFieldLookups {
   modelOverridesFor(sessionName: SessionName): PiModelOverrides | undefined;
   /** OF-279: the member's pi.link_operator_models. */
   linkOperatorModelsFor(sessionName: SessionName): boolean;
+  /** workspaces-sgwi: the member's pi.skills override list. */
+  piSkillsFor(sessionName: SessionName): readonly PiSkillOverride[] | undefined;
 }
 
 export function piRetainedFieldLookups(db: Database.Database, rigRepo: RigRepository): PiRetainedFieldLookups {
@@ -24,5 +27,6 @@ export function piRetainedFieldLookups(db: Database.Database, rigRepo: RigReposi
     envPassthroughFor: (sessionName) => { const row = nodeOf(sessionName); return row ? rigRepo.getNodeEnvPassthrough(row.nodeId) : []; },
     modelOverridesFor: (sessionName) => { const row = nodeOf(sessionName); return row ? rigRepo.getNodeModelOverrides(row.nodeId) : undefined; },
     linkOperatorModelsFor: (sessionName) => { const row = nodeOf(sessionName); return row ? rigRepo.getNodeLinkOperatorModels(row.nodeId) : false; },
+    piSkillsFor: (sessionName) => { const row = nodeOf(sessionName); return row ? rigRepo.getNodePiSkills(row.nodeId) : undefined; },
   };
 }

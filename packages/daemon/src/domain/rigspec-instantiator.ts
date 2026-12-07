@@ -1371,7 +1371,8 @@ export class PodRigInstantiator {
       || !retainedClaudeConfigDirAgrees(member.claudeConfigDir, node.claudeConfigDir, this.deps.host.environment())
       || JSON.stringify(member.envPassthrough ?? []) !== JSON.stringify(this.deps.rigRepo.getNodeEnvPassthrough(node.id))
       || JSON.stringify(member.modelOverrides ?? null) !== JSON.stringify(this.deps.rigRepo.getNodeModelOverrides(node.id) ?? null)
-      || (member.piLinkOperatorModels === true) !== this.deps.rigRepo.getNodeLinkOperatorModels(node.id)) return refuse("Member source disagrees with the retained seat identity or policy.");
+      || (member.piLinkOperatorModels === true) !== this.deps.rigRepo.getNodeLinkOperatorModels(node.id)
+      || JSON.stringify(member.piSkills ?? null) !== JSON.stringify(this.deps.rigRepo.getNodePiSkills(node.id) ?? null)) return refuse("Member source disagrees with the retained seat identity or policy.");
     const resolved = resolveAgentRef(member.agentRef, rigRoot, this.deps.fsOps);
     if (!resolved.ok) return refuse(agentRefFailureMessage(resolved));
     if (!node.resolvedSpecHash || resolved.resolved.hash !== node.resolvedSpecHash) return refuse("Agent source hash differs from the failed first start.");
@@ -1686,6 +1687,7 @@ export class PodRigInstantiator {
             envPassthrough: member.envPassthrough,
             modelOverrides: member.modelOverrides,
             piLinkOperatorModels: member.piLinkOperatorModels,
+            piSkills: member.piSkills,
             codexConfigProfile: member.codexConfigProfile,
             // OPR.0.4.8.3 Seam B: bootstrap inline addNode is the FOURTH node-creation
             // site (see the role wire note above) — same member-ref persistence as
@@ -2051,6 +2053,7 @@ export class PodRigInstantiator {
       envPassthrough: input.member.envPassthrough,
       modelOverrides: input.member.modelOverrides,
       piLinkOperatorModels: input.member.piLinkOperatorModels,
+      piSkills: input.member.piSkills,
       codexConfigProfile: input.member.codexConfigProfile,
       // OPR.0.4.8.3 Seam B: the member's OWN raw ref persists on the node (like role);
       // rig-level lives on the rig row; precedence applies at RESOLUTION, not storage.

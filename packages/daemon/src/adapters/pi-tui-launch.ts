@@ -23,6 +23,8 @@ import {
 } from "./pi-runner-protocol.js";
 import { resolvePiExtensions } from "../domain/pi-extension-policy.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
+import { applyPiSkillsSettings } from "./pi-settings.js";
+import type { PiSkillOverride } from "../domain/pi-skills.js";
 import { linkPiOperatorLogin, piSeatCredentialRefusal } from "./pi-operator-login.js";
 
 export function piAssetsDir(fromDir = import.meta.dirname): string {
@@ -147,6 +149,7 @@ export function preparePiTuiSeatAgentDir(opts: {
   modelOverrides?: PiModelOverrides;
   operatorLoginDir?: string;
   linkOperatorModels?: boolean;
+  piSkills?: readonly PiSkillOverride[];
 }): { ok: true } | { ok: false; error: string } {
   const paths = piSeatPaths(opts.stateRoot, opts.sessionName);
   if (opts.linkOperatorModels && opts.modelOverrides !== undefined) {
@@ -170,6 +173,14 @@ export function preparePiTuiSeatAgentDir(opts: {
       stateRoot: opts.stateRoot,
       agentDir: paths.agentDir,
       overrides: opts.modelOverrides,
+    });
+    if (!applied.ok) return { ok: false, error: applied.error };
+  }
+  if (opts.piSkills !== undefined) {
+    const applied = applyPiSkillsSettings({
+      stateRoot: opts.stateRoot,
+      agentDir: paths.agentDir,
+      skills: opts.piSkills,
     });
     if (!applied.ok) return { ok: false, error: applied.error };
   }

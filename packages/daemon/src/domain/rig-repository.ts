@@ -8,6 +8,7 @@ import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourc
 import type { ResolvedSeatSpec, RigRepositoryRecords } from "./rig-repository-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
+import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
@@ -75,6 +76,8 @@ export interface NodeOptions {
   modelOverrides?: PiModelOverrides;
   /** A Pi seat's `pi.link_operator_models` (OF-279): persisted as nodes.pi_link_operator_models (1; NULL = not declared). */
   piLinkOperatorModels?: boolean;
+  /** A Pi seat's `pi.skills` (workspaces-sgwi): persisted as nodes.pi_skills (JSON array; NULL = not declared). */
+  piSkills?: readonly PiSkillOverride[];
   codexConfigProfile?: string;
   /** OPR.0.4.8.3 Seam B: per-seat permission_policy REF (builtin:<name> or spec-relative path). */
   permissionPolicy?: string;
@@ -346,6 +349,13 @@ export class RigRepository {
       this.records.storeLinkOperatorModels(id);
     }
 
+    if (opts?.piSkills !== undefined) {
+      const normalized = normalizePiSkills(opts.piSkills);
+      if (!normalized) throw new Error(`pi.skills is not valid: ${piSkillsErrors(opts.piSkills).join("; ")}`);
+      if (!this.records.canStore("piSkills")) throw new Error("nodes.pi_skills is missing (migration 147 has not run); pi.skills cannot be stored");
+      this.records.storePiSkills(id, normalized);
+    }
+
     return this.records.nodeById(id);
   }
 
@@ -381,6 +391,17 @@ export class RigRepository {
     return true;
   }
 
+  /** A Pi seat's stored `pi.skills` override list (workspaces-sgwi), or undefined when absent. Fails loud on a damaged row. */
+  getNodePiSkills(nodeId: NodeId): readonly PiSkillOverride[] | undefined {
+    if (!this.records.canStore("piSkills")) return undefined;
+    const stored = this.records.storedPiSkills(nodeId);
+    if (stored.kind === "absent") return undefined;
+    if (stored.kind === "undecodable") throw new Error(`nodes.pi_skills for node ${nodeId} is not JSON; repair the row or re-declare pi.skills`);
+    const normalized = normalizePiSkills(stored.value);
+    if (!normalized) throw new Error(`nodes.pi_skills for node ${nodeId} is not valid (${piSkillsErrors(stored.value).join("; ")}); repair the row or re-declare pi.skills`);
+    return normalized;
+  }
+
   /** A Pi seat's extra environment names, as its launch passes them to the runner. Fails closed: a missing
    *  column, a NULL, or anything that is not a JSON array of names reads as none (the baseline only), and an
    *  individual name the runner would refuse is left out. Names only; values come from the seat pane at launch. */
@@ -411,7 +432,10 @@ export class RigRepository {
     if (fields.envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
     const overrides = fields.modelOverrides === undefined ? null : normalizePiModelOverrides(fields.modelOverrides);
     if (fields.modelOverrides !== undefined && !overrides) throw new Error(`model_overrides is not valid: ${piModelOverridesErrors(fields.modelOverrides).join("; ")}`);
-    return this.records.writePiRetainedFields(nodeId, { envPassthrough: fields.envPassthrough, modelOverrides: overrides, piLinkOperatorModels: fields.piLinkOperatorModels });
+    const piSkills = fields.piSkills === undefined ? null : normalizePiSkills(fields.piSkills);
+    if (fields.piSkills !== undefined && !piSkills) throw new Error(`pi.skills is not valid: ${piSkillsErrors(fields.piSkills).join("; ")}`);
+    if (piSkills !== null && !this.records.canStore("piSkills")) throw new Error("nodes.pi_skills is missing (migration 147 has not run); pi.skills cannot be stored");
+    return this.records.writePiRetainedFields(nodeId, { envPassthrough: fields.envPassthrough, modelOverrides: overrides, piLinkOperatorModels: fields.piLinkOperatorModels, piSkills });
   }
 
   setNodeEffort(nodeId: NodeId, effort: string): boolean {

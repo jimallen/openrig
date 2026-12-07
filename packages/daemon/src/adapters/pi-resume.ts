@@ -21,7 +21,9 @@ import { piTrust } from "./yolo-mode.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, type RunnerRuntime,
   type PiModelOverrides,
+  type PiSkillOverride,
 } from "./pi-runner-protocol.js";
+import { applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
@@ -59,6 +61,10 @@ interface PiResumeOptions {
   operatorLoginDirFor?: () => string | undefined;
   /** OF-279: the seat's `pi.link_operator_models`, by session name, read at each resume; absent = false. */
   linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
+  /** workspaces-sgwi: the seat's `pi.skills`, by session name, read at each resume; absent = settings.json untouched. */
+  piSkillsFor?: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
+  /** Test seam for settings.json reconciliation I/O. */
+  piSettingsFs?: PiSettingsFs;
   /** HarnessTax 3B-tui: launch interactive Pi TUI on resume ("tui") or legacy runner ("rpc"). */
   launchMode?: PiLaunchMode;
   /** Test seam for interactive TUI extension discovery. */
@@ -119,6 +125,17 @@ export class PiResumeAdapter implements PiSeatResume {
       }
     }
 
+    const piSkills = this.runtime === "pi" ? this.options.piSkillsFor?.(tmuxSessionName) : undefined;
+    if (piSkills !== undefined) {
+      const applied = applyPiSkillsSettings({
+        stateRoot: this.paths.stateRoot,
+        agentDir: seat.agentDir,
+        skills: piSkills,
+        fsOps: this.options.piSettingsFs,
+      });
+      if (!applied.ok) return { ok: false, code: "resume_failed", message: `pi.skills: ${applied.error}` };
+    }
+
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a
     // prior runner instance BEFORE typing the command; verifyResume trusts
     // only states stamped with THIS attempt's launchId. The prior record is
@@ -154,6 +171,7 @@ export class PiResumeAdapter implements PiSeatResume {
       modelOverrides: this.runtime === "pi" ? this.options.modelOverridesFor?.(tmuxSessionName) : undefined,
       operatorLoginDir: this.runtime === "pi" ? this.options.operatorLoginDirFor?.() : undefined,
       linkOperatorModels: this.runtime === "pi" ? (this.options.linkOperatorModelsFor?.(tmuxSessionName) ?? false) : false,
+      piSkills,
     });
     if (useTui && this.options.tuiAssetsDir) {
       cmd = `${cmd} --assets-dir ${shellQuote(this.options.tuiAssetsDir)}`;

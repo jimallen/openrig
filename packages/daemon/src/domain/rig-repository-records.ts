@@ -5,6 +5,7 @@ import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourc
 import type { Snapshot } from "./snapshot-repository.js";
 import type { RigArchiveFilter, NodeOptions } from "./rig-repository.js";
 import type { PiModelOverrides } from "./runner-vocabulary.js";
+import type { PiSkillOverride } from "./pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -23,7 +24,7 @@ export interface ResolvedSeatSpec {
  *  already chosen. */
 /** A seat declaration the store must hold rather than silently skip, in the domain's words (workspaces-yn3o.2). */
 export type StorableSeatDeclaration =
-  | "askInModal" | "codeMode" | "taskRef" | "claudeConfigDir" | "envPassthrough" | "modelOverrides" | "linkOperatorModels" | "remoteControl";
+  | "askInModal" | "codeMode" | "taskRef" | "claudeConfigDir" | "envPassthrough" | "modelOverrides" | "linkOperatorModels" | "piSkills" | "remoteControl";
 
 /** A JSON-valued declaration as stored: none (no row, nothing stored), a stored value that does not decode, or the decoded value. */
 export type StoredJson = { readonly kind: "absent" } | { readonly kind: "undecodable" } | { readonly kind: "decoded"; readonly value: unknown };
@@ -71,16 +72,19 @@ export interface RigRepositoryRecords {
   storeEnvPassthrough(id: NodeId, envPassthrough: string[]): void;
   storeModelOverrides(id: NodeId, normalized: PiModelOverrides): void;
   storeLinkOperatorModels(id: NodeId): void;
+  storePiSkills(id: NodeId, skills: readonly PiSkillOverride[]): void;
   /** The node as stored. */
   nodeById(id: NodeId): Node;
   /** A node's stored model overrides, decoded; the repository judges the value. */
   storedModelOverrides(nodeId: NodeId): StoredJson;
   /** A node's stored pi.link_operator_models declaration. */
   storedLinkOperatorModels(nodeId: NodeId): StoredFlag;
+  /** A node's stored pi.skills declaration, decoded; the repository judges the value. */
+  storedPiSkills(nodeId: NodeId): StoredJson;
   /** A node's stored env_passthrough names, decoded; the repository judges the value. */
   storedEnvPassthrough(nodeId: NodeId): StoredJson;
-  /** Rewrites a Pi seat's three retained fields, already validated, in one write; false when no row matched. */
-  writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean }): boolean;
+  /** Rewrites a Pi seat's retained fields, already validated, in one write; false when no row matched. */
+  writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean; piSkills?: readonly PiSkillOverride[] | null }): boolean;
   /** Rewrites a Claude Code seat's three retained declarations in one write; false when no row matched. */
   writeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean;
   /** Stores an edge under an id the repository minted and returns it as stored. */

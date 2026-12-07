@@ -6,6 +6,7 @@ import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
+import type { PiSkillOverride } from "./pi-skills.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";
@@ -199,7 +200,7 @@ export type RigEvent =
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a
   // Claude Code seat's remote_control, ask_in_modal and code_mode). Names only: never an environment value. `fields` are the ones that changed;
   // envAdded and envRemoved are empty for a Claude Code seat.
-  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
       // agent_ref / profile realigned to the spec member, old -> new (present only when one changed). A ref is a path, never a secret.
       identity?: Array<{ field: "agent_ref" | "profile"; from: string | null; to: string | null }>;
       // A surge seat (<member><N>): the spec member it was read from. Its own per-seat fields are not rewritten.
@@ -950,6 +951,9 @@ export interface RigSpecPodMember {
   /** A Pi seat's `pi: { link_operator_models: true }` (OF-279): the runner links the seat's models.json to the operator's at
    *  every launch. Only `true` is ever held (false and absent are the same). Pi only; never beside `modelOverrides`. */
   piLinkOperatorModels?: boolean;
+  /** A Pi seat's `pi: { skills: ["!skills/**", "+skills/..."] }` (workspaces-sgwi): Pi native skill override entries,
+   *  reconciled into `<stateRoot>/<seat>/agent/settings.json` at provisioning and launch. Absent = settings.json untouched. */
+  piSkills?: readonly PiSkillOverride[];
   /**
    * OPR.0.4.6.FAC1: optional seat-side role declaration (writes the
    * existing `nodes.role` column via createMemberNode → addNode). The

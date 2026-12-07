@@ -43,6 +43,8 @@ import {
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
+import { applyPiSkillsSettings } from "./pi-settings.js";
+import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { resolvePiExtensions, type PiExtensionSpec } from "../domain/pi-extension-policy.js";
 import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js";
@@ -1078,6 +1080,8 @@ interface RunnerArgs {
   operatorLoginDir?: string;
   /** OF-279: Pi only. The member's `pi.link_operator_models`: models.json is linked to <operatorLoginDir>/models.json too. */
   linkOperatorModels?: boolean;
+  /** workspaces-sgwi: Pi only. The seat's `pi.skills` override list, reconciled into agent/settings.json. */
+  piSkills?: readonly PiSkillOverride[];
 }
 
 /** OF-87: the pane editor for the Pi and OMP runners. A Ctrl-C byte inside a bracketed paste is pasted text, so one
@@ -1196,6 +1200,15 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
         break;
       }
       case "--link-operator-models": args.linkOperatorModels = true; break;
+      case "--skills": {
+        let parsed: unknown;
+        try { parsed = JSON.parse(next()); } catch { throw new Error("--skills is not JSON"); }
+        const errors = piSkillsErrors(parsed);
+        if (errors.length > 0) throw new Error(`--skills: ${errors.join("; ")}`);
+        const normalized = normalizePiSkills(parsed);
+        if (normalized) args.piSkills = normalized;
+        break;
+      }
       case "--approve": args.trust = "approve"; break;
       case "--no-approve": args.trust = "no-approve"; break;
       default: throw new Error(`unknown flag: ${flag}`);
@@ -1446,6 +1459,10 @@ export function main(argv = process.argv.slice(2)): Promise<void> {
     } catch { /* the pane ERROR marker still fails readiness */ }
     process.exitCode = 78;
   };
+  if (runtime === "pi" && args.piSkills !== undefined) {
+    const applied = applyPiSkillsSettings({ stateRoot: args.stateRoot, agentDir: paths.agentDir, skills: args.piSkills });
+    if (!applied.ok) { refuseLaunch(`pi.skills: ${applied.error}`); return Promise.resolve(); }
+  }
   if (runtime === "pi") {
     const linked = linkPiOperatorLogin({ stateRoot: args.stateRoot, agentDir: paths.agentDir, sessionName: args.sessionName, operatorDir: args.operatorLoginDir, linkModels: args.linkOperatorModels === true });
     if (!linked.ok) { refuseLaunch(`operator login: ${linked.error}`); return Promise.resolve(); }

@@ -120,7 +120,7 @@ export function agentDirRefusal(io: Pick<PiModelOverridesFs, "lstat" | "realpath
 }
 
 /** An integer literal outside the safe range anywhere in the text (outside strings). JSON.parse would round it. */
-function hasUnsafeInteger(text: string): boolean {
+export function hasUnsafeInteger(text: string): boolean {
   for (const m of text.matchAll(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
     const token = m[0];
     if (token[0] === '"' || /[.eE]/.test(token)) continue;

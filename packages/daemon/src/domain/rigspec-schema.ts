@@ -1,6 +1,7 @@
 import { SHIPPED_CULTURE_PREFIX, shippedCultureShapeProblem } from "./culture-file-ref.js";
 import { relaunchCheckSettingsFrom } from "./relaunch-checks.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides } from "./runner-vocabulary.js";
+import { piSkillsErrors, normalizePiSkills } from "./pi-skills.js";
 import { claudeConfigDirShapeError } from "./provider/claude/claude-config-dir.js";
 import type {
   LegacyRigSpec,
@@ -597,24 +598,30 @@ export function validatePiRetainedMemberFields(member: Record<string, unknown>, 
       for (const problem of piModelOverridesErrors(member["model_overrides"])) errors.push(`${prefix}.model_overrides: ${problem}`);
     }
   }
-  // OF-279: `pi: { link_operator_models: true }` makes the Pi runner link the seat's models.json to the operator's at every launch
-  // (the host setting pi.operator_login_dir names where). Pi only; one known key, a boolean; and never beside model_overrides,
-  // which writes into the seat's own models.json (a link would make that a write into the operator's file, and the override
-  // path must never quietly turn off), so a member that declares both is refused here.
+  // OF-279 & workspaces-sgwi: `pi: { link_operator_models?: boolean, skills?: string[] }`. Pi only; `link_operator_models`
+  // makes the Pi runner link models.json to the operator's at launch (never beside model_overrides); `skills` is a list of
+  // Pi 1.8.0 native skill override entries (!glob, +path, -path) reconciled into agent/settings.json at provisioning & launch.
   if (member["pi"] !== undefined) {
     const pi = member["pi"];
     if (member["runtime"] !== "pi") {
       errors.push(`${prefix}.pi: only valid when runtime is "pi"`);
     } else if (typeof pi !== "object" || pi === null || Array.isArray(pi)) {
-      errors.push(`${prefix}.pi: must be a mapping (for example { link_operator_models: true })`);
+      errors.push(`${prefix}.pi: must be a mapping (for example { link_operator_models: true, skills: ["!skills/**"] })`);
     } else {
       for (const key of Object.keys(pi)) {
-        if (key !== "link_operator_models") errors.push(`${prefix}.pi: unknown key ${JSON.stringify(key)} (only link_operator_models is accepted)`);
+        if (key !== "link_operator_models" && key !== "skills") {
+          errors.push(`${prefix}.pi: unknown key ${JSON.stringify(key)} (only link_operator_models and skills are accepted)`);
+        }
       }
-      const link = (pi as Record<string, unknown>)["link_operator_models"];
+      const piObj = pi as Record<string, unknown>;
+      const link = piObj["link_operator_models"];
       if (link !== undefined && typeof link !== "boolean") errors.push(`${prefix}.pi.link_operator_models: must be true or false`);
       else if (link === true && member["model_overrides"] !== undefined) {
         errors.push(`${prefix}: pi.link_operator_models and model_overrides conflict: a linked models.json is the operator's file and model_overrides are written into the seat's own, so the override would never apply or would edit the operator's file. Use one or the other.`);
+      }
+      const skills = piObj["skills"];
+      if (skills !== undefined) {
+        for (const problem of piSkillsErrors(skills)) errors.push(`${prefix}.pi.skills: ${problem}`);
       }
     }
   }
@@ -1468,6 +1475,7 @@ function normalizePod(raw: Record<string, unknown>): RigSpecPod {
     modelOverrides: normalizePiModelOverrides(m["model_overrides"]) ?? undefined,
     // Only a validated `true` survives; false/absent normalize to undefined (nothing is linked).
     piLinkOperatorModels: typeof m["pi"] === "object" && m["pi"] !== null && (m["pi"] as Record<string, unknown>)["link_operator_models"] === true ? true : undefined,
+    piSkills: typeof m["pi"] === "object" && m["pi"] !== null ? (normalizePiSkills((m["pi"] as Record<string, unknown>)["skills"]) ?? undefined) : undefined,
     role: m["role"] as string | undefined,
     permissionPolicy: m["permission_policy"] as string | undefined,
     cwd: m["cwd"] as string,

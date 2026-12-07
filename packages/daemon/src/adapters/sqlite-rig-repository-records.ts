@@ -13,6 +13,7 @@ import type { SessionName } from "../domain/session-name.js";
 import type { ClaudeRetainedFields } from "../domain/seat/seat-writer.js";
 import type { TaskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { PiModelOverrides } from "../domain/runner-vocabulary.js";
+import type { PiSkillOverride } from "../domain/pi-skills.js";
 import type { SessionSourceSpec } from "../domain/types.js";
 
 interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string; data: string; created_at: string }
@@ -55,7 +56,7 @@ export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<
 /** The nodes column that holds each storable seat declaration: the translation behind RigRepositoryRecords.canStore. */
 const NODE_COLUMN_OF: Readonly<Record<StorableSeatDeclaration, string>> = {
   askInModal: "ask_in_modal", codeMode: "code_mode", taskRef: "task_ref", claudeConfigDir: "claude_config_dir",
-  envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", remoteControl: "remote_control",
+  envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", piSkills: "pi_skills", remoteControl: "remote_control",
 };
 
 /** A JSON text column as the port reports it: nothing stored (NULL or empty), text that is not JSON, or the decoded value. */
@@ -246,6 +247,10 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     this.db.prepare("UPDATE nodes SET pi_link_operator_models = 1 WHERE id = ?").run(id);
   }
 
+  storePiSkills(id: NodeId, skills: readonly PiSkillOverride[]): void {
+    this.db.prepare("UPDATE nodes SET pi_skills = ? WHERE id = ?").run(JSON.stringify(skills), id);
+  }
+
   nodeById(id: NodeId): Node {
     return this.rowToNode(
       this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(id) as NodeRow
@@ -264,12 +269,23 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return stored === 1 ? "declared" : "damaged";
   }
 
+  storedPiSkills(nodeId: NodeId): StoredJson {
+    const row = this.db.prepare("SELECT pi_skills AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
+    return decodeStoredJson(row?.v ?? null);
+  }
+
   storedEnvPassthrough(nodeId: NodeId): StoredJson {
     const row = this.db.prepare("SELECT env_passthrough AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
     return decodeStoredJson(row?.v ?? null);
   }
 
-  writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean }): boolean {
+  writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean; piSkills?: readonly PiSkillOverride[] | null }): boolean {
+    if (this.canStore("piSkills")) {
+      const result = this.db.prepare("UPDATE nodes SET env_passthrough = ?, model_overrides = ?, pi_link_operator_models = ?, pi_skills = ? WHERE id = ?")
+        .run(fields.envPassthrough.length > 0 ? JSON.stringify(fields.envPassthrough) : null, fields.modelOverrides ? JSON.stringify(fields.modelOverrides) : null,
+          fields.piLinkOperatorModels ? 1 : null, fields.piSkills && fields.piSkills.length > 0 ? JSON.stringify(fields.piSkills) : null, nodeId);
+      return result.changes > 0;
+    }
     const result = this.db.prepare("UPDATE nodes SET env_passthrough = ?, model_overrides = ?, pi_link_operator_models = ? WHERE id = ?")
       .run(fields.envPassthrough.length > 0 ? JSON.stringify(fields.envPassthrough) : null, fields.modelOverrides ? JSON.stringify(fields.modelOverrides) : null,
         fields.piLinkOperatorModels ? 1 : null, nodeId);

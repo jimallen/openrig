@@ -3,6 +3,7 @@
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
 import { normalizeMcpServers, serializeMcpServer, type CodexMcpServers } from "./provider/codex/codex-mcp-servers.js";
 import { normalizePiModelOverrides } from "./runner-vocabulary.js";
+import { normalizePiSkills, type PiSkillOverride } from "./pi-skills.js";
 
 /** Reserved host tokens that may never appear as a `hosts:` key or match a selector. */
 export const RESERVED_SPEC_HOST_KEYS: ReadonlySet<string> = new Set([...RESERVED_HOST_IDS, "localhost"]);
@@ -54,7 +55,7 @@ export interface RigSpecHostMemberOverride {
   codexConfigProfile?: string | null;
   envPassthrough?: string[] | null;
   modelOverrides?: Record<string, Record<string, { contextWindow: number }>> | null;
-  pi?: { linkOperatorModels?: boolean } | null;
+  pi?: { linkOperatorModels?: boolean; skills?: readonly PiSkillOverride[] | null } | null;
   remoteControl?: boolean | null;
   codeMode?: boolean | null;
   claudeConfigDir?: string | null;
@@ -308,7 +309,15 @@ function normalizeHostMemberOverride(raw: Record<string, unknown>): RigSpecHostM
   if (raw["pi"] === null) out.pi = null;
   else if (isPlainRecord(raw["pi"])) {
     const link = raw["pi"]["link_operator_models"];
-    out.pi = typeof link === "boolean" ? { linkOperatorModels: link } : {};
+    const rawSkills = raw["pi"]["skills"];
+    const piOut: { linkOperatorModels?: boolean; skills?: readonly PiSkillOverride[] | null } = {};
+    if (typeof link === "boolean") piOut.linkOperatorModels = link;
+    if (rawSkills === null) piOut.skills = null;
+    else if (rawSkills !== undefined) {
+      const normalized = normalizePiSkills(rawSkills);
+      if (normalized) piOut.skills = normalized;
+    }
+    out.pi = piOut;
   }
 
   if (raw["remote_control"] === null) out.remoteControl = null;
@@ -353,6 +362,9 @@ export function serializeRigSpecHosts(hosts: RigSpecHostsMap): Record<string, un
           const piObj: Record<string, unknown> = {};
           if (override.pi.linkOperatorModels !== undefined) {
             piObj["link_operator_models"] = override.pi.linkOperatorModels;
+          }
+          if (override.pi.skills !== undefined) {
+            piObj["skills"] = override.pi.skills === null ? null : [...override.pi.skills];
           }
           m["pi"] = piObj;
         }

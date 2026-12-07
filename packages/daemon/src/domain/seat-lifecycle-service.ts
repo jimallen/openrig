@@ -832,6 +832,7 @@ export class SeatLifecycleService {
         envPassthrough: this.rigRepo.getNodeEnvPassthrough(seat.nodeId),
         modelOverrides: (() => { try { return this.rigRepo.getNodeModelOverrides(seat.nodeId); } catch { unreadable.add("model_overrides"); return undefined; } })(),
         piLinkOperatorModels: (() => { try { return this.rigRepo.getNodeLinkOperatorModels(seat.nodeId); } catch { unreadable.add("pi.link_operator_models"); return false; } })(),
+        piSkills: (() => { try { return this.rigRepo.getNodePiSkills(seat.nodeId); } catch { unreadable.add("pi.skills"); return undefined; } })(),
       };
       const spec = specRetainedFields(member);
       fields = diffRetainedPiFields(retained, spec).map((f) => unreadable.has(f.field) ? { ...f, retained: ["unreadable (damaged stored value)"], changed: true } : f);

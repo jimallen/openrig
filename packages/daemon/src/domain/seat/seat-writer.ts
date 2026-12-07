@@ -18,6 +18,7 @@ import type { NativePermissionSelection } from "../native-permission-selection.j
 import type { StoredNativePermissionSelection } from "../native-permission-store.js";
 import type { StoredSeatMcpServer } from "../seat-mcp-servers.js";
 import type { PiModelOverrides } from "../runner-vocabulary.js";
+import type { PiSkillOverride } from "../pi-skills.js";
 import type { SkillsAfterLaunch } from "../seat-skill-drift.js";
 
 export type SeatWriteOutcome =
@@ -75,6 +76,7 @@ export interface PiRetainedFields {
   envPassthrough: string[];
   modelOverrides: PiModelOverrides | undefined;
   piLinkOperatorModels: boolean;
+  piSkills?: readonly PiSkillOverride[];
 }
 
 export type DeclaredRetainedFields =

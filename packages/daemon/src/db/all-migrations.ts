@@ -161,6 +161,7 @@ export const RESERVED_MIGRATION_NAMES: Readonly<Record<string, string>> = {
 /** Ordered migrations; numbers may be reserved by independent changes (RESERVED_MIGRATION_NAMES). */
 
 import { watchdogDeliveryRetrySchema } from "./migrations/146_watchdog_delivery_retry.js";
+import { nodePiSkillsSchema } from "./migrations/147_node_pi_skills.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -306,4 +307,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   rigManagedBlockDestinationsSchema,
   nodeSeatMcpServersSchema,
   watchdogDeliveryRetrySchema,
+  nodePiSkillsSchema,
 ];

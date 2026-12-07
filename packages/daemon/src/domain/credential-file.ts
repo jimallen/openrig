@@ -159,6 +159,9 @@ export const CODEX_SEAT_REGISTRY_POLICY: CredentialFilePolicy = { label: "the Co
 export const CLAUDE_SETTINGS_POLICY: CredentialFilePolicy = { label: "the Claude settings file", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
 export const CLAUDE_MCP_POLICY: CredentialFilePolicy = { label: "the Claude MCP config", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
 export const CLAUDE_STATE_POLICY: CredentialFilePolicy = { label: "the Claude state file", kind: "user-config", maxBytes: 64 * 1024 * 1024 };
+/** workspaces-sgwi: a Pi seat's own agent/settings.json reconciled from spec `pi.skills`. user-config: refuses symlinks,
+ *  hard links, non-regular files, another user's file, and oversized files while accepting Pi's own default umask (0644/0664). */
+export const PI_SETTINGS_POLICY: CredentialFilePolicy = { label: "the Pi settings file", kind: "user-config", maxBytes: 1024 * 1024 };
 
 /**
  * The seat credential links OpenRig itself makes, and the only links the credential rule follows (o9o.151; CoS 11-18 11:34Z, from
