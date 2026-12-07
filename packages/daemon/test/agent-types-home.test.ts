@@ -20,6 +20,46 @@ function declaredNames(file: string): string[] {
 const ACTIVITY_TYPES = ["AgentActivity", "AgentActivityEvidenceSource", "AgentActivityState"];
 const SPEC_TYPES = ["AgentResources", "AgentSpec", "ImportSpec"];
 
+/**
+ * Purity check for domain/agent-activity.ts (workspaces-pocg.27 Slice 10 CoS ruling):
+ * allows at most one type-only import of `./time-values.js` (pure domain value types, zero runtime code)
+ * and rejects every value import, dynamic import, require, or import from any other module.
+ */
+function disallowedAgentActivityImports(source: string): string[] {
+  const sf = ts.createSourceFile("agent-activity.ts", source, ts.ScriptTarget.Latest, true);
+  const violations: string[] = [];
+  let allowedTypeOnlyCount = 0;
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      const specifier = ts.isStringLiteral(node.moduleSpecifier) ? node.moduleSpecifier.text : node.moduleSpecifier.getText(sf);
+      const clause = node.importClause;
+      const isAllowedTypeOnly =
+        specifier === "./time-values.js"
+        && clause !== undefined
+        && clause.isTypeOnly
+        && clause.name === undefined;
+      if (isAllowedTypeOnly) {
+        allowedTypeOnlyCount += 1;
+        if (allowedTypeOnlyCount > 1) violations.push(`duplicate type-only import of ${specifier}`);
+      } else {
+        violations.push(node.getText(sf));
+      }
+    } else if (ts.isImportEqualsDeclaration(node)) {
+      violations.push(node.getText(sf));
+    } else if (
+      ts.isCallExpression(node)
+      && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+        || (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      violations.push(node.getText(sf));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return violations;
+}
+
 describe("workspaces-pocg.10 C3 Agent: the Agent types live with their owners", () => {
   it("types.ts declares none of the five Agent types nor ImportSpec (a single-consumer type of AgentSpec the types census then required to move)", () => {
     const here = declaredNames("types.ts");
@@ -36,8 +76,15 @@ describe("workspaces-pocg.10 C3 Agent: the Agent types live with their owners", 
     for (const n of SPEC_TYPES) expect(here.filter((h) => h === n), n).toHaveLength(1);
   });
 
-  it("agent-activity.ts is pure: it imports nothing", () => {
-    expect(readFileSync(join(DOMAIN, "agent-activity.ts"), "utf8")).not.toMatch(/^\s*import\b/m);
+  it("agent-activity.ts is pure: it takes at most one type-only import of ./time-values.js and no runtime imports", () => {
+    const source = readFileSync(join(DOMAIN, "agent-activity.ts"), "utf8");
+    expect(disallowedAgentActivityImports(source)).toEqual([]);
+    // Positive controls: any value import of ./time-values.js, any other module, or a second import fails the pin.
+    expect(disallowedAgentActivityImports('import { parseInstant } from "./time-values.js";')).toHaveLength(1);
+    expect(disallowedAgentActivityImports('import { parseInstant, type Instant } from "./time-values.js";')).toHaveLength(1);
+    expect(disallowedAgentActivityImports('import type { Foo } from "./types.js";')).toHaveLength(1);
+    expect(disallowedAgentActivityImports('import type { Instant } from "./time-values.js";\nimport type { TimeText } from "./time-values.js";')).toHaveLength(1);
+    expect(disallowedAgentActivityImports('import "./time-values.js";')).toHaveLength(1);
   });
 
   it("no domain file keeps a re-export stub of an Agent type from types.ts", () => {

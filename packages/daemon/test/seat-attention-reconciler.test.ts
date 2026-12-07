@@ -12,7 +12,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { activityTimeOf } from "../src/domain/agent-activity.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
@@ -28,7 +27,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { instantOf, parseInstant } from "../src/domain/time-values.js";
+import { activityTimeOf, instantOf, parseInstant } from "../src/domain/time-values.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;

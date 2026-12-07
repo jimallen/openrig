@@ -1,21 +1,7 @@
 // The seat activity claim: what the daemon says a seat is doing right now, and the evidence it rests on. Pure types, no I/O.
 // workspaces-pocg.10 C3: moved out of domain/types.ts to its owner (AgentActivityStore in agent-activity-store.ts records it).
 
-import { InvalidTimeValueError, parseInstant, timeTextOf, type Instant, type TimeText } from "./time-values.js";
-
-/**
- * Brand a stored or observed activity timestamp without mutating or rejecting legacy text:
- * canonical ISO-8601 UTC with milliseconds becomes a validated `Instant`; any other text
- * (non-canonical ISO, SQLite datetime, or damaged legacy text) is preserved verbatim as `TimeText`.
- */
-export function activityTimeOf(text: string): Instant | TimeText {
-  try {
-    return parseInstant(text);
-  } catch (e) {
-    if (!(e instanceof InvalidTimeValueError)) throw e;
-    return timeTextOf(text);
-  }
-}
+import type { Instant, TimeText } from "./time-values.js";
 
 export type AgentActivityState = "running" | "needs_input" | "idle" | "unknown";
 type AgentActivityEvidenceSource =

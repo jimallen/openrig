@@ -12,10 +12,11 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { idleSpellStart } from "../src/domain/idle-seat-alert.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
-import { parseInstant, type Instant, type TimeText } from "../src/domain/time-values.js";
+import { activityTimeOf, parseInstant, type Instant, type TimeText } from "../src/domain/time-values.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -126,9 +127,12 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     expect(recorded!.sampledAt).toBe("legacy-sampled-text");
     expect(recorded!.eventAt).toBe("not-a-timestamp");
 
-    // Read-time freshness check still works and emits canonical Instant sampledAt.
+    // Read-time freshness check fails closed (unknown/stale, never fresh) when timestamps are unparseable, emitting canonical Instant sampledAt.
     const latest = store.getLatestForNode({ nodeId: node.id, now: fixedNow });
     expect(latest).not.toBeNull();
+    expect(latest!.state).toBe("unknown");
+    expect(latest!.reason).toBe("stale_runtime_hook");
+    expect(latest!.stale).toBe(true);
     expect(parseInstant(latest!.sampledAt)).toBe("2026-12-07T22:15:00.000Z");
     expect(latest!.eventAt).toBe("not-a-timestamp");
 
@@ -149,21 +153,72 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     expect(nonCanon!.sampledAt).toBe("2026-12-07T22:14:00Z");
     expect(nonCanon!.eventAt).toBe("2026-12-07T22:14:00Z");
 
-    // Explicit null eventAt and missing sampledAt degrade safely without throwing.
-    insertRaw(JSON.stringify({
-      sessionName,
-      activity: {
-        state: "idle",
-        reason: "null_event",
-        evidenceSource: "runtime_hook",
-        eventAt: null,
-        evidence: null,
-        rawEvent: "Stop",
-      },
-    }));
-    const nullEvent = store.getLatestRecorded(node.id);
-    expect(nullEvent!.sampledAt).toBe("");
-    expect(nullEvent!.eventAt).toBeNull();
+    // O1 pin: damaged rows with missing, non-string, or empty sampledAt (even with numeric or recent eventAt)
+    // degrade safely on getLatestRecorded AND are NEVER treated as fresh activity by staleness checks.
+    for (const damaged of [
+      { state: "idle", reason: "null_event", evidenceSource: "runtime_hook", eventAt: null, evidence: null, rawEvent: "Stop" },
+      { state: "running", reason: "numeric_sampled", evidenceSource: "runtime_hook", sampledAt: 12345, eventAt: 67890, evidence: null, rawEvent: "PreToolUse" },
+      { state: "running", reason: "empty_sampled_recent_event", evidenceSource: "runtime_hook", sampledAt: "", eventAt: "2026-12-07T22:14:55.000Z", evidence: null, rawEvent: "PreToolUse" },
+    ]) {
+      const isolated = fixture(fixedNow);
+      isolated.db.prepare("INSERT INTO events (type, rig_id, node_id, payload) VALUES ('agent.activity', ?, ?, ?)").run(
+        isolated.rig.id,
+        isolated.node.id,
+        JSON.stringify({ sessionName: isolated.sessionName, activity: damaged }),
+      );
+      const rawRecorded = isolated.store.getLatestRecorded(isolated.node.id);
+      expect(rawRecorded).not.toBeNull();
+      expect(rawRecorded!.sampledAt).toBe("");
+      if (damaged.eventAt === null) expect(rawRecorded!.eventAt).toBeNull();
+      if (typeof damaged.eventAt === "number") expect(rawRecorded!.eventAt).toBeUndefined();
+      const evaluated = isolated.store.getLatestForNode({ nodeId: isolated.node.id, now: fixedNow });
+      expect(evaluated).not.toBeNull();
+      expect(evaluated!.state).toBe("unknown");
+      expect(evaluated!.reason).toBe("stale_runtime_hook");
+      expect(evaluated!.stale).toBe(true);
+      if (damaged.eventAt === null || typeof damaged.eventAt === "number") {
+        expect(idleSpellStart([rawRecorded])).toBeNull();
+      }
+    }
+  });
+
+  it("T2 pin: staleness compares parsed instants numerically, never lexicographically on text", () => {
+    const evaluateLegacyEvent = (eventAt: string, now: Date) => {
+      const f = fixture(now);
+      f.db.prepare("INSERT INTO events (type, rig_id, node_id, payload) VALUES ('agent.activity', ?, ?, ?)").run(
+        f.rig.id,
+        f.node.id,
+        JSON.stringify({
+          sessionName: f.sessionName,
+          activity: {
+            state: "running",
+            reason: "pre_tool_use",
+            evidenceSource: "runtime_hook",
+            sampledAt: "2026-12-07T11:59:00.000Z",
+            eventAt,
+            evidence: null,
+            rawEvent: "PreToolUse",
+          },
+        }),
+      );
+      return f.store.getLatestForNode({ nodeId: f.node.id, now });
+    };
+
+    const referenceNow = new Date("2026-12-07T12:00:00.000Z");
+
+    // Case 1 (negative offset, 1 min old = FRESH, yet lexicographically "< 11:55:00.000Z" cutoff).
+    // "2026-12-07T09:59:00-02:00" === 2026-12-07T11:59:00.000Z (60s old < 300s).
+    const negOffset = evaluateLegacyEvent("2026-12-07T09:59:00-02:00", referenceNow);
+    expect(negOffset).toMatchObject({ state: "running", stale: false, eventAt: "2026-12-07T09:59:00-02:00" });
+
+    // Case 2 (positive offset, 10 min old = STALE, yet lexicographically "> 12:00:00.000Z" now).
+    // "2026-12-07T13:50:00+02:00" === 2026-12-07T11:50:00.000Z (600s old > 300s).
+    const posOffset = evaluateLegacyEvent("2026-12-07T13:50:00+02:00", referenceNow);
+    expect(posOffset).toMatchObject({ state: "unknown", reason: "stale_runtime_hook", stale: true, eventAt: "2026-12-07T13:50:00+02:00" });
+
+    // Case 3 (missing-ms UTC "Z" vs ".001Z" cutoff: 300,001 ms old = STALE, yet 'Z' (90) > '.' (46) lexicographically).
+    const missingMs = evaluateLegacyEvent("2026-12-07T11:55:00Z", new Date("2026-12-07T12:00:00.001Z"));
+    expect(missingMs).toMatchObject({ state: "unknown", reason: "stale_runtime_hook", stale: true, eventAt: "2026-12-07T11:55:00Z" });
   });
 
   it("attachAgentActivity (incl. eb33 Pi self-report rung) and probeSessionActivity emit branded sampledAt with JSON wire parity", async () => {

@@ -15,11 +15,11 @@ import {
 } from "../src/domain/seat-question-policy.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { pruneDroppedPluginFiles } from "../src/domain/plugin-copy-prune.js";
-import { instantOf, InvalidTimeValueError, parseInstant, type Instant } from "../src/domain/time-values.js";
+import { activityTimeOf, instantOf, InvalidTimeValueError, parseInstant, type Instant } from "../src/domain/time-values.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 
 const DOMAIN_DIR = fileURLToPath(new URL("../src/domain", import.meta.url));
 

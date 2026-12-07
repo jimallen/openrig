@@ -2,13 +2,13 @@ import { isCodeOutputPrompt } from "./code-mode-output.js";
 import type { AgentActivitySessions } from "./agent-activity-sessions.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
-import { activityTimeOf, type AgentActivity } from "./agent-activity.js";
+import type { AgentActivity } from "./agent-activity.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
 import { isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
+import { activityTimeOf, instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
@@ -340,7 +340,10 @@ export class AgentActivityStore {
     }
 
     const eventTime = activity.eventAt ? Date.parse(activity.eventAt) : NaN;
-    if (Number.isFinite(eventTime) && referenceTime.getTime() - eventTime > this.freshnessMs) {
+    const sampledTime = activity.sampledAt ? Date.parse(activity.sampledAt) : NaN;
+    const missingSampledAt = activity.sampledAt.trim() === "";
+    const timestamp = Number.isFinite(eventTime) ? eventTime : sampledTime;
+    if (missingSampledAt || !Number.isFinite(timestamp) || referenceTime.getTime() - timestamp > this.freshnessMs) {
       return {
         ...activity,
         state: "unknown",

@@ -14,7 +14,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { activityTimeOf } from "../src/domain/agent-activity.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
@@ -28,7 +27,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
-import { instantOf } from "../src/domain/time-values.js";
+import { activityTimeOf, instantOf } from "../src/domain/time-values.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;

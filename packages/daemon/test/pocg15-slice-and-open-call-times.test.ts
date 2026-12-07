@@ -8,7 +8,7 @@ import {
   openToolCallsIn,
   type OpenToolCall,
 } from "../src/domain/agent-activity-store.js";
-import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { openCallsIn, type SeatTurnEvent } from "../src/domain/codex-open-calls.js";
 import { CodexRolloutOpenCalls, codexRolloutEvent } from "../src/adapters/codex-rollout-open-calls.js";
 import {
@@ -18,7 +18,7 @@ import {
   type SliceListEntry,
   type SliceRecord,
 } from "../src/domain/slices/slice-indexer.js";
-import { instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
+import { activityTimeOf, instantOf, parseInstant, type Instant } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 

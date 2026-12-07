@@ -10,8 +10,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { ASYNC_PROMPT_CLEAR_SLACK_MS, hookEventState, latestHookMovedOn, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
-import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
-import { instantOf, parseInstant } from "../src/domain/time-values.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, instantOf, parseInstant } from "../src/domain/time-values.js";
 
 const MANIFEST = resolve(fileURLToPath(new URL(".", import.meta.url)), "../assets/plugins/openrig-core/hooks/claude.json");
 const realFs = { exists: (p: string) => existsSync(p), readFile: (p: string) => readFileSync(p, "utf-8") };

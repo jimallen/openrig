@@ -134,3 +134,17 @@ export function timeTextOf(text: string): TimeText {
 export function storedTimeOf(text: string): StoredTime {
   return { at: storedInstantOf(text), text };
 }
+
+/**
+ * Brand a stored or observed activity timestamp without mutating or rejecting legacy text:
+ * canonical ISO-8601 UTC with milliseconds becomes a validated `Instant`; any other text
+ * (non-canonical ISO, SQLite datetime, or damaged legacy text) is preserved verbatim as `TimeText`.
+ */
+export function activityTimeOf(text: string): Instant | TimeText {
+  try {
+    return parseInstant(text);
+  } catch (e) {
+    if (!(e instanceof InvalidTimeValueError)) throw e;
+    return timeTextOf(text);
+  }
+}
