@@ -93,7 +93,7 @@ export interface InstanceTouchingPackets {
 
 /** The facts a lifecycle step's obligation is judged from: its closures (oldest first) and the packets bound to it, with the packet's queue state. */
 export interface LifecycleObligationFacts {
-  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime }>;
+  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: string | null }>;
   packets: Array<{ stepId: string; packetId: QitemId; queueState: string | null }>;
 }
 

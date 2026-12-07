@@ -472,11 +472,21 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   lastTransitionOf(qitemId: QitemId): LastQueueTransition | null {
     if (!this.hasLiveTable) return null;
+    const cols = this.hasIdentityProvenanceColumn
+      ? "ts, state, transition_note, actor_session, identity_provenance"
+      : "ts, state, transition_note, actor_session, NULL AS identity_provenance";
     const row = this.db.prepare(
-      `SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1`,
-    ).get(qitemId) as { ts: string; state: string; transition_note: string | null; actor_session: string } | undefined;
+      `SELECT ${cols} FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1`,
+    ).get(qitemId) as { ts: string; state: string; transition_note: string | null; actor_session: string; identity_provenance: string | null } | undefined;
     if (!row) return null;
-    return { ts: storedTransitionInstant(row.ts), tsText: row.ts, state: row.state, transitionNote: row.transition_note, actorSession: row.actor_session };
+    return {
+      ts: storedTransitionInstant(row.ts),
+      tsText: row.ts,
+      state: row.state,
+      transitionNote: row.transition_note,
+      actorSession: row.actor_session,
+      ...(row.identity_provenance !== null ? { identityProvenance: row.identity_provenance } : {}),
+    };
   }
 
   /** Asked at every read, not once at construction: a store whose log is dropped later reads as having none (workspaces-b5qy). */

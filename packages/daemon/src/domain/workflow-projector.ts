@@ -171,6 +171,8 @@ export interface ProjectStepInput {
   closureEvidence?: Record<string, unknown>;
   /** Session that closed the packet (owner-as-author). */
   actorSession: string;
+  /** workspaces-imsb: provenance stamp for actorSession (transport:v1 | relay:v1 | seat-credential:v1 | claimed:v1 | origin-unknown:v1 | null). */
+  identityProvenance?: string | null;
   /**
    * Optional explicit override for the next-step destination session.
    * When omitted, the projector resolves from the next step's
@@ -553,6 +555,7 @@ export class WorkflowProjector {
       const queueUpdate = this.queueRepo.updateWithinTransaction({
         qitemId: input.currentPacketId,
         actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
         viaWorkflowVerb: true,
         state: closure.state,
         closureReason: closure.closureReason,
@@ -658,6 +661,7 @@ export class WorkflowProjector {
           summary: gateCompile?.summary ?? undefined,
           evidenceRef: gateCompile?.evidenceRef ?? undefined,
           chainOfRecord: [input.currentPacketId],
+          identityProvenance: input.identityProvenance ?? null,
         });
         nextQitemId = createdNext.qitemId;
         nextQitemCreatePostCommit = {
@@ -670,7 +674,7 @@ export class WorkflowProjector {
           createdNext.qitemId,
           input.actorSession,
           createdNext.destinationSession,
-          null,
+          input.identityProvenance ?? null,
           createdNext.nudge,
         );
         // OPR.0.4.6.WF2 FR-5 (guard blocker 1): a HUMAN gate packet PARKS
@@ -682,6 +686,7 @@ export class WorkflowProjector {
           const parked = this.queueRepo.updateWithinTransaction({
             qitemId: createdNext.qitemId,
             actorSession: input.actorSession,
+            identityProvenance: input.identityProvenance ?? null,
             state: "blocked",
             closureReason: "blocked_on",
             closureTarget: gateCompile.parkOn,
@@ -1130,6 +1135,7 @@ export class WorkflowProjector {
       const updated = this.queueRepo.updateWithinTransaction({
         qitemId: input.currentPacketId,
         actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
         viaWorkflowVerb: true,
         state: closure.state,
         closureReason: closure.closureReason,
@@ -1192,13 +1198,15 @@ export class WorkflowProjector {
           summary: plan.gate?.summary ?? undefined,
           evidenceRef: plan.gate?.evidenceRef ?? undefined,
           chainOfRecord: [input.currentPacketId],
+          identityProvenance: input.identityProvenance ?? null,
         });
         addEvent(created.persistedEvent);
-        this.queueRepo.stageWakeIntent(created.qitemId, input.actorSession, created.destinationSession, null, created.nudge);
+        this.queueRepo.stageWakeIntent(created.qitemId, input.actorSession, created.destinationSession, input.identityProvenance ?? null, created.nudge);
         if (plan.gate?.parkOn) {
           const parked = this.queueRepo.updateWithinTransaction({
             qitemId: created.qitemId,
             actorSession: input.actorSession,
+            identityProvenance: input.identityProvenance ?? null,
             state: "blocked",
             closureReason: "blocked_on",
             closureTarget: plan.gate.parkOn,

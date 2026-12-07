@@ -14,7 +14,7 @@ import { WorkflowHumanDestinationError } from "../domain/workflow-human-destinat
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
-import { enforcesSeatCredential, requireActingIdentity } from "./require-sender-identity.js";
+import { enforcesSeatCredential, requireActingIdentity, requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { Context } from "hono";
 
 /**
@@ -265,6 +265,10 @@ export function workflowRoutes(): Hono {
     const identity = actor(c, "workflow.project", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
+    const provenanceSource = "provenance" in identity
+      ? identity
+      : requireSenderIdentity(c, { verb: "workflow.project", bodyClaim: identity.session });
+    const identityProvenance = provenanceSource.ok ? resolveRecordedProvenance(c, provenanceSource) : null;
     try {
       const result = await getRuntime(c).project({
         instanceId: body.instanceId,
@@ -274,6 +278,7 @@ export function workflowRoutes(): Hono {
         blockedOn: body.blockedOn,
         closureEvidence: body.closureEvidence,
         actorSession: identity.session,
+        identityProvenance,
         nextOwnerSession: body.nextOwnerSession,
       });
       return c.json(result);

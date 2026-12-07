@@ -422,13 +422,35 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     return rows.map((row) => ({ stepId: row.step_id, instanceId: row.instance_id, boundRig: row.bound_rig, lifecycleBindingJson: row.lifecycle_binding_json }));
   }
 
+  private hasQueueTransitionProvenance(): boolean {
+    const cols = this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>;
+    return cols.some((col) => col.name === "identity_provenance");
+  }
+
   readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts {
+    const withProvenance = this.hasQueueTransitionProvenance();
     const trails = this.db
       .prepare(
-        `SELECT step_id, closure_reason, closure_evidence_json, actor_session, closed_at
-    FROM workflow_step_trails WHERE instance_id = ? ORDER BY closed_at, trail_id`,
+        withProvenance
+          ? `SELECT t.step_id, t.closure_reason, t.closure_evidence_json, t.actor_session, t.closed_at,
+               (SELECT qt.identity_provenance
+                FROM queue_transitions qt
+                WHERE qt.qitem_id = t.prior_qitem_id
+                  AND qt.actor_session = t.actor_session
+                  AND qt.identity_provenance IS NOT NULL
+                ORDER BY qt.transition_id DESC LIMIT 1) AS identity_provenance
+             FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`
+          : `SELECT step_id, closure_reason, closure_evidence_json, actor_session, closed_at, NULL AS identity_provenance
+             FROM workflow_step_trails WHERE instance_id = ? ORDER BY closed_at, trail_id`,
       )
-      .all(instanceId) as Array<{ step_id: string; closure_reason: string; closure_evidence_json: string | null; actor_session: string; closed_at: string }>;
+      .all(instanceId) as Array<{
+        step_id: string;
+        closure_reason: string;
+        closure_evidence_json: string | null;
+        actor_session: string;
+        closed_at: string;
+        identity_provenance: string | null;
+      }>;
     const packets = this.db
       .prepare(
         `SELECT b.step_id, b.packet_id, q.state FROM workflow_frontier_bindings b
@@ -436,7 +458,14 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       )
       .all(instanceId) as Array<{ step_id: string; packet_id: QitemId; state: string | null }>;
     return {
-      closures: trails.map((t) => ({ stepId: t.step_id, closureReason: t.closure_reason, closureEvidenceJson: t.closure_evidence_json, actorSession: t.actor_session, closedAt: storedTimeOf(t.closed_at) })),
+      closures: trails.map((t) => ({
+        stepId: t.step_id,
+        closureReason: t.closure_reason,
+        closureEvidenceJson: t.closure_evidence_json,
+        actorSession: t.actor_session,
+        closedAt: storedTimeOf(t.closed_at),
+        ...(t.identity_provenance !== null ? { identityProvenance: t.identity_provenance } : {}),
+      })),
       packets: packets.map((p) => ({ stepId: p.step_id, packetId: p.packet_id, queueState: p.state })),
     };
   }

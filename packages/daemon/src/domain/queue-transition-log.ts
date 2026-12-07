@@ -56,6 +56,8 @@ export interface LastQueueTransition {
   state: string;
   transitionNote: string | null;
   actorSession: string;
+  /** workspaces-imsb (additive): provenance stamp from queue_transitions.identity_provenance when stored; omitted when null/absent. */
+  identityProvenance?: string;
 }
 
 /** What a surface says when the transition history exists but cannot be read. Fixed text: the error's own message names tables and columns. */

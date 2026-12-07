@@ -6,7 +6,7 @@ export interface LifecycleObligation {
   required: boolean;
   state: string;
   receiptState: "recorded" | "missing" | "not-required";
-  receipt: { evidenceRef: string; actorSession: string; closedAt: string } | null;
+  receipt: { evidenceRef: string; actorSession: string; closedAt: string; identityProvenance?: string } | null;
 }
 
 export function requiredLifecycleSteps(binding: Record<string, unknown> | null): string[] {
@@ -36,7 +36,15 @@ export function lifecycleObligations(
     } catch { /* missing, never accepted */ }
     const closed = trail?.closureReason === "done" || trail?.closureReason === "handoff";
     const receipt = closed && typeof evidenceRef === "string" && evidenceRef.trim()
-      ? { evidenceRef, actorSession: trail.actorSession, closedAt: trail.closedAt.text } : null;
+      ? {
+          evidenceRef,
+          actorSession: trail.actorSession,
+          closedAt: trail.closedAt.text,
+          ...(typeof trail.identityProvenance === "string" && trail.identityProvenance.length > 0
+            ? { identityProvenance: trail.identityProvenance }
+            : {}),
+        }
+      : null;
     const packet = packets.find((item) => item.stepId === stepId && frontier.includes(item.packetId));
     const state = !steps.some((step) => step.id === stepId) ? "missing-step"
       : packet ? (packet.queueState === "blocked" ? "waiting" : "active")

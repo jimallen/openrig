@@ -1,5 +1,6 @@
 import { displayTime, hostTimeZone } from "../time.js";
 import { fieldLine, listItem, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
+import { formatActorWithProvenance, isRelayedProvenance, RELAYED_PROVENANCE_DETAIL } from "../words.js";
 import type { Action } from "../types.js";
 import type { ExecutionViewSnap } from "./execution-model.js";
 
@@ -53,7 +54,16 @@ export function workflowDetail(execution: ExecutionViewSnap, key: string, width:
     // The rendered owner remains the canonical address; navigation uses the existing
     // resolver, which names unavailable/ambiguous seats rather than choosing a twin.
     lines.push(field("owner", packet.owner, { type: "drill", resource: "agent", name: text(packet.owner) }));
-    lines.push(sectionRule("Waiting and continuation", width), field("last change", transition.transition_note), field("recorded by", transition.actor_session), field("at", displayTime(transition.ts, timeZone)));
+    const transitionProvenance = typeof transition.identity_provenance === "string"
+      ? transition.identity_provenance
+      : typeof transition.identityProvenance === "string" ? transition.identityProvenance : null;
+    lines.push(
+      sectionRule("Waiting and continuation", width),
+      field("last change", transition.transition_note),
+      field("recorded by", formatActorWithProvenance(text(transition.actor_session), transitionProvenance)),
+      ...(isRelayedProvenance(transitionProvenance) ? [field("provenance", RELAYED_PROVENANCE_DETAIL)] : []),
+      field("at", displayTime(transition.ts, timeZone)),
+    );
     if (packet.blocked_on) lines.push(field("blocker", packet.blocked_on));
     if (packet.blocker) {
       const blocker = row(packet.blocker);
@@ -81,7 +91,15 @@ export function workflowDetail(execution: ExecutionViewSnap, key: string, width:
       const step = steps.find((s) => s.id === obligation.stepId);
       if (step?.objective) lines.push({ text: `    ${text(step.objective)}` });
       const receipt = row(obligation.receipt);
-      if (obligation.receipt) lines.push(field("evidence", receipt.evidenceRef), field("recorded by", receipt.actorSession), field("at", displayTime(receipt.closedAt, timeZone)));
+      if (obligation.receipt) {
+        const receiptProvenance = typeof receipt.identityProvenance === "string" ? receipt.identityProvenance : null;
+        lines.push(
+          field("evidence", receipt.evidenceRef),
+          field("recorded by", formatActorWithProvenance(text(receipt.actorSession), receiptProvenance)),
+          ...(isRelayedProvenance(receiptProvenance) ? [field("provenance", RELAYED_PROVENANCE_DETAIL)] : []),
+          field("at", displayTime(receipt.closedAt, timeZone)),
+        );
+      }
     }
     const dependencies = rows(instance.dependencies);
     // Do not infer successor semantics from an arbitrary step name. Show the

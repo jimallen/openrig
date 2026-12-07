@@ -389,7 +389,15 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
       const matches = workflowInstances.listFrontierBindings(instanceId).filter((bound) => bound.packetId === packetId);
       const packet = items.lifecyclePacketOf(packetId);
       const newest = history(null, () => transitions.lastTransitionOf(packetId));
-      const transition = newest ? { ts: newest.tsText, state: newest.state, transition_note: newest.transitionNote, actor_session: newest.actorSession } : null;
+      const transition = newest
+        ? {
+            ts: newest.tsText,
+            state: newest.state,
+            transition_note: newest.transitionNote,
+            actor_session: newest.actorSession,
+            ...(newest.identityProvenance !== undefined ? { identity_provenance: newest.identityProvenance } : {}),
+          }
+        : null;
       const wake = wakeRead(null, () => wakes.getStatus(packetId));
       const blockerFact = typeof packet?.blockedOn === "string" ? items.lifecycleBlockerOf(mintQitemId(packet.blockedOn)) : null;
       const blocker = blockerFact ? { qitem_id: blockerFact.qitemId, summary: blockerFact.summary, destination_session: blockerFact.destinationSession,
