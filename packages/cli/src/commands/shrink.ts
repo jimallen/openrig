@@ -34,15 +34,15 @@ type ShrinkResponse = {
   error?: string;
 };
 
-/** OF-211: the seat messages still open for the removed members, as `rig remove` reports them (OF-209). */
+/** OF-211 + workspaces-k5id: the seat messages still open for the removed members, as `rig remove` reports them. */
 function reportWaitingMessages(data: ShrinkResponse): void {
   const pending = data.pendingMessageIds ?? [];
   if (pending.length > 0) {
-    console.log(`${pending.length} message(s) still waiting for the removed seats of pod ${data.namespace}: ${pending.join(", ")}. They stay open and go, labelled, to a seat added later at the same address; they go back to their senders, where a queue can reach them, only if rig ${data.rigId} is archived first.`);
+    console.log(`${pending.length} message(s) were still open for the removed seats of pod ${data.namespace}: ${pending.join(", ")}. They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.`);
   }
   const held = data.heldMessageIds ?? [];
   if (held.length > 0) {
-    console.log(`${held.length} message(s) held by the typing guard for the removed seats of pod ${data.namespace}: ${held.join(", ")}. They wait for a seat added later at the same address, as the others do.`);
+    console.log(`${held.length} message(s) held by the typing guard for the removed seats of pod ${data.namespace}: ${held.join(", ")}. They end undeliverable on the same terms.`);
   }
 }
 

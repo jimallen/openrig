@@ -1030,12 +1030,12 @@ describe("sweep: the deadline rule (R3)", () => {
     expect(row(f.db, id)).toMatchObject({ state: "indeterminate", evidence: "target_replaced" });
   });
 
-  it("waits when its seat is vacant on a live rig: no fallback, nothing settled (OF-209)", async () => {
-    const f = make({ seatDirectory: { fate: () => ({ kind: "vacant" as const, rig: "rig1" }) } }); const id = await pending(f);
+  it("settles indeterminate with seat_gone when its seat was removed from a live rig (workspaces-k5id)", async () => {
+    const f = make({ seatDirectory: { fate: () => ({ kind: "gone" as const, reason: "seat dev-a@rig1 was removed from rig rig1", removedFromRig: "rig1" }) } }); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    expect(f.inbox.sweep()).toEqual({ fallbacks: [], settled: [] });
-    expect(row(f.db, id)?.state).toBe("sending");
+    expect(f.inbox.sweep()).toEqual({ fallbacks: [], settled: [{ outboxId: id, state: "indeterminate", evidence: "seat_gone" }] });
+    expect(row(f.db, id)).toMatchObject({ state: "indeterminate", evidence: "seat_gone" });
   });
 
   it("waits when its seat name is ambiguous: no fallback, nothing settled", async () => {

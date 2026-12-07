@@ -1582,15 +1582,22 @@ export class SessionTransport {
       };
     }
 
-    // OF-209 (Jim, "Refuse at send"): the name is only an ARCHIVED rig's seat. If a live rig carries the seat's rig name and never had this seat itself
-    // (its own history; other rigs of the same name prove nothing), the seat does not exist there and nothing will ever answer: refuse, queue nothing.
-    // A seat the live rig had and lost (`rig remove`) is not refused: it may get a successor.
+    // OF-209 + workspaces-k5id (Jim, 2026-12-07 "Return at once"): the name is only an ARCHIVED rig's seat while a live rig
+    // carries that rig name. Whether the live rig never had the seat or removed it (`rig remove` / `rig shrink`), no seat
+    // answers there now: refuse, queue nothing, with the true reason.
     if (this.sessionNames.isNodeArchived(sessionRows[0]!.nodeId)) {
       const history = this.seatHistory;
       if (!history) return { ok: false, code: "unavailable", error: "SessionTransport: seatHistory unavailable. Nothing was queued." };
       const liveRigs = history.liveRigsNamedBy(sessionName);
-      if (liveRigs.length > 0 && !liveRigs.some((rig) => history.rigHadSeat(rig.id, sessionName))) {
-        return { ok: false, code: "not_found", error: `no seat ${sessionName} in rig ${liveRigs[0]!.name} (only an archived rig of that name had it). Nothing was queued. Check seat names with: rig ps --nodes` };
+      if (liveRigs.length > 0) {
+        const removedRig = liveRigs.find((rig) => history.rigHadSeat(rig.id, sessionName));
+        return {
+          ok: false,
+          code: "not_found",
+          error: removedRig
+            ? `seat ${sessionName} was removed from rig ${removedRig.name}. Nothing was queued. Check seat names with: rig ps --nodes`
+            : `no seat ${sessionName} in rig ${liveRigs[0]!.name} (only an archived rig of that name had it). Nothing was queued. Check seat names with: rig ps --nodes`,
+        };
       }
     }
 
@@ -2112,8 +2119,8 @@ export class SessionTransport {
           const fate = this.outboxPorts.seatDirectory.fate(sessionName, { generation: entry.occupantGeneration ?? null,
             acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode, previousOccupant: entry.previousOccupant,
             guardNodeId: entry.guardBinding?.nodeId ?? null });
-          if (fate.kind === "ambiguous" || fate.kind === "vacant") { targetUnknown = true; return true; }
-          return fate.kind === "removed" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
+          if (fate.kind === "ambiguous") { targetUnknown = true; return true; }
+          return fate.kind === "removed" || fate.kind === "gone" || (fate.kind === "live" && fate.nodeId !== undefined && fate.nodeId !== nodeId);
         });
       };
       const targetRefusal = (retained: boolean): SendResult => ({ ok: false, sessionName, sent: false,

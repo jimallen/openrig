@@ -324,9 +324,13 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(hop.calls.flatMap((call) => call.ids)).toContain("legacy-conversation");
       expect(returned).toEqual([]);
     });
-    it("is not 'rig eztrack is archived' while the live rig of that name runs: it is vacant, waiting for a successor", () => {
+    it("is not 'rig eztrack is archived' while the live rig of that name runs: it is gone as removed from that rig", () => {
       removeSeat();
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("vacant");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT)).toEqual({
+        kind: "gone",
+        reason: `seat ${SEAT} was removed from rig eztrack`,
+        removedFromRig: "eztrack",
+      });
     });
     it("reads live again the moment a successor is added", () => {
       removeSeat();
@@ -344,18 +348,26 @@ describe("a seat removed from a live rig (OF-209)", () => {
     it("is gone, 'no seat ... in rig ...', for a seat no rig ever had, with the live rig running", () => {
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("typo-seat@eztrack")).toEqual({ kind: "gone", reason: "no seat typo-seat@eztrack in rig eztrack" });
     });
-    it("is vacant when the seat's removal is recorded only by its logical id (a node.added event, no session name)", () => {
+    it("is gone as removed when the seat's removal is recorded only by its logical id (a node.added event, no session name)", () => {
       const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.byid"), { runtime: "codex" });
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.added', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.added", rigId: liveRigId, nodeId: node.id, logicalId: "dev.byid" }));
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.removed', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.removed", rigId: liveRigId, nodeId: node.id }));
       rigs.deleteNode(node.id);
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("dev-byid@eztrack").kind).toBe("vacant");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("dev-byid@eztrack")).toEqual({
+        kind: "gone",
+        reason: "seat dev-byid@eztrack was removed from rig eztrack",
+        removedFromRig: "eztrack",
+      });
     });
-    it("is vacant when the seat's session name is not what its logical id composes to (recorded by the session name alone)", () => {
+    it("is gone as removed when the seat's session name is not what its logical id composes to (recorded by the session name alone)", () => {
       const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.aliased"), { runtime: "codex" });
       recordHistory(liveRigId, node.id, "dev.aliased", "other-name@eztrack");
       rigs.deleteNode(node.id);
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("other-name@eztrack").kind).toBe("vacant");
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("other-name@eztrack")).toEqual({
+        kind: "gone",
+        reason: "seat other-name@eztrack was removed from rig eztrack",
+        removedFromRig: "eztrack",
+      });
     });
     it("is gone when no rig of that name exists at all", () => {
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate("verify-ops@nowhere")).toEqual({ kind: "gone", reason: "no seat verify-ops@nowhere exists" });
@@ -363,58 +375,57 @@ describe("a seat removed from a live rig (OF-209)", () => {
   });
 
   describe.each([["a gate the seat still declares", true], ["no gate (the node is gone)", false]] as const)("the pump, with %s", (_name, hasGate) => {
-    it("waits for a removed seat on a live rig, then returns its message if a replacement appears", async () => {
-      send("waiting-bound");
+    it("ends a message undeliverable at once when a seat is removed from a live rig (workspaces-k5id), and still returns target_replaced if replaced first", async () => {
+      send("removed-immediate");
       removeSeat();
       const pump = pumpWith(hasGate);
       await pump.tick();
-      expect(returned).toEqual([]);
-      expect(row(db, "waiting-bound").message_state).not.toBe("undeliverable");
       expect(hop.calls).toEqual([]);
+      expect(returned).toEqual([{ id: "removed-immediate", sender: "exec-cos@eztrack", reason: `seat ${SEAT} was removed from rig eztrack` }]);
+      expect(row(db, "removed-immediate")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
+
+      // Replacement before the pump ticks still records target_replaced (never delivered to the successor).
+      const replacementId = addSuccessor();
+      registry.registerSession(mintNodeId(replacementId), mintSessionName(SEAT));
+      returned = [];
+      send("waiting-bound");
+      recordHistory(liveRigId, replacementId, "verify.ops", SEAT);
+      rigs.deleteNode(mintNodeId(replacementId));
       addSuccessor();
       now += 2 * MIN;
       await pump.tick();
       expect(hop.calls).toEqual([]);
       expect(returned).toEqual([{ id: "waiting-bound", sender: "exec-cos@eztrack", reason: returned[0]?.reason }]);
       expect(returned[0]?.reason).toContain("replaced");
-      // With or without a gate, the return is recorded as a replaced target (OF-209 successor case), never as a gone seat.
       expect(row(db, "waiting-bound")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
-    it("keeps bound messages waiting until a replacement appears", async () => {
+    it("returns all open bound messages at once when their seat is removed from a live rig, without spinning", async () => {
       send("m1"); send("m2");
       removeSeat();
       const pump = pumpWith(hasGate);
       await pump.tick();
-      expect(returned).toEqual([]);
-      expect(row(db, "m1").message_state).not.toBe("undeliverable");
-      expect(row(db, "m2").message_state).not.toBe("undeliverable");
-      addSuccessor();
-      now += 2 * MIN;
-      await pump.tick();
       expect(returned.map((item) => item.id)).toEqual(["m1", "m2"]);
-      expect(row(db, "m1").message_state).toBe("undeliverable");
-      expect(row(db, "m2").message_state).toBe("undeliverable");
+      expect(returned.every((item) => item.reason === `seat ${SEAT} was removed from rig eztrack`)).toBe(true);
+      expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
+      expect(row(db, "m2")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
       expect(hop.calls).toEqual([]);
       expect(store.headCalls).toBeLessThan(20);
     });
     it("does not hand a removed node's messages to its successor", async () => {
       send("m1"); send("m2");
       removeSeat();
-      const pump = pumpWith(true);
-      await pump.tick();
       addSuccessor();
-      now += 2 * MIN;
+      const pump = pumpWith(true);
       await pump.tick();
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toEqual(["m1", "m2"]);
+      expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
-    it("returns a waiting message with the archived-rig reason when its rig is archived", async () => {
+    it("returns a waiting message with the archived-rig reason when its rig is archived before a pump pass", async () => {
       send("m1");
       removeSeat();
-      const pump = pumpWith(hasGate);
-      await pump.tick();
-      expect(returned).toEqual([]);
       db.prepare("UPDATE rigs SET archived_at = '2026-11-03 08:40:00' WHERE id = ?").run(liveRigId);
+      const pump = pumpWith(hasGate);
       await pump.tick();
       expect(returned).toEqual([{ id: "m1", sender: "exec-cos@eztrack", reason: "rig eztrack is archived" }]);
     });
@@ -519,12 +530,13 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(rigHadSeat).toHaveBeenCalledWith(mintRigId(liveRigId), "dev-ghost@eztrack");
       expect(outboxRows()).toBe(0);
     });
-    it("continues to the existing ambiguity check when live-rig history says the seat existed", async () => {
+    it("refuses with removed-seat reason when live-rig history says the seat was removed (workspaces-k5id)", async () => {
       const history: SeatHistory = { liveRigsNamedBy: () => [{ id: mintRigId(liveRigId), name: "eztrack" }], rigHadSeat: () => true };
       const tmuxAdapter = new TmuxAdapter(() => Promise.reject(new Error("no server running on /x")));
       const transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatHistory: history, seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: rigs, sessionRecords: registry.sessionRecords, tmuxAdapter });
       const result = await transport.resolveSessions({ session: "dev-ghost@eztrack" });
-      expect(result).toMatchObject({ ok: false, code: "ambiguous" });
+      expect(result).toMatchObject({ ok: false, code: "not_found" });
+      expect(result.ok ? "" : result.error).toContain("seat dev-ghost@eztrack was removed from rig eztrack");
       expect(outboxRows()).toBe(0);
     });
     it("a seat only archived rigs of that name had: 404 'no seat ... in rig ...', nothing queued", async () => {
@@ -709,12 +721,14 @@ describe("a seat removed from a live rig (OF-209)", () => {
       // The stale member is returned as a replaced target, not as a gone seat: the seat is live, only the old row's node is not.
       expect(row(db, "old")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
     });
-    it("a seat the live rig had and lost is not refused at the name: it may get a successor", async () => {
-      // The archived twins also hold sessions under this name, as in the live database, so the name resolves.
+    it("a seat the live rig had and removed is refused at send with the removed-seat reason, queuing nothing (workspaces-k5id)", async () => {
+      // The archived twins also hold sessions under this name, as in the live database, so the name resolves to an archived node.
       for (const archived of db.prepare("SELECT n.id AS id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE r.archived_at IS NOT NULL AND n.logical_id = 'verify.ops'").all() as Array<{ id: string }>) registry.registerSession(mintNodeId(archived.id), mintSessionName(SEAT));
       removeSeat();
       const res = await route()(SEAT);
-      expect(res.status).not.toBe(404);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toContain(`seat ${SEAT} was removed from rig eztrack`);
+      expect(outboxRows()).toBe(0);
     });
   });
 
@@ -742,7 +756,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(mintRigId(liveRigId), named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
     });
-    it("reports held messages separately and returns them when a replacement appears", async () => {
+    it("reports held messages separately and returns both held and open messages on the next pump pass (workspaces-k5id)", async () => {
       new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       new OutboxHandler(db).retain({ outboxId: "h2", senderSession: "exec-cos@eztrack", destinationSession: SEAT, body: "released" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       db.prepare("UPDATE outbox_entries SET message_hold_released_at = '2026-11-03T09:00:00.000Z' WHERE outbox_id = 'h2'").run();  // the guard let it go: not held any more
@@ -752,12 +766,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
       expect(result).toMatchObject({ ok: true, pendingMessageIds: ["m1"], heldMessageIds: ["h1"] });
       await pumpWith(true).tick();
-      expect(returned).toEqual([]);
-      addSuccessor();
-      now += 2 * MIN;
-      await pumpWith(true).tick();
-      expect(returned.map((item) => item.id)).toEqual(["h1", "m1"]);
-      expect(row(db, "h1").message_state).toBe("undeliverable");
+      expect(returned.map((item) => item.id).sort()).toEqual(["h1", "m1"]);
+      expect(returned.every((item) => item.reason === `seat ${SEAT} was removed from rig eztrack`)).toBe(true);
+      expect(row(db, "h1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
+      expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
     });
     it("reports none when nothing waits", async () => {
       const result = await lifecycle.removeNode(mintRigId(liveRigId), "verify.ops");
@@ -794,7 +806,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toContain("shrink-bound");
     });
-    it("reports the messages still waiting for every member it removed, and does not close them", async () => {
+    it("reports the messages still open for every member it removed, and the next pump pass returns them at once (workspaces-k5id)", async () => {
       const pod = shrinkFixture();
       for (const [id, seat] of [["a1", POD_SEATS[0]!], ["b1", POD_SEATS[1]!], ["a2", POD_SEATS[0]!]] as const) accept({ id: messageId(id), seat, sender: "exec-cos@eztrack", body: id });
       db.prepare("UPDATE outbox_entries SET message_state = 'received' WHERE outbox_id = 'a2'").run();  // delivered: not waiting
@@ -802,13 +814,15 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const result = await lifecycle.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "ok", removedLogicalIds: ["dev.a", "dev.b"], pendingMessageIds: ["a1", "b1"], heldMessageIds: [] });
       expect(row(db, "a1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
-      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(POD_SEATS[0]!).kind).toBe("vacant");
-      await pumpWith(true).tick();
-      expect(returned).toEqual([]);
-      for (const member of ["a", "b"]) rigs.addNode(mintRigId(liveRigId), mintLogicalId(`dev.${member}`), { runtime: "codex" });
-      now += 2 * MIN;
+      expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(POD_SEATS[0]!)).toEqual({
+        kind: "gone",
+        reason: `seat ${POD_SEATS[0]} was removed from rig eztrack`,
+        removedFromRig: "eztrack",
+      });
       await pumpWith(true).tick();
       expect(returned.map((item) => item.id).sort()).toEqual(["a1", "b1"]);
+      expect(row(db, "a1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
+      expect(row(db, "b1")).toMatchObject({ message_state: "undeliverable", ack_evidence: "seat_gone" });
     });
     it("reports the messages the typing guard holds for a removed member separately", async () => {
       const pod = shrinkFixture();

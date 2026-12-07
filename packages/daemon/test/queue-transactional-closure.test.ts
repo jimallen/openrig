@@ -546,7 +546,7 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
 // executable prefix; this pin is what stops such a row being sent as a real wake
 // when it points at nothing.
 describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
-  it("keeps a wake pending for a removed seat until its replacement appears", async () => {
+  it("fails and returns a wake immediately when its seat is removed from a live rig (workspaces-k5id)", async () => {
     const h = makeHarness();
     h.db.exec("INSERT INTO rigs(id, name) VALUES ('r', 'rig'); INSERT INTO nodes(id, rig_id, logical_id) VALUES ('old', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b', 'old', 'tmux', 'reviewer@rig', '%1')");
     const item = await h.repo.create({ nudge: false, sourceSession: "lead@rig", destinationSession: "reviewer@rig", body: "work" });
@@ -556,11 +556,10 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     new SqliteRigRecords(h.db, composeRigRepository(h.db)).removeNode(mintRigId("r"), mintNodeId("old"), ["reviewer@rig"]);
     await h.repo.drainPendingWakeIntents();
     expect(h.calls).toEqual([]);
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "pending" });
-    h.db.exec("INSERT INTO nodes(id, rig_id, logical_id) VALUES ('new', 'r', 'reviewer'); INSERT INTO bindings(id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b2', 'new', 'tmux', 'reviewer@rig', '%2')");
-    await h.repo.drainPendingWakeIntents();
-    expect(h.calls).toEqual([]);
-    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "target_replaced" });
+    expect(h.outbox.getById(id)).toMatchObject({ deliveryState: "failed", ackEvidence: "seat_gone", ackDetail: "seat reviewer@rig was removed from rig rig" });
+    const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@rig") as Array<{ body: string }>;
+    expect(returned).toHaveLength(1);
+    expect(returned[0]?.body).toContain("seat reviewer@rig was removed from rig rig");
     h.db.close();
   });
   it("returns a replaced-target wake to its sender with the reason, exactly once", async () => {

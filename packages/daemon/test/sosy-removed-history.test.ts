@@ -17,9 +17,9 @@ it("keeps removed-seat history for first-dot and all-dot legacy addresses", () =
     const history = new SqliteSeatHistoryFacts(db);
     const directory = new DbSeatDirectory(db, new SqliteSessionRecords(db));
     expect(history.rigHadSeat(rigId("r"), "a-b-c@sosy")).toBe(true);
-    expect(directory.fate("a-b-c@sosy").kind).toBe("vacant");
+    expect(directory.fate("a-b-c@sosy")).toEqual({ kind: "gone", reason: "seat a-b-c@sosy was removed from rig sosy", removedFromRig: "sosy" });
     expect(history.rigHadSeat(rigId("r"), "a-b.c@sosy")).toBe(true);
-    expect(directory.fate("a-b.c@sosy").kind).toBe("vacant");
+    expect(directory.fate("a-b.c@sosy")).toEqual({ kind: "gone", reason: "seat a-b.c@sosy was removed from rig sosy", removedFromRig: "sosy" });
     expect(history.rigHadSeat(rigId("r"), "other-seat@sosy")).toBe(false);
     db.prepare("INSERT INTO rigs (id, name) VALUES ('other', 'different')").run();
     event.run("other", "other-removed", "node.added", JSON.stringify({ logicalId: "a.b.c" }));

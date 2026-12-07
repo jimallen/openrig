@@ -115,7 +115,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
       const pump = new MessagePump({
         store,
         ports,
-        directory: { fate: () => ({ kind: "vacant", rig: "r" }) },
+        directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
         held: { status: () => "held" },
         senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
       });
@@ -227,7 +227,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
           const pump = new MessagePump({
             store,
             ports,
-            directory: { fate: () => ({ kind: "vacant", rig: "r" }) },
+            directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
             held: { status: () => "held" },
             senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
           });
@@ -259,7 +259,7 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     const pump = new MessagePump({
       store,
       ports: makePorts(true),
-      directory: { fate: () => ({ kind: "vacant", rig: "r" }) },
+      directory: { fate: () => ({ kind: "gone", reason: "stub" }) },
       held: { status: () => "held" },
       senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
       clock: () => Date.parse(cancelIso),

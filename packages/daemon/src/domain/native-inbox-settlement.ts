@@ -108,12 +108,13 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
         if (entry.targetNode.kind === "node") retry(id);
         continue;
       }
-      if (fate.kind === "removed") {
-        if (io.settleFallback(id, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
-          try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason }); }
+      if (fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined)) {
+        const evidence = fate.kind === "removed" ? "target_replaced" : "seat_gone";
+        if (io.settleFallback(id, "indeterminate", { path: "native", evidence, detail: fate.reason })) {
+          try { createNativeSettlementHandler(deps)(entry, { kind: "unconfirmed", evidence, detail: fate.reason }); }
           catch (error) { io.reportHandlerError(id, error); }
         }
-      } else if (fate.kind === "ambiguous" || fate.kind === "vacant" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
+      } else if (fate.kind === "ambiguous" || (entry.targetNode.kind === "node" && (fate.kind !== "live" || fate.nodeId !== entry.targetNode.nodeId))) {
         if (entry.targetNode.kind === "node") retry(id);
       } else {
         if (fate.kind === "live" && fate.nodeId !== undefined) {

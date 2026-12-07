@@ -310,7 +310,9 @@ import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
-import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME } from "./domain/policies/parked-owner-consumer.js";
+import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
+import { reconcileParkedOwnerJobs } from "./domain/policies/parked-owner-lifecycle.js";
+import { listRunningSeatsOfRig, SqliteParkedOwnerRigSource } from "./adapters/sqlite-parked-owner-rigs.js";
 import { diagnoseRigParked } from "./domain/parked-query.js";
 import { SpecReviewService } from "./domain/spec-review-service.js";
 import { SpecLibraryService } from "./domain/spec-library-service.js";
@@ -3327,16 +3329,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         // the durability proof); watchdog history is telemetry only.
         makeParkedOwnerConsumerPolicy({
           diagnoseRig: (rigName) => {
-            const seats = db
-              .prepare(
-                `SELECT n.id AS node_id, s.session_name AS session_name
-                   FROM nodes n
-                   JOIN rigs r ON r.id = n.rig_id
-                   JOIN sessions s ON s.node_id = n.id
-                    AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-                  WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?`,
-              )
-              .all(rigName) as Array<{ node_id: NodeId; session_name: SessionName }>;
+            const seats = listRunningSeatsOfRig(db, rigName);
             const parkedDeps = {
               getSeatState: (seatNodeId: NodeId) => seatActivityService.getSeatState(seatNodeId),
               getStructuralActivity: (session: SessionName) => seatStructuralActivityService.getStructuralActivity(session),
@@ -3439,42 +3432,28 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ],
     });
     queueRepoInstance.startWaitReminders();
+    // workspaces-k5id — keep parked-owner-consumer jobs armed ONLY for unarchived rigs with at least
+    // one running seat: reconcile on boot, on rig/seat lifecycle events, and before every scheduler tick
+    // so stopped, empty, archived, and deleted rigs are never polled every 120 s.
+    const parkedOwnerRigSource = new SqliteParkedOwnerRigSource(db);
+    const reconcileParkedOwner = () => reconcileParkedOwnerJobs(watchdogJobsRepoInstance, parkedOwnerRigSource);
     const watchdogScheduler = new WatchdogScheduler({
       jobsRepo: watchdogJobsRepoInstance,
       policyEngine: watchdogPolicyEngine,
-      beforeTick: () => queueRepoInstance.reconcileWaitReminders(),
+      beforeTick: () => {
+        queueRepoInstance.reconcileWaitReminders();
+        reconcileParkedOwner();
+      },
     });
     deps.watchdogPolicyEngine = watchdogPolicyEngine;
     deps.watchdogScheduler = watchdogScheduler;
 
-    // OPR.0.5.6.24 F-14 — ONE parked-owner supervisor job per rig (mini-req 1):
-    // ensured idempotently on the (policy, target_session) tuple; the anchor is
-    // `parked-owner-consumer@<rigName>` (member@rig shape, policy name as the
-    // member slug). activeWakeIntervalSeconds stays NULL so the engine never
-    // throttles one seat's wake because another fired — per-seat dedup lives in
-    // the durable episode receipts. Rigs created after startup are BORN ARMED:
-    // rigRepo.onRigCreated (wired below) runs the same ensure in the creation
-    // act itself (the birth-property ruling) — no restart wait, no watcher.
-    {
-      const ensureParkedOwnerJob = (rigName: string) => {
-        const anchor = makeRigAnchor(rigName);
-        watchdogJobsRepoInstance.ensureAutoRegistration({
-          policy: PARKED_OWNER_POLICY_NAME,
-          targetSession: anchor,
-          registeredBySession: "daemon@kernel",
-          intervalSeconds: 120,
-          activeWakeIntervalSeconds: null,
-          scanIntervalSeconds: null,
-          specYaml: `policy: ${PARKED_OWNER_POLICY_NAME}\ntarget:\n  session: ${anchor}\ncontext:\n  rig: ${rigName}\n`,
-        });
-      };
-      const rigRows = db.prepare("SELECT name FROM rigs ORDER BY name").all() as Array<{ name: string }>;
-      for (const r of rigRows) ensureParkedOwnerJob(r.name);
-      // R2 repair — born-armed (advisor-ruled): a rig created after startup gets
-      // its supervisor job in the same act that creates it, never at the next
-      // daemon restart.
-      rigRepo.onRigCreated = (rig) => ensureParkedOwnerJob(rig.name);
-    }
+    reconcileParkedOwner();
+    eventBus.subscribe((event) => {
+      if (event.type === "rig.stopped" || event.type === "rig.archived" || event.type === "rig.deleted" || event.type === "node.launched") {
+        reconcileParkedOwner();
+      }
+    });
 
     // OPR.0.5.6.1 — the two digest windows as idempotent watchdog jobs (AM-F1:
     // the flush rides the same named substrate; restart-durable by the same

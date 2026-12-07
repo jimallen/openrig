@@ -545,11 +545,12 @@ export class ClaudeNativeInbox {
         generation: row.occupantGeneration ?? null, acceptedAt: storedInstantOf(row.tsDispatched), admitted: row.targetNode,
         previousOccupant: row.previousOccupant, guardNodeId: row.guardBinding?.nodeId ?? null,
       });
-      if (fate.kind === "ambiguous" || fate.kind === "vacant") continue;
-      if (fate.kind === "removed") {
-        if (this.deps.outbox.settleNative(row.outboxId, "indeterminate", { path: "native", evidence: "target_replaced", detail: fate.reason })) {
-          this.notify(row.outboxId, { kind: "unconfirmed", evidence: "target_replaced", detail: fate.reason });
-          settled.push({ outboxId: row.outboxId, state: "indeterminate", evidence: "target_replaced" });
+      if (fate.kind === "ambiguous") continue;
+      if (fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined)) {
+        const evidence = fate.kind === "removed" ? "target_replaced" : "seat_gone";
+        if (this.deps.outbox.settleNative(row.outboxId, "indeterminate", { path: "native", evidence, detail: fate.reason })) {
+          this.notify(row.outboxId, { kind: "unconfirmed", evidence, detail: fate.reason });
+          settled.push({ outboxId: row.outboxId, state: "indeterminate", evidence });
         }
         continue;
       }

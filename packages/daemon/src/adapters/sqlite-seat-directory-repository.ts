@@ -11,12 +11,15 @@ import type { GenerationNodeLookup, SeatDirectory, SeatFate } from "../domain/se
 
 /**
  * A seat's fate, read from the rig records. Unarchived wins: a rig recreated under the same names is the seat's successor at the same
- * address. A target-aware lookup first identifies messages bound to a removed node or, for unbound messages, sent before that node existed. This build keeps no record of a successor under a different name, so
+ * address. A target-aware lookup first identifies messages bound to a replaced node or, for unbound messages, sent before that node existed. This build keeps no record of a successor under a different name, so
  * `successor` is never returned from here; the port carries it for when one exists.
- * With no live row, the seat's rig decides (OF-209, Jim 2026-11-01, and 2026-11-28 for bound messages): a live rig of that name that had the seat (its
- * own event history, SqliteSeatHistoryFacts) means it was removed (`rig remove`), so the seat is `vacant` and every message, bound or not, waits for a successor;
- * with no live rig and an archived one of that name the seat is `gone` as "archived". Otherwise the target check runs first, and a seat left without a
- * verdict is `gone`: "no seat ... in rig ..." for a live rig that never had it, else "no seat ... exists".
+ * With no live row, the seat's rig decides (workspaces-k5id, Jim 2026-12-07 "Return at once", superseding OF-209's vacant wait):
+ * a live rig of that name that had the seat (its own event history, SqliteSeatHistoryFacts) means it was removed (`rig remove` / `rig shrink`),
+ * so the seat is `gone` immediately ("seat ... was removed from rig ...", with `removedFromRig`) and every open or guard-held message ends
+ * undeliverable and returns to its sender; with no live rig and an archived one of that name the seat is `gone` as "archived". When a successor
+ * node has already taken the address (`live.length > 0`), the target check runs and returns `removed` (`target_replaced`). A seat that is
+ * stopped while its node still exists keeps `live` and waits. Otherwise a seat left without a verdict is `gone`: "no seat ... in rig ..." for a
+ * live rig that never had it, else "no seat ... exists".
  */
 export class DbSeatDirectory implements SeatDirectory {
   constructor(private readonly db: Database.Database, private readonly generations: GenerationNodeLookup) {}
@@ -26,10 +29,12 @@ export class DbSeatDirectory implements SeatDirectory {
     const rows = seatRows(this.db, seat);
     const live = rows.filter((row) => row.archivedAt === null);
     const liveRigs = live.length === 0 ? history.liveRigsNamedBy(seat) : [];
-    // OF-209 (Jim, 2026-11-28 11:18Z): a seat removed from a RUNNING rig waits, ahead of any target check, so a bound message is not returned while its
-    // rig runs; it goes back once a successor exists (the target check below, on the next look) or the rig is archived (the next line). Every other
-    // seat with no live row still takes the target check first, so a message bound to a node that no longer exists is refused, never sent.
-    if (liveRigs.some((rig) => history.rigHadSeat(rig.id, seat))) return { kind: "vacant", rig: liveRigs[0]!.name };
+    // workspaces-k5id (Jim, 2026-12-07 "Return at once", superseding OF-209's vacant wait): a seat removed from a live rig
+    // (`rig remove` / `rig shrink`) is gone immediately, so open and guard-held messages end undeliverable and return to their
+    // senders on the next pass. Once a successor node takes the seat name (`live.length > 0`), `liveRigs` is empty and the
+    // target check below returns `removed` (`target_replaced`).
+    const removedRig = liveRigs.find((rig) => history.rigHadSeat(rig.id, seat));
+    if (removedRig) return { kind: "gone", reason: `seat ${seat} was removed from rig ${removedRig.name}`, removedFromRig: removedRig.name };
     if (live.length === 0 && liveRigs.length === 0 && rows.length > 0) return { kind: "gone", reason: `rig ${rows[0]!.rig} is archived` };
     if (target) {
       const currentNode = live.length === 1 ? live[0]!.nodeId : null;

@@ -1200,11 +1200,13 @@ export class QueueRepository {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
         previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
       });
-      if (fate.kind === "ambiguous" || fate.kind === "vacant") return false;
-      if (fate.kind === "removed") {
+      if (fate.kind === "ambiguous") return false;
+      if (fate.kind === "removed" || (fate.kind === "gone" && fate.removedFromRig !== undefined)) {
+        const evidence = fate.kind === "removed" ? "target_replaced" : "seat_gone";
+        const notePrefix = fate.kind === "removed" ? "Wake target replaced" : "Wake target removed";
         const changed = this.outbox!.failSupersededWake(entry.outboxId, entry.tags ?? []);
         if (changed) {
-          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "target_replaced", detail: fate.reason });
+          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence, detail: fate.reason });
           const senderParts = entry.senderSession.split("@");
           const localSender = entry.senderSession;
           if (hasReturnQueue(localSender)) {
@@ -1224,7 +1226,7 @@ export class QueueRepository {
             const item = this.getById(qitemId);
             if (item) {
               this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
-                transitionNote: `Wake target replaced: ${fate.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
+                transitionNote: `${notePrefix}: ${fate.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
               returnedEvents.push(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
                 toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
             }

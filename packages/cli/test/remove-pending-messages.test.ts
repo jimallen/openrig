@@ -91,12 +91,11 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
     }
   }
 
-  it("names the pending messages and says they wait for a successor", async () => {
+  it("names the pending messages and says they end undeliverable and go back to their senders", async () => {
     const { output, exitCode } = await run(removeCommand(deps()), ["remove", "rig-1", "verify.ops"]);
     expect(exitCode).toBeUndefined();
-    expect(output).toContain("2 message(s) still waiting for verify.ops: 1d1c6820, 5a7d140b.");
-    expect(output).toContain("go, labelled, to a seat added later at the same address");
-    expect(output).toContain("only if rig rig-1 is archived first");
+    expect(output).toContain("2 message(s) were still open for verify.ops: 1d1c6820, 5a7d140b.");
+    expect(output).toContain("end undeliverable on the next pump pass and go back to their senders");
     expect(output).toContain("1 message(s) held by the typing guard for verify.ops: h1.");
   });
 
@@ -108,23 +107,22 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
 
   // OF-211: the same report for `rig shrink` (members removed through the same path, so their messages wait too) and `rig release --delete`
   // (a deleted rig keeps no seat for a successor, so its messages are returned: the words differ, the ids are reported).
-  it("shrink names the pending and held messages and says they wait for a successor", async () => {
+  it("shrink names the pending and held messages and says they end undeliverable and go back to their senders", async () => {
     const { output, exitCode } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "crew"]);
     expect(exitCode).toBeUndefined();
     expect(output).toContain("Removed pod crew from rig rig-1");
-    expect(output).toContain("2 message(s) still waiting for the removed seats of pod crew: a1, b1.");
-    expect(output).toContain("go, labelled, to a seat added later at the same address");
-    expect(output).toContain("only if rig rig-1 is archived first");
+    expect(output).toContain("2 message(s) were still open for the removed seats of pod crew: a1, b1.");
+    expect(output).toContain("end undeliverable on the next pump pass and go back to their senders");
     expect(output).toContain("1 message(s) held by the typing guard for the removed seats of pod crew: h1.");
   });
   it("shrink names them on a partial result too", async () => {
     const { output, exitCode } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "half"]);
     expect(exitCode).toBe(1);
-    expect(output).toContain("1 message(s) still waiting for the removed seats of pod half: a1.");
+    expect(output).toContain("1 message(s) were still open for the removed seats of pod half: a1.");
   });
-  it("shrink: the return to senders is conditional on archiving the rig AND on a queue reaching the sender", async () => {
+  it("shrink: the return to senders is conditional on a queue reaching the sender", async () => {
     const { output } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "half"]);
-    expect(output).toContain("they go back to their senders, where a queue can reach them, only if rig rig-1 is archived first");
+    expect(output).toContain("They end undeliverable on the next pump pass and go back to their senders where a queue can reach them; otherwise each ends on its row with its text kept.");
   });
   it("shrink control: says nothing about messages when none wait", async () => {
     const { output } = await run(shrinkCommand(deps()), ["shrink", "rig-1", "empty"]);

@@ -171,10 +171,10 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
       expect(queueItems(s)).toEqual([]);
     }, 40_000 * MAX_LOAD_SCALE);
 
-    // OF-209 (Jim, 2026-11-01): a seat removed from a LIVE rig (`rig remove` deletes the node) is not gone for good: a successor can be added at the
-    // same address, so its messages wait, and go back to their senders only once the rig is archived. This row said "goes back too" at once, which
-    // returned three of exec-cos's messages as "rig eztrack is archived" while the rig ran.
-    it("a message to a seat whose record was deleted waits for a successor, and goes back only when the rig is archived", async () => {
+    // workspaces-k5id (Jim, 2026-12-07 "Return at once", superseding OF-209's vacant wait): a seat removed from a LIVE rig
+    // (`rig remove` deletes the node) ends every open pump message undeliverable immediately and returns it to its sender
+    // with `seat <name> was removed from rig <rig>`.
+    it("a message to a seat whose record was deleted from a live rig ends undeliverable immediately and returns to its sender", async () => {
       const s = fixture(["hold"]); await s.launch();
       s.accept("m1"); daemon(s); await hopSaw(s, "claimed m1");
       s.withDb((c) => {
@@ -184,14 +184,9 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (security
         log.run(s.rigId, s.nodeId, "node.removed", JSON.stringify({ type: "node.removed", rigId: s.rigId, nodeId: s.nodeId }));
         c.pragma("foreign_keys = OFF"); c.prepare("DELETE FROM bindings WHERE node_id = ?").run(s.nodeId); c.prepare("DELETE FROM nodes WHERE id = ?").run(s.nodeId);
       });
-      // Absence cannot be waited for, only watched: poll for 12 s (more than two pump ticks of 5 s) and fail the moment it is returned.
-      for (let waited = 0; waited < 12_000; waited += 250) {
-        expect(s.read("m1").message_state, "returned while its rig runs").not.toBe("undeliverable");
-        await wait(250);
-      }
-      expect(queueItems(s)).toEqual([]);
-      archive(s);
       await state(s, "m1", "undeliverable");
+      expect(s.read("m1").ack_evidence).toBe("seat_gone");
+      expect(s.read("m1").message_closed_reason).toContain(`seat ${s.name} was removed from rig`);
       expect(queueItems(s).map((q) => q.d)).toEqual([s.lead]);
     }, 60_000 * MAX_LOAD_SCALE);
 

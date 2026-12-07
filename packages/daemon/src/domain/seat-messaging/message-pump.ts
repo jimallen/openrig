@@ -163,8 +163,8 @@ export class MessagePump {
     }
   }
 
-  /** No message stays held waiting for a person: it leaves the guard when the guard lifts, and at once when its seat is gone for good (its rig is archived,
-   *  or no live rig ever had the seat; Jim, 2026-11-01). A vacant seat waits while its rig is live; a replacement or archive lets held messages return.
+  /** No message stays held waiting for a person: it leaves the guard when the guard lifts, and at once when its seat is gone for good
+   *  (removed from a live rig per workspaces-k5id / Jim 2026-12-07, its rig archived, replaced, or never present on a live rig).
    *  A seat with no gate keeps its held rows while it lives, as it keeps everything else. */
   private rejoinHeld(): void {
     const at = instantOf(new Date(this.clock()));
@@ -298,11 +298,9 @@ export class MessagePump {
     }
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
     if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
-    // A vacant seat (its node was removed from a live rig) has nobody to type to and is not gone: the message waits for a successor.
-    // This line comes before the lifecycle ends below, on purpose: lifecycle-class text and a previous-occupant copy for a vacant seat also WAIT (they are
-    // returned once a successor exists, as an ended occupant's text is, or once the rig is archived), rather than going back at once as they did when a
-    // removed seat read as gone. Not a time bound: none exists (the pump has none). Unconfirmed with Jim.
-    if (fate.kind === "vacant") return "stop";
+    // workspaces-k5id (Jim, 2026-12-07 "Return at once"): every open or guard-held message for a seat removed from a live rig
+    // ends undeliverable immediately with the removed-seat reason (`seat X was removed from rig Y`), superseding OF-209's vacant wait.
+    if (fate.kind === "gone" && fate.removedFromRig !== undefined) return this.end(message, fate.reason);
     const bound = message.occupantGeneration;
     // Lifecycle text stays with the occupant it was for: a held copy goes back to its sender, never on to the new occupant.
     if (message.messageClass === "lifecycle" && message.previousOccupant !== null) {
@@ -420,6 +418,8 @@ export class MessagePump {
         const fate = this.deps.directory.fate(member.seat, { generation: member.occupantGeneration, acceptedAt: member.acceptedAt, admitted: member.targetNode, previousOccupant: member.previousOccupant, guardNodeId: member.guardNodeId });
         if (fate.kind === "removed") {
           if (await this.end(member, fate.reason, false, "target_replaced") === "stop") return null;
+        } else if (fate.kind === "gone") {
+          if (await this.end(member, fate.reason, false) === "stop") return null;
         } else if (!this.endIfNoLongerWanted(member)) rows.push(member);
       }
     }

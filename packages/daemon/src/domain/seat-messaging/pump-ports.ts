@@ -17,18 +17,17 @@ export interface SeatMessagingPorts {
 /** Nothing gated: the daemon's default until a gate is wired, so turning the setting on before then drives nothing. */
 export const NO_SEAT_MESSAGING_PORTS: SeatMessagingPorts = { gateFor: () => null, hopFor: () => null };
 
-/** `live` covers a stopped seat: it can come back. `gone` is for good (Jim, 2026-11-01: a message for a seat that is gone goes to its successor if there is one, labelled; it is returned to its sender only after the rig is archived, or when the seat never existed in a live rig, and the reason is true).
- *  `ambiguous` means more than one live node answers; the pump holds the seat. */
+/** `live` covers a stopped seat: its node still exists and can come back. `gone` is for good (Jim, 2026-12-07 "Return at once",
+ *  superseding OF-209's vacant wait: a seat removed from a live rig via `rig remove` or `rig shrink` is `gone` immediately with
+ *  `removedFromRig`, alongside archived rigs and seats a live rig never had). `removed` means a replacement node took the seat name
+ *  (`target_replaced`). `ambiguous` means more than one live node answers; the pump holds the seat. */
 export type SeatFate =
   /** `occupantGeneration` is minted at every launch (lifecycle text is bound to it); `conversation` is the agent's, which a launch that resumes does not change
    *  (ordinary text is bound to it). Absent: the same as the generation. */
   | { readonly kind: "live"; readonly occupantGeneration: string | null; readonly conversation?: string | null; readonly nodeId?: NodeId }
   | { readonly kind: "removed"; readonly reason: string }
   | { readonly kind: "successor"; readonly seat: string }
-  /** No seat answers to the name now, but its rig is live (OF-209: `rig remove` took the node out). A successor can still be added at the same
-   *  address, and until the rig is archived the message waits for it: it is neither attempted nor returned. */
-  | { readonly kind: "vacant"; readonly rig: string }
-  | { readonly kind: "gone"; readonly reason: string }
+  | { readonly kind: "gone"; readonly reason: string; readonly removedFromRig?: string }
   | { readonly kind: "ambiguous" };
 
 export interface GenerationNodeLookup {

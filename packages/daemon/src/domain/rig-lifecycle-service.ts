@@ -53,10 +53,10 @@ export type RemoveNodeResult =
       sessionKeptFor?: string;
       fallbackDestination?: string;
       reroutedQitemIds: string[];
-      /** OF-209: seat messages still open for the removed seat. They are not closed: they wait for a successor at the same address and go back to
-       *  their senders only if the rig is archived first. */
+      /** workspaces-k5id (Jim, 2026-12-07): seat messages still open for the removed seat. The pump ends them undeliverable on its next pass
+       *  and returns each to its sender with `seat <seat> was removed from rig <rig>`. */
       pendingMessageIds: string[];
-      /** OF-209 review F2: messages the typing guard holds for the removed seat. They wait too (the pump keeps a held copy for a vacant seat). */
+      /** workspaces-k5id: messages the typing guard holds for the removed seat. They rejoin and end undeliverable on the next pump pass too. */
       heldMessageIds: string[];
     }
   | {
@@ -401,7 +401,7 @@ export class RigLifecycleService {
       }
     }
 
-    // OF-209: the seat messages still open for this seat. Removal leaves them as they are; the pump holds them for a successor (SeatFate `vacant`).
+    // workspaces-k5id: seat messages still open for this seat; the pump ends them undeliverable on its next pass (`SeatFate.gone`).
     const seatNames = [...new Set([
       ...(node.latest_session_name ? [node.latest_session_name] : []),
       composeSeatName(node.logical_id, rig.rig.name),
