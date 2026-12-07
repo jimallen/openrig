@@ -182,7 +182,5 @@
   "packages/cli/test/yrq3-down-resolution-refusal.test.ts": 2,
   "packages/cli/test/yrq3-rig-handle-refusal.test.ts": 6,
   "packages/daemon/src/adapters/sqlite-workflow-instances.ts": 2,
-  "packages/daemon/src/domain/proof/source-watch.ts": 1,
-  "packages/daemon/src/domain/queue-repository.ts": 1,
-  "packages/daemon/src/domain/workspace/project-read.ts": 2
+  "packages/daemon/src/domain/queue-repository.ts": 1
 }

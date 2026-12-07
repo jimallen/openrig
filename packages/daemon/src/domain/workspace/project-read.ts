@@ -10,15 +10,18 @@ export type ProjectReader = CatalogReader & Pick<FileReader, "readDirectory">;
 
 /** The file system the request context carries (startup.ts builds it; server.ts puts it on every context). */
 function readerOf(c: Pick<ReadContext, "get">): ProjectReader {
-  const io = c.get("fileIo" as never);
+  const io = c.get("fileIo");
   if (!isFileIo(io)) throw new ProjectReadError("source_unavailable", "the file system is not wired into this app (createApp needs fileIo)");
   return io.reader;
 }
 
 export interface ProjectRead { id: string; root: string; name: string; sourcePath: string | null; missionsRoot: string; error?: string }
-type ReadContext = { get: (key: never) => unknown; req: { query: (key: string) => string | undefined } };
+type ReadContext = {
+  get: { (key: "fileIo"): unknown; (key: "settingsStore"): SettingsStore | undefined };
+  req: { query: (key: string) => string | undefined };
+};
 export function projectCatalogPaths(c: Pick<ReadContext, "get">) {
-  const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+  const store = c.get("settingsStore");
   const workspace = store?.resolveOne("workspace.root").value;
   if (typeof workspace !== "string" || !workspace) throw new ProjectReadError("workspace_root_missing", "Workspace root is not configured");
   const configured = store?.resolveOne("workspace.catalog_path").value;
