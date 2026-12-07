@@ -21,7 +21,7 @@ describe("the pi child's env carries the seat pane's runtime dir, and no other X
   it("brings in nothing else the pane holds: the other XDG dirs, the session bus, the ssh agent, the display and HC_* stay out", () => {
     const env = buildPiChildEnv(PANE, OPTS);
     expect(Object.keys(env).sort()).toEqual([
-      "HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "SHELL", "TERM", "TMPDIR", "USER", "XDG_RUNTIME_DIR",
+      "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "HOME", "LANG", "LC_ALL", "LOGNAME", "PATH", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "SHELL", "TERM", "TMPDIR", "USER", "XDG_RUNTIME_DIR",
     ]);
   });
   it("never makes one up: a pane without it gives a child without it, not the host's /run/user/<uid>", () => {

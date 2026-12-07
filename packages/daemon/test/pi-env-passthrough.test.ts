@@ -87,7 +87,7 @@ describe("the pi child's environment", () => {
 
   it("control: without names, only the baseline crosses", () => {
     const env = buildPiChildEnv(source, base);
-    expect(Object.keys(env).sort()).toEqual(["HOME", "PATH", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"]);
+    expect(Object.keys(env).sort()).toEqual(["GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "HOME", "PATH", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"]);
   });
 
   it("the listed names cross with the runner's own values; unlisted ones do not", () => {

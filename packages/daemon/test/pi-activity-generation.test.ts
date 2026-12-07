@@ -129,7 +129,7 @@ describe("Pi occupant-bound activity (#29)", () => {
       OPENRIG_OCCUPANT_GENERATION: GENERATION, OPENRIG_ACTIVITY_HOOK_TOKEN: "fixture-only",
       OPENRIG_TERMINAL_BEARER_TOKEN: "fixture-only", OPENRIG_UNREVIEWED_SETTING: "exclude",
     }, { agentDir: "/fixture/agent", sessionsDir: "/fixture/sessions" });
-    expect(env).toEqual({ OPENRIG_SESSION_NAME: SESSION, OPENRIG_NODE_ID: NODE,
+    expect(env).toEqual({ GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true", OPENRIG_SESSION_NAME: SESSION, OPENRIG_NODE_ID: NODE,
       OPENRIG_OCCUPANT_GENERATION: GENERATION, PI_CODING_AGENT_DIR: "/fixture/agent", PI_CODING_AGENT_SESSION_DIR: "/fixture/sessions" });
     expect(buildPiChildEnv({}, { agentDir: "/a", sessionsDir: "/s" })).not.toHaveProperty("OPENRIG_OCCUPANT_GENERATION");
   });
