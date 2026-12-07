@@ -1,8 +1,8 @@
 // Node adapter for the worktree removal facts port. CLI sweep and gc share these probes.
 import { execFile } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { type Dirent, promises as fs } from "node:fs";
 import * as path from "node:path";
-import { OPERATION_MARKERS, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree-removal.js";
+import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree-removal.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 
@@ -110,70 +110,159 @@ export async function defaultCwdProbe(deps: CwdProbeDeps = {}): Promise<CwdProbe
   return details.ok ? { ...result, processes: details.processes } : { ...result, processes: "processes" in details ? details.processes : undefined, processDetailsError: details.reason };
 }
 
-// The dependency-tree exemption is the domain's (dependencyTreeRootParent, isDependencyTreeRoot, dependencyTreeParents, isUnderDependencyTree):
-// this adapter only stats the package.json files it names, and asks it. A stat error other than ENOENT throws (caller keeps the worktree).
+function errnoCode(err: unknown): string | undefined {
+  if (typeof err !== "object" || err === null || !("code" in err)) return undefined;
+  return typeof err.code === "string" ? err.code : undefined;
+}
+
+// The dependency-tree exemption is the domain's (dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree):
+// this adapter only probes the marker files it names (`package.json`, `pyvenv.cfg`, PEP 376 `.dist-info/METADATA`), and asks it.
+// Any filesystem error other than ENOENT/ENOTDIR throws (caller keeps the worktree fail-closed as ignored-files-unreadable).
 async function hasPackageJson(worktree: string, relDir: string): Promise<boolean> {
   try {
     return (await fs.stat(path.join(worktree, relDir, "package.json"))).isFile();
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if (errnoCode(err) === "ENOENT") return false;
     throw err;
   }
 }
 
-/** The first of `rel`'s dependencyTreeParents that holds a package.json, in the order the rule reads them, or null. */
-async function firstPackageJsonParent(worktree: string, rel: string): Promise<string | null> {
-  for (const parent of dependencyTreeParents(rel)) if (await hasPackageJson(worktree, parent)) return parent;
+async function hasPyvenvCfg(worktree: string, ownerDir: string): Promise<boolean> {
+  try {
+    return (await fs.stat(path.join(worktree, ownerDir, "pyvenv.cfg"))).isFile();
+  } catch (err) {
+    const code = errnoCode(err);
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw err;
+  }
+}
+
+async function hasPythonDistInfoMetadata(worktree: string, rootDir: string): Promise<boolean> {
+  let entries: Dirent[];
+  try {
+    entries = await fs.readdir(path.join(worktree, rootDir), { withFileTypes: true });
+  } catch (err) {
+    const code = errnoCode(err);
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw err;
+  }
+  for (const entry of entries) {
+    // Only direct non-symlink `<pkg>.dist-info` directories qualify (Dirent.isDirectory() is false for symlinks).
+    if (!entry.isDirectory() || !PYTHON_DIST_INFO_DIR.test(entry.name)) continue;
+    try {
+      if ((await fs.stat(path.join(worktree, rootDir, entry.name, "METADATA"))).isFile()) return true;
+    } catch (err) {
+      const code = errnoCode(err);
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      throw err;
+    }
+  }
+  return false;
+}
+
+async function isVerifiedDependencyTree(
+  worktree: string,
+  candidate: DependencyTreeCandidate,
+  verifiedCache: Map<string, boolean>,
+): Promise<boolean> {
+  const cacheKey = candidate.kind === "node_modules"
+    ? `node_modules:${candidate.ownerDir}`
+    : `python-site-packages:${candidate.rootDir}`;
+  const cached = verifiedCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const verified = candidate.kind === "node_modules"
+    ? await hasPackageJson(worktree, candidate.ownerDir)
+    : (await hasPyvenvCfg(worktree, candidate.ownerDir)) || (await hasPythonDistInfoMetadata(worktree, candidate.rootDir));
+  verifiedCache.set(cacheKey, verified);
+  return verified;
+}
+
+/** The first of `rel`'s dependencyTreeCandidates that holds a verified marker, in the order the rule reads them, or null. */
+async function firstDependencyTree(
+  worktree: string,
+  rel: string,
+  verifiedCache: Map<string, boolean>,
+): Promise<DependencyTreeCandidate | null> {
+  for (const candidate of dependencyTreeCandidates(rel)) {
+    if (await isVerifiedDependencyTree(worktree, candidate, verifiedCache)) return candidate;
+  }
   return null;
 }
 
 export const WALK_ENTRY_CAP = 500_000;
 
 /** Finds `.git` entries under an ignored directory; git's own listing does not descend into nested repos. */
-async function findNestedRepos(worktree: string, relDir: string, found: string[], budget: { left: number; cap: number }): Promise<void> {
+async function findNestedRepos(
+  worktree: string,
+  relDir: string,
+  found: string[],
+  budget: { left: number; cap: number },
+  verifiedCache: Map<string, boolean>,
+): Promise<void> {
   const entries = await fs.readdir(path.join(worktree, relDir), { withFileTypes: true });
   for (const e of entries) {
     if (--budget.left < 0) throw new Error(`more than ${budget.cap} entries under ignored paths`);
     const rel = `${relDir}/${e.name}`;
     if (e.name === ".git") found.push(rel);
     else if (e.isDirectory()) {
-      const parent = dependencyTreeRootParent(rel); // stats only a node_modules' parent, as z3 did
-      const has = parent !== null && (await hasPackageJson(worktree, parent));
-      if (isDependencyTreeRoot(rel, (dir) => has && dir === parent)) continue;
-      await findNestedRepos(worktree, rel, found, budget);
+      const candidate = dependencyTreeCandidate(rel);
+      const verified = candidate !== null && (await isVerifiedDependencyTree(worktree, candidate, verifiedCache));
+      if (
+        candidate !== null
+        && isDependencyTreeRoot(
+          rel,
+          (dir) => verified && candidate.kind === "node_modules" && dir === candidate.ownerDir,
+          (root) => verified && candidate.kind === "python-site-packages" && root === candidate.rootDir,
+        )
+      ) continue;
+      await findNestedRepos(worktree, rel, found, budget, verifiedCache);
     }
   }
 }
 
-// The facts adapter reads package.json only for secret-looking files (the rule's predicate): a non-secret ignored file can never keep a
+// The facts adapter probes markers only for secret-looking files (the rule's predicate): a non-secret ignored file can never keep a
 // tree, and reading for every one would turn a stat error on any of them into a refusal z3 never made.
 interface IgnoredScan {
   secrets: string[];
   packageJsonDirs: string[];
+  pythonDependencyDirs: string[];
   nestedRepos: string[];
   error: string | null;
 }
 
 async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> {
-  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], nestedRepos: [], error: null };
+  const out: IgnoredScan = { secrets: [], packageJsonDirs: [], pythonDependencyDirs: [], nestedRepos: [], error: null };
   const files = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "-z"], worktree);
   if (files.code !== 0) return { ...out, error: files.stderr.trim() || `git ls-files exited ${files.code}` };
   const dirs = await git(["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], worktree);
   if (dirs.code !== 0) return { ...out, error: dirs.stderr.trim() || `git ls-files --directory exited ${dirs.code}` };
+  const verifiedCache = new Map<string, boolean>();
   try {
     for (const f of files.stdout.split("\0")) {
       if (!f || !looksSecret(f)) continue;
-      const parent = await firstPackageJsonParent(worktree, f); // before the push: a stat that throws lists neither, as z3 did
+      const dep = await firstDependencyTree(worktree, f, verifiedCache); // before the push: a stat that throws lists neither, as z3 did
       out.secrets.push(f);
-      if (parent !== null && !out.packageJsonDirs.includes(parent)) out.packageJsonDirs.push(parent);
+      if (dep !== null) {
+        if (dep.kind === "node_modules") {
+          if (!out.packageJsonDirs.includes(dep.ownerDir)) out.packageJsonDirs.push(dep.ownerDir);
+        } else if (!out.pythonDependencyDirs.includes(dep.rootDir)) {
+          out.pythonDependencyDirs.push(dep.rootDir);
+        }
+      }
     }
     const budget = { left: cap, cap };
     for (const d of dirs.stdout.split("\0")) {
       if (!d.endsWith("/")) continue;
       const rel = d.slice(0, -1);
-      const parent = await firstPackageJsonParent(worktree, rel + "/x");
-      if (isUnderDependencyTree(rel + "/x", (dir) => dir === parent)) continue;
-      await findNestedRepos(worktree, rel, out.nestedRepos, budget);
+      const dep = await firstDependencyTree(worktree, `${rel}/x`, verifiedCache);
+      if (
+        isUnderDependencyTree(
+          `${rel}/x`,
+          (dir) => dep?.kind === "node_modules" && dir === dep.ownerDir,
+          (root) => dep?.kind === "python-site-packages" && root === dep.rootDir,
+        )
+      ) continue;
+      await findNestedRepos(worktree, rel, out.nestedRepos, budget, verifiedCache);
     }
   } catch (err) {
     out.error = err instanceof Error ? err.message : String(err);
@@ -234,7 +323,13 @@ export async function readTreeFacts(
   };
 
   const scan = await scanIgnored(wt.path, opts.walkEntryCap ?? WALK_ENTRY_CAP);
-  const ignored: PresentTreeFacts["ignored"] = { files: scan.secrets, packageJsonDirs: scan.packageJsonDirs, nestedRepos: scan.nestedRepos, error: scan.error };
+  const ignored: PresentTreeFacts["ignored"] = {
+    files: scan.secrets,
+    packageJsonDirs: scan.packageJsonDirs,
+    pythonDependencyDirs: scan.pythonDependencyDirs,
+    nestedRepos: scan.nestedRepos,
+    error: scan.error,
+  };
 
   const flags = await git(["ls-files", "-v", "-z"], wt.path);
   const indexEntries: PresentTreeFacts["indexEntries"] = flags.code !== 0

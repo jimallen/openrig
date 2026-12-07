@@ -60,36 +60,98 @@ export function looksSecret(relPath: string): boolean {
   return base.startsWith("token") && !/(?:\.d\.ts|\.js|\.map)$/.test(base);
 }
 
-/** A `node_modules` directory is a real dependency tree only when its parent directory has a package.json; a `node_modules` anywhere else
- *  (config/node_modules/...) is just a directory name and gets no exemption. The directory whose package.json decides whether `relDir`
- *  (relative, `/`-separated) is one: its parent when its last segment is `node_modules`, else null (it cannot be one). */
-export function dependencyTreeRootParent(relDir: string): string | null {
+/** Kinds of real dependency trees whose vendored files and nested repos do not keep a linked worktree. */
+export type DependencyTreeKind = "node_modules" | "python-site-packages";
+
+/** A structurally valid dependency-tree root directory and the directory that owns it. */
+export interface DependencyTreeCandidate {
+  readonly kind: DependencyTreeKind;
+  /** Relative `/`-separated path of the dependency-tree root itself (e.g. `app/node_modules`, `.venv/lib/python3.15/site-packages`). */
+  readonly rootDir: string;
+  /** Relative `/`-separated path that owns the root (parent of `node_modules`, or parent of `lib|lib64` for Python; `""` at worktree root). */
+  readonly ownerDir: string;
+}
+
+const PYTHON_LIB_SEGMENTS = new Set(["lib", "lib64"]);
+const PYTHON_VERSION_SEGMENT = /^python\d+\.\d+$/;
+const PYTHON_PACKAGES_SEGMENTS = new Set(["site-packages", "dist-packages"]);
+/** PEP 376 installed-distribution metadata directory basename inside a Python `site-packages`/`dist-packages` root. */
+export const PYTHON_DIST_INFO_DIR = /^[A-Za-z0-9][A-Za-z0-9._-]*\.dist-info$/;
+
+/** Whether `relDir` (relative, `/`-separated) has the structural shape of a dependency-tree root:
+ *  either `<owner>/node_modules` (or `node_modules`), or `<owner>/(lib|lib64)/python<major>.<minor>/(site-packages|dist-packages)`.
+ *  Structure alone never exempts a directory; an adapter must still verify the owning marker (`package.json`, or `pyvenv.cfg` / PEP 376 `.dist-info/METADATA`). */
+export function dependencyTreeCandidate(relDir: string): DependencyTreeCandidate | null {
   const parts = relDir.split("/");
-  return parts[parts.length - 1] === "node_modules" ? parts.slice(0, -1).join("/") : null;
+  const len = parts.length;
+  const last = parts[len - 1];
+  if (last === "node_modules") {
+    return { kind: "node_modules", rootDir: relDir, ownerDir: parts.slice(0, -1).join("/") };
+  }
+  if (
+    len >= 3
+    && last !== undefined
+    && PYTHON_PACKAGES_SEGMENTS.has(last)
+    && PYTHON_VERSION_SEGMENT.test(parts[len - 2] ?? "")
+    && PYTHON_LIB_SEGMENTS.has(parts[len - 3] ?? "")
+  ) {
+    return { kind: "python-site-packages", rootDir: relDir, ownerDir: parts.slice(0, -3).join("/") };
+  }
+  return null;
 }
 
-/** Whether `relDir` is the root of a real dependency tree, given which directories hold a package.json. */
-export function isDependencyTreeRoot(relDir: string, hasPackageJson: (dir: string) => boolean): boolean {
-  const parent = dependencyTreeRootParent(relDir);
-  return parent !== null && hasPackageJson(parent);
-}
-
-/** The directories whose package.json decides whether `relPath` lies under a real dependency tree: the dependencyTreeRootParent of each
- *  directory above it, outermost first. */
-export function dependencyTreeParents(relPath: string): string[] {
+/** Every structurally valid dependency-tree candidate above `relPath`, outermost first. */
+export function dependencyTreeCandidates(relPath: string): DependencyTreeCandidate[] {
   const parts = relPath.split("/");
-  const out: string[] = [];
+  const out: DependencyTreeCandidate[] = [];
   for (let i = 1; i < parts.length; i++) {
-    const parent = dependencyTreeRootParent(parts.slice(0, i).join("/"));
-    if (parent !== null) out.push(parent);
+    const candidate = dependencyTreeCandidate(parts.slice(0, i).join("/"));
+    if (candidate !== null) out.push(candidate);
   }
   return out;
 }
 
-/** Whether `relPath` lies under a real dependency tree (some directory above it is one), given which directories hold a package.json. */
-export function isUnderDependencyTree(relPath: string, hasPackageJson: (dir: string) => boolean): boolean {
+/** A `node_modules` directory is a real dependency tree only when its parent directory has a package.json; a `node_modules` anywhere else
+ *  (config/node_modules/...) is just a directory name and gets no exemption. The directory whose package.json decides whether `relDir`
+ *  (relative, `/`-separated) is one: its parent when its last segment is `node_modules`, else null (it cannot be one). */
+export function dependencyTreeRootParent(relDir: string): string | null {
+  const candidate = dependencyTreeCandidate(relDir);
+  return candidate?.kind === "node_modules" ? candidate.ownerDir : null;
+}
+
+/** Whether `relDir` is the root of a real dependency tree, given which directories hold a `package.json` and which Python
+ *  `site-packages`/`dist-packages` roots carry a verified marker (`pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA`). */
+export function isDependencyTreeRoot(
+  relDir: string,
+  hasPackageJson: (dir: string) => boolean,
+  isPythonDependencyRoot: (rootDir: string) => boolean = () => false,
+): boolean {
+  const candidate = dependencyTreeCandidate(relDir);
+  if (candidate === null) return false;
+  return candidate.kind === "node_modules" ? hasPackageJson(candidate.ownerDir) : isPythonDependencyRoot(candidate.rootDir);
+}
+
+/** The directories whose package.json decides whether `relPath` lies under a real `node_modules` dependency tree: the dependencyTreeRootParent of each
+ *  directory above it, outermost first. */
+export function dependencyTreeParents(relPath: string): string[] {
+  const out: string[] = [];
+  for (const candidate of dependencyTreeCandidates(relPath)) {
+    if (candidate.kind === "node_modules") out.push(candidate.ownerDir);
+  }
+  return out;
+}
+
+/** Whether `relPath` lies under a real dependency tree (some directory above it is one), given which directories hold a `package.json`
+ *  and which Python `site-packages`/`dist-packages` roots carry a verified marker. */
+export function isUnderDependencyTree(
+  relPath: string,
+  hasPackageJson: (dir: string) => boolean,
+  isPythonDependencyRoot: (rootDir: string) => boolean = () => false,
+): boolean {
   const parts = relPath.split("/");
-  for (let i = 1; i < parts.length; i++) if (isDependencyTreeRoot(parts.slice(0, i).join("/"), hasPackageJson)) return true;
+  for (let i = 1; i < parts.length; i++) {
+    if (isDependencyTreeRoot(parts.slice(0, i).join("/"), hasPackageJson, isPythonDependencyRoot)) return true;
+  }
   return false;
 }
 
@@ -150,10 +212,18 @@ export interface PresentTreeFacts {
   status: { changedPaths: number; error: string | null };
   /** Ignored paths. `files`: the ignored files (an adapter may pass only the secret-looking ones; the rule keeps a tree for those alone).
    *  `packageJsonDirs`: the dependencyTreeParents of those files that hold a package.json (an adapter may stop at the first one per file, the
-   *  order isUnderDependencyTree reads them in). `nestedRepos`: the `.git` entries found under ignored directories, by a walk that does not
-   *  descend into a real dependency tree (isDependencyTreeRoot, isUnderDependencyTree). `error`: why the scan stopped before it saw
-   *  everything; the lists then hold what it had found by then, and each still keeps the tree (like `status`, it may list and fail). */
-  ignored: { files: readonly string[]; packageJsonDirs: readonly string[]; nestedRepos: readonly string[]; error: string | null };
+   *  order isUnderDependencyTree reads them in). `pythonDependencyDirs`: the verified Python `site-packages`/`dist-packages` root directories
+   *  for those files (verified by `pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA` inside the root). `nestedRepos`: the `.git`
+   *  entries found under ignored directories, by a walk that does not descend into a real dependency tree (isDependencyTreeRoot, isUnderDependencyTree).
+   *  `error`: why the scan stopped before it saw everything; the lists then hold what it had found by then, and each still keeps the tree
+   *  (like `status`, it may list and fail). */
+  ignored: {
+    files: readonly string[];
+    packageJsonDirs: readonly string[];
+    pythonDependencyDirs?: readonly string[];
+    nestedRepos: readonly string[];
+    error: string | null;
+  };
   /** Index entries whose `git ls-files -v` tag is not "H" would be hidden edits; every entry's tag and path. */
   indexEntries: Read<readonly { tag: string; path: string }[]>;
   /** The tree's git dir facts: each operation marker's presence (null: could not be checked) and the newest git activity. */
@@ -199,7 +269,10 @@ export function removalKeepReasons(facts: WorktreeRemovalFacts, policy: RemovalP
 
   if (t.ignored.error !== null) keep("ignored-files-unreadable", t.ignored.error);
   const hasPackageJson = new Set(t.ignored.packageJsonDirs);
-  const secrets = t.ignored.files.filter((f) => looksSecret(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir)));
+  const hasPythonDeps = new Set(t.ignored.pythonDependencyDirs ?? []);
+  const secrets = t.ignored.files.filter(
+    (f) => looksSecret(f) && !isUnderDependencyTree(f, (dir) => hasPackageJson.has(dir), (root) => hasPythonDeps.has(root)),
+  );
   if (secrets.length > 0) keep("secret-looking-ignored-file", firstFive(secrets));
   const nested = t.ignored.nestedRepos;
   if (nested.length > 0) keep("nested-repo-in-ignored-path", `${firstFive(nested)}; its files are invisible to git here`);
