@@ -122,7 +122,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     });
     const child = spawn(
       process.execPath,
-      ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--demo", "--instance", "ob79a", "--no-color"],
+      [fileURLToPath(new URL("../dist/main.js", import.meta.url)), "--demo", "--instance", "ob79a", "--no-color"],
       { env, stdio: ["pipe", "pipe", "pipe"] },
     );
     let output = "";
@@ -161,7 +161,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     });
     const child = spawn(
       process.execPath,
-      ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--demo", "--instance", "ob79r", "--no-color"],
+      [fileURLToPath(new URL("../dist/main.js", import.meta.url)), "--demo", "--instance", "ob79r", "--no-color"],
       { env, stdio: ["pipe", "pipe", "pipe"] },
     );
     let output = "";
