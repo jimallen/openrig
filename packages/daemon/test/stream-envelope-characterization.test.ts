@@ -1,3 +1,5 @@
+// S28 (workspaces-pocg.9, Path A / U7): replaces the retired W2b notify-envelope characterization
+// with the named committed-before-heard & atomic-rollback invariant pin for StreamStore.emit.
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -9,13 +11,43 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 
-it("characterizes stream emit in an existing notification envelope", () => {
+it("INVARIANT (committed-before-heard & atomic rollback): stream.emit never notifies subscribers before SQLite commit or on rollback", async () => {
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
-    expect(() => bus.withNotifyEnvelope(() => stream.emit({streamItemId: "one", sourceSession: "a", body: "one"}))).toThrow(/notify envelope persisted 1 token/);
-    expect(stream.getById("one")).toBeNull();
-  } finally { db.close(); }
+
+    const heard: Array<{ type: string; inTransaction: boolean; rowVisible: boolean }> = [];
+    bus.subscribe((event) => {
+      const id = event.type === "stream.emitted" ? event.streamItemId : "";
+      heard.push({
+        type: event.type,
+        inTransaction: db.inTransaction,
+        rowVisible: id !== "" && stream.getById(id) !== null,
+      });
+    });
+
+    // 1. Outer SQLite transaction rollback: stream_items + events roll back byte-identically and 0 notifications fire.
+    const beforeRollback = Buffer.from(db.serialize());
+    expect(() =>
+      db.transaction(() => {
+        stream.emit({ streamItemId: "rolled-back", sourceSession: "a", body: "rolled-back" });
+        // Emit-before-commit mutant fails immediately here: subscriber must NOT have fired before outer commit.
+        expect(heard).toEqual([]);
+        throw new Error("outer-rollback");
+      })(),
+    ).toThrow("outer-rollback");
+    await Promise.resolve();
+    expect(Buffer.from(db.serialize()).equals(beforeRollback)).toBe(true);
+    expect(stream.getById("rolled-back")).toBeNull();
+    expect(heard).toEqual([]);
+
+    // 2. Committed emit: subscriber fires strictly after SQLite commit with the stream_items row visible.
+    stream.emit({ streamItemId: "committed-one", sourceSession: "a", body: "committed" });
+    await Promise.resolve();
+    expect(heard).toEqual([{ type: "stream.emitted", inTransaction: false, rowVisible: true }]);
+  } finally {
+    db.close();
+  }
 });

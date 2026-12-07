@@ -514,8 +514,8 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
     });
   });
 
-  describe("R8: in-place restart persistEvent routes through EventBus.persistWithinTransaction", () => {
-    it("registers persisted tokens with an active EventBus notify envelope", () => {
+  describe("R8 INVARIANT (committed-before-heard & atomic rollback, S28): in-place restart persistEvent appends via appendEventInTransaction without notifying before commit or on rollback", () => {
+    it("rolls back on outer abort with 0 notifications and delivers strictly post-commit when notified", async () => {
       const db = openMigratedDb();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const composedRigRepo = composeRigRepository(db);
@@ -523,7 +523,6 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const sessionRegistry = new SessionRegistry(sessionRecords);
       const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
       const lifecycle = sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter });
-      const persistSpy = vi.spyOn(eventBus, "persistWithinTransaction");
       const restarter = lifecycle.ports.inPlaceRestart.restarter({
         sessionRecords,
         seatWriter,
@@ -532,32 +531,45 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         host: fixedHostEnvironment(),
         codex: stubOf<Parameters<typeof lifecycle.ports.inPlaceRestart.restarter>[0]["codex"]>({}),
       });
-      const restarterDeps = Reflect.get(restarter, "deps") as { store: { persistEvent: (e: unknown) => unknown } };
+      const restarterDeps = Reflect.get(restarter, "deps") as { store: { persistEvent: (e: unknown) => { seq: number; type: string } | null } };
 
-      let seenInEnvelope = false;
-      eventBus.withNotifyEnvelope((register) => {
-        const persisted = restarterDeps.store.persistEvent({
-          type: "seat.in_place_restart_started",
-          rigId: mintRigId("rig-r8"),
-          nodeId: mintNodeId("node-r8"),
-          logicalId: mintLogicalId("seat-a"),
-          sessionName: mintSessionName("seat-a@r8"),
-          pane: "%1",
-          paneShape: "single",
-          oldPid: 100,
-          oldStartedAt: 1000,
-          codexHome: "/tmp/codex",
-          reason: "test",
-          operator: "test",
-        });
-        if (persisted) {
-          seenInEnvelope = true;
-          register(persisted as Parameters<typeof register>[0]);
-        }
-      });
+      const heard: Array<{ type: string; inTransaction: boolean }> = [];
+      eventBus.subscribe((ev) => { heard.push({ type: ev.type, inTransaction: db.inTransaction }); });
 
-      expect(seenInEnvelope).toBe(true);
-      expect(persistSpy).toHaveBeenCalledTimes(1);
+      const sampleEvent = {
+        type: "seat.in_place_restart_started",
+        rigId: mintRigId("rig-r8"),
+        nodeId: mintNodeId("node-r8"),
+        logicalId: mintLogicalId("seat-a"),
+        sessionName: mintSessionName("seat-a@r8"),
+        pane: "%1",
+        paneShape: "single",
+        oldPid: 100,
+        oldStartedAt: 1000,
+        codexHome: "/tmp/codex",
+        reason: "test",
+        operator: "test",
+      };
+
+      // 1. Rolled-back outer transaction: 0 events committed and 0 notifications (kills emit-before-commit).
+      const beforeRollback = Buffer.from(db.serialize());
+      expect(() =>
+        db.transaction(() => {
+          restarterDeps.store.persistEvent(sampleEvent);
+          expect(heard).toEqual([]);
+          throw new Error("outer-rollback");
+        })(),
+      ).toThrow("outer-rollback");
+      await Promise.resolve();
+      expect(Buffer.from(db.serialize()).equals(beforeRollback)).toBe(true);
+      expect(heard).toEqual([]);
+
+      // 2. Committed persistEvent writes the row with 0 pre-commit notifications, then post-commit notifySubscribers delivers it.
+      const persisted = restarterDeps.store.persistEvent(sampleEvent);
+      expect(heard).toEqual([]);
+      expect(persisted).not.toBeNull();
+      eventBus.notifySubscribers(persisted as Parameters<typeof eventBus.notifySubscribers>[0]);
+      expect(heard).toEqual([{ type: "seat.in_place_restart_started", inTransaction: false }]);
     });
   });
 

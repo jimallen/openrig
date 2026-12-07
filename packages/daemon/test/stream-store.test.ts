@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -214,5 +217,50 @@ describe("StreamStore", () => {
       includeArchived: true,
       limit: 2,
     }).map((item) => item.body)).toEqual(["matching-4", "archived-newest"]);
+  });
+
+  it("S28 (workspaces-pocg.9, U7+U12d) AST boundary: sqlite-stream-items and node-in-place-restart-io hold zero persistWithinTransaction tokens and use appendEventInTransaction", () => {
+    for (const relPath of [
+      "adapters/sqlite-stream-items.ts",
+      "adapters/node-in-place-restart-io.ts",
+    ]) {
+      const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
+      const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      const tokens = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      expect(tokens.has("persistWithinTransaction"), relPath).toBe(false);
+      expect(tokens.has("appendEventInTransaction"), relPath).toBe(true);
+    }
+  });
+
+  it("S28 (workspaces-pocg.9, U7) SQLite rollback: rolls back stream_items byte-identically with 0 notifications when stream.emitted event insert aborts", () => {
+    db.exec(`
+      CREATE TRIGGER fail_stream_emitted_insert
+      BEFORE INSERT ON events
+      WHEN NEW.type = 'stream.emitted'
+      BEGIN
+        SELECT RAISE(ABORT, 'injected stream.emitted failure');
+      END;
+    `);
+    const beforeBytes = Buffer.from(db.serialize());
+    try {
+      expect(() => store.emit({ streamItemId: "item-rb", sourceSession: "alice@rig", body: "rollback me" })).toThrow(
+        "injected stream.emitted failure",
+      );
+      expect(Buffer.from(db.serialize()).equals(beforeBytes)).toBe(true);
+      expect(store.getById("item-rb")).toBeNull();
+      expect(captured).toEqual([]);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_stream_emitted_insert;");
+    }
+
+    const saved = store.emit({ streamItemId: "item-rb", sourceSession: "alice@rig", body: "commit ok" });
+    expect(saved.streamItemId).toBe("item-rb");
+    expect(captured).toHaveLength(1);
+    expect(captured[0]).toMatchObject({ type: "stream.emitted", streamItemId: "item-rb", sourceSession: "alice@rig" });
   });
 });

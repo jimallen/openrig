@@ -524,10 +524,10 @@ describe("placement and the transitional seam", () => {
   // workspaces-pocg.9 (S25, U4): SqliteSnapshotCaptureStore moved snapshot.created persistence to appendEventInTransaction and SnapshotCaptureStore dropped EventBus.persistWithinTransaction.
   // workspaces-pocg.9 (S26, U5): SqliteClassifierLeases and SqliteProjectClassifications moved event persistence to appendEventInTransaction.
   // workspaces-pocg.9 (S27, U10): SqliteRigMaterializationStore moved topology event persistence to appendEventInTransaction.
+  // workspaces-pocg.9 (S28, Path A): SqliteStreamItems (U7) and node-in-place-restart-io (U12d) moved to appendEventInTransaction with committed-before-heard & rollback invariant pins.
   const SEAM_CALLERS: Record<string, string> = {
-    "adapters/sqlite-stream-items.ts": "U7", "adapters/sqlite-queue-ports.ts": "U11",
+    "adapters/sqlite-queue-ports.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13",
-    "adapters/node-in-place-restart-io.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
   it("no file outside the pinned list calls persistWithinTransaction, and every pinned file still does (the list only falls)", () => {
@@ -544,7 +544,8 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U12a-2: add edge commits through RigRecords").not.toHaveProperty("domain/rig-edge-service.ts");
     expect(SEAM_CALLERS, "U12d Slice 1 (pocg.9.55): Reconciler commits through ReconcilerRecords").not.toHaveProperty("domain/reconciler.ts");
     expect(SEAM_CALLERS, "U12d Slice 2 (pocg.9.56): RigLifecycleService commits through RigLifecycleStorage").not.toHaveProperty("domain/rig-lifecycle-service.ts");
-    expect(SEAM_CALLERS["adapters/node-in-place-restart-io.ts"], "uz3u R8: node-in-place-restart-io stays on persistWithinTransaction for EventBus notify envelope").toBe("U12d");
+    expect(SEAM_CALLERS, "U12d (pocg.9 S28): node-in-place-restart-io commits via appendEventInTransaction").not.toHaveProperty("adapters/node-in-place-restart-io.ts");
+    expect(SEAM_CALLERS, "U7 (pocg.9 S28): SqliteStreamItems commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-stream-items.ts");
     expect(SEAM_CALLERS, "U12d Slice 3 (pocg.9.57): NodeLauncher commits through NodeLauncherStorage").not.toHaveProperty("domain/node-launcher.ts");
     expect(SEAM_CALLERS, "U9 Slice 1 (pocg.9.63): reviseGraph commits through WorkflowInstances").not.toHaveProperty("domain/workflow-reconciliation.ts");
     expect(SEAM_CALLERS, "U9 Slice 2 (pocg.9.65): WorkflowProjector commits through WorkflowProjectionCommitter").not.toHaveProperty("domain/workflow-projector.ts");

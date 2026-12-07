@@ -520,34 +520,49 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
   });
 });
 
-describe("workspaces-pocg.9.56 (S13): createSqliteInPlaceRestartStore(db, eventBus).persistEvent", () => {
-  it("persists an event row through EventBus.persistWithinTransaction and registers its token inside an active notify envelope (uz3u R8)", () => {
+describe("workspaces-pocg.9 (S28, U12d): createSqliteInPlaceRestartStore.persistEvent committed-before-heard & rollback invariant", () => {
+  it("INVARIANT (committed-before-heard & atomic rollback): appends via appendEventInTransaction without notifying before commit or on rollback", async () => {
     const db = createLifecycleDb();
     const composedRigRepo = composeRigRepository(db);
-    const rig = composedRigRepo.repository.createRig("s13-restart-rig");
+    const rig = composedRigRepo.repository.createRig("s28-restart-rig");
     const node = composedRigRepo.repository.addNode(rig.id, mintLogicalId("codex"), { runtime: "codex" });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
 
-    const store = createSqliteInPlaceRestartStore(db, eventBus);
-    let persisted: ReturnType<typeof store.persistEvent> = null;
-    eventBus.withNotifyEnvelope((register) => {
-      persisted = store.persistEvent({
-        type: "seat.restart_in_place_started",
-        rigId: rig.id,
-        nodeId: node.id,
-        logicalId: mintLogicalId("codex"),
-        sessionName: "codex@s13-restart-rig",
-        pane: "%1",
-        paneShape: "shell_backed",
-        oldPid: 1234,
-        oldStartedAt: null,
-        codexHome: "/tmp/codex-home",
-        reason: "s13-contract",
-        operator: null,
-      });
-      if (persisted) register(persisted);
-    });
+    const heard: Array<{ type: string; inTransaction: boolean }> = [];
+    eventBus.subscribe((ev) => { heard.push({ type: ev.type, inTransaction: db.inTransaction }); });
 
+    const store = createSqliteInPlaceRestartStore(db, eventBus);
+    const restartEvent = {
+      type: "seat.restart_in_place_started" as const,
+      rigId: rig.id,
+      nodeId: node.id,
+      logicalId: mintLogicalId("codex"),
+      sessionName: "codex@s28-restart-rig",
+      pane: "%1",
+      paneShape: "shell_backed" as const,
+      oldPid: 1234,
+      oldStartedAt: null,
+      codexHome: "/tmp/codex-home",
+      reason: "s28-contract",
+      operator: null,
+    };
+
+    // 1. Outer rollback: rolls back byte-identically and never notifies subscribers (kills emit-before-commit).
+    const beforeRollback = Buffer.from(db.serialize());
+    expect(() =>
+      db.transaction(() => {
+        store.persistEvent(restartEvent);
+        expect(heard).toEqual([]);
+        throw new Error("outer-rollback");
+      })(),
+    ).toThrow("outer-rollback");
+    await Promise.resolve();
+    expect(Buffer.from(db.serialize()).equals(beforeRollback)).toBe(true);
+    expect(heard).toEqual([]);
+
+    // 2. Committed persistEvent writes the row without pre-commit notification; post-commit notifySubscribers delivers it.
+    const persisted = store.persistEvent(restartEvent);
+    expect(heard).toEqual([]);
     expect(persisted).not.toBeNull();
     const persistedEvent = persisted!;
     expect(persistedEvent.seq).toBeGreaterThan(0);
@@ -557,5 +572,8 @@ describe("workspaces-pocg.9.56 (S13): createSqliteInPlaceRestartStore(db, eventB
     expect(readRowField(row, "rig_id")).toBe(rig.id);
     expect(readRowField(row, "node_id")).toBe(node.id);
     expect(readRowField(row, "created_at")).toBe(persistedEvent.createdAt);
+
+    eventBus.notifySubscribers(persistedEvent);
+    expect(heard).toEqual([{ type: "seat.restart_in_place_started", inTransaction: false }]);
   });
 });

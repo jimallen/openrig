@@ -19,34 +19,34 @@ import type { SessionName } from "../domain/session-name.js";
 import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
 export function createSqliteInPlaceRestartStore(
   db: BetterSqlite3.Database,
-  eventBus: Pick<EventBus, "persistWithinTransaction">,
+  _eventBus?: Pick<EventBus, "sharesConnectionWith">,
 ): InPlaceRestartStore {
+  void _eventBus;
   return {
     readResumeToken(sessionId) {
-      const row = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(sessionId) as
-        | { resume_token: string | null; resume_type: string | null } | undefined;
+      const row = db
+        .prepare<[string], { resume_token: string | null; resume_type: string | null }>("SELECT resume_token, resume_type FROM sessions WHERE id = ?")
+        .get(sessionId);
       const token = row?.resume_token?.trim();
       return token && (row?.resume_type == null || row.resume_type === "codex_id") ? token : null;
     },
     listCodexPeers(excludeNodeId: NodeId): CodexPeerRow[] {
-      return db.prepare(`
-        SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(db)} AS tmux_pane FROM nodes n
-        LEFT JOIN bindings b ON b.node_id = n.id
-        WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`).all(excludeNodeId) as
-        Array<{ id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>;
+      return db
+        .prepare<[NodeId], { id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>(`
+          SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(db)} AS tmux_pane FROM nodes n
+          LEFT JOIN bindings b ON b.node_id = n.id
+          WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`)
+        .all(excludeNodeId);
     },
     persistEvent(event: RigEvent): PersistedEvent | null {
-      let persisted: PersistedEvent | null = null;
-      db.transaction(() => {
-        persisted = eventBus.persistWithinTransaction(event);
-      })();
-      return persisted;
+      return db.transaction(() => appendEventInTransaction(db, event))();
     },
     rebindAndVerifyPaneIdentity(input) {
       return rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) });

@@ -6,10 +6,11 @@ import type { StreamEmitInput, StreamListQuery, StreamItems, StoredStreamItem } 
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { namedRows, nameRowsThrottled } from "../domain/named-rows.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 const ulid = monotonicFactory();
 
-type StreamEventAppender = Pick<EventBus, "sharesConnectionWith" | "persistWithinTransaction">;
+type StreamEventConnection = Pick<EventBus, "sharesConnectionWith">;
 const savedTime = (value: unknown) => typeof value === "string" ? storedTimeOf(value) : { nonText: value };
 
 interface StreamItemRow {
@@ -33,18 +34,17 @@ interface StreamItemRow {
  */
 export class SqliteStreamItems implements StreamItems {
   private readonly db: Database.Database;
-  private readonly eventBus: StreamEventAppender;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
   private readonly hasIdentityProvenanceColumn: boolean;
 
-  constructor(db: Database.Database, eventBus: StreamEventAppender) {
+  constructor(db: Database.Database, eventBus: StreamEventConnection) {
     if (!eventBus.sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
     this.db = db;
-    this.eventBus = eventBus;
-    this.hasIdentityProvenanceColumn = (
-      this.db.prepare("PRAGMA table_info(stream_items)").all() as Array<{ name: string }>
-    ).some((col) => col.name === "identity_provenance");
+    this.hasIdentityProvenanceColumn = this.db
+      .prepare<[], { name: string }>("PRAGMA table_info(stream_items)")
+      .all()
+      .some((col) => col.name === "identity_provenance");
   }
 
   /**
@@ -107,7 +107,7 @@ export class SqliteStreamItems implements StreamItems {
           );
       }
 
-      return this.eventBus.persistWithinTransaction({
+      return appendEventInTransaction(this.db, {
         type: "stream.emitted",
         streamItemId: id,
         sourceSession: input.sourceSession,
@@ -166,10 +166,13 @@ export class SqliteStreamItems implements StreamItems {
     if (opts?.hintTag) {
       // OF-168: a stream item whose hint_tags are damaged cannot say whether it carries this tag, so the filter cannot match it.
       // Which items match is unchanged; the ones whose tag text names the tag (and match every other filter) are NAMED in the log.
-      const unreadable = (this.db.prepare(
-        `SELECT stream_item_id FROM stream_items WHERE hint_tags IS NOT NULL AND NOT json_valid(hint_tags) AND instr(hint_tags, '"' || ? || '"') > 0${plainConditions.map((c) => ` AND ${c}`).join("")}
+      const unreadable = this.db
+        .prepare<unknown[], { stream_item_id: string }>(
+          `SELECT stream_item_id FROM stream_items WHERE hint_tags IS NOT NULL AND NOT json_valid(hint_tags) AND instr(hint_tags, '"' || ? || '"') > 0${plainConditions.map((c) => ` AND ${c}`).join("")}
          ORDER BY ts_emitted, stream_sort_key`,
-      ).all(opts.hintTag, ...plainParams) as Array<{ stream_item_id: string }>).map((row) => row.stream_item_id);
+        )
+        .all(opts.hintTag, ...plainParams)
+        .map((row) => row.stream_item_id);
       const tag = opts.hintTag;
       nameRowsThrottled(`stream-list:${tag}`, unreadable, (due, total) => {
         console.error(`[stream] list hintTag ${JSON.stringify(tag)}: ${namedRows(due, total)} not listed: saved hint_tags are not readable JSON, so a match on that tag is unknown (repair or remove the row)`);
@@ -181,10 +184,10 @@ export class SqliteStreamItems implements StreamItems {
 
     const latest = opts?.direction === "latest";
     const rows = this.db
-      .prepare(
+      .prepare<unknown[], StreamItemRow>(
         `SELECT * FROM stream_items ${where} ORDER BY ts_emitted ${latest ? "DESC" : "ASC"}, stream_sort_key ${latest ? "DESC" : "ASC"} LIMIT ?`
       )
-      .all(...params) as StreamItemRow[];
+      .all(...params);
 
     return (latest ? rows.reverse() : rows).map((r) => this.rowToItem(r));
   }
@@ -203,8 +206,8 @@ export class SqliteStreamItems implements StreamItems {
 
   private getByIdRaw(streamItemId: string): StreamItemRow | undefined {
     return this.db
-      .prepare("SELECT * FROM stream_items WHERE stream_item_id = ?")
-      .get(streamItemId) as StreamItemRow | undefined;
+      .prepare<[string], StreamItemRow>("SELECT * FROM stream_items WHERE stream_item_id = ?")
+      .get(streamItemId);
   }
 
   private rowToItem(row: StreamItemRow): StoredStreamItem {
