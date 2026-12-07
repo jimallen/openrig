@@ -38,6 +38,9 @@ import { createTestApp } from "./helpers/test-app.js";
 
 const HERE = nodePath.dirname(fileURLToPath(import.meta.url));
 const SRC = nodePath.resolve(HERE, "../src");
+const REPO_ROOT = nodePath.resolve(HERE, "../../..");
+const CODE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"]);
+const SKIP_DIRS = new Set(["dist", "node_modules", ".git", ".rig-worktrees", ".workspaces"]);
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => {
@@ -108,6 +111,19 @@ function listTsFiles(dir: string): string[] {
     const full = nodePath.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...listTsFiles(full));
     else if (entry.isFile() && entry.name.endsWith(".ts")) out.push(full);
+  }
+  return out.sort();
+}
+
+function listCodeFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      out.push(...listCodeFiles(nodePath.join(dir, entry.name)));
+    } else if (entry.isFile() && CODE_EXTENSIONS.has(nodePath.extname(entry.name))) {
+      out.push(nodePath.join(dir, entry.name));
+    }
   }
   return out.sort();
 }
@@ -655,6 +671,30 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
 
     // Positive control: synthetic new QueueRepository is caught.
     expect(scanNewQueueRepositoryCalls("synthetic.ts", "const q = new QueueRepository(a, b);")).toEqual(["synthetic.ts:1"]);
+  });
+
+  it("AST census: zero direct new QueueRepository(...) across packages/ and scripts/ (.ts/.mjs/.js/.cjs) outside composition root and pure in-memory contract test", () => {
+    const allowed = new Set([
+      nodePath.join(SRC, "adapters/sqlite-queue-ports.ts"),
+      nodePath.join(HERE, "queue-outbox-u11-contract.test.ts"),
+    ]);
+    const files = [
+      ...listCodeFiles(nodePath.join(REPO_ROOT, "packages")),
+      ...listCodeFiles(nodePath.join(REPO_ROOT, "scripts")),
+    ];
+    expect(files.length).toBeGreaterThan(500); // positive control: census walked the full tree
+    const hits = files
+      .filter((abs) => !allowed.has(abs))
+      .flatMap((abs) => scanNewQueueRepositoryCalls(nodePath.relative(REPO_ROOT, abs), readFileSync(abs, "utf8")));
+    expect(hits).toEqual([]);
+
+    // Positive control: synthetic .mjs fixture calling new QueueRepository is caught.
+    expect(
+      scanNewQueueRepositoryCalls(
+        "synthetic-fixture.mjs",
+        "const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));",
+      ),
+    ).toEqual(["synthetic-fixture.mjs:1"]);
   });
 
   it("Pure in-memory QueueRepository runs create, update, recordForeignWakeReturn, and create savepoint isolation without SQLite or EventBus", async () => {

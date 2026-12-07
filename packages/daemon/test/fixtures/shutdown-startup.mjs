@@ -11,8 +11,7 @@ export async function createDaemon({ dbPath }) {
   const { migrate } = await load('db/migrate');
   const { ALL_MIGRATIONS } = await load('db/all-migrations');
   const { SqliteDaemonLifecycle } = await load('adapters/sqlite-daemon-lifecycle');
-  const { QueueRepository } = await load('domain/queue-repository');
-  const { sqliteQueuePorts } = await load('adapters/sqlite-queue-ports');
+  const { composeQueueRepository } = await load('adapters/sqlite-queue-ports');
   const { EventBus } = await load('domain/event-bus');
   const { SqliteRigEventLog } = await load('adapters/sqlite-rig-event-log');
   const { WatchdogScheduler } = await load('domain/watchdog-scheduler');
@@ -20,7 +19,7 @@ export async function createDaemon({ dbPath }) {
   const db = createDb(dbPath); migrate(db, ALL_MIGRATIONS);
   const store = new SqliteDaemonLifecycle(db);
   const epoch = `fixture-${process.pid}`; store.recordBoot(epoch, new Date().toISOString());
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   if (!queue.getById('private-pending')) await queue.create({ qitemId: 'private-pending',
     sourceSession: 'owner@fixture', destinationSession: 'analyst@fixture', body: 'durable uncompleted work', priority: 'routine' });
   const mode = process.env.S15_CASE;

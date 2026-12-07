@@ -19,8 +19,7 @@ const { makeQueuePorts } = await load("domain/gateway/slack/queue-access");
 const { createDb } = await load("db/connection");
 const { migrate } = await load("db/migrate");
 const { ALL_MIGRATIONS } = await load("db/all-migrations");
-const { QueueRepository } = await load("domain/queue-repository");
-const { sqliteQueuePorts } = await load("adapters/sqlite-queue-ports");
+const { composeQueueRepository } = await load("adapters/sqlite-queue-ports");
 const { EventBus } = await load("domain/event-bus");
 const { SqliteRigEventLog } = await load("adapters/sqlite-rig-event-log");
 const deadDir = join(home, "dead");
@@ -29,7 +28,7 @@ const dead = new DeadLetterStore(join(deadDir, "letters.jsonl"), nodeStateFs);
 const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
 const db = createDb(join(home, "state.sqlite"));
 migrate(db, ALL_MIGRATIONS);
-const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
 const router = new InboundRouter({
   queue: makeQueuePorts(repo), seen, deadLetter: dead, destination: "operator-agent@kernel",
   resolveSender: () => ({ admitted: true, source: "human-fixture@external" }),

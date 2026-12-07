@@ -16,8 +16,7 @@ import { migrate } from '../dist/db/migrate.js';
 import { ALL_MIGRATIONS } from '../dist/db/all-migrations.js';
 import { EventBus } from '../dist/domain/event-bus.js';
 import { SqliteRigEventLog } from "../dist/adapters/sqlite-rig-event-log.js";
-import { QueueRepository } from '../dist/domain/queue-repository.js';
-import { sqliteQueuePorts } from '../dist/adapters/sqlite-queue-ports.js';
+import { composeQueueRepository } from '../dist/adapters/sqlite-queue-ports.js';
 import { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } from '../dist/adapters/node-health-files.js';
 import { HealthPolicyStore } from '../dist/domain/health/health-policy.js';
 import { HealthCheckpointSource } from '../dist/domain/health/health-checkpoints.js';
@@ -46,7 +45,7 @@ const report = { replaySha256: hash(bytes), responsesSha256: hash(responsesBytes
 for (const test of replay.cases) {
   const home = mkdtempSync(join(tmpdir(), 'passive-ceremony-')); const workspace = join(home, 'workspace'); mkdirSync(workspace);
   const db = createDb(join(home, 'openrig.sqlite')); migrate(db, ALL_MIGRATIONS);
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: 'fixture', class: 'human', displayName: 'Fixture only', address: 'fixture@external', connectorBindings: [{ kind: 'slack', connectorRef: 'fixture', secretsRef: 'fixture', role: 'primary' }], prefs: { deliveryClass: 'A' } },
   ] }) });
   const qi = db.prepare('INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,handed_off_from,body) VALUES(?,?,?,?,?,?,?,?,?)');

@@ -20,8 +20,7 @@ const { migrate } = await import("../dist/db/migrate.js");
 const { ALL_MIGRATIONS } = await import("../dist/db/all-migrations.js");
 const { EventBus } = await import("../dist/domain/event-bus.js");
 const { SqliteRigEventLog } = await import("../dist/adapters/sqlite-rig-event-log.js");
-const { QueueRepository } = await import("../dist/domain/queue-repository.js");
-const { sqliteQueuePorts } = await import("../dist/adapters/sqlite-queue-ports.js");
+const { composeQueueRepository } = await import("../dist/adapters/sqlite-queue-ports.js");
 const { SqliteSelfHostIdentityRecords } = await import("../dist/adapters/sqlite-self-host-identity-records.js");
 const { parseInstant } = await import("../dist/domain/time-values.js");
 const { nodeHealthCheckpointFiles, nodeHealthEvidenceFiles, nodeHealthPolicyFiles } = await import("../dist/adapters/node-health-files.js");
@@ -35,7 +34,7 @@ const { healthDiagnosisRoutes } = await import("../dist/routes/health-diagnosis.
 const db = createDb(process.env.OPENRIG_DB);
 migrate(db, ALL_MIGRATIONS);
 new SqliteSelfHostIdentityRecords(db).mint("fixture-host", parseInstant("2026-09-05T00:00:00.000Z"));
-const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
 const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
 const evidenceFiles = nodeHealthEvidenceFiles({ files: [], folders: [] });
 const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), evidenceFiles, home, queue, policy);

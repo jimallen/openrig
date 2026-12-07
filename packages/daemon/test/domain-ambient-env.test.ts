@@ -127,7 +127,7 @@ describe("the composition roots read each ambient switch once and hand it in", (
     return found;
   }
   it("startup.ts hands the wake-suspend override to the queue repository", () => {
-    const calls = argumentTexts("startup.ts", "QueueRepository");
+    const calls = argumentTexts("startup.ts", "composeQueueRepositoryFromPorts");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain("wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV]");
   });
