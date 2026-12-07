@@ -1,19 +1,47 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName, type SessionName } from "../src/domain/session-name.js";
 import type { WatchdogCoverageCandidate, WatchdogRegistrationFacts } from "../src/domain/watchdog-registration-facts.js";
-import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
+import { composeWatchdogAutoRegistration, SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
+const SRC_ROOT = resolve(import.meta.dirname, "../src");
+
+function walkTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTsFiles(full));
+    else if (entry.name.endsWith(".ts")) out.push(full);
+  }
+  return out.sort();
+}
+
+function inspectSource(filePath: string): { imports: string[]; identifiers: Set<string>; newCount: number } {
+  const sf = ts.createSourceFile(filePath, readFileSync(filePath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const imports: string[] = [];
+  const identifiers = new Set<string>();
+  let newCount = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) imports.push(node.moduleSpecifier.text);
+    if (ts.isIdentifier(node)) identifiers.add(node.text);
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "WatchdogAutoRegistration") newCount += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { imports, identifiers, newCount };
+}
+
 interface Seed { id: string; created: string; candidate: WatchdogCoverageCandidate }
 class FakeFacts implements WatchdogRegistrationFacts {
   rigs = new Map<NodeId, string | null>();
   rows: Seed[] = [];
-  connectionMatches = true;
-  sharesConnectionWith(): boolean { return this.connectionMatches; }
   rigNameOfSeat(node: NodeId): string | null { return this.rigs.get(node) ?? null; }
   coverageCandidates(): WatchdogCoverageCandidate[] {
     return [...this.rows].sort((a, b) => b.created.localeCompare(a.created) || b.id.localeCompare(a.id)).map(row => row.candidate);
@@ -75,22 +103,24 @@ describe("registration consumes injected facts", () => {
           .run(row.id, row.candidate.nodeId, row.candidate.sessionName, row.candidate.status, row.created);
         fake.rows.push(row);
       }
-      const facts = kind === "sqlite" ? new SqliteWatchdogRegistrationFacts(db) : fake;
-      const service = new WatchdogAutoRegistration({ facts, jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() });
+      const service = kind === "sqlite"
+        ? composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() })
+        : new WatchdogAutoRegistration({ facts: fake, jobsRepo: new SqliteWatchdogJobs(db), settingsStore: openSettingsStore() });
       const audit = vi.spyOn(service, "assertCoverage").mockReturnValue(null);
       service.assertLiveSeatCoverage();
       expect(audit).toHaveBeenCalledExactlyOnceWith(second, sessionName("qa-live@rig"));
     } finally { db.close(); }
   });
-  it("refuses facts and jobs backed by different real database connections", () => {
+  it("composeWatchdogAutoRegistration refuses facts and jobs backed by different real database connections and accepts shared connections", () => {
     const db = createFullTestDb(); const other = createFullTestDb();
+    const settingsStore = openSettingsStore();
     try {
-      const facts = new SqliteWatchdogRegistrationFacts(db);
-      expect(facts.sharesConnectionWith(new SqliteWatchdogJobs(db))).toBe(true);
-      expect(facts.sharesConnectionWith(new SqliteWatchdogJobs(other))).toBe(false);
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(db), settingsStore })).not.toThrow();
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new SqliteWatchdogJobs(other), settingsStore }))
+        .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
     } finally { other.close(); db.close(); }
   });
-  it("uses fake aliases and coverage candidates to maintain an existing job", () => {
+  it("uses fake aliases and coverage candidates to maintain an existing job without sharesConnectionWith", () => {
     const db = createFullTestDb();
     const facts = new FakeFacts(); facts.rigs.set(first, "rig"); facts.rows.push(seeds[0]!, seeds[1]!);
     const aliases = vi.spyOn(facts, "aliasCandidates");
@@ -109,7 +139,7 @@ describe("registration consumes injected facts", () => {
       expect(warn).not.toHaveBeenCalled();
     } finally { vi.unstubAllEnvs(); db.close(); }
   });
-  it("checks injected topology and keeps the mismatched-connection guard", () => {
+  it("checks injected topology and keeps domain WatchdogAutoRegistration free of connection-sharing checks", () => {
     const db = createFullTestDb();
     const facts = new FakeFacts(); facts.rigs.set(first, "other-rig");
     const lookup = vi.spyOn(facts, "rigNameOfSeat");
@@ -119,8 +149,20 @@ describe("registration consumes injected facts", () => {
       const service = new WatchdogAutoRegistration({ facts, jobsRepo: jobs, settingsStore: settings });
       expect(() => service.ensure(first, sessionName("dev-seat@rig"))).toThrow(/target_mismatch/);
       expect(lookup).toHaveBeenCalledWith(first);
-      facts.connectionMatches = false;
-      expect(() => new WatchdogAutoRegistration({ facts, jobsRepo: jobs, settingsStore: settings })).toThrow(/same database connection/);
     } finally { db.close(); }
+  });
+  it("S16 AST census: watchdog domain files carry zero connection-sharing checks and src/ constructs WatchdogAutoRegistration only in adapters/sqlite-watchdog-registration-facts.ts", () => {
+    const factsSrc = inspectSource(join(SRC_ROOT, "domain/watchdog-registration-facts.ts"));
+    expect(factsSrc.identifiers.has("sharesConnectionWith")).toBe(false);
+    expect(factsSrc.imports).not.toContain("./watchdog-jobs-repository.js");
+
+    const domainSrc = inspectSource(join(SRC_ROOT, "domain/watchdog-auto-registration.ts"));
+    expect(domainSrc.identifiers.has("sharesConnectionWith")).toBe(false);
+    expect(domainSrc.identifiers.has("isConnectionSharedBy")).toBe(false);
+
+    const callers = walkTsFiles(SRC_ROOT)
+      .filter((file) => inspectSource(file).newCount > 0)
+      .map((file) => relative(SRC_ROOT, file).split("\\").join("/"));
+    expect(callers).toEqual(["adapters/sqlite-watchdog-registration-facts.ts"]);
   });
 });

@@ -205,7 +205,7 @@ import { composeRigSpecExporter, composeRigSpecPreflight } from "./adapters/sqli
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "./adapters/sqlite-lifecycle-b-composition.js";
 import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository } from "./adapters/sqlite-install-repository.js";
+import { composePackageInstallService, SqliteInstallRepository } from "./adapters/sqlite-install-repository.js";
 import { InstallEngine } from "./domain/install-engine.js";
 import { InstallVerifier } from "./domain/install-verifier.js";
 import { BootstrapRepository } from "./domain/bootstrap-repository.js";
@@ -214,7 +214,6 @@ import { daemonRuntimeProbe, seatRuntimeProbe } from "./adapters/seat-runtime-pr
 import { RequirementsProbeRegistry } from "./domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "./domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
-import { PackageInstallService } from "./domain/package-install-service.js";
 import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { composeSessionReconciler } from "./adapters/sqlite-session-reconciler-composition.js";
@@ -292,9 +291,9 @@ import { SqliteClassifierOccupants } from "./adapters/sqlite-classifier-occupant
 import { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
 import { wireViewEventBridge } from "./domain/view-event-bridge.js";
 import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
-import { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
+import type { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
 import { SqliteWatchdogHistory } from "./adapters/sqlite-watchdog-history.js";
-import { SqliteWatchdogRegistrationFacts } from "./adapters/sqlite-watchdog-registration-facts.js";
+import { composeWatchdogAutoRegistration } from "./adapters/sqlite-watchdog-registration-facts.js";
 import {
   formatWatchdogDeliveryMessage,
   WatchdogPolicyEngine,
@@ -734,8 +733,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
   );
   queueRepoInstance.attachWatchdogJobsRepository(watchdogJobsRepoInstance);
-  const watchdogAutoRegistration = new WatchdogAutoRegistration({
-    facts: new SqliteWatchdogRegistrationFacts(db),
+  const watchdogAutoRegistration = composeWatchdogAutoRegistration(db, {
     jobsRepo: watchdogJobsRepoInstance,
     settingsStore: openSettingsStore(),
     warn: (message) => console.warn(message),
@@ -1269,7 +1267,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
-  const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
   const resolverFsOps = {
     ...guardedAgentRefFsOps,
     agentsReleaseRoot: deployedAgentsReleaseRoot(),

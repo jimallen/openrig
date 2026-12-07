@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { timeTextOf } from "../domain/time-values.js";
 import type { Install, InstallSummary, JournalEntry, InstallRepository } from "../domain/install-repository.js";
+import { PackageInstallService, type PackageInstallServiceDeps } from "../domain/package-install-service.js";
 
 interface InstallRow {
   id: string;
@@ -179,4 +180,10 @@ export class SqliteInstallRepository implements InstallRepository {
       createdAt: timeTextOf(row.created_at),
     };
   }
+}
+
+/** Composes PackageInstallService over one SQLite connection so the domain constructor holds no handle check. */
+export function composePackageInstallService(deps: PackageInstallServiceDeps): PackageInstallService {
+  if (!deps.installRepo.isConnectionSharedBy(deps.packageRepo)) throw new Error("PackageInstallService: installRepo must share the same db handle");
+  return new PackageInstallService(deps);
 }

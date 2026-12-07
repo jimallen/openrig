@@ -1,16 +1,12 @@
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
+import { WatchdogAutoRegistration, type WatchdogAutoRegistrationDeps } from "../domain/watchdog-auto-registration.js";
 import type { WatchdogCoverageCandidate, WatchdogRegistrationFacts } from "../domain/watchdog-registration-facts.js";
 
 /** Reads registration facts on the same connection as the job writer. */
 export class SqliteWatchdogRegistrationFacts implements WatchdogRegistrationFacts {
   constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(jobs: WatchdogJobsRepository): boolean {
-    return jobs.sharesConnectionWith(this.db);
-  }
 
   rigNameOfSeat(nodeId: NodeId): string | null {
     const row = this.db.prepare(
@@ -32,4 +28,16 @@ export class SqliteWatchdogRegistrationFacts implements WatchdogRegistrationFact
     ).all(nodeId) as Array<{ session_name: SessionName }>;
     return rows.map(row => row.session_name);
   }
+}
+
+/** Composes WatchdogAutoRegistration over one SQLite connection so the domain service holds no connection check. */
+export function composeWatchdogAutoRegistration(
+  db: Database.Database,
+  deps: Omit<WatchdogAutoRegistrationDeps, "facts">,
+): WatchdogAutoRegistration {
+  if (!deps.jobsRepo.sharesConnectionWith(db)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
+  return new WatchdogAutoRegistration({
+    ...deps,
+    facts: new SqliteWatchdogRegistrationFacts(db),
+  });
 }

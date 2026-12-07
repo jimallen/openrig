@@ -1,13 +1,41 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import ts from "typescript";
 import { expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqlitePackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { PackageRepository } from "../src/domain/package-repository.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 
-it("retains the package install service's same-connection refusal", () => {
+const SRC_ROOT = resolve(import.meta.dirname, "../src");
+
+function walkTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTsFiles(full));
+    else if (entry.name.endsWith(".ts")) out.push(full);
+  }
+  return out.sort();
+}
+
+function inspectPackageInstall(filePath: string): { identifiers: Set<string>; newCount: number } {
+  const sf = ts.createSourceFile(filePath, readFileSync(filePath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const identifiers = new Set<string>();
+  let newCount = 0;
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node)) identifiers.add(node.text);
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "PackageInstallService") newCount += 1;
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { identifiers, newCount };
+}
+
+it("retains the package install service's same-connection refusal at composePackageInstallService", () => {
   const one = createDb();
   const two = createDb();
   try {
@@ -15,7 +43,8 @@ it("retains the package install service's same-connection refusal", () => {
     const packageRepo = new SqlitePackageRepository(two);
     const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, deleteFile: () => {} });
     const installVerifier = new InstallVerifier(installRepo, packageRepo, { readFile: () => "", exists: () => false });
-    expect(() => new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier })).toThrow("PackageInstallService: installRepo must share the same db handle");
+    expect(() => composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier }))
+      .toThrow("PackageInstallService: installRepo must share the same db handle");
     const same = new SqlitePackageRepository(one);
     const port: PackageRepository = {
       sharesConnectionWith: (handle) => same.sharesConnectionWith(handle),
@@ -25,6 +54,27 @@ it("retains the package install service's same-connection refusal", () => {
       listPackages: () => same.listPackages(),
       listPackageSummaries: () => same.listPackageSummaries(),
     };
-    expect(() => new PackageInstallService({ packageRepo: port, installRepo, installEngine, installVerifier })).not.toThrow();
+    expect(() => composePackageInstallService({ packageRepo: port, installRepo, installEngine, installVerifier })).not.toThrow();
   } finally { one.close(); two.close(); }
+});
+
+it("S16 AST census & pure domain construction: PackageInstallService constructor performs no isConnectionSharedBy check and src/ constructs it only in adapters/sqlite-install-repository.ts", () => {
+  const one = createDb();
+  const two = createDb();
+  try {
+    const installRepo = new InstallRepository(one);
+    const packageRepo = new SqlitePackageRepository(two);
+    const installEngine = new InstallEngine(installRepo, { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, deleteFile: () => {} });
+    const installVerifier = new InstallVerifier(installRepo, packageRepo, { readFile: () => "", exists: () => false });
+    // Domain constructor itself is pure and does not check SQLite handle identity (adapter composer owns the guard).
+    expect(() => new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier })).not.toThrow();
+  } finally { one.close(); two.close(); }
+
+  const domainSrc = inspectPackageInstall(join(SRC_ROOT, "domain/package-install-service.ts"));
+  expect(domainSrc.identifiers.has("isConnectionSharedBy")).toBe(false);
+
+  const callers = walkTsFiles(SRC_ROOT)
+    .filter((file) => inspectPackageInstall(file).newCount > 0)
+    .map((file) => relative(SRC_ROOT, file).split("\\").join("/"));
+  expect(callers).toEqual(["adapters/sqlite-install-repository.ts"]);
 });

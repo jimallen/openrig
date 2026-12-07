@@ -28,9 +28,8 @@ import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
-import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
@@ -220,7 +219,7 @@ describe("BootstrapOrchestrator", () => {
       readFile: (p) => fs.readFileSync(p, "utf-8"),
       exists: (p) => fs.existsSync(p),
     });
-    const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const instantiator = opts?.instantiator ?? createMockInstantiator();
 
     return composeBootstrapOrchestrator({ composedRigRepo: opts?.composedRigRepo ?? composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
@@ -910,7 +909,7 @@ requirements:
       readFile: (p) => fs.readFileSync(p, "utf-8"),
       exists: (p) => fs.existsSync(p),
     });
-    const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
     const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
       inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
@@ -1594,7 +1593,7 @@ exports:
     const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
     const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
     const installVerifier = new (await import("../src/domain/install-verifier.js")).InstallVerifier(installRepo, packageRepo, { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) });
-    const packageInstallService = new (await import("../src/domain/package-install-service.js")).PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+    const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
     const { BootstrapOrchestrator: BO } = await import("../src/domain/bootstrap-orchestrator.js");
     const orch = new BO({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo,
@@ -1725,7 +1724,7 @@ ${integrityYaml}
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), realEngineFsOps()),
@@ -1802,7 +1801,7 @@ edges: []
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), realEngineFsOps()),
@@ -1882,7 +1881,7 @@ edges: []
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), realEngineFsOps()),
@@ -1957,7 +1956,7 @@ edges: []
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), realEngineFsOps()),
@@ -2017,7 +2016,7 @@ edges: []
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), realEngineFsOps()),

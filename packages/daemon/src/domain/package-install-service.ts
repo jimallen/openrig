@@ -26,7 +26,7 @@ interface PackageInstallOpts {
   fsOps: FsOps;
 }
 
-interface PackageInstallServiceDeps {
+export interface PackageInstallServiceDeps {
   packageRepo: PackageRepository;
   installRepo: InstallRepository;
   installEngine: InstallEngine;
@@ -45,7 +45,6 @@ export class PackageInstallService {
 
   constructor(deps: PackageInstallServiceDeps) {
     this.installRepo = deps.installRepo;
-    if (!deps.installRepo.isConnectionSharedBy(deps.packageRepo)) throw new Error("PackageInstallService: installRepo must share the same db handle");
     this.packageRepo = deps.packageRepo;
     this.installEngine = deps.installEngine;
     this.installVerifier = deps.installVerifier;

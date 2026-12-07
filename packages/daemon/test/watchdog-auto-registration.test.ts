@@ -3,7 +3,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
-import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
+import { composeWatchdogAutoRegistration, SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -196,7 +196,6 @@ describe("W2c watchdog auto-registration — production composition", () => {
   // so the exclusion row above reaches the "no @" exclusion only. This row keeps the character branch pinned on its own:
   // each name parses as canonical (member@rig), so only the character check can exclude it.
   it("a name with a character outside the session-name set is excluded though it parses as canonical", async () => {
-    const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const { parseSessionName } = await import("../src/domain/session-name.js");
     const { openSettingsStore } = await import("../src/adapters/node-settings-file.js");
     const db = createFullTestDb();
@@ -204,8 +203,8 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const home = mkdtempSync(join(tmpdir(), "watchdog-exclusion-"));
     tempRoots.push(home);
     try {
-      const unit = new WatchdogAutoRegistration({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
-      expect(() => new WatchdogAutoRegistration({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
+      const unit = composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(db), settingsStore: openSettingsStore(join(home, "config.yaml")) });
+      expect(() => composeWatchdogAutoRegistration(db, { jobsRepo: new WatchdogJobsRepository(other), settingsStore: openSettingsStore(join(home, "config.yaml")) }))
         .toThrow("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
       expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
       for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
@@ -540,14 +539,12 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     },
   });
 
-  async function build(autoRegister: string, optIn = "") {
-    const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
+  function build(autoRegister: string, optIn = "") {
     const db = createFullTestDb();
     const { rig, node, sessionName } = seedCanonicalNode(db, "gate-rig");
     new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
     const jobsRepo = new WatchdogJobsRepository(db);
-    const unit = new WatchdogAutoRegistration({
-      facts: new SqliteWatchdogRegistrationFacts(db),
+    const unit = composeWatchdogAutoRegistration(db, {
       jobsRepo,
       settingsStore: settings(autoRegister, optIn),
       warn: () => {},
@@ -555,8 +552,8 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     return { db, rig, node, sessionName, jobsRepo, unit };
   }
 
-  it("default off: a fresh canonical seat gets NO job, and coverage reads that as the ruled state (null, no throw)", async () => {
-    const { db, node, sessionName, unit } = await build("off");
+  it("default off: a fresh canonical seat gets NO job, and coverage reads that as the ruled state (null, no throw)", () => {
+    const { db, node, sessionName, unit } = build("off");
     try {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(0);
@@ -564,8 +561,8 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     } finally { db.close(); }
   });
 
-  it("a seat named in opt_in_sessions gets exactly its job while the mode is off", async () => {
-    const { db, node, sessionName, unit } = await build("off", ` other@rig , ${"dev-qa@gate-rig"} `);
+  it("a seat named in opt_in_sessions gets exactly its job while the mode is off", () => {
+    const { db, node, sessionName, unit } = build("off", ` other@rig , ${"dev-qa@gate-rig"} `);
     try {
       const job = unit.ensure(node.id, mintSessionName(sessionName));
       expect(job).not.toBeNull();
@@ -584,12 +581,10 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       // The REAL store hands the padded value through as valid env config…
       expect(String(realStore.resolveOne("policies.idle_gate_qitem.auto_register").value)).toBe(" all ");
       // …and the enforcement gate must read it as the mode the validator accepted.
-      const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
       const db = createFullTestDb();
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
       new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
-      const unit = new WatchdogAutoRegistration({
-        facts: new SqliteWatchdogRegistrationFacts(db),
+      const unit = composeWatchdogAutoRegistration(db, {
         jobsRepo: new WatchdogJobsRepository(db),
         settingsStore: realStore,
         warn: () => {},
@@ -604,21 +599,21 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     }
   });
 
-  it('auto_register "all" restores fleet-wide registration', async () => {
-    const { db, node, sessionName, unit } = await build("all");
+  it('auto_register "all" restores fleet-wide registration', () => {
+    const { db, node, sessionName, unit } = build("all");
     try {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
     } finally { db.close(); }
   });
 
-  it("an EXISTING job survives the default flip and keeps being maintained (ensure still returns it, coverage still audits)", async () => {
-    const { db, node, sessionName, jobsRepo, unit } = await build("all");
+  it("an EXISTING job survives the default flip and keeps being maintained (ensure still returns it, coverage still audits)", () => {
+    const { db, node, sessionName, jobsRepo, unit } = build("all");
     try {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       // The fleet later flips to the ruled default; the surviving job must not be dropped or ignored.
-      const flipped = new (unit.constructor as new (deps: unknown) => typeof unit)({
-        facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo, settingsStore: settings("off"), warn: () => {},
+      const flipped = composeWatchdogAutoRegistration(db, {
+        jobsRepo, settingsStore: settings("off"), warn: () => {},
       });
       expect(flipped.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);

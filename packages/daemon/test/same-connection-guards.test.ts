@@ -15,13 +15,13 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
-import { PackageInstallService } from "../src/domain/package-install-service.js";
+import { composePackageInstallService } from "../src/adapters/sqlite-install-repository.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
-import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
+import { composeWatchdogAutoRegistration } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { PendingRenewalRunner } from "../src/adapters/pending-renewal-runner.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -110,7 +110,6 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { createApp } from "../src/server.js";
@@ -217,8 +216,8 @@ interface Row {
 }
 
 const ROWS: Row[] = [
-  { site: "domain/package-install-service.ts", text: "PackageInstallService: installRepo must share the same db handle",
-    act: (db, other) => new PackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
+  { site: "adapters/sqlite-install-repository.ts", text: "PackageInstallService: installRepo must share the same db handle",
+    act: (db, other) => composePackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
   { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
     act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
@@ -314,8 +313,8 @@ const ROWS: Row[] = [
     act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(other).items })) },
   { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
     act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
-  { site: "domain/watchdog-auto-registration.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
-    act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: on(other).watchdogJobs })) },
+  { site: "adapters/sqlite-watchdog-registration-facts.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
+    act: (db, other) => composeWatchdogAutoRegistration(db, partial<Parameters<typeof composeWatchdogAutoRegistration>[1]>({ jobsRepo: on(other).watchdogJobs })) },
   { site: "adapters/sqlite-custom-views.ts", text: "ViewProjector: Queue items must use the same database connection as db",
     act: (db, other) => composeViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items) },
 

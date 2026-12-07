@@ -46,7 +46,6 @@ export class WatchdogAutoRegistration {
   private readonly warn: (message: string) => void;
 
   constructor(private readonly deps: WatchdogAutoRegistrationDeps) {
-    if (!deps.facts.sharesConnectionWith(deps.jobsRepo)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
     this.warn = deps.warn ?? ((message) => console.warn(message));
   }
 

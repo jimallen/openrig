@@ -7,7 +7,8 @@ describe("watchdog auto-registration facts boundary", () => {
     expect(source).not.toMatch(/better-sqlite3|\.prepare\s*\(/);
     expect(source).toMatch(/WatchdogRegistrationFacts/);
   });
-  it("composes the SQLite facts at startup", () => {
-    expect(read("startup.ts")).toMatch(/new SqliteWatchdogRegistrationFacts\(db\)/);
+  it("composes the SQLite facts at startup via composeWatchdogAutoRegistration", () => {
+    expect(read("startup.ts")).toMatch(/composeWatchdogAutoRegistration\(db,/);
+    expect(read("adapters/sqlite-watchdog-registration-facts.ts")).toMatch(/new SqliteWatchdogRegistrationFacts\(db\)/);
   });
 });

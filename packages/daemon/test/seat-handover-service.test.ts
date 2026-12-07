@@ -2,7 +2,7 @@ import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js"
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
-import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
+import { composeWatchdogAutoRegistration } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -23,7 +23,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
-import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
+import type { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
@@ -561,8 +561,7 @@ describe("SeatHandoverService", () => {
     async (initialState) => {
       const now = new Date("2026-04-24T18:30:00.000Z");
       const jobsRepo = new WatchdogJobsRepository(db, () => now);
-      const autoRegistration = new WatchdogAutoRegistration({
-        facts: new SqliteWatchdogRegistrationFacts(db),
+      const autoRegistration = composeWatchdogAutoRegistration(db, {
         jobsRepo,
         settingsStore: stubOf<WatchdogSettingsStore>({
           resolveOne(key: string) {
@@ -645,8 +644,7 @@ describe("SeatHandoverService", () => {
     const now = new Date("2026-04-24T18:30:00.000Z");
     db.exec(watchdogHistorySchema.sql);
     const jobsRepo = new WatchdogJobsRepository(db, () => now);
-    watchdogObserver = new WatchdogAutoRegistration({
-      facts: new SqliteWatchdogRegistrationFacts(db),
+    watchdogObserver = composeWatchdogAutoRegistration(db, {
       jobsRepo,
       settingsStore: stubOf<WatchdogSettingsStore>({
         resolveOne(key: string) {

@@ -24,9 +24,8 @@ import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
-import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import { PodBundleSourceResolver, LegacyBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
@@ -165,7 +164,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),
       installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
-      packageInstallService: new PackageInstallService({
+      packageInstallService: composePackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
         installEngine: new InstallEngine(new InstallRepository(db), {

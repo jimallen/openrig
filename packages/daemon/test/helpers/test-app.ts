@@ -149,7 +149,6 @@ import { RequirementsProbeRegistry } from "../../src/domain/requirements-probe.j
 import { ExternalInstallPlanner } from "../../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../../src/adapters/sqlite-external-install-journal.js";
-import { PackageInstallService } from "../../src/domain/package-install-service.js";
 import { BootstrapOrchestrator } from "../../src/domain/bootstrap-orchestrator.js";
 import { SqliteDiscoveryRepository } from "../../src/adapters/sqlite-discovery-repository.js";
 import { PsProjectionService } from "../../src/domain/ps-projection.js";
@@ -183,7 +182,7 @@ import type { TmuxAdapter } from "../../src/adapters/tmux.js";
 import type { ExecFn } from "../../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./probe-from-has-session.js";
 import { SqlitePackageRepository as PackageRepository } from "../../src/adapters/sqlite-package-repository.js";
-import { SqliteInstallRepository as InstallRepository } from "../../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../../src/domain/install-engine.js";
 import { InstallVerifier } from "../../src/domain/install-verifier.js";
 import { PodBundleSourceResolver } from "../../src/domain/bundle/bundle-source-resolver.js";
@@ -482,7 +481,7 @@ export function createTestApp(
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
-  const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
+  const packageInstallService = composePackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
   const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),
