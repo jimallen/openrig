@@ -1,30 +1,36 @@
 #!/usr/bin/env node
-// workspaces-xdez: Safe, dry-run-by-default disk retention tool for OpenRig hosts (Sparky/stu).
+// workspaces-xdez: Safe, dry-run-by-default disk retention tool for OpenRig hosts.
 //
 // Bounded context: host disk housekeeping (scripts/ edge).
-// - Domain core (pure, zero I/O): parseArgs, parseRigPsNodesJson, isProtectedVerdictFile,
+// - Domain core (pure, zero I/O): parseArgs, parseRigPsNodesJson, parseLiveInstallCommit,
+//   parseLsofFieldNames, extractDeployRecordMeta, sanitizeSessionForPath, isProtectedVerdictFile,
 //   isReferencedByActiveProcess, classifyDeployEntries, classifyRuntimeSeatDirs,
 //   classifyWorkspaceEntries, classifyGateEntries, buildRetentionPlan, formatBytes,
 //   formatHumanPlan, executeRetentionPlan.
-// - Adapters (filesystem, process, rig liveness, trash): readLiveSeatsFromRig,
-//   readActiveProcessPathsFromHost, scanFlatDir, scanTreeNode, scanWorkspacesDir,
-//   verifyNoSymlinkEscape, makeTrashAdapter.
+// - Adapters (filesystem, process, rig liveness, deploy pointer, trash): readLiveSeatsFromRig,
+//   readActiveProcessPathsFromHost, readLiveDeployInfo, verifyNoSymlinkEscape, scanFlatDir,
+//   scanVerdictSafeNode, scanWorkspacesDir, makeTrashAdapter.
 //
 // Invariants:
 // - DryRunByDefault: never moves or deletes anything unless `--apply` is passed.
 // - RollbackPreserved: always keeps the newest `keepDeploys` entries in `rsi/deploys` and
-//   `handover`, plus anything younger than the minimum age window.
+//   `handover`, anything younger than the minimum age window, AND the live installed deploy
+//   plus its rollback target (from `rig --version`, `release-record.json`, and `current` pointers).
 // - VerdictsPreserved: never selects any `.md` or `.json` file inside `.workspaces/` or
 //   `exec-cos/gates/` (verdicts, receipts, reports, CLAUDE.md, AGENTS.md); descends into
 //   directories containing verdicts to prune only non-verdict bulk subdirs/files.
 // - LiveSeatAndProcessProtection: never selects anything belonging to a live/recoverable seat
-//   of that runtime or referenced by a running process; fails closed (exit 3) when live-seat
-//   or process inspection is unavailable.
-// - NoSymlinkEscape: lstat-checks every path component from the validated root down to the
-//   target before scanning or trashing; symlinks are never followed or selected.
+//   of that runtime (matching sanitized Codex seat names via sanitizeSessionForPath) or
+//   referenced by a running process (cwd, cmdline, or open file descriptors via readlink / lsof);
+//   fails closed (exit 3) when live-seat or process inspection is unavailable, and refuses empty
+//   `--live-seats` overrides.
+// - NoSymlinkEscape: lstat-checks every path component from the NAMED root (`--openrig-home` or
+//   `--workspaces-dir`) down to each scanned folder and candidate before scanning or trashing;
+//   refuses fail-closed if a named root or intermediate category folder is a symlink.
 // - TrashFirst: `--apply` moves targets via `gio trash` or `--trash-dir` (atomic rename
-//   preserving relative path), never calling recursive `rmSync`.
+//   preserving relative path from the named root), never calling recursive `rmSync`.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   lstatSync,
@@ -48,6 +54,7 @@ export const DEFAULT_GATES_MIN_AGE_DAYS = 7;
 export const DEFAULT_KEEP_GATES = 20;
 export const DEFAULT_HUMAN_CANDIDATE_LIMIT = 40;
 export const MAX_VERDICT_DESCEND_DEPTH = 4;
+const MAX_SESSION_DIR_CHARS = 24;
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
@@ -77,9 +84,26 @@ export const PROTECTED_WORKSPACE_TOP_NAMES = new Set([
 /** Patterns for disposable bulk evidence/temp-home/npm-cache subdirectories inside a live seat workspace. */
 export const BULK_SEAT_SUBDIR_RE = /(?:^|[-_])(?:evidence|home|private|npm[-_]?cache)(?:$|[-_0-9a-z]*)/i;
 
-/** Parse CLI flags purely from argv + env (zero I/O). */
-export function parseArgs(argv, env = {}) {
-  let openrigHome = env.OPENRIG_HOME || join(homedir(), ".openrig");
+/**
+ * Mirror of `sanitizeSessionForPath` from
+ * `packages/daemon/src/domain/provider/codex/codex-seat-home.ts`.
+ * Codex seat dirs longer than 24 chars are shortened to `<member>@<rigPrefix>-<sha8>`.
+ */
+export function sanitizeSessionForPath(sessionName) {
+  const safe = sessionName.replace(/[^A-Za-z0-9._@-]+/g, "_");
+  if (safe.length <= MAX_SESSION_DIR_CHARS) return safe;
+  const at = safe.indexOf("@");
+  const member = at > 0 ? safe.slice(0, at) : safe.slice(0, 12);
+  const rig = at > 0 ? safe.slice(at + 1) : undefined;
+  const hash = createHash("sha256").update(sessionName).digest("hex").slice(0, 8);
+  if (!rig) return `${member}-${hash}`;
+  const rigBudget = Math.max(4, MAX_SESSION_DIR_CHARS - member.length - 10);
+  return `${member}@${rig.slice(0, rigBudget)}-${hash}`;
+}
+
+/** Parse CLI flags purely from argv + env + injected defaultHome (zero I/O, HEX-005). */
+export function parseArgs(argv, env = {}, defaultHome = "") {
+  let openrigHome = env.OPENRIG_HOME || (defaultHome ? join(defaultHome, ".openrig") : "");
   let workspacesDir = null;
   let keepDeploys = DEFAULT_KEEP_DEPLOYS;
   let deployMinAgeHours = DEFAULT_DEPLOY_MIN_AGE_HOURS;
@@ -116,13 +140,21 @@ export function parseArgs(argv, env = {}) {
     else if (arg === "--live-seats") {
       const raw = nextVal(arg, i);
       i += 1;
-      liveSeatsOverride = raw === "" ? [] : raw.split(",").map((s) => s.trim()).filter(Boolean);
+      const parsed = raw.split(",").map((s) => s.trim()).filter(Boolean);
+      if (parsed.length === 0) {
+        throw new Error("--live-seats requires at least one non-empty seat name (cannot bypass live-seat protection with an empty list)");
+      }
+      liveSeatsOverride = parsed;
     }
     else if (arg === "--apply") { apply = true; }
     else if (arg === "--json") { json = true; }
     else if (arg === "--verbose") { verbose = true; }
     else if (arg === "-h" || arg === "--help") { return { help: true }; }
     else { throw new Error(`unknown argument: ${arg}`); }
+  }
+
+  if (!openrigHome) {
+    throw new Error("--openrig-home (or OPENRIG_HOME) is required");
   }
 
   return {
@@ -165,11 +197,57 @@ export function parseRigPsNodesJson(rawJson) {
     .filter((row) => row.session.length > 0);
 }
 
+/** Extract the installed commit SHA from `rig --version` output (e.g. `0.6.10 (542a1e4e)` -> `"542a1e4e"`). */
+export function parseLiveInstallCommit(versionOutput) {
+  if (!versionOutput || typeof versionOutput !== "string") return null;
+  const m = versionOutput.match(/\(([0-9a-f]{5,40})\b/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Parse `lsof -Fn` output into absolute file paths held open by processes (pure). */
+export function parseLsofFieldNames(stdout) {
+  if (!stdout || typeof stdout !== "string") return [];
+  const paths = [];
+  for (const line of stdout.split("\n")) {
+    if (line.startsWith("n/")) {
+      const p = line.slice(1);
+      paths.push(p);
+      if (p.startsWith("/private/tmp/") || p.startsWith("/private/var/")) {
+        paths.push(p.slice("/private".length));
+      }
+    }
+  }
+  return paths;
+}
+
+/** Extract deployed target commit and rollback backup paths from `release-record.json` (pure). */
+export function extractDeployRecordMeta(rawJson) {
+  try {
+    const rec = JSON.parse(rawJson);
+    if (!rec || typeof rec !== "object") return { targetCommit: null, rollbackPaths: [] };
+    const targetRaw = rec.target ?? rec.commit ?? rec.sha ?? rec.steps?.after_install?.snapshot?.healthz?.commit ?? null;
+    const targetCommit = typeof targetRaw === "string" && /^[0-9a-f]{5,40}$/i.test(targetRaw.trim())
+      ? targetRaw.trim().toLowerCase()
+      : null;
+    const rollbackPaths = [];
+    const rb = rec.steps?.before_install?.rollback;
+    if (rb && typeof rb === "object") {
+      for (const key of ["cliBackup", "dbBackup"]) {
+        const p = rb[key]?.path;
+        if (typeof p === "string" && p.length > 0) rollbackPaths.push(resolve(p));
+      }
+    }
+    return { targetCommit, rollbackPaths };
+  } catch {
+    return { targetCommit: null, rollbackPaths: [] };
+  }
+}
+
 export function isProtectedVerdictFile(name) {
   return PROTECTED_VERDICT_EXTS.has(extname(name).toLowerCase());
 }
 
-/** Check whether `candidatePath` is equal to or a prefix of any active process cwd or argv path token. */
+/** Check whether `candidatePath` is equal to or a prefix of any active process cwd, open fd, or argv path token. */
 export function isReferencedByActiveProcess(candidatePath, activePaths) {
   const norm = resolve(candidatePath);
   const withSep = norm.endsWith(sep) ? norm : `${norm}${sep}`;
@@ -179,6 +257,32 @@ export function isReferencedByActiveProcess(candidatePath, activePaths) {
     // Also inspect whitespace/equals-delimited tokens in process cmdlines (e.g. `--cwd=/path/to/x`).
     for (const token of active.split(/[\s"']+/).flatMap((part) => part.split("="))) {
       if (token === norm || token.startsWith(withSep)) return true;
+    }
+  }
+  return false;
+}
+
+/** Check whether a deploy entry matches the live installed commit or explicit deploy pointer. */
+function isLiveDeployEntry(entry, { liveInstallCommit, protectedDeployNames, protectedDeployPaths }) {
+  if (protectedDeployNames.has(entry.name)) return true;
+  const normEntry = resolve(entry.path);
+  const withSep = normEntry.endsWith(sep) ? normEntry : `${normEntry}${sep}`;
+  for (const p of protectedDeployPaths) {
+    if (p === normEntry || p.startsWith(withSep)) return true;
+  }
+  if (liveInstallCommit) {
+    const commitLower = liveInstallCommit.toLowerCase();
+    if (entry.targetCommit) {
+      const tc = entry.targetCommit.toLowerCase();
+      if (tc.startsWith(commitLower) || commitLower.startsWith(tc)) return true;
+    }
+    // Match folder names carrying at least a 5-char commit token (e.g. `release-542a1-sparky` for `542a1e4e`).
+    const prefix5 = commitLower.slice(0, 5);
+    const nameTokens = entry.name.toLowerCase().split(/[^0-9a-z]+/);
+    for (const tok of nameTokens) {
+      if (/^[0-9a-f]{5,40}$/.test(tok) && (commitLower.startsWith(tok) || tok.startsWith(prefix5))) {
+        return true;
+      }
     }
   }
   return false;
@@ -224,13 +328,38 @@ function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePath
 
 /**
  * Pure classifier for deploy/handover directories (`rsi/deploys` and `handover`):
- * keeps the newest `keepCount` entries (rollback) and anything newer than `minAgeMs`,
- * skips symlinks, top-level verdicts/receipts (.md/.json), and anything in use by an active process.
+ * keeps the live installed deploy and its rollback target, the newest `keepCount` entries,
+ * anything newer than `minAgeMs`, symlinks, top-level verdicts/receipts (.md/.json), and
+ * anything in use by an active process.
  */
-export function classifyDeployEntries(entries, { category, keepCount, minAgeMs, nowMs, activePaths }) {
+export function classifyDeployEntries(entries, {
+  category,
+  keepCount,
+  minAgeMs,
+  nowMs,
+  activePaths,
+  liveInstallCommit = null,
+  protectedDeployNames = [],
+  protectedDeployPaths = [],
+}) {
   const candidates = [];
   const kept = [];
   const eligible = [];
+
+  const nameSet = new Set(protectedDeployNames);
+  const pathSet = new Set(protectedDeployPaths.map((p) => resolve(p)));
+
+  // First pass: identify live deploy entries and collect their rollback paths separately (order-independent).
+  const liveEntries = new Set();
+  const rollbackPathSet = new Set();
+  for (const e of entries) {
+    if (!e.isSymlink && isLiveDeployEntry(e, { liveInstallCommit, protectedDeployNames: nameSet, protectedDeployPaths: pathSet })) {
+      liveEntries.add(e.path);
+      for (const rbPath of e.rollbackPaths ?? []) {
+        rollbackPathSet.add(resolve(rbPath));
+      }
+    }
+  }
 
   for (const e of entries) {
     if (e.isSymlink) {
@@ -239,6 +368,14 @@ export function classifyDeployEntries(entries, { category, keepCount, minAgeMs, 
     }
     if (!e.isDir && isProtectedVerdictFile(e.name)) {
       kept.push({ ...e, category, reason: "protected-verdict-file" });
+      continue;
+    }
+    if (liveEntries.has(e.path)) {
+      kept.push({ ...e, category, reason: "live-install-deploy" });
+      continue;
+    }
+    if (isLiveDeployEntry(e, { liveInstallCommit: null, protectedDeployNames: new Set(), protectedDeployPaths: rollbackPathSet })) {
+      kept.push({ ...e, category, reason: "live-install-rollback" });
       continue;
     }
     if (isReferencedByActiveProcess(e.path, activePaths)) {
@@ -268,16 +405,21 @@ export function classifyDeployEntries(entries, { category, keepCount, minAgeMs, 
 /**
  * Pure classifier for runtime-specific seat state dirs (`codex-seats`, `state/pi`).
  * Never selects a seat that is currently live/recoverable with the matching runtime
- * (or any running process referencing its path), nor anything newer than `minAgeMs`.
+ * (matching both raw names and `sanitizeSessionForPath` names for Codex), nor any path
+ * referenced by a running process, nor anything newer than `minAgeMs`.
  */
 export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSeats, minAgeMs, nowMs, activePaths }) {
   const candidates = [];
   const kept = [];
-  const liveForRuntime = new Set(
-    liveSeats
-      .filter((s) => s.runtime === runtimeName || s.runtime === "*")
-      .map((s) => s.session),
-  );
+  const liveForRuntime = new Set();
+  for (const s of liveSeats) {
+    if (s.runtime === runtimeName || s.runtime === "*") {
+      liveForRuntime.add(s.session);
+      if (runtimeName === "codex") {
+        liveForRuntime.add(sanitizeSessionForPath(s.session));
+      }
+    }
+  }
 
   for (const e of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
     if (e.isSymlink) {
@@ -388,10 +530,18 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
 }
 
 /** Build the complete retention plan purely from scanned snapshots (zero I/O). */
-export function buildRetentionPlan({ snapshot, options, liveSeats, activePaths, nowMs }) {
+export function buildRetentionPlan({
+  snapshot,
+  options,
+  liveSeats,
+  activePaths,
+  liveDeployInfo = { liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] },
+  scanRefusals = [],
+  nowMs,
+}) {
   const allCandidates = [];
   const allKept = [];
-  const refusals = [];
+  const refusals = [...scanRefusals];
 
   if (liveSeats === null) {
     refusals.push("live-seat discovery unavailable (refusing to classify seat directories)");
@@ -414,6 +564,9 @@ export function buildRetentionPlan({ snapshot, options, liveSeats, activePaths, 
     minAgeMs: options.deployMinAgeHours * HOUR_MS,
     nowMs,
     activePaths,
+    liveInstallCommit: liveDeployInfo.liveInstallCommit,
+    protectedDeployNames: liveDeployInfo.protectedDeployNames,
+    protectedDeployPaths: liveDeployInfo.protectedDeployPaths,
   }));
 
   merge(classifyDeployEntries(snapshot.handover, {
@@ -422,6 +575,9 @@ export function buildRetentionPlan({ snapshot, options, liveSeats, activePaths, 
     minAgeMs: options.minAgeDays * DAY_MS,
     nowMs,
     activePaths,
+    liveInstallCommit: liveDeployInfo.liveInstallCommit,
+    protectedDeployNames: liveDeployInfo.protectedDeployNames,
+    protectedDeployPaths: liveDeployInfo.protectedDeployPaths,
   }));
 
   merge(classifyRuntimeSeatDirs(snapshot.codexSeats, {
@@ -544,21 +700,22 @@ export function executeRetentionPlan(plan, { apply, trashPath }) {
   return { exitCode: anyFailed ? EXIT_ERROR : EXIT_OK, results };
 }
 
-// --- Adapters (filesystem, process, rig liveness, trash) ---
+// --- Adapters (filesystem, process, rig liveness, live deploy pointer, trash) ---
 
-/** Verify every component from `rootDir` down to `targetPath` is a real (non-symlink) path inside `rootDir`. */
+/** Verify every component from the NAMED `rootDir` down to `targetPath` is a real (non-symlink) path inside `rootDir`. */
 export function verifyNoSymlinkEscape(rootDir, targetPath) {
   const absRoot = resolve(rootDir);
   const absTarget = resolve(targetPath);
   const rel = relative(absRoot, absTarget);
-  if (!rel || rel.startsWith("..") || rel.includes(`..${sep}`)) {
+  const parts = rel ? rel.split(sep) : [];
+  if (parts.length === 0 || parts.some((p) => p === ".." || p === "")) {
     throw new Error(`target escapes root: ${absTarget} outside ${absRoot}`);
   }
   let cur = absRoot;
   if (lstatSync(cur).isSymbolicLink()) {
     throw new Error(`root is a symlink: ${cur}`);
   }
-  for (const part of rel.split(sep)) {
+  for (const part of parts) {
     cur = join(cur, part);
     const st = lstatSync(cur);
     if (st.isSymbolicLink()) {
@@ -566,6 +723,41 @@ export function verifyNoSymlinkEscape(rootDir, targetPath) {
     }
   }
   return absTarget;
+}
+
+/** Verify a directory path (which may equal `namedRoot` or lie below it) has no symlink components from `namedRoot`. */
+function verifyScanDirUnderNamedRoot(namedRoot, scanDir) {
+  const absRoot = resolve(namedRoot);
+  const absScan = resolve(scanDir);
+  let rootSt;
+  try {
+    rootSt = lstatSync(absRoot);
+  } catch {
+    return { exists: false };
+  }
+  if (rootSt.isSymbolicLink()) {
+    throw new Error(`named root is a symlink: ${absRoot}`);
+  }
+  if (absScan === absRoot) return { exists: true };
+  const rel = relative(absRoot, absScan);
+  const parts = rel ? rel.split(sep) : [];
+  if (parts.length === 0 || parts.some((p) => p === ".." || p === "")) {
+    throw new Error(`scan path escapes named root: ${absScan} outside ${absRoot}`);
+  }
+  let cur = absRoot;
+  for (const part of parts) {
+    cur = join(cur, part);
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch {
+      return { exists: false };
+    }
+    if (st.isSymbolicLink()) {
+      throw new Error(`symlink component refused: ${cur}`);
+    }
+  }
+  return { exists: true };
 }
 
 /** Measure size and newest mtime of a path without following symlinks, and detect any `.md`/`.json` inside. */
@@ -617,14 +809,14 @@ function measureNoFollow(targetPath) {
 }
 
 /**
- * Scan a path into a tree node; only expands `children` when `containsProtectedVerdicts` is true
- * and `depth < MAX_VERDICT_DESCEND_DEPTH`, avoiding unnecessary per-file expansion of pure bulk caches.
+ * Scan a path into a tree node anchored at `namedRoot`; only expands `children` when
+ * `containsProtectedVerdicts` is true and `depth < MAX_VERDICT_DESCEND_DEPTH`.
  */
-function scanVerdictSafeNode(targetPath, rootDir, depth = 0) {
+function scanVerdictSafeNode(targetPath, namedRoot, depth = 0) {
   const name = basename(targetPath);
-  const relPath = relative(rootDir, targetPath);
+  const relPath = relative(namedRoot, targetPath);
   const m = measureNoFollow(targetPath);
-  const node = { name, path: targetPath, rootDir, relPath, ...m };
+  const node = { name, path: targetPath, rootDir: namedRoot, relPath, ...m };
   if (m.isDir && m.containsProtectedVerdicts && depth < MAX_VERDICT_DESCEND_DEPTH) {
     let entries;
     try {
@@ -633,31 +825,55 @@ function scanVerdictSafeNode(targetPath, rootDir, depth = 0) {
       entries = [];
     }
     node.children = entries.map((childName) =>
-      scanVerdictSafeNode(join(targetPath, childName), rootDir, depth + 1),
+      scanVerdictSafeNode(join(targetPath, childName), namedRoot, depth + 1),
     );
   }
   return node;
 }
 
-function scanFlatDir(dirPath, { descendVerdicts = false } = {}) {
-  if (!existsSync(dirPath)) return [];
-  if (lstatSync(dirPath).isSymbolicLink()) return [];
+/** Read `release-record.json` inside a real deploy directory without following symlinks. */
+function readDeployRecordMetaFromDir(entryPath) {
+  const recordPath = join(entryPath, "release-record.json");
+  try {
+    const st = lstatSync(recordPath);
+    if (st.isSymbolicLink() || !st.isFile()) return { targetCommit: null, rollbackPaths: [] };
+    return extractDeployRecordMeta(readFileSync(recordPath, "utf8"));
+  } catch {
+    return { targetCommit: null, rollbackPaths: [] };
+  }
+}
+
+function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMeta = false, refusals = [] } = {}) {
+  try {
+    const check = verifyScanDirUnderNamedRoot(namedRoot, dirPath);
+    if (!check.exists) return [];
+  } catch (error) {
+    refusals.push(error instanceof Error ? error.message : String(error));
+    return [];
+  }
   const results = [];
   for (const name of readdirSync(dirPath)) {
     const full = join(dirPath, name);
     if (descendVerdicts) {
-      results.push(scanVerdictSafeNode(full, dirPath, 0));
+      results.push(scanVerdictSafeNode(full, namedRoot, 0));
     } else {
       const m = measureNoFollow(full);
-      results.push({ name, path: full, rootDir: dirPath, relPath: name, ...m });
+      const extra = readDeployMeta && m.isDir && !m.isSymlink ? readDeployRecordMetaFromDir(full) : {};
+      results.push({ name, path: full, rootDir: namedRoot, relPath: relative(namedRoot, full), ...m, ...extra });
     }
   }
   return results;
 }
 
-function scanWorkspacesDir(workspacesDir) {
-  if (!workspacesDir || !existsSync(workspacesDir)) return [];
-  if (lstatSync(workspacesDir).isSymbolicLink()) return [];
+function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
+  if (!workspacesDir) return [];
+  try {
+    const check = verifyScanDirUnderNamedRoot(workspacesDir, workspacesDir);
+    if (!check.exists) return [];
+  } catch (error) {
+    refusals.push(error instanceof Error ? error.message : String(error));
+    return [];
+  }
   const seats = [];
   for (const name of readdirSync(workspacesDir)) {
     const full = join(workspacesDir, name);
@@ -702,28 +918,132 @@ function readLiveSeatsFromRig() {
   return parseRigPsNodesJson(r.stdout);
 }
 
-function readActiveProcessPathsFromHost() {
-  const paths = [];
-  // Linux /proc gives exact cwds and cmdlines without spawning a shell.
-  if (existsSync("/proc")) {
+/** Read live deploy commit (`rig --version`) and any `current` pointer symlinks/files under `openrigHome`. */
+function readLiveDeployInfoFromHost(openrigHome) {
+  const protectedDeployNames = [];
+  const protectedDeployPaths = [];
+
+  // Read optional pointer symlinks or pointer files under rsi/ and handover/.
+  const pointerCandidates = [
+    join(openrigHome, "rsi", "current"),
+    join(openrigHome, "rsi", "deploys", "current"),
+    join(openrigHome, "rsi", "current.txt"),
+    join(openrigHome, "rsi", "current.json"),
+    join(openrigHome, "handover", "current"),
+  ];
+  for (const ptr of pointerCandidates) {
+    let st;
     try {
+      st = lstatSync(ptr);
+    } catch {
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      try {
+        const rawTarget = readlinkSync(ptr);
+        const resolved = resolve(dirname(ptr), rawTarget);
+        protectedDeployPaths.push(resolved);
+        protectedDeployNames.push(basename(resolved));
+      } catch { /* ignore unreadable link */ }
+    } else if (st.isFile()) {
+      try {
+        const raw = readFileSync(ptr, "utf8").trim();
+        if (ptr.endsWith(".json")) {
+          const parsed = JSON.parse(raw);
+          const candidate = parsed?.deploy ?? parsed?.current ?? parsed?.path ?? parsed?.name;
+          if (typeof candidate === "string" && candidate.trim()) {
+            const val = candidate.trim();
+            if (val.startsWith("/")) protectedDeployPaths.push(resolve(val));
+            protectedDeployNames.push(basename(val));
+          }
+        } else if (raw) {
+          if (raw.startsWith("/")) protectedDeployPaths.push(resolve(raw));
+          protectedDeployNames.push(basename(raw));
+        }
+      } catch { /* ignore malformed pointer file */ }
+    }
+  }
+
+  let liveInstallCommit = null;
+  const ver = spawnSync("rig", ["--version"], { encoding: "utf8", timeout: 10_000 });
+  if (!ver.error && ver.status === 0) {
+    liveInstallCommit = parseLiveInstallCommit(ver.stdout);
+  }
+  return { liveInstallCommit, protectedDeployNames, protectedDeployPaths };
+}
+
+/**
+ * Collect paths in use by running processes: cwd, cmdline, AND open file descriptors.
+ * - Linux: reads `/proc/<pid>/cwd`, `/proc/<pid>/cmdline`, and `readlinkSync('/proc/<pid>/fd/<n>')`
+ *   (readlink ONLY, never opens a live process's fd). Fails closed (`null`) if own-uid `/proc/<pid>/fd`
+ *   cannot be listed for a reason other than the process exiting (`ENOENT`/`ESRCH`).
+ * - macOS: runs `ps -eo args` AND `lsof -Fn`; fails closed (`null`) if either fails.
+ */
+export function readActiveProcessPathsFromHost() {
+  const paths = [];
+  if (existsSync("/proc")) {
+    const myUid = typeof process.getuid === "function" ? process.getuid() : null;
+    try {
+      // Fail closed if even our own /proc/self/fd cannot be read (e.g. restricted /proc mount).
+      readdirSync("/proc/self/fd");
       for (const entry of readdirSync("/proc")) {
         if (!/^\d+$/.test(entry)) continue;
-        try { paths.push(readlinkSync(`/proc/${entry}/cwd`)); } catch { /* EACCES on other users */ }
+        if (Number(entry) === process.pid) continue;
+        let procUid = null;
+        try {
+          procUid = lstatSync(`/proc/${entry}`).uid;
+        } catch {
+          continue; // Process exited between readdir and lstat
+        }
+        try { paths.push(readlinkSync(`/proc/${entry}/cwd`)); } catch { /* EACCES on other users or exited */ }
         try {
           const cmd = readFileSync(`/proc/${entry}/cmdline`, "utf8").replace(/\0/g, " ").trim();
           if (cmd) paths.push(cmd);
-        } catch { /* exited */ }
+        } catch { /* exited or EACCES */ }
+        // Inspect open file descriptors via readlink only (never open an fd!).
+        let fdDirUid = null;
+        try {
+          fdDirUid = lstatSync(`/proc/${entry}/fd`).uid;
+        } catch {
+          continue; // Exited or inaccessible
+        }
+        let fds;
+        try {
+          fds = readdirSync(`/proc/${entry}/fd`);
+        } catch (err) {
+          const code = err && typeof err === "object" ? err.code : null;
+          if (code === "ENOENT" || code === "ESRCH") continue;
+          // Non-dumpable processes (sshd, ssh-agent, sd-pam) have root-owned /proc/<pid>/fd even when procUid === myUid.
+          // Fail closed if a dumpable own-uid process's fd directory cannot be read.
+          if (myUid !== null && procUid === myUid && fdDirUid === myUid) return null;
+          continue;
+        }
+        for (const fd of fds) {
+          try {
+            const target = readlinkSync(`/proc/${entry}/fd/${fd}`);
+            if (target.startsWith("/")) {
+              // Strip Linux's " (deleted)" suffix so parent dir stays protected while open.
+              paths.push(target.replace(/ \(deleted\)$/, ""));
+            }
+          } catch { /* fd closed concurrently */ }
+        }
       }
       return paths;
     } catch {
       return null;
     }
   }
-  // macOS fallback: read argv via ps.
-  const r = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000 });
-  if (r.error || r.status !== 0) return null;
-  return r.stdout.split("\n").map((l) => l.trim()).filter(Boolean);
+  // macOS fallback: read argv via ps AND open file descriptors via lsof -Fn.
+  const psRes = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000 });
+  if (psRes.error || psRes.status !== 0) return null;
+  for (const line of psRes.stdout.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed) paths.push(trimmed);
+  }
+  const lsofRes = spawnSync("lsof", ["-Fn"], { encoding: "utf8", timeout: 15_000, maxBuffer: 64 * 1024 * 1024 });
+  if (lsofRes.error || (lsofRes.status !== 0 && !lsofRes.stdout.trim())) return null;
+  paths.push(...parseLsofFieldNames(lsofRes.stdout));
+  return paths;
 }
 
 function makeTrashAdapter(trashDir, nowMs) {
@@ -752,16 +1072,18 @@ function makeTrashAdapter(trashDir, nowMs) {
 
 export function main(argv, {
   env = process.env,
+  defaultHome = homedir(),
   nowMs = Date.now(),
   readLiveSeats = readLiveSeatsFromRig,
   readActivePaths = readActiveProcessPathsFromHost,
+  readLiveDeployInfo = readLiveDeployInfoFromHost,
   trashAdapterFactory = makeTrashAdapter,
   log = console.log,
   logErr = console.error,
 } = {}) {
   let options;
   try {
-    options = parseArgs(argv, env);
+    options = parseArgs(argv, env, defaultHome);
   } catch (error) {
     logErr(`disk-retention: ${error instanceof Error ? error.message : String(error)}`);
     return EXIT_USAGE;
@@ -775,19 +1097,44 @@ export function main(argv, {
     ? options.liveSeatsOverride.map((s) => ({ session: s, runtime: "*" }))
     : readLiveSeats();
   const activePaths = readActivePaths();
+  const liveDeployInfo = readLiveDeployInfo(options.openrigHome);
 
+  const scanRefusals = [];
   const snapshot = {
-    rsiDeploys: scanFlatDir(join(options.openrigHome, "rsi", "deploys")),
-    handover: scanFlatDir(join(options.openrigHome, "handover")),
-    codexSeats: scanFlatDir(join(options.openrigHome, "codex-seats")),
-    piState: scanFlatDir(join(options.openrigHome, "state", "pi")),
-    workspaceSeats: options.workspacesDir ? scanWorkspacesDir(options.workspacesDir) : [],
+    rsiDeploys: scanFlatDir(options.openrigHome, join(options.openrigHome, "rsi", "deploys"), {
+      readDeployMeta: true,
+      refusals: scanRefusals,
+    }),
+    handover: scanFlatDir(options.openrigHome, join(options.openrigHome, "handover"), {
+      readDeployMeta: true,
+      refusals: scanRefusals,
+    }),
+    codexSeats: scanFlatDir(options.openrigHome, join(options.openrigHome, "codex-seats"), {
+      refusals: scanRefusals,
+    }),
+    piState: scanFlatDir(options.openrigHome, join(options.openrigHome, "state", "pi"), {
+      refusals: scanRefusals,
+    }),
+    workspaceSeats: options.workspacesDir
+      ? scanWorkspacesDir(options.workspacesDir, { refusals: scanRefusals })
+      : [],
     cosGates: options.workspacesDir
-      ? scanFlatDir(join(options.workspacesDir, "exec-cos", "gates"), { descendVerdicts: true })
+      ? scanFlatDir(options.workspacesDir, join(options.workspacesDir, "exec-cos", "gates"), {
+        descendVerdicts: true,
+        refusals: scanRefusals,
+      })
       : [],
   };
 
-  const plan = buildRetentionPlan({ snapshot, options, liveSeats, activePaths, nowMs });
+  const plan = buildRetentionPlan({
+    snapshot,
+    options,
+    liveSeats,
+    activePaths,
+    liveDeployInfo,
+    scanRefusals,
+    nowMs,
+  });
   let trashPath = null;
   if (options.apply && !plan.refused) {
     try {

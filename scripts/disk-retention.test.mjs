@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   buildRetentionPlan,
   classifyDeployEntries,
@@ -15,13 +17,18 @@ import {
   EXIT_OK,
   EXIT_REFUSED,
   EXIT_USAGE,
+  extractDeployRecordMeta,
   formatBytes,
   formatHumanPlan,
   HOUR_MS,
   isReferencedByActiveProcess,
   main,
   parseArgs,
+  parseLiveInstallCommit,
+  parseLsofFieldNames,
   parseRigPsNodesJson,
+  readActiveProcessPathsFromHost,
+  sanitizeSessionForPath,
   verifyNoSymlinkEscape,
 } from "./disk-retention.mjs";
 
@@ -30,6 +37,7 @@ const OLD_10D = NOW - 10 * DAY_MS;
 const RECENT_2D = NOW - 2 * DAY_MS;
 const OLD_36H = NOW - 36 * HOUR_MS;
 const RECENT_6H = NOW - 6 * HOUR_MS;
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function touchWithAge(filePath, content, mtimeMs) {
   writeFileSync(filePath, content);
@@ -42,19 +50,22 @@ function setDirMtime(dirPath, mtimeMs) {
   utimesSync(dirPath, t, t);
 }
 
-test("parseArgs parses defaults, env OPENRIG_HOME, flags, and rejects invalid inputs", () => {
-  const defaults = parseArgs([], { OPENRIG_HOME: "/custom/openrig" });
-  assert.equal(defaults.help, false);
-  assert.equal(defaults.apply, false);
-  assert.equal(defaults.json, false);
-  assert.equal(defaults.openrigHome, "/custom/openrig");
-  assert.equal(defaults.workspacesDir, null);
-  assert.equal(defaults.keepDeploys, 10);
-  assert.equal(defaults.deployMinAgeHours, 24);
-  assert.equal(defaults.minAgeDays, 7);
-  assert.equal(defaults.gatesMinAgeDays, 7);
-  assert.equal(defaults.keepGates, 20);
-  assert.equal(defaults.liveSeatsOverride, null);
+test("parseArgs parses defaults, env OPENRIG_HOME, injected defaultHome, flags, and rejects empty --live-seats / invalid inputs", () => {
+  const fromEnv = parseArgs([], { OPENRIG_HOME: "/custom/openrig" }, "/ignored/home");
+  assert.equal(fromEnv.help, false);
+  assert.equal(fromEnv.apply, false);
+  assert.equal(fromEnv.json, false);
+  assert.equal(fromEnv.openrigHome, "/custom/openrig");
+  assert.equal(fromEnv.workspacesDir, null);
+  assert.equal(fromEnv.keepDeploys, 10);
+  assert.equal(fromEnv.deployMinAgeHours, 24);
+  assert.equal(fromEnv.minAgeDays, 7);
+  assert.equal(fromEnv.gatesMinAgeDays, 7);
+  assert.equal(fromEnv.keepGates, 20);
+  assert.equal(fromEnv.liveSeatsOverride, null);
+
+  const fromHome = parseArgs([], {}, "/srv/example-user");
+  assert.equal(fromHome.openrigHome, "/srv/example-user/.openrig");
 
   const custom = parseArgs([
     "--openrig-home", "/tmp/or",
@@ -67,10 +78,12 @@ test("parseArgs parses defaults, env OPENRIG_HOME, flags, and rejects invalid in
     "--trash-dir", "/tmp/trash",
     "--live-seats", "exec-cos@openrig, verify-qa@openrig",
     "--json",
+    "--verbose",
     "--apply",
-  ]);
+  ], {}, "/srv/example-user");
   assert.equal(custom.apply, true);
   assert.equal(custom.json, true);
+  assert.equal(custom.verbose, true);
   assert.equal(custom.keepDeploys, 5);
   assert.equal(custom.deployMinAgeHours, 12);
   assert.equal(custom.minAgeDays, 14);
@@ -78,18 +91,45 @@ test("parseArgs parses defaults, env OPENRIG_HOME, flags, and rejects invalid in
   assert.equal(custom.keepGates, 10);
   assert.deepEqual(custom.liveSeatsOverride, ["exec-cos@openrig", "verify-qa@openrig"]);
 
-  assert.deepEqual(parseArgs(["--live-seats", ""]).liveSeatsOverride, []);
-  assert.deepEqual(parseArgs(["--help"]), { help: true });
+  assert.deepEqual(parseArgs(["--help"], {}, "/srv/example-user"), { help: true });
 
-  assert.throws(() => parseArgs(["--keep-deploys", "0"]), /integer >= 1/);
-  assert.throws(() => parseArgs(["--min-age-days", "-1"]), /integer >= 0/);
-  assert.throws(() => parseArgs(["--keep-gates", "abc"]), /integer >= 0/);
-  assert.throws(() => parseArgs(["--openrig-home"]), /requires a value/);
-  assert.throws(() => parseArgs(["--openrig-home", "--apply"]), /requires a value/);
-  assert.throws(() => parseArgs(["--bogus"]), /unknown argument/);
+  // N2: empty --live-seats must be refused so it cannot bypass fail-closed live-seat checks.
+  assert.throws(() => parseArgs(["--live-seats", ""], {}, "/srv/example-user"), /requires at least one non-empty seat name/);
+  assert.throws(() => parseArgs(["--live-seats", " , , "], {}, "/srv/example-user"), /requires at least one non-empty seat name/);
+
+  assert.throws(() => parseArgs([], {}, ""), /OPENRIG_HOME.*required/);
+  assert.throws(() => parseArgs(["--keep-deploys", "0"], {}, "/srv/example-user"), /integer >= 1/);
+  assert.throws(() => parseArgs(["--min-age-days", "-1"], {}, "/srv/example-user"), /integer >= 0/);
+  assert.throws(() => parseArgs(["--keep-gates", "abc"], {}, "/srv/example-user"), /integer >= 0/);
+  assert.throws(() => parseArgs(["--openrig-home"], {}, "/srv/example-user"), /requires a value/);
+  assert.throws(() => parseArgs(["--openrig-home", "--apply"], {}, "/srv/example-user"), /requires a value/);
+  assert.throws(() => parseArgs(["--bogus"], {}, "/srv/example-user"), /unknown argument/);
 });
 
-test("parseRigPsNodesJson parses real rig ps schema and fails closed on malformed JSON", () => {
+test("sanitizeSessionForPath mirrors daemon codex-seat-home hashing for long and special session names (F3)", async () => {
+  const cases = [
+    ["short@rig", "short@rig"],
+    ["exec-cos@openrig", "exec-cos@openrig"],
+    ["exec-cos@jims-team-eztrack", "exec-cos@jims-t-16e442b0"],
+    ["verify-qa@jims-team-rfp-rulz", null],
+    ["a-very-long-session-name-without-at-sign", null],
+    ["weird/name:with spaces@my-rig-extra-long", null],
+  ];
+  assert.equal(sanitizeSessionForPath("short@rig"), "short@rig");
+  assert.equal(sanitizeSessionForPath("exec-cos@jims-team-eztrack"), "exec-cos@jims-t-16e442b0");
+
+  // Pin exact byte parity against the daemon's compiled codex-seat-home module when built.
+  const builtDaemonCodex = join(REPO_ROOT, "packages", "daemon", "dist", "domain", "provider", "codex", "codex-seat-home.js");
+  if (existsSync(builtDaemonCodex)) {
+    const mod = await import(builtDaemonCodex);
+    for (const [input, expected] of cases) {
+      assert.equal(sanitizeSessionForPath(input), mod.sanitizeSessionForPath(input), `mismatch for ${input}`);
+      if (expected !== null) assert.equal(sanitizeSessionForPath(input), expected);
+    }
+  }
+});
+
+test("parseRigPsNodesJson, parseLiveInstallCommit, parseLsofFieldNames, and extractDeployRecordMeta parse real schemas", () => {
   const payload = JSON.stringify([
     { canonicalSessionName: "exec-cos@openrig", runtime: "claude-code", sessionStatus: "running", lifecycleState: "running" },
     { canonicalSessionName: "qual-pi@pi-qual", runtime: "pi", sessionStatus: "detached", lifecycleState: "recoverable" },
@@ -102,6 +142,32 @@ test("parseRigPsNodesJson parses real rig ps schema and fails closed on malforme
   ]);
   assert.equal(parseRigPsNodesJson("not-json"), null);
   assert.equal(parseRigPsNodesJson("{}"), null);
+
+  assert.equal(parseLiveInstallCommit("0.6.10 (542a1e4e)\n"), "542a1e4e");
+  assert.equal(parseLiveInstallCommit("no-commit-here"), null);
+
+  const lsofPaths = parseLsofFieldNames("p123\nf3\nn/private/tmp/a/held.log\nf4\nn/srv/open/b.db\nnTCP *:80\n");
+  assert.ok(lsofPaths.includes("/private/tmp/a/held.log"));
+  assert.ok(lsofPaths.includes("/tmp/a/held.log"));
+  assert.ok(lsofPaths.includes("/srv/open/b.db"));
+  assert.equal(lsofPaths.some((p) => p.includes("TCP")), false);
+
+  const meta = extractDeployRecordMeta(JSON.stringify({
+    target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a",
+    steps: {
+      before_install: {
+        rollback: {
+          cliBackup: { path: "/srv/or/rsi/deploys/release-9c06f-host/openrig-cli-0.6.10.tgz" },
+          dbBackup: { path: "/srv/or/rsi/deploys/release-542a1-host/openrig-before.sqlite" },
+        },
+      },
+    },
+  }));
+  assert.equal(meta.targetCommit, "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a");
+  assert.deepEqual(meta.rollbackPaths, [
+    "/srv/or/rsi/deploys/release-9c06f-host/openrig-cli-0.6.10.tgz",
+    "/srv/or/rsi/deploys/release-542a1-host/openrig-before.sqlite",
+  ]);
 });
 
 test("isReferencedByActiveProcess matches exact/child/space/token paths without sibling prefix false positives", () => {
@@ -113,13 +179,32 @@ test("isReferencedByActiveProcess matches exact/child/space/token paths without 
   assert.equal(isReferencedByActiveProcess("/srv/example/My Work/openrig/rsi/deploys/rel-1", active), true);
   assert.equal(isReferencedByActiveProcess("/srv/example/.openrig/rsi/deploys/rel-2", active), true);
   assert.equal(isReferencedByActiveProcess("/srv/example/work/openrig/.workspaces/verify-qa/qa-home-12", active), true);
-  // Sibling prefix must NOT falsely match!
+  // Sibling prefix must NOT falsely match.
   assert.equal(isReferencedByActiveProcess("/srv/example/My Work/openrig/rsi/deploys/rel", active), false);
   assert.equal(isReferencedByActiveProcess("/srv/example/work/openrig/.workspaces/verify-qa/qa-home-1", active), false);
 });
 
-test("classifyDeployEntries keeps newest N, recent entries, symlinks, verdicts, and active paths", () => {
+test("classifyDeployEntries keeps live installed deploy, its rollback target, newest N, recent entries, symlinks, verdicts, and active paths (N3)", () => {
   const entries = [
+    {
+      name: "release-542a1-host",
+      path: "/r/release-542a1-host",
+      mtimeMs: OLD_10D - 5000, // older than newest 2, MUST STILL BE KEPT as live install
+      sizeBytes: 100,
+      isDir: true,
+      isSymlink: false,
+      targetCommit: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a",
+      rollbackPaths: ["/r/release-9c06f-host/openrig-cli-0.6.10.tgz"],
+    },
+    {
+      name: "release-9c06f-host",
+      path: "/r/release-9c06f-host",
+      mtimeMs: OLD_10D - 6000, // older than newest 2, MUST STILL BE KEPT as live rollback target
+      sizeBytes: 100,
+      isDir: true,
+      isSymlink: false,
+    },
+    { name: "d-pointed", path: "/r/d-pointed", mtimeMs: OLD_10D - 7000, sizeBytes: 100, isDir: true, isSymlink: false },
     { name: "d-newest", path: "/r/d-newest", mtimeMs: OLD_10D + 3000, sizeBytes: 100, isDir: true, isSymlink: false },
     { name: "d-second", path: "/r/d-second", mtimeMs: OLD_10D + 2000, sizeBytes: 100, isDir: true, isSymlink: false },
     { name: "d-recent", path: "/r/d-recent", mtimeMs: RECENT_6H, sizeBytes: 100, isDir: true, isSymlink: false },
@@ -134,10 +219,14 @@ test("classifyDeployEntries keeps newest N, recent entries, symlinks, verdicts, 
     minAgeMs: 24 * HOUR_MS,
     nowMs: NOW,
     activePaths: ["/r/d-active/bin/daemon"],
+    liveInstallCommit: "542a1e4e",
+    protectedDeployNames: ["d-pointed"],
+    protectedDeployPaths: [],
   });
-  // Sorted newest first among eligible: d-recent (idx 0, kept), d-old-prune (idx 1, kept),
-  // d-newest (idx 2, OLD_10D -> candidate), d-second (idx 3, OLD_10D -> candidate).
   assert.deepEqual(candidates.map((c) => c.name), ["d-newest", "d-second"]);
+  assert.ok(kept.some((k) => k.name === "release-542a1-host" && k.reason === "live-install-deploy"));
+  assert.ok(kept.some((k) => k.name === "release-9c06f-host" && k.reason === "live-install-rollback"));
+  assert.ok(kept.some((k) => k.name === "d-pointed" && k.reason === "live-install-deploy"));
   assert.ok(kept.some((k) => k.name === "d-recent" && k.reason === "keep-newest-2"));
   assert.ok(kept.some((k) => k.name === "d-old-prune" && k.reason === "keep-newest-2"));
   assert.ok(kept.some((k) => k.name === "d-active" && k.reason === "in-use-by-process"));
@@ -145,14 +234,34 @@ test("classifyDeployEntries keeps newest N, recent entries, symlinks, verdicts, 
   assert.ok(kept.some((k) => k.name === "receipt.json" && k.reason === "protected-verdict-file"));
 });
 
-test("classifyRuntimeSeatDirs protects live seats of matching runtime and prunes retired or switched-runtime seats", () => {
-  const entries = [
+test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats, live Pi seats, and prunes retired/switched seats (F3)", () => {
+  const codexEntries = [
+    { name: "exec-cos@jims-t-16e442b0", path: "/cx/exec-cos@jims-t-16e442b0", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
+    { name: "short@rig", path: "/cx/short@rig", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
+    { name: "retired-codex@rig", path: "/cx/retired-codex@rig", mtimeMs: OLD_10D, sizeBytes: 700, isDir: true, isSymlink: false },
+  ];
+  const codexRes = classifyRuntimeSeatDirs(codexEntries, {
+    category: "codex-seats",
+    runtimeName: "codex",
+    liveSeats: [
+      { session: "exec-cos@jims-team-eztrack", runtime: "codex" },
+      { session: "short@rig", runtime: "codex" },
+    ],
+    minAgeMs: 7 * DAY_MS,
+    nowMs: NOW,
+    activePaths: [],
+  });
+  assert.deepEqual(codexRes.candidates.map((c) => c.name), ["retired-codex@rig"]);
+  assert.ok(codexRes.kept.some((k) => k.name === "exec-cos@jims-t-16e442b0" && k.reason === "live-codex-seat"));
+  assert.ok(codexRes.kept.some((k) => k.name === "short@rig" && k.reason === "live-codex-seat"));
+
+  const piEntries = [
     { name: "qual-pi@pi-qual", path: "/pi/qual-pi@pi-qual", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
     { name: "verify-ops@openrig", path: "/pi/verify-ops@openrig", mtimeMs: OLD_10D, sizeBytes: 600, isDir: true, isSymlink: false },
     { name: "verify-qa3@openrig", path: "/pi/verify-qa3@openrig", mtimeMs: OLD_10D, sizeBytes: 700, isDir: true, isSymlink: false },
     { name: "recent@openrig", path: "/pi/recent@openrig", mtimeMs: RECENT_2D, sizeBytes: 800, isDir: true, isSymlink: false },
   ];
-  const { candidates, kept } = classifyRuntimeSeatDirs(entries, {
+  const piRes = classifyRuntimeSeatDirs(piEntries, {
     category: "pi-state",
     runtimeName: "pi",
     liveSeats: [
@@ -163,12 +272,12 @@ test("classifyRuntimeSeatDirs protects live seats of matching runtime and prunes
     nowMs: NOW,
     activePaths: [],
   });
-  assert.deepEqual(candidates.map((c) => c.name), ["verify-ops@openrig", "verify-qa3@openrig"]);
-  assert.ok(kept.some((k) => k.name === "qual-pi@pi-qual" && k.reason === "live-pi-seat"));
-  assert.ok(kept.some((k) => k.name === "recent@openrig" && k.reason === "within-age-window"));
+  assert.deepEqual(piRes.candidates.map((c) => c.name), ["verify-ops@openrig", "verify-qa3@openrig"]);
+  assert.ok(piRes.kept.some((k) => k.name === "qual-pi@pi-qual" && k.reason === "live-pi-seat"));
+  assert.ok(piRes.kept.some((k) => k.name === "recent@openrig" && k.reason === "within-age-window"));
 });
 
-test("classifyWorkspaceEntries preserves infra, live non-bulk, and nested verdicts while selecting non-verdict bulk subdirs", () => {
+test("classifyWorkspaceEntries preserves infra, live non-bulk, nested verdicts, and nested symlinks (X9)", () => {
   const seats = [
     { name: ".beads", path: "/ws/.beads", isDir: true, isSymlink: false, mtimeMs: OLD_10D, sizeBytes: 100, children: [] },
     { name: "heavy-run", path: "/ws/heavy-run", isDir: true, isSymlink: false, mtimeMs: OLD_10D, sizeBytes: 100, children: [] },
@@ -193,6 +302,7 @@ test("classifyWorkspaceEntries preserves infra, live non-bulk, and nested verdic
           containsProtectedVerdicts: true,
           children: [
             { name: "verdict.md", path: "/ws/verify-qa/evidence/verdict.md", isDir: false, isSymlink: false, mtimeMs: OLD_10D, sizeBytes: 40, containsProtectedVerdicts: true },
+            { name: "ext-link", path: "/ws/verify-qa/evidence/ext-link", isDir: false, isSymlink: true, mtimeMs: OLD_10D, sizeBytes: 10, containsProtectedVerdicts: false },
             { name: "private-home", path: "/ws/verify-qa/evidence/private-home", isDir: true, isSymlink: false, mtimeMs: OLD_10D, sizeBytes: 400, containsProtectedVerdicts: false },
           ],
         },
@@ -227,6 +337,7 @@ test("classifyWorkspaceEntries preserves infra, live non-bulk, and nested verdic
   assert.ok(kept.some((k) => k.name === "heavy-run" && k.reason === "protected-workspace-infra"));
   assert.ok(kept.some((k) => k.name === ".claude" && k.reason === "live-seat-non-bulk"));
   assert.ok(kept.some((k) => k.name === "verdict.md" && k.reason === "protected-verdict-file"));
+  assert.ok(kept.some((k) => k.name === "ext-link" && k.reason === "symlink-never-touched"));
   assert.ok(kept.some((k) => k.name === "CLAUDE.md" && k.reason === "protected-verdict-file"));
   assert.ok(kept.some((k) => k.name === "deep-unscanned" && k.reason === "contains-protected-verdicts"));
 });
@@ -260,9 +371,9 @@ test("classifyGateEntries preserves newest N gates and nested .json/.md verdicts
   assert.ok(kept.some((k) => k.name === "receipt.json" && k.reason === "protected-verdict-file"));
 });
 
-test("buildRetentionPlan fails closed when liveSeats or activePaths is null", () => {
+test("buildRetentionPlan fails closed when liveSeats, activePaths, or scanRefusals fail", () => {
   const emptySnap = { rsiDeploys: [], handover: [], codexSeats: [], piState: [], workspaceSeats: [], cosGates: [] };
-  const opts = parseArgs(["--openrig-home", "/tmp/x"]);
+  const opts = parseArgs(["--openrig-home", "/tmp/x"], {}, "/srv/u");
   const p1 = buildRetentionPlan({ snapshot: emptySnap, options: opts, liveSeats: null, activePaths: [], nowMs: NOW });
   assert.equal(p1.refused, true);
   assert.equal(p1.candidates.length, 0);
@@ -271,6 +382,9 @@ test("buildRetentionPlan fails closed when liveSeats or activePaths is null", ()
   const p2 = buildRetentionPlan({ snapshot: emptySnap, options: opts, liveSeats: [], activePaths: null, nowMs: NOW });
   assert.equal(p2.refused, true);
   assert.equal(executeRetentionPlan(p2, { apply: true, trashPath: () => { throw new Error("must not run"); } }).exitCode, EXIT_REFUSED);
+
+  const p3 = buildRetentionPlan({ snapshot: emptySnap, options: opts, liveSeats: [], activePaths: [], scanRefusals: ["symlink component refused"], nowMs: NOW });
+  assert.equal(p3.refused, true);
 });
 
 test("executeRetentionPlan skips trashing in dry-run and returns EXIT_ERROR on partial trash failure", () => {
@@ -319,7 +433,7 @@ test("executeRetentionPlan skips trashing in dry-run and returns EXIT_ERROR on p
   assert.match(full, /\/item-00/);
 });
 
-test("verifyNoSymlinkEscape refuses symlink root, intermediate symlink, symlink leaf, and outside target", () => {
+test("verifyNoSymlinkEscape refuses symlink root, intermediate symlink, symlink leaf, and outside target while allowing literal ..x", () => {
   const base = mkdtempSync(join(tmpdir(), "xdez-symlink-"));
   try {
     const root = join(base, "root");
@@ -327,12 +441,14 @@ test("verifyNoSymlinkEscape refuses symlink root, intermediate symlink, symlink 
     mkdirSync(join(root, "real"), { recursive: true });
     mkdirSync(outside, { recursive: true });
     touchWithAge(join(root, "real", "ok.log"), "ok", OLD_10D);
+    touchWithAge(join(root, "real", "..x"), "literal-dotdot-prefix", OLD_10D);
     touchWithAge(join(outside, "secret.txt"), "secret", OLD_10D);
     symlinkSync(outside, join(root, "link-dir"));
     symlinkSync(join(outside, "secret.txt"), join(root, "real", "link-leaf"));
     symlinkSync(root, join(base, "link-root"));
 
     assert.equal(verifyNoSymlinkEscape(root, join(root, "real", "ok.log")), join(root, "real", "ok.log"));
+    assert.equal(verifyNoSymlinkEscape(root, join(root, "real", "..x")), join(root, "real", "..x"));
     assert.throws(() => verifyNoSymlinkEscape(root, outside), /escapes root/);
     assert.throws(() => verifyNoSymlinkEscape(root, root), /escapes root/);
     assert.throws(() => verifyNoSymlinkEscape(join(base, "link-root"), join(base, "link-root", "real", "ok.log")), /root is a symlink/);
@@ -343,23 +459,171 @@ test("verifyNoSymlinkEscape refuses symlink root, intermediate symlink, symlink 
   }
 });
 
-test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollback, live seats, and avoids basename collisions", () => {
+test("F1: symlinked intermediate folders (rsi, state, exec-cos) refuse fail-closed and move zero outside files", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-f1-"));
+  try {
+    const orHome = join(base, "oh");
+    const wsDir = join(base, "ws");
+    const trashDir = join(base, "trash");
+    const outRsi = join(base, "out-rsi");
+    const outState = join(base, "out-state");
+    const outCos = join(base, "out-cos");
+
+    mkdirSync(orHome, { recursive: true });
+    mkdirSync(wsDir, { recursive: true });
+    mkdirSync(join(outRsi, "deploys", "old-d1"), { recursive: true });
+    mkdirSync(join(outRsi, "deploys", "old-d2"), { recursive: true });
+    mkdirSync(join(outState, "pi", "old-pi@rig"), { recursive: true });
+    mkdirSync(join(outCos, "gates", "g1"), { recursive: true });
+    touchWithAge(join(outRsi, "deploys", "old-d1", "a.bin"), "x", OLD_10D);
+    touchWithAge(join(outRsi, "deploys", "old-d2", "b.bin"), "x", OLD_10D);
+    touchWithAge(join(outState, "pi", "old-pi@rig", "s.db"), "x", OLD_10D);
+    touchWithAge(join(outCos, "gates", "g1", "gate.log"), "x", OLD_10D);
+    setDirMtime(join(outRsi, "deploys", "old-d1"), OLD_10D);
+    setDirMtime(join(outRsi, "deploys", "old-d2"), OLD_10D);
+    setDirMtime(join(outState, "pi", "old-pi@rig"), OLD_10D);
+    setDirMtime(join(outCos, "gates", "g1"), OLD_10D);
+
+    symlinkSync(outRsi, join(orHome, "rsi"));
+    symlinkSync(outState, join(orHome, "state"));
+    symlinkSync(outCos, join(wsDir, "exec-cos"));
+
+    const logs = [];
+    const rc = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "0", "--trash-dir", trashDir, "--apply", "--json"],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+        readActivePaths: () => [],
+        readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+        log: (s) => logs.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(rc, EXIT_REFUSED);
+    const payload = JSON.parse(logs.join("\n"));
+    assert.equal(payload.refused, true);
+    assert.equal(payload.candidates.length, 0);
+    assert.ok(payload.refusals.some((r) => r.includes("rsi")));
+    assert.ok(payload.refusals.some((r) => r.includes("state")));
+    assert.ok(payload.refusals.some((r) => r.includes("exec-cos")));
+
+    // Zero outside files touched.
+    assert.equal(existsSync(join(outRsi, "deploys", "old-d1", "a.bin")), true);
+    assert.equal(existsSync(join(outState, "pi", "old-pi@rig", "s.db")), true);
+    assert.equal(existsSync(join(outCos, "gates", "g1", "gate.log")), true);
+    assert.equal(existsSync(trashDir), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("F2: a file held open only by descriptor (not cwd or argv) is protected by readActiveProcessPathsFromHost", async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), "xdez-f2-")));
+  let child = null;
+  try {
+    const orHome = join(base, "oh");
+    const wsDir = join(base, "ws");
+    const trashDir = join(base, "trash");
+    const heldDir = join(wsDir, "retired-seat", "held");
+    const freeDir = join(wsDir, "retired-seat", "free");
+    mkdirSync(orHome, { recursive: true });
+    mkdirSync(heldDir, { recursive: true });
+    mkdirSync(freeDir, { recursive: true });
+
+    const heldFile = join(heldDir, "held.log");
+    touchWithAge(heldFile, "in-use-log", OLD_10D);
+    touchWithAge(join(freeDir, "free.log"), "free-log", OLD_10D);
+    setDirMtime(heldDir, OLD_10D);
+    setDirMtime(freeDir, OLD_10D);
+
+    // Spawn a child with cwd `/` and NO path in argv — it receives the file path on stdin and holds it open via fd.
+    const holderScript = [
+      'import { openSync } from "node:fs";',
+      'let buf = "";',
+      'process.stdin.setEncoding("utf8");',
+      'process.stdin.on("data", (c) => { buf += c; });',
+      'process.stdin.on("end", () => {',
+      '  const fd = openSync(buf.trim(), "r");',
+      '  process.stdout.write("READY:" + fd + "\\n");',
+      '  setInterval(() => {}, 10000);',
+      '});',
+    ].join("\n");
+
+    child = spawn(process.execPath, ["--input-type=module", "-e", holderScript], {
+      cwd: "/",
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const ready = new Promise((res, rej) => {
+      let out = "";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        out += chunk;
+        if (out.includes("READY:")) res();
+      });
+      child.on("exit", (code) => rej(new Error(`holder exited early: ${code}`)));
+    });
+    child.stdin.end(`${heldFile}\n`);
+    await ready;
+
+    // Real host active-process inspection must see the open fd and protect `heldDir` while moving `freeDir`.
+    const activePaths = readActiveProcessPathsFromHost();
+    assert.ok(Array.isArray(activePaths), "readActiveProcessPathsFromHost returned null");
+    assert.equal(isReferencedByActiveProcess(heldDir, activePaths), true, "open-fd dir must be detected as active");
+    assert.equal(isReferencedByActiveProcess(freeDir, activePaths), false);
+
+    const rc = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--trash-dir", trashDir, "--apply", "--json"],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+        readActivePaths: readActiveProcessPathsFromHost,
+        readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+        log: () => {},
+        logErr: () => {},
+      },
+    );
+    assert.equal(rc, EXIT_OK);
+    assert.equal(existsSync(heldFile), true, "file held open by fd must NEVER be moved");
+    assert.equal(existsSync(freeDir), false, "unreferenced expired sibling should be moved to trash");
+  } finally {
+    if (child && !child.killed) child.kill("SIGKILL");
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live deploy + rollback, long Codex seats, nested symlinks, and avoids collisions", () => {
   const base = mkdtempSync(join(tmpdir(), "xdez-e2e-"));
   try {
     const orHome = join(base, "openrig");
     const wsDir = join(base, "workspaces");
     const trashDir = join(base, "trash");
+    const outsideTarget = join(base, "outside-secret.json");
+    touchWithAge(outsideTarget, "{\"secret\":true}", OLD_10D);
 
-    // RSI deploys: 3 dirs; keep-deploys=1 -> 2 old pruned, 1 newest kept.
-    for (const [name, mtime] of [["d1", OLD_10D], ["d2", OLD_10D + 1000], ["d3", OLD_10D + 2000]]) {
+    // RSI deploys: 4 dirs; keep-deploys=1.
+    // d-live (oldest!) is the live install commit (542a1e4e) and points rollback to d-rb;
+    // d3 is newest 1; only d1 should be pruned!
+    const deploySpecs = [
+      ["release-9c06f-host", OLD_10D - 2000, null],
+      ["release-542a1-host", OLD_10D - 1000, {
+        target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a",
+        steps: { before_install: { rollback: { cliBackup: { path: join(orHome, "rsi", "deploys", "release-9c06f-host", "bundle.tgz") } } } },
+      }],
+      ["d1", OLD_10D, null],
+      ["d3", OLD_10D + 2000, null],
+    ];
+    for (const [name, mtime, rec] of deploySpecs) {
       const p = join(orHome, "rsi", "deploys", name);
       mkdirSync(p, { recursive: true });
       touchWithAge(join(p, "bundle.bin"), "x".repeat(64), mtime);
+      if (rec) touchWithAge(join(p, "release-record.json"), JSON.stringify(rec), mtime);
       setDirMtime(p, mtime);
     }
 
-    // Retired codex + pi seats vs live pi seat.
+    // Long-named live Codex seat (F3) vs retired Codex seat vs live/retired Pi seats.
     for (const [sub, seat, mtime] of [
+      ["codex-seats", "exec-cos@jims-t-16e442b0", OLD_10D],
       ["codex-seats", "build-impl5@openrig", OLD_10D],
       ["state/pi", "verify-qa3@openrig", OLD_10D],
       ["state/pi", "qual-pi@pi-qual", OLD_10D],
@@ -371,7 +635,7 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
     }
 
     // Two different seats with identical subdir basename `private-home` (tests collision-safe relPath trashing)
-    // alongside `.md`/`.json` verdicts that MUST survive.
+    // alongside `.md`/`.json` verdicts and a nested symlink (X9) that MUST survive.
     for (const seat of ["verify-qa3", "verify-qa2"]) {
       const ev = join(wsDir, seat, "pd8o-evidence");
       const ph = join(ev, "private-home");
@@ -380,6 +644,7 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
       setDirMtime(ph, OLD_10D);
       touchWithAge(join(ev, "ddd-report.json"), "{\"ok\":true}", OLD_10D);
       touchWithAge(join(ev, "verdict.md"), "# PASS", OLD_10D);
+      symlinkSync(outsideTarget, join(ev, "ext-link.log"));
       setDirMtime(ev, OLD_10D);
       setDirMtime(join(wsDir, seat), OLD_10D);
     }
@@ -390,6 +655,7 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
     touchWithAge(join(wsDir, ".beads", "issues.jsonl"), "{}", OLD_10D);
 
     const liveSeats = [
+      { session: "exec-cos@jims-team-eztrack", runtime: "codex" },
       { session: "qual-pi@pi-qual", runtime: "pi" },
       { session: "verify-qa2@openrig", runtime: "agy" },
     ];
@@ -397,6 +663,7 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
       nowMs: NOW,
       readLiveSeats: () => liveSeats,
       readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
     };
 
     // 1. Dry-run default touches NOTHING and reports candidates in JSON.
@@ -409,21 +676,25 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
     const dryPayload = JSON.parse(dryLogs.join("\n"));
     assert.equal(dryPayload.apply, false);
     assert.equal(dryPayload.refused, false);
-    assert.ok(dryPayload.candidates.length >= 6);
     assert.equal(dryPayload.candidates.some((c) => c.path.endsWith(".md") || c.path.endsWith(".json")), false);
+    assert.equal(dryPayload.candidates.some((c) => c.path.includes("ext-link.log")), false);
+    assert.equal(dryPayload.candidates.some((c) => c.path.includes("exec-cos@jims-t-16e442b0")), false);
+    assert.equal(dryPayload.candidates.some((c) => c.path.includes("release-542a1-host")), false);
+    assert.equal(dryPayload.candidates.some((c) => c.path.includes("release-9c06f-host")), false);
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa3", "pd8o-evidence", "private-home")), true);
 
     // 2. Fail-closed when live-seat lookup returns null.
     const refusedExit = main(
       ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply"],
-      { nowMs: NOW, readLiveSeats: () => null, readActivePaths: () => [], log: () => {}, logErr: () => {} },
+      { ...commonDeps, readLiveSeats: () => null, log: () => {}, logErr: () => {} },
     );
     assert.equal(refusedExit, EXIT_REFUSED);
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), true);
 
-    // 3. Usage error exits EXIT_USAGE.
+    // 3. Usage error exits EXIT_USAGE (including empty --live-seats N2).
     assert.equal(main(["--unknown-flag"], { ...commonDeps, log: () => {}, logErr: () => {} }), EXIT_USAGE);
+    assert.equal(main(["--openrig-home", orHome, "--live-seats", "", "--apply"], { ...commonDeps, log: () => {}, logErr: () => {} }), EXIT_USAGE);
 
     // 4. --apply --trash-dir moves ONLY predicted candidates without collision and preserves all protected paths.
     const applyLogs = [];
@@ -436,19 +707,23 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, rollb
     assert.equal(applyPayload.apply, true);
     assert.ok(applyPayload.results.every((r) => r.ok));
 
-    // Kept: newest deploy, live pi seat, live non-bulk, infra, ALL verdicts.
+    // Kept: newest deploy, live deploy + rollback target, long-named live Codex seat, live Pi seat, live non-bulk, infra, verdicts, nested symlinks.
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d3")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "release-542a1-host")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "release-9c06f-host")), true);
+    assert.equal(existsSync(join(orHome, "codex-seats", "exec-cos@jims-t-16e442b0")), true);
     assert.equal(existsSync(join(orHome, "state", "pi", "qual-pi@pi-qual")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa2", "notes.txt")), true);
     assert.equal(existsSync(join(wsDir, ".beads", "issues.jsonl")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa3", "pd8o-evidence", "ddd-report.json")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa3", "pd8o-evidence", "verdict.md")), true);
+    assert.equal(existsSync(join(wsDir, "verify-qa3", "pd8o-evidence", "ext-link.log")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa2", "pd8o-evidence", "ddd-report.json")), true);
     assert.equal(existsSync(join(wsDir, "verify-qa2", "pd8o-evidence", "verdict.md")), true);
+    assert.equal(existsSync(outsideTarget), true);
 
     // Trashed & recoverable under trashDir (including BOTH same-basename private-home dirs!).
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), false);
-    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d2")), false);
     assert.equal(existsSync(join(orHome, "codex-seats", "build-impl5@openrig")), false);
     assert.equal(existsSync(join(orHome, "state", "pi", "verify-qa3@openrig")), false);
     assert.equal(existsSync(join(wsDir, "verify-qa3", "pd8o-evidence", "private-home")), false);
