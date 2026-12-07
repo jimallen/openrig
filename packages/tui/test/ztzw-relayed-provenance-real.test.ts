@@ -81,11 +81,25 @@ describe.skipIf(!canRunTuiHarness())("workspaces-ztzw: real TUI shows relayed Mi
       { verb: "approve", qitemId, reason: "relayed sign-off" },
     );
 
+    const transitionsRes = await fetch(`${h.daemon.baseUrl}/api/queue/${encodeURIComponent(qitemId)}/transitions`);
+    expect(transitionsRes.ok).toBe(true);
+    const transitionsPayload: unknown = await transitionsRes.json();
+    const transitions: unknown[] = Array.isArray(transitionsPayload) ? transitionsPayload : [];
+    const doneTransition = transitions.find(
+      (t): t is Record<string, unknown> => typeof t === "object" && t !== null && Reflect.get(t, "state") === "done",
+    );
+    expect(doneTransition?.["actorSession"]).toBe("peer-op@peer-rig@sparky");
+    expect(doneTransition?.["identityProvenance"]).toBe("relay:v1");
+
     const card = cards(await openSliceDetail(h));
     expect(card).toContain("peer-op@peer-rig@sparky (relayed, unverified)");
     expect(card).toContain("provenance: relayed — asserted one hop away, not verified here");
     expect(card).toContain("actor: local-op@scratch");
     expect(card).not.toContain("local-op@scratch (relayed");
+    // workspaces-ztzw fix: TOUCHED also marks the relayed actor because the MC approve transition is stamped relay:v1.
+    const touchedIdx = card.indexOf("TOUCHED");
+    expect(touchedIdx).toBeGreaterThan(-1);
+    expect(card.slice(touchedIdx)).toContain("peer-op@peer-rig@sparky (relayed, unverified)");
   }, ROW_MS);
 
   it("Slice Detail (local-only action): renders actor as before with no relayed, unverified, or provenance words", async () => {

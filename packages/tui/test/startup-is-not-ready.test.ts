@@ -28,6 +28,25 @@ const snap = demoSnapshot();
 const screenOf = (startup: StartupController | null): string =>
   renderScreen(createViewState({ instanceId: "t", getSnapshot: () => snap }).get(), snap, { cols: 160, rows: 60, ...(startup ? { startup: startup.state } : {}) }).lines.join("\n");
 
+interface RealTuiRowFile {
+  readonly name: string;
+  readonly text: string;
+}
+
+function auditRealTuiStartupWaits(files: readonly RealTuiRowFile[]): {
+  readonly realTuiRows: readonly string[];
+  readonly bareCommandWaits: readonly string[];
+  readonly importingPastStartup: readonly string[];
+  readonly waitingOnPastStartup: readonly string[];
+} {
+  const rows = files.filter(({ text }) => /\bstartTuiHarness\(/.test(text));
+  const realTuiRows = rows.map(({ name }) => name).sort();
+  const bareCommandWaits = rows.filter(({ text }) => /waitForScreen\(\s*\/cmd ▸\//.test(text)).map(({ name }) => name).sort();
+  const importingPastStartup = rows.filter(({ text }) => /\bimport\b[^;]*\bPAST_STARTUP\b/.test(text)).map(({ name }) => name).sort();
+  const waitingOnPastStartup = rows.filter(({ text }) => /waitForScreen\(\s*PAST_STARTUP\b/.test(text)).map(({ name }) => name).sort();
+  return { realTuiRows, bareCommandWaits, importingPastStartup, waitingOnPastStartup };
+}
+
 describe("workspaces-3xap: the Startup screen is not the TUI being ready for a command", () => {
   it("control: the Startup screen draws the command line, so a wait for it alone is satisfied while the TUI is still reading", () => {
     const { startup } = probing();
@@ -58,13 +77,34 @@ describe("workspaces-3xap: the Startup screen is not the TUI being ready for a c
 
   it("census: no real-TUI row waits for the bare command line before it types", () => {
     const dir = new URL(".", import.meta.url);
-    const rows = readdirSync(dir).filter((name) => name.endsWith(".test.ts"))
-      .map((name) => ({ name, text: readFileSync(new URL(name, dir), "utf8") }))
-      .filter(({ text }) => /\bstartTuiHarness\(/.test(text));
-    expect(rows.length, "positive control: the real-TUI rows read").toBeGreaterThanOrEqual(10);
-    const bare = rows.filter(({ text }) => /waitForScreen\(\s*\/cmd ▸\//.test(text)).map(({ name }) => name);
-    expect(bare).toEqual([]);
-    const typed = rows.filter(({ text }) => text.includes("PAST_STARTUP")).map(({ name }) => name).sort();
-    expect(typed, "positive control: the three files that type after the wait use it").toEqual(["daemon-answers-real.test.ts", "mission-unread-sources-real.test.ts", "slice-detail-unavailable-real.test.ts"]);
+    const files: RealTuiRowFile[] = readdirSync(dir)
+      .filter((name) => name.endsWith(".test.ts") && name !== "startup-is-not-ready.test.ts")
+      .map((name) => ({ name, text: readFileSync(new URL(name, dir), "utf8") }));
+    const audit = auditRealTuiStartupWaits(files);
+    expect(audit.realTuiRows.length, "positive control: the real-TUI rows read").toBeGreaterThanOrEqual(10);
+    expect(audit.bareCommandWaits).toEqual([]);
+    expect(audit.importingPastStartup.length, "positive control: real-TUI rows using PAST_STARTUP were found").toBeGreaterThanOrEqual(3);
+    expect(audit.waitingOnPastStartup, "positional control: every real-TUI file importing PAST_STARTUP waits on it").toEqual(audit.importingPastStartup);
+  });
+
+  it("census control: fails when a real-TUI row waits for the bare command line or imports PAST_STARTUP without waiting on it", () => {
+    const synthetic = auditRealTuiStartupWaits([
+      {
+        name: "bad-bare-wait-real.test.ts",
+        text: "const h = await startTuiHarness({ cols: 120, rows: 40 }); await h.waitForScreen(/cmd ▸/, 5000);",
+      },
+      {
+        name: "unused-past-startup-real.test.ts",
+        text: "import { PAST_STARTUP, startTuiHarness } from './helpers/tui-harness.js'; const h = await startTuiHarness({ cols: 120, rows: 40 });",
+      },
+      {
+        name: "good-real.test.ts",
+        text: "import { PAST_STARTUP, startTuiHarness } from './helpers/tui-harness.js'; const h = await startTuiHarness({ cols: 120, rows: 40 }); await h.waitForScreen(PAST_STARTUP, 5000);",
+      },
+    ]);
+    expect(synthetic.bareCommandWaits).toEqual(["bad-bare-wait-real.test.ts"]);
+    expect(synthetic.importingPastStartup).toEqual(["good-real.test.ts", "unused-past-startup-real.test.ts"]);
+    expect(synthetic.waitingOnPastStartup).toEqual(["good-real.test.ts"]);
+    expect(synthetic.waitingOnPastStartup).not.toEqual(synthetic.importingPastStartup);
   });
 });

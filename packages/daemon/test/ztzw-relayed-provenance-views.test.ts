@@ -15,15 +15,27 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { projectRecentTransitions, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -156,17 +168,18 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
               ('act-2', 'approve', 'q-slice-ztzw', 'peer-op@peer-rig@sparky', '2026-12-06T10:02:00.000Z', 'relayed approval', 'relay:v1')`,
     ).run();
 
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
     const ports = sqliteQueuePorts(db);
     const projector = new SliceDetailProjector({
       reviewFiles: nodeReviewFiles,
-      db,
+      rigs: new SqliteSliceDetailRigs(db),
       items: ports.items,
       transitions: ports.transitions,
       workflowInstances: new SqliteWorkflowInstances(db),
       workflowStepTrails: new SqliteWorkflowStepTrails(db),
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       indexer,
+      workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
     });
     const detail = projector.project(indexer.get("ztzw-slice")!);
 
@@ -243,5 +256,129 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     const legacyRecent = new SqliteQueueTransitions(legacy).listRecent({ kind: "rig", rig: "rig-a" }, 20);
     expect(legacyRecent).toHaveLength(1);
     expect("identityProvenance" in legacyRecent[0]!).toBe(false);
+  });
+
+  it("relayed Mission Control approve/handoff/resolve stamp relay:v1 onto their queue transitions (not only the audit row)", async () => {
+    const db = fullDb();
+    db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-a')`).run();
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
+    const writeContract = new MissionControlWriteContract({
+      store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),
+      queueRepo,
+    });
+    const transitions = new SqliteQueueTransitions(db);
+
+    // 1. Relayed approve -> source 'done' transition carries relay:v1
+    const approvedItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "approve work",
+      summary: "Approve item",
+      identityProvenance: "transport:v1",
+      nudge: false,
+    });
+    await writeContract.act({
+      verb: "approve",
+      qitemId: approvedItem.qitemId,
+      actorSession: "peer-op@peer-rig@sparky",
+      identityProvenance: "relay:v1",
+      reason: "relayed sign-off",
+    });
+    const approveTransitions = transitions.listForQitem(approvedItem.qitemId);
+    const doneRow = approveTransitions.find((t) => t.state === "done");
+    expect(doneRow?.actorSession).toBe("peer-op@peer-rig@sparky");
+    expect(doneRow?.identityProvenance).toBe("relay:v1");
+    const approveRecent = transitions.listRecent({ kind: "rig", rig: "rig-a" }, 20)
+      .find((r) => r.qitemId === approvedItem.qitemId);
+    expect(approveRecent?.identityProvenance).toBe("relay:v1");
+
+    // 2. Relayed handoff -> BOTH source 'handed-off' transition and successor 'created' transition carry relay:v1
+    const handoffItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "handoff work",
+      summary: "Handoff item",
+      identityProvenance: "transport:v1",
+      nudge: false,
+    });
+    const handoffResult = await writeContract.act({
+      verb: "handoff",
+      qitemId: handoffItem.qitemId,
+      actorSession: "peer-op@peer-rig@sparky",
+      identityProvenance: "relay:v1",
+      destinationSession: "next@rig-a",
+      notify: false,
+    });
+    expect(handoffResult.createdQitemId).not.toBeNull();
+    const sourceHandoffRow = transitions.listForQitem(handoffItem.qitemId).find((t) => t.state === "handed-off");
+    expect(sourceHandoffRow?.identityProvenance).toBe("relay:v1");
+    const successorCreatedRow = transitions.listForQitem(handoffResult.createdQitemId!).find((t) => t.state === "pending");
+    expect(successorCreatedRow?.identityProvenance).toBe("relay:v1");
+
+    // 3. Relayed resolve on leg-1 parked item -> 'in-progress' unpark transition carries relay:v1
+    const parkedItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "parked work",
+      summary: "Parked item",
+      evidenceRef: "proof/parked-evidence.md",
+      identityProvenance: "transport:v1",
+      nudge: false,
+    });
+    queueRepo.update({
+      qitemId: parkedItem.qitemId,
+      actorSession: "dst@rig-a",
+      state: "blocked",
+      blockedOn: "human@kernel",
+      closureReason: "blocked_on",
+      closureTarget: "human@kernel",
+      transitionNote: "waiting on human",
+      identityProvenance: "transport:v1",
+    });
+    await writeContract.act({
+      verb: "resolve",
+      qitemId: parkedItem.qitemId,
+      actorSession: "peer-op@peer-rig@sparky",
+      identityProvenance: "relay:v1",
+      decision: "proceed with option A",
+    });
+    const resolvedRow = transitions.listForQitem(parkedItem.qitemId).find((t) => t.state === "in-progress");
+    expect(resolvedRow?.actorSession).toBe("peer-op@peer-rig@sparky");
+    expect(resolvedRow?.identityProvenance).toBe("relay:v1");
+
+    // 4. Local transport:v1 and null provenance stay exact (never fabricated or dropped)
+    const localItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "local work",
+      summary: "Local item",
+      identityProvenance: "transport:v1",
+      nudge: false,
+    });
+    await writeContract.act({
+      verb: "approve",
+      qitemId: localItem.qitemId,
+      actorSession: "local-op@rig-a",
+      identityProvenance: "transport:v1",
+      reason: "local sign-off",
+    });
+    expect(transitions.listForQitem(localItem.qitemId).find((t) => t.state === "done")?.identityProvenance).toBe("transport:v1");
+
+    const legacyItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "legacy work",
+      summary: "Legacy item",
+      nudge: false,
+    });
+    await writeContract.act({
+      verb: "approve",
+      qitemId: legacyItem.qitemId,
+      actorSession: "legacy-op@rig-a",
+      reason: "legacy sign-off",
+    });
+    expect(transitions.listForQitem(legacyItem.qitemId).find((t) => t.state === "done")?.identityProvenance).toBeNull();
   });
 });

@@ -141,6 +141,7 @@ export function decideClosure(facts: {
           chainOfRecord: [...(source.chainOfRecord ?? []), input.qitemId],
           // Default nudge handled post-commit per Phase D pattern.
           nudge: input.notify,
+          identityProvenance: input.identityProvenance ?? null, // P21/ztzw: stamp successor 'created' transition
         },
         actorSession: input.actorSession,
         identityProvenance: input.identityProvenance ?? null,
@@ -161,6 +162,7 @@ export function decideClosure(facts: {
         handedOffTo: closure.closure.handedOffTo,
         blockedOn: closure.closure.blockedOn,
         transitionNote: `mission-control:${input.verb}${input.reason ? ` (${input.reason})` : ""}`,
+        identityProvenance: input.identityProvenance ?? null, // P21/ztzw: stamp source transition alongside audit row
       },
       successor,
       record: (closed) => ({
@@ -258,6 +260,7 @@ export function decideResolution(facts: {
         state: "in-progress",
         transitionNote: decision,
         ownerNotificationKind: "human-decision-resolved",
+        identityProvenance: input.identityProvenance ?? null, // P21/ztzw: stamp unpark transition alongside audit row
       },
       record: (resolved) => ({
         actionVerb: "resolve",
