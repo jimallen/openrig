@@ -7,7 +7,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { eventsRoute } from "../src/routes/events.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("subscriber-generated events", () => {
   let db: Database.Database;
@@ -19,7 +19,7 @@ describe("subscriber-generated events", () => {
   });
   afterEach(() => db.close());
 
-  it.each(["emit", "envelope"])("delivers %s children once, after the parent reaches every subscriber", (writer) => {
+  it.each(["emit", "transaction"])("delivers %s children once, after the parent reaches every subscriber", (writer) => {
     const first: number[] = [];
     const second: number[] = [];
     bus.subscribe((event) => {
@@ -27,7 +27,10 @@ describe("subscriber-generated events", () => {
       if (event.type !== "rig.created") return;
       const child = { type: "rig.deleted" as const, rigId: mintRigId("rig-1") };
       if (writer === "emit") bus.emit(child);
-      else bus.withNotifyEnvelope((register) => register(bus.persistWithinTransaction(child)));
+      else {
+        const committed = db.transaction(() => appendEventInTransaction(db, child))();
+        bus.notifySubscribers(committed);
+      }
     });
     bus.subscribe((event) => second.push(event.seq));
     bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });

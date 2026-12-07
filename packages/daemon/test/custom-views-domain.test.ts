@@ -12,7 +12,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -182,15 +182,16 @@ describe("ViewProjector U11 hexagonal seam and SQLite composition contract", () 
       // Wired through view-event-bridge, committed events drain then deliver bridge view.changed rows once each.
       const stop = wireViewEventBridge(bus, projector);
       try {
-        bus.withNotifyEnvelope((register) => {
-          register(bus.persistWithinTransaction({
+        const committed = db.transaction(() =>
+          appendEventInTransaction(db, {
             type: "inbox.denied",
             inboxId: "inbox-u11-check",
             destinationSession: "bob@rig",
             senderSession: "alice@rig",
             reason: "check",
-          }));
-        });
+          }),
+        )();
+        bus.notifySubscribers(committed);
       } finally {
         stop();
       }

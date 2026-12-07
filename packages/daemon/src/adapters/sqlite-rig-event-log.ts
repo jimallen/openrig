@@ -4,7 +4,7 @@ import type Database from "better-sqlite3";
 import type { RigEvent, PersistedEvent } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
-import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
+import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 interface EventRow {
@@ -60,7 +60,7 @@ export function sqliteDbForEventLog(log: RigEventLog): Database.Database | undef
   return eventLogDbs.get(log);
 }
 
-export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog {
+export class SqliteRigEventLog implements RigEventLog {
   constructor(private readonly db: Database.Database) {
     eventLogDbs.set(this, db);
   }
@@ -73,19 +73,11 @@ export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog
     return this.db.open;
   }
 
-  runInTransaction<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
-  }
-
   isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
     return peer.sharesConnectionWith(this.db);
   }
 
   append(event: RigEvent): PersistedEvent {
-    return appendEventInTransaction(this.db, event);
-  }
-
-  appendInCallerTransaction(event: RigEvent): PersistedEvent {
     return appendEventInTransaction(this.db, event);
   }
 

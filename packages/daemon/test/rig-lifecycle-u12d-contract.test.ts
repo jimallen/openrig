@@ -25,7 +25,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import {
@@ -80,20 +80,18 @@ function createLifecycleDb(): Database.Database {
 }
 
 function makeInMemoryEventLog(): {
-  log: RigEventLog & CallerTransactionEventLog;
+  log: RigEventLog;
   record(ev: PersistedEvent): void;
 } {
   const rows: StoredEvent[] = [];
   const unavailable = (): never => {
     throw new Error("In-memory RigEventLog should not be queried in pure unclaimSession tests");
   };
-  const log: RigEventLog & CallerTransactionEventLog = {
+  const log: RigEventLog = {
     isInTransaction: () => false,
     isOpen: () => true,
-    runInTransaction: <T>(fn: () => T): T => fn(),
     isConnectionSharedBy: () => true,
     append: unavailable,
-    appendInCallerTransaction: unavailable,
     eventsAfter: (seq: number) => rows.filter((r) => r.seq > seq),
     eventsForRigAfter: (rigId, seq) => rows.filter((r) => r.rigId === rigId && r.seq > seq),
     latestSeq: () => rows.reduce((max, r) => Math.max(max, r.seq), 0),

@@ -173,25 +173,6 @@ describe("EventBus", () => {
     expect(replay.every((e) => "rigId" in e && e.rigId === "rig-1")).toBe(true);
   });
 
-  it("persistWithinTransaction inserts row, returns PersistedEvent with seq", () => {
-    const persisted = bus.persistWithinTransaction({
-      type: "rig.created",
-      rigId: mintRigId("rig-1"),
-    });
-
-    expect(persisted.seq).toBeDefined();
-    expect(typeof persisted.seq).toBe("number");
-    expect(persisted.type).toBe("rig.created");
-    expect(persisted.createdAt).toBeDefined();
-
-    // Verify it's in the DB
-    const row = db
-      .prepare("SELECT seq FROM events WHERE seq = ?")
-      .get(persisted.seq) as { seq: number } | undefined;
-    expect(row).toBeDefined();
-    expect(row!.seq).toBe(persisted.seq);
-  });
-
   // T12: AgentSpec reboot event types persist and round-trip
   it("new AgentSpec reboot event types persist via EventBus", () => {
     const events: RigEvent[] = [

@@ -27,7 +27,7 @@ import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * View event bridge tests (PL-004 Phase B R1; closes guard BLOCKER 2).
@@ -266,26 +266,27 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     expect(persisted.map((event) => event.cause)).toEqual(["manual-test", "manual-test-2"]);
   });
 
-  it("W2b drains outer events before re-entrant view.changed rows and delivers each exactly once", () => {
+  it("drains outer committed events before re-entrant view.changed rows and delivers each exactly once", () => {
     captured.length = 0;
 
-    bus.withNotifyEnvelope((register) => {
-      register(bus.persistWithinTransaction({
+    const committed = db.transaction(() => [
+      appendEventInTransaction(db, {
         type: "queue.handed_off",
         qitemId: mintQitemId("q-w2b-handoff"),
         fromSession: "alice@rig",
         toSession: "bob@rig",
         closureReason: "handed_off_to",
         summary: null,
-      }));
-      register(bus.persistWithinTransaction({
+      }),
+      appendEventInTransaction(db, {
         type: "inbox.denied",
         inboxId: "inbox-w2b-denied",
         destinationSession: "bob@rig",
         senderSession: "alice@rig",
         reason: "ordering discriminator",
-      }));
-    });
+      }),
+    ])();
+    for (const ev of committed) bus.notifySubscribers(ev);
 
     expect(captured.slice(0, 2).map((event) => event.type)).toEqual([
       "queue.handed_off",
@@ -307,7 +308,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     ]);
   });
 
-  it("W2b keeps drain-time delivery failures outside the bridge best-effort persist catch", () => {
+  it("keeps drain-time delivery failures outside the bridge best-effort persist catch", () => {
     const bridge = vi.spyOn(projector, "notifyViewChanged");
     const read = bus.eventLog.eventsAfter.bind(bus.eventLog);
     vi.spyOn(bus.eventLog, "eventsAfter").mockImplementation((seq) => {
@@ -315,19 +316,18 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       return read(seq);
     });
 
-    expect(() =>
-      bus.withNotifyEnvelope((register) => {
-        register(bus.persistWithinTransaction({
-          type: "queue.created",
-          qitemId: mintQitemId("q-w2b-delivery-error"),
-          sourceSession: "alice@rig",
-          destinationSession: "bob@rig",
-          priority: "routine",
-          tier: null,
-          summary: null,
-        }));
+    const committed = db.transaction(() =>
+      appendEventInTransaction(db, {
+        type: "queue.created",
+        qitemId: mintQitemId("q-w2b-delivery-error"),
+        sourceSession: "alice@rig",
+        destinationSession: "bob@rig",
+        priority: "routine",
+        tier: null,
+        summary: null,
       }),
-    ).toThrow("drain delivery failed");
+    )();
+    expect(() => bus.notifySubscribers(committed)).toThrow("drain delivery failed");
     expect(bridge).toHaveBeenCalledWith("recently-active", "queue.created");
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = ?").get("view.changed")).toMatchObject({ n: 4 });
   });

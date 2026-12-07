@@ -33,7 +33,7 @@ import {
 } from "../src/domain/node-launcher.js";
 import { paneObservationVerdict } from "../src/domain/pane-binding-observation.js";
 import { identityOfVerdict, seatId } from "../src/domain/seat/seat.js";
-import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
@@ -112,20 +112,18 @@ function createLaunchDb(): Database.Database {
 }
 
 function makeInMemoryEventLog(): {
-  log: RigEventLog & CallerTransactionEventLog;
+  log: RigEventLog;
   record(ev: PersistedEvent): void;
 } {
   const rows: StoredEvent[] = [];
   const unavailable = (): never => {
     throw new Error("In-memory RigEventLog should not be queried in pure launchNode tests");
   };
-  const log: RigEventLog & CallerTransactionEventLog = {
+  const log: RigEventLog = {
     isInTransaction: () => false,
     isOpen: () => true,
-    runInTransaction: <T>(fn: () => T): T => fn(),
     isConnectionSharedBy: () => true,
     append: unavailable,
-    appendInCallerTransaction: unavailable,
     eventsAfter: (seq: number) => rows.filter((r) => r.seq > seq),
     eventsForRigAfter: (rigId, seq) => rows.filter((r) => r.rigId === rigId && r.seq > seq),
     latestSeq: () => rows.reduce((max, r) => Math.max(max, r.seq), 0),

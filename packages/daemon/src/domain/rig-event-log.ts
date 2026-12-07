@@ -1,10 +1,10 @@
 // The rig event log's persistence, as the domain asks for it (workspaces-pocg.9 U7a).
 //
 // The log is append-only: one `events` row per RigEvent, a monotonic `seq`, a `createdAt` the store stamps. The domain's own rules about events
-// (what a readable payload is, how a damaged one is quarantined as event.delivery_poisoned, the notify envelope, who hears an event after it
-// commits) stay in EventBus; this port only keeps and returns rows. It never exposes a database handle and has NO in-transaction append: an event
-// that must commit together with another aggregate's write is appended by that aggregate's own adapter inside its transaction, on the shared
-// connection, through appendEventInTransaction (adapters/sqlite-rig-event-log.ts), adapter to adapter (build-arch, 2026-11-23).
+// (what a readable payload is, how a damaged one is quarantined as event.delivery_poisoned, who hears an event after it commits) stay in EventBus;
+// this port only keeps and returns rows. It never exposes a database handle and has NO in-transaction append: an event that must commit together
+// with another aggregate's write is appended by that aggregate's own adapter inside its transaction, on the shared connection, through
+// appendEventInTransaction (adapters/sqlite-rig-event-log.ts), adapter to adapter (build-arch, 2026-11-23).
 
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
@@ -19,20 +19,6 @@ export interface StoredEvent {
   type: string;
   payload: string;
   createdAt: StoredTime;
-}
-
-/**
- * TRANSITIONAL (pocg.9; deleted with U12d together with sharesConnectionWith and EventBus.persistWithinTransaction).
- * Append into the caller's existing transaction on the log's connection; the caller owns begin, commit and rollback.
- * Invariant: the event commits or rolls back with that transaction; the caller must defer notification until after commit.
- * Existing exception (workspaces-9bks): EventBus.emit inside a notify envelope can notify before commit; this port does not notify.
- */
-export interface CallerTransactionEventLog {
-  appendInCallerTransaction(event: RigEvent): PersistedEvent;
-  isInTransaction(): boolean;
-  isOpen(): boolean;
-  runInTransaction<T>(fn: () => T): T;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 export interface RigEventLog {
@@ -86,8 +72,17 @@ export interface RigEventLog {
   /** The seq of the newest restore.outcome_reconciled event of this rig and node after `afterSeq` whose payload is not valid JSON, or undefined. */
   latestDamagedNodeReconciliationSeqAfter(rigId: RigId, nodeId: NodeId, afterSeq: number): number | undefined;
   /**
-   * TRANSITIONAL (pocg.9; deleted with U12d, which removes the EventBus in-transaction path): true when this log writes through the same
-   * connection as `handle`. The guards that refuse an event bus on another connection than their own database ask this.
+   * True while an atomic write unit on this log's store is still open and uncommitted; EventBus defers subscriber delivery
+   * until it ends so subscribers never observe uncommitted or rolled-back rows. Optional for pure in-memory logs (defaults to false).
+   */
+  isInTransaction?(): boolean;
+  /** True while the backing store can still be queried by deferred post-commit drain microtasks. Optional for in-memory logs (defaults to true). */
+  isOpen?(): boolean;
+  /**
+   * TRANSITIONAL (pocg.9): true when this log writes through the same connection as `handle`.
+   * The guards that refuse an event bus on another connection than their own database ask this.
    */
   sharesConnectionWith(handle: unknown): boolean;
+  /** TRANSITIONAL (pocg.9): symmetric connection-identity check against another connection-holding collaborator. */
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }

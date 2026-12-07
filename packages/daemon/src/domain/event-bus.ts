@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
-import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "./rig-event-log.js";
+import type { RigEventLog, StoredEvent } from "./rig-event-log.js";
 
 type Subscriber = (event: PersistedEvent) => void;
-
-declare const notifyTokenBrand: unique symbol;
-export type NotifyToken = PersistedEvent & { readonly [notifyTokenBrand]: true };
-export type NotifyRegister = (token: PersistedEvent) => void;
 
 export interface NotifyDrainStatus {
   state: "healthy" | "unparseable";
@@ -15,29 +11,13 @@ export interface NotifyDrainStatus {
   lastPoison: { seq: number; error: string; payloadSha: string } | null;
 }
 
-export class NotifyEnvelopeError extends Error {
-  readonly code: "notify_registration_mismatch" | "nested_notify_envelope" | "envelope_inside_transaction";
-
-  constructor(code: NotifyEnvelopeError["code"], message: string) {
-    super(message);
-    this.code = code;
-  }
-}
-
-interface ActiveEnvelope {
-  persisted: Set<PersistedEvent>;
-  registered: Set<PersistedEvent>;
-}
-
 /** Committed-before-heard and delivered-through: subscribers hear committed rows once,
  * in sequence, and the watermark covers every row delivered or poisoned through it. */
 export class EventBus {
   private subscribers = new Set<Subscriber>();
-  private activeEnvelope: ActiveEnvelope | null = null;
   private drainingNotifyRows = false;
   private notifyingSubscribers = false;
   private drainScheduled = false;
-  private notifyEnvelopeRuns = 0;
   private notifyDrainStatus: NotifyDrainStatus;
 
   /** The log this bus appends through and reads from, for readers that ask it questions (workspaces-pocg.9 U7b): handed on explicitly, never looked up. */
@@ -49,7 +29,7 @@ export class EventBus {
     return this.subscribers.size;
   }
 
-  constructor(private readonly log: RigEventLog & CallerTransactionEventLog) {
+  constructor(private readonly log: RigEventLog) {
     this.notifyDrainStatus = {
       state: "healthy",
       watermark: this.maxSeq(),
@@ -66,17 +46,12 @@ export class EventBus {
   }
 
   /**
-   * Persist an event and notify subscribers. Use this for standalone emit
-   * outside of a caller-managed transaction.
+   * Persist an event and notify subscribers. When called while an outer store transaction
+   * is open, appends inside that transaction and defers subscriber drain until after commit.
    */
   emit(event: RigEvent): PersistedEvent {
-    if (this.activeEnvelope) {
-      const persisted = this.persistWithinTransaction(event);
-      this.activeEnvelope.registered.add(persisted);
-      return persisted;
-    }
-    if (this.log.isInTransaction()) {
-      const persisted = this.log.appendInCallerTransaction(event);
+    if (this.log.isInTransaction?.()) {
+      const persisted = this.log.append(event);
       this.scheduleDrainAfterTransaction();
       return persisted;
     }
@@ -90,85 +65,10 @@ export class EventBus {
     this.drainScheduled = true;
     queueMicrotask(() => {
       this.drainScheduled = false;
-      if (this.log.isOpen() && !this.log.isInTransaction() && !this.activeEnvelope) {
+      if ((this.log.isOpen?.() ?? true) && !(this.log.isInTransaction?.() ?? false)) {
         this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
       }
     });
-  }
-
-  /**
-   * Insert an event row into the events table and return a PersistedEvent.
-   * Call this inside a caller-managed db.transaction() so the event insert
-   * is atomic with other writes (e.g., session + binding + event in one txn).
-   * Does NOT notify subscribers. A notify envelope drains after commit;
-   * legacy single-event callers retain their explicit post-commit notify.
-   */
-  persistWithinTransaction(event: RigEvent): NotifyToken {
-    const token = this.log.appendInCallerTransaction(event) as NotifyToken;
-    this.activeEnvelope?.persisted.add(token);
-    return token;
-  }
-
-  /**
-   * Register an exact token from a nested transactional writer with the
-   * caller's active notify envelope. Returns false outside an envelope so the
-   * same writer can collect the token for legacy post-commit notification.
-   */
-  registerPersistedWithinActiveEnvelope(token: PersistedEvent): boolean {
-    if (!this.activeEnvelope) return false;
-    this.activeEnvelope.registered.add(token);
-    return true;
-  }
-
-  /**
-   * Run one caller-owned synchronous transaction under the W2b notification
-   * envelope. Every token persisted through EventBus during the callback must
-   * be registered before it returns. The exact object-identity sets are
-   * compared before commit; committed rows are then delivered from the log.
-   */
-  withNotifyEnvelope<T>(callback: (register: NotifyRegister) => T): T {
-    if (this.log.isInTransaction()) {
-      throw new NotifyEnvelopeError(
-        "envelope_inside_transaction",
-        "notify envelope must be the outermost transaction",
-      );
-    }
-    if (this.activeEnvelope) {
-      throw new NotifyEnvelopeError(
-        "nested_notify_envelope",
-        "notify envelope cannot be nested",
-      );
-    }
-
-    const envelope: ActiveEnvelope = { persisted: new Set(), registered: new Set() };
-    const register: NotifyRegister = (token) => {
-      envelope.registered.add(token);
-    };
-    this.notifyEnvelopeRuns += 1;
-
-    let result: T;
-    try {
-      result = this.log.runInTransaction(() => {
-        this.activeEnvelope = envelope;
-        try {
-          const inner = callback(register);
-          if (!setsEqual(envelope.persisted, envelope.registered)) {
-            throw new NotifyEnvelopeError(
-              "notify_registration_mismatch",
-              `notify envelope persisted ${envelope.persisted.size} token(s) but registered ${envelope.registered.size} exact token(s)`,
-            );
-          }
-          return inner;
-        } finally {
-          this.activeEnvelope = null;
-        }
-      });
-    } catch (error) {
-      this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
-      throw error;
-    }
-    this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
-    return result;
   }
 
   getNotifyDrainStatus(): NotifyDrainStatus {
@@ -180,17 +80,10 @@ export class EventBus {
     };
   }
 
-  assertNotifyEnvelopeExercised(): void {
-    if (this.notifyEnvelopeRuns === 0) {
-      throw new Error("zero notify envelope transactions examined");
-    }
-  }
-
   /** Request delivery of committed log rows after the delivered-through watermark. */
   notifySubscribers(_event: PersistedEvent): void {
     void _event; // A notification requests a drain; the supplied token is not delivered directly.
-    if (this.activeEnvelope) return;
-    if (this.log.isInTransaction()) {
+    if (this.log.isInTransaction?.()) {
       this.scheduleDrainAfterTransaction();
       return;
     }
@@ -263,7 +156,7 @@ export class EventBus {
               watermark: row.seq,
               lastPoison: { seq: row.seq, error, payloadSha },
             };
-            this.persistWithinTransaction({
+            this.log.append({
               type: "event.delivery_poisoned",
               poisonedSeq: row.seq,
               error,
@@ -313,12 +206,4 @@ export class EventBus {
       createdAt: row.createdAt.text,
     };
   }
-}
-
-function setsEqual<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {
-  if (left.size !== right.size) return false;
-  for (const value of left) {
-    if (!right.has(value)) return false;
-  }
-  return true;
 }

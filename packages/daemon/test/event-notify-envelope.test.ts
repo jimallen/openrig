@@ -3,11 +3,11 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { PersistedEvent } from "../src/domain/types.js";
+import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-describe("W2b exact-set notify envelope", () => {
+describe("EventBus committed-before-heard, watermark drain, and poison isolation invariants", () => {
   let db: Database.Database;
   let bus: EventBus;
 
@@ -18,29 +18,39 @@ describe("W2b exact-set notify envelope", () => {
 
   afterEach(() => db.close());
 
-  function persisted(label: string) {
-    return bus.persistWithinTransaction({
+  function appendViewChanged(label: string): PersistedEvent {
+    return appendEventInTransaction(db, {
       type: "view.changed",
       viewName: label,
       cause: "w2b-test",
     });
   }
 
-  it("registers inertly while the transaction is open, then delivers after commit in seq order", () => {
+  function triggerDrain(seq: number): void {
+    bus.notifySubscribers({
+      type: "view.changed",
+      viewName: "drain-trigger",
+      cause: "drain-trigger",
+      seq,
+      createdAt: "",
+    });
+  }
+
+  it("defers delivery while the SQLite transaction is open, then delivers after commit in seq order", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => {
       expect(db.inTransaction).toBe(false);
       received.push(event);
     });
 
-    bus.withNotifyEnvelope((register) => {
-      const first = persisted("first");
-      register(first);
+    const committed = db.transaction(() => {
+      const first = appendViewChanged("first");
       expect(received).toEqual([]);
-      const second = persisted("second");
-      register(second);
+      const second = appendViewChanged("second");
       expect(received).toEqual([]);
-    });
+      return [first, second];
+    })();
+    for (const token of committed) bus.notifySubscribers(token);
 
     expect(received.map((event) => event.seq)).toEqual([
       received[0]!.seq,
@@ -50,86 +60,7 @@ describe("W2b exact-set notify envelope", () => {
     expect(received.map((event) => event.type)).toEqual(["view.changed", "view.changed"]);
   });
 
-  it.each([
-    [
-      "overwritten result",
-      () => {
-        void persisted("overwritten-a");
-        const token = persisted("overwritten-b");
-        return [token];
-      },
-    ],
-    [
-      "switch-gated collection",
-      () => {
-        const token = persisted("switch");
-        const registered: ReturnType<typeof persisted>[] = [];
-        const branch: string = "other";
-        switch (branch) {
-          case "register":
-            registered.push(token);
-            break;
-        }
-        return registered;
-      },
-    ],
-    [
-      "loop continue bypass",
-      () => {
-        const registered: ReturnType<typeof persisted>[] = [];
-        for (const label of ["skip", "keep"]) {
-          const token = persisted(label);
-          if (label === "skip") continue;
-          registered.push(token);
-        }
-        return registered;
-      },
-    ],
-    [
-      "wider initializer transform",
-      () => {
-        const registered = [persisted("initializer-a"), persisted("initializer-b")]
-          .filter((token) => token.type === "view.changed")
-          .slice(1);
-        return registered;
-      },
-    ],
-  ])("rejects the %s discriminator by effect", (_name, build) => {
-    expect(() =>
-      bus.withNotifyEnvelope((register) => {
-        for (const token of build()) register(token);
-      }),
-    ).toThrow(/notify envelope.*persisted.*registered/i);
-
-    expect(db.prepare("SELECT COUNT(*) AS count FROM events").get()).toEqual({ count: 0 });
-  });
-
-  it("compares exact token identity, not cardinality", () => {
-    expect(() =>
-      bus.withNotifyEnvelope((register) => {
-        const dropped = persisted("dropped");
-        const duplicated = persisted("duplicated");
-        void dropped;
-        register(duplicated);
-        register(duplicated);
-      }),
-    ).toThrow(/notify envelope.*persisted.*registered/i);
-
-    expect(db.prepare("SELECT COUNT(*) AS count FROM events").get()).toEqual({ count: 0 });
-  });
-
-  it("preserves the current miss as a rollback-producing validation failure (and pins QueueRepository committed-before-heard & rollback)", async () => {
-    // EventBus.withNotifyEnvelope unit invariant (kept until S31 retires the transitional API):
-    db.exec("CREATE TEMP TABLE envelope_miss_probe (label TEXT NOT NULL)");
-    expect(() =>
-      bus.withNotifyEnvelope(() => {
-        db.prepare("INSERT INTO envelope_miss_probe (label) VALUES (?)").run("rolled-back");
-        persisted("intentionally-omitted-registration");
-      }),
-    ).toThrow(/notify envelope.*persisted.*registered/i);
-    expect(db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM envelope_miss_probe").get()?.n).toBe(0);
-
-    // S30 replacement INVARIANT (committed-before-heard & atomic rollback with 0 notifications) for QueueRepository.updateWithinTransaction:
+  it("INVARIANT (committed-before-heard & atomic rollback with 0 notifications) for QueueRepository.updateWithinTransaction", async () => {
     const queueRepo = composeQueueRepository(db, bus);
     const item = await queueRepo.create({
       sourceSession: "source@w2b-rig",
@@ -171,37 +102,15 @@ describe("W2b exact-set notify envelope", () => {
     expect(seen).toEqual([{ type: "queue.updated", inTransaction: false, visible: 1 }]);
   });
 
-  it("accepts a canonical registration loop and a zero-event transaction", () => {
-    expect(() => bus.withNotifyEnvelope(() => undefined)).not.toThrow();
-
-    const received: PersistedEvent[] = [];
-    bus.subscribe((event) => received.push(event));
-    bus.withNotifyEnvelope((register) => {
-      const tokens = [persisted("a"), persisted("b")];
-      for (const token of tokens) register(token);
-    });
-
-    expect(received.map((event) => (event as { viewName?: string }).viewName)).toEqual(["a", "b"]);
-  });
-
-  it("fails a validation that examined zero envelope transactions", () => {
-    expect(() => bus.assertNotifyEnvelopeExercised()).toThrow(/zero notify envelope transactions/i);
-    bus.withNotifyEnvelope(() => undefined);
-    expect(() => bus.assertNotifyEnvelopeExercised()).not.toThrow();
-  });
-
   it("records malformed rows durably, advances the watermark, and reports unparseable", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
-    let malformedSeq = 0;
-
-    bus.withNotifyEnvelope(() => {
-      malformedSeq = Number(
-        db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
-          .run(null, null, "malformed.fixture", "{not-json")
-          .lastInsertRowid,
-      );
-    });
+    const malformedSeq = Number(
+      db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
+        .run(null, null, "malformed.fixture", "{not-json")
+        .lastInsertRowid,
+    );
+    triggerDrain(malformedSeq);
 
     const status = bus.getNotifyDrainStatus();
     expect(status.state).toBe("unparseable");
@@ -212,10 +121,9 @@ describe("W2b exact-set notify envelope", () => {
     expect(received.some((event) => String(event.type) === "malformed.fixture")).toBe(false);
     expect(received.filter((event) => event.type === "event.delivery_poisoned")).toHaveLength(1);
 
-    const poison = db.prepare("SELECT payload FROM events WHERE type = 'event.delivery_poisoned'").get() as {
-      payload: string;
-    };
-    expect(JSON.parse(poison.payload)).toMatchObject({
+    const poison = db.prepare<[], { payload: string }>("SELECT payload FROM events WHERE type = 'event.delivery_poisoned'").get();
+    expect(poison).toBeDefined();
+    expect(JSON.parse(poison!.payload)).toMatchObject({
       type: "event.delivery_poisoned",
       poisonedSeq: malformedSeq,
       payloadSha: status.lastPoison?.payloadSha,
@@ -231,10 +139,12 @@ describe("W2b exact-set notify envelope", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.withNotifyEnvelope(() => {
+    const malformedSeq = Number(
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
-        .run(null, null, "malformed.fixture", payload);
-    });
+        .run(null, null, "malformed.fixture", payload)
+        .lastInsertRowid,
+    );
+    triggerDrain(malformedSeq);
 
     expect(bus.getNotifyDrainStatus()).toMatchObject({
       state: "unparseable",
@@ -251,13 +161,14 @@ describe("W2b exact-set notify envelope", () => {
     const received: PersistedEvent[] = [];
     freshBus.subscribe((event) => received.push(event));
 
-    freshBus.withNotifyEnvelope((register) => {
-      register(freshBus.persistWithinTransaction({
+    const committed = db.transaction(() =>
+      appendEventInTransaction(db, {
         type: "view.changed",
         viewName: "fresh",
         cause: "post-boot",
-      }));
-    });
+      }),
+    )();
+    freshBus.notifySubscribers(committed);
 
     expect(freshBus.getNotifyDrainStatus().state).toBe("healthy");
     expect(received.map((event) => event.type)).toEqual(["view.changed"]);
@@ -267,14 +178,14 @@ describe("W2b exact-set notify envelope", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.withNotifyEnvelope((register) => {
-      register(bus.persistWithinTransaction({
-        type: "view.changed",
-        viewName: "parity",
-        cause: "row-derived",
-        transient: undefined,
-      } as Parameters<EventBus["persistWithinTransaction"]>[0]));
-    });
+    const withTransient: RigEvent & { transient?: undefined } = {
+      type: "view.changed",
+      viewName: "parity",
+      cause: "row-derived",
+      transient: undefined,
+    };
+    const committed = db.transaction(() => appendEventInTransaction(db, withTransient))();
+    bus.notifySubscribers(committed);
 
     expect(received).toEqual(bus.replayAll(0));
     expect(received[0]).not.toHaveProperty("transient");
@@ -284,14 +195,13 @@ describe("W2b exact-set notify envelope", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.withNotifyEnvelope((register) => {
-      register(
-        bus.persistWithinTransaction({
-          type: "rig.deleted",
-          rigId: mintRigId("rig-that-does-not-exist"),
-        }),
-      );
-    });
+    const committed = db.transaction(() =>
+      appendEventInTransaction(db, {
+        type: "rig.deleted",
+        rigId: mintRigId("rig-that-does-not-exist"),
+      }),
+    )();
+    bus.notifySubscribers(committed);
 
     expect(received).toHaveLength(1);
     expect(received[0]).toMatchObject({ type: "rig.deleted", rigId: "rig-that-does-not-exist" });

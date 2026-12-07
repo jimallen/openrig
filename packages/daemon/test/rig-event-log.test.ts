@@ -14,7 +14,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { EventBus, NotifyEnvelopeError } from "../src/domain/event-bus.js";
+import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
@@ -45,11 +45,11 @@ class FakeLog implements RigEventLog {
     this.rows.push({ seq, rigId, nodeId, type: event.type, payload: JSON.stringify(event), createdAt: storedTimeOf(createdAt) });
     return { ...event, seq, createdAt };
   }
-  appendInCallerTransaction(event: RigEvent): PersistedEvent { return this.append(event); }
   eventsAfter(seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq); }
   eventsForRigAfter(rigId: typeof RIG, seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq && row.rigId === rigId); }
   latestSeq(): number { return this.rows.at(-1)?.seq ?? 0; }
   sharesConnectionWith(handle: object): boolean { return handle === this.handle; }
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean { return peer.sharesConnectionWith(this.handle); }
   private ofType(type: string): StoredEvent[] { return this.rows.filter((row) => row.type === type); }
   private activity(nodeId: string): Array<{ row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }> {
     return this.ofType("agent.activity").filter((row) => row.nodeId === nodeId).map((row) => ({ row, activity: (JSON.parse(row.payload) as { activity: { rawEvent?: string; eventAt?: string } }).activity }));
@@ -93,13 +93,7 @@ class FakeLog implements RigEventLog {
 }
 
 describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
-  const bus = (log: FakeLog) => new EventBus(Object.assign(log, {
-    sharesConnectionWith: () => true,
-    isConnectionSharedBy: () => true,
-    isInTransaction: () => false,
-    isOpen: () => true,
-    runInTransaction: <T>(fn: () => T): T => fn(),
-  }));
+  const bus = (log: FakeLog) => new EventBus(log);
   it("a standalone emit is appended through the log and told to subscribers", () => {
     const log = new FakeLog();
     const b = bus(log);
@@ -137,23 +131,6 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     expect(b.isConnectionSharedBy(new SqliteRigEventLog(own))).toBe(true);
     expect(b.isConnectionSharedBy(new SqliteRigEventLog(other))).toBe(false);
     own.close(); other.close();
-  });
-});
-
-describe("the notify envelope tracks explicit persistence and self-registers emit", () => {
-  it("unregistered explicit persistence rolls back; emitted and registered events commit", () => {
-    const db = sqliteDb();
-    const log = new SqliteRigEventLog(db);
-    const bus = new EventBus(log);
-    let refusal: unknown;
-    try { bus.withNotifyEnvelope(() => { bus.persistWithinTransaction(archived()); }); } catch (error) { refusal = error; }
-    expect(refusal).toBeInstanceOf(NotifyEnvelopeError);
-    expect(refusal).toMatchObject({ code: "notify_registration_mismatch" });
-    expect(log.eventsAfter(0), "the unregistered explicit persistence rolled back with the envelope").toEqual([]);
-    bus.withNotifyEnvelope(() => { bus.emit(archived()); });
-    bus.withNotifyEnvelope((register) => { register(bus.emit(archived())); });
-    expect(log.eventsAfter(0)).toHaveLength(2);
-    db.close();
   });
 });
 
@@ -353,6 +330,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
         const log = new FakeLog();
         return {
           log,
+          appendInTx: (event: RigEvent): PersistedEvent => log.append(event),
           run: <T>(fn: () => T): T => {
             const before = [...log.rows];
             try { return fn(); }
@@ -369,6 +347,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
         const db = sqliteDb();
         return {
           log: new SqliteRigEventLog(db),
+          appendInTx: (event: RigEvent): PersistedEvent => appendEventInTransaction(db, event),
           run: <T>(fn: () => T): T => db.transaction(fn)(),
           failWrites: () => { db.exec("DROP TABLE events"); },
           close: () => { if (db.open) db.close(); },
@@ -377,17 +356,17 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
     },
   ];
   for (const { name, make } of harnesses) {
-    it(`${name}: caller-transaction append commits and rolls back with sequence and stored time`, () => {
-      const { log, run, close } = make();
+    it(`${name}: in-transaction append commits and rolls back with sequence and stored time`, () => {
+      const { log, appendInTx, run, close } = make();
       try {
         const standalone = log.append(archived());
         expect(() => run(() => {
-          log.appendInCallerTransaction(nodeEvent());
+          appendInTx(nodeEvent());
           throw new Error("rollback caller");
         })).toThrow("rollback caller");
         expect(log.latestSeq()).toBe(standalone.seq);
         expect(log.eventsAfter(0)).toHaveLength(1);
-        const committed = run(() => log.appendInCallerTransaction(nodeEvent()));
+        const committed = run(() => appendInTx(nodeEvent()));
         const row = log.eventsAfter(standalone.seq)[0];
         expect(committed.seq).toBe(standalone.seq + 1);
         expect(row?.createdAt).toEqual(storedTimeOf(committed.createdAt));
@@ -395,19 +374,19 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
         expect(row).toMatchObject({ seq: committed.seq, type: committed.type });
       } finally { close(); }
     });
-    it(`${name}: caller-transaction append reports a failed write`, () => {
-      const { log, run, failWrites, close } = make();
-      try { failWrites(); expect(() => run(() => log.appendInCallerTransaction(nodeEvent()))).toThrow(); }
+    it(`${name}: in-transaction append reports a failed write`, () => {
+      const { appendInTx, run, failWrites, close } = make();
+      try { failWrites(); expect(() => run(() => appendInTx(nodeEvent()))).toThrow(); }
       finally { close(); }
     });
-    it(`${name}: caller-transaction append reports a closed backend`, () => {
-      const { log, close } = make();
+    it(`${name}: in-transaction append reports a closed backend`, () => {
+      const { appendInTx, close } = make();
       close();
-      expect(() => log.appendInCallerTransaction(nodeEvent())).toThrow();
+      expect(() => appendInTx(nodeEvent())).toThrow();
     });
-    it(`${name}: transitional append keeps the existing outside-transaction behavior`, () => {
-      const { log, close } = make();
-      try { expect(log.appendInCallerTransaction(nodeEvent()).seq).toBe(1); }
+    it(`${name}: adapter append works outside an explicit transaction too`, () => {
+      const { appendInTx, close } = make();
+      try { expect(appendInTx(nodeEvent()).seq).toBe(1); }
       finally { close(); }
     });
   }
@@ -426,17 +405,16 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
     expect(log.eventsAfter(0), "the rolled-back append left no row").toHaveLength(1);
     db.close();
   });
-  it("writes the same row the bus's own transitional path writes (one shape, two writers)", () => {
+  it("appendEventInTransaction writes the exact same row shape as SqliteRigEventLog.append", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
-    const bus = new EventBus(log);
-    const viaBus = bus.persistWithinTransaction(nodeEvent());
+    const viaLog = log.append(nodeEvent());
     const viaAdapter = appendEventInTransaction(db, nodeEvent());
     const rows = log.eventsAfter(0);
     expect(rows.map((row) => [row.rigId, row.nodeId, row.type, row.payload])).toEqual([
       [RIG, "node-1", "node.removed", JSON.stringify(nodeEvent())], [RIG, "node-1", "node.removed", JSON.stringify(nodeEvent())],
     ]);
-    expect([viaBus.seq, viaAdapter.seq]).toEqual([1, 2]);
+    expect([viaLog.seq, viaAdapter.seq]).toEqual([1, 2]);
     db.close();
   });
 });
@@ -556,5 +534,36 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteClassifierLeases commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-classifier-leases.ts");
     expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteProjectClassifications commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-project-classifications.ts");
     expect(SEAM_CALLERS, "U10 (pocg.9 S27): SqliteRigMaterializationStore commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-rig-materialization-store.ts");
+  });
+
+  it("S31 (workspaces-pocg.9 Path A) zero-seam census: retired envelope and CallerTransactionEventLog APIs appear nowhere in packages/daemon/src/", () => {
+    const retired = [
+      "withNotifyEnvelope",
+      "persistWithinTransaction",
+      "registerPersistedWithinActiveEnvelope",
+      "assertNotifyEnvelopeExercised",
+      "NotifyEnvelopeError",
+      "NotifyToken",
+      "NotifyRegister",
+      "CallerTransactionEventLog",
+      "appendInCallerTransaction",
+    ];
+    const hits: string[] = [];
+    for (const file of SOURCES) {
+      const stripped = code(file.text);
+      for (const symbol of retired) {
+        if (new RegExp(`\\b${symbol}\\b`).test(stripped)) {
+          hits.push(`${file.path.split("\\").join("/")}:${symbol}`);
+        }
+      }
+    }
+    expect(hits).toEqual([]);
+    const eventLogFiles = SOURCES.filter(
+      (f) => f.path === join("domain", "rig-event-log.ts") || f.path === join("adapters", "sqlite-rig-event-log.ts"),
+    );
+    expect(eventLogFiles).toHaveLength(2);
+    for (const f of eventLogFiles) {
+      expect(/\brunInTransaction\b/.test(code(f.text)), f.path).toBe(false);
+    }
   });
 });
