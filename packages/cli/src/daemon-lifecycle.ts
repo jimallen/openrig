@@ -21,7 +21,9 @@ import {
   reportGuidedHealthRefusalError,
 } from "./daemon-refusal.js";
 
-export { GuidedHealthRefusalError, reportGuidedHealthRefusal, reportGuidedHealthRefusalError };
+import { STARTUP_CEILING_MS, STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "./daemon-startup-budgets.js";
+
+export { GuidedHealthRefusalError, reportGuidedHealthRefusal, reportGuidedHealthRefusalError, STARTUP_CEILING_MS, STARTUP_HEALTHZ_PROBE_TIMEOUT_MS };
 import { daemonStartRefusal, seatDaemonControlRefusal } from "./seat-daemon-guard.js";
 import { OPENRIG_HOME, LEGACY_RIGGED_HOME, getCompatibleOpenRigPath, readOpenRigEnv } from "./openrig-compat.js";
 import { TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
@@ -329,7 +331,7 @@ const DEFAULT_DB = "openrig.sqlite";
 // Fresh Linux hosts can take longer than a warmed dev machine to load native
 // modules, run startup reconciliation, and bind healthz. Keep the retry loop
 // bounded, but do not kill a healthy daemon during first-boot slack.
-export const STARTUP_CEILING_MS = 180_000;
+// STARTUP_CEILING_MS (180_000) and STARTUP_HEALTHZ_PROBE_TIMEOUT_MS (5_000) are defined in ./daemon-startup-budgets.ts and re-exported above.
 const HEALTHZ_DELAY_MS = 250;
 // OPR.0.4.7 slice-05 item-4: the WHOLE status health probe stays within ONE normal
 // CLI request window (~5s, matching DaemonClient's timeoutMs) — immediate connection
@@ -337,11 +339,6 @@ const HEALTHZ_DELAY_MS = 250;
 // slow-but-answering /healthz (e.g. 400ms) is OBSERVED rather than falsely reported
 // stopped; a genuine connection refusal still fails within the window -> stopped.
 const STATUS_PROBE_DEADLINE_MS = 5000;
-// workspaces-3ctl: per-probe /healthz timeout during daemon startup (startOwnedDaemon
-// and launchd waitForDaemon). Matches STATUS_PROBE_DEADLINE_MS (5 s) so a newly bound
-// daemon whose event loop is transiently starved under host load (e.g. p99 ~2.8 s) is
-// observed rather than timed out at 250 ms; clamped to remaining STARTUP_CEILING_MS.
-export const STARTUP_HEALTHZ_PROBE_TIMEOUT_MS = 5_000;
 // OPR.0.4.2.1 — status-probe bounded settle: a single /healthz fetch loses to the post-restart
 // listener bind window (process up, not yet accepting). getDaemonStatus retries a HARD-BOUNDED
 // number of attempts with a short backoff so the status reflects the ACTUAL /healthz answer. This

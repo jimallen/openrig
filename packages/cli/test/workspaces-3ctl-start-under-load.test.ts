@@ -1,6 +1,5 @@
 import { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -378,31 +377,63 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     }
   });
 
-  it("realDeps().fetchOwnedStartup and fetchListenerHealth tolerate a 1800ms /healthz response over real loopback HTTP", async () => {
-    const server = createServer((_req, res) => {
-      setTimeout(() => {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ status: "ok", pid: process.pid }));
-      }, 1_800);
+  it("startDaemon clamps a hanging owned-start /healthz probe to the remaining STARTUP_CEILING_MS deadline", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("OPENRIG_PORT", "7433");
+    const startedAt = Date.now();
+    let settledAt: number | null = null;
+    const { deps, written } = makeStartOwnedDeps({
+      startupNow: () => Date.now(),
+      fetchOwnedStartup: () => {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 179_000) {
+          return Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+        }
+        // Started with ~1 s left before the 180 s ceiling: must be cut off at 180 s, not 184 s.
+        return new Promise(() => {});
+      },
     });
-    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("expected loopback address");
-    const url = `http://127.0.0.1:${address.port}/healthz`;
-    try {
-      const deps = realDeps();
-      if (!deps.fetchOwnedStartup) throw new Error("expected realDeps().fetchOwnedStartup");
-      const [owned, listener] = await Promise.all([
-        deps.fetchOwnedStartup(url),
-        deps.fetchListenerHealth(url),
-      ]);
-      expect(owned.ok).toBe(true);
-      expect(listener.ok).toBe(true);
-    } finally {
-      server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
-    }
-  }, 15_000);
+
+    const settled = settle(startDaemon({ port: 7433, portExplicit: true, db: "test.sqlite" }, deps)).then((r) => {
+      settledAt = Date.now() - startedAt;
+      return r;
+    });
+    // Advance just past the 180 s ceiling (well short of an unclamped 179 s + 5 s = 184 s probe).
+    await vi.advanceTimersByTimeAsync(180_500);
+    expect(settledAt, "owned-start probe must be clamped to STARTUP_CEILING_MS").not.toBeNull();
+    expect(settledAt!).toBeLessThanOrEqual(180_250);
+    const outcome = await settled;
+    expect(outcome.ok).toBe(false);
+    expect(written.has(STATE_FILE)).toBe(false);
+  });
+
+  it("realDeps().fetchOwnedStartup and fetchListenerHealth tolerate a 1800ms /healthz response and time out at 5000ms under fake timers", async () => {
+    vi.useFakeTimers();
+    const url = "http://127.0.0.1:17499/healthz";
+    const slowFetch = (_input: string | URL | Request, init?: RequestInit) =>
+      delayedJsonResponse(1_800, { status: "ok", pid: process.pid }, init);
+    fetchMock.handler = (_u, init) => delayedJsonResponse(1_800, { status: "ok", pid: process.pid }, init);
+    vi.spyOn(globalThis, "fetch").mockImplementation(slowFetch);
+
+    const deps = realDeps();
+    if (!deps.fetchOwnedStartup) throw new Error("expected realDeps().fetchOwnedStartup");
+    const okBoth = Promise.all([deps.fetchOwnedStartup(url), deps.fetchListenerHealth(url)]);
+    await vi.advanceTimersByTimeAsync(1_800);
+    const [owned, listener] = await okBoth;
+    expect(owned.ok).toBe(true);
+    expect(listener.ok).toBe(true);
+
+    // Exceeding the 5000ms startup probe timeout aborts promptly.
+    fetchMock.handler = (_u, init) => delayedJsonResponse(6_000, { status: "ok", pid: process.pid }, init);
+    vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) =>
+      delayedJsonResponse(6_000, { status: "ok", pid: process.pid }, init),
+    );
+    const slowOwned = settle(deps.fetchOwnedStartup(url));
+    const slowListener = settle(deps.fetchListenerHealth(url));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect((await slowOwned).ok).toBe(false);
+    expect((await slowListener).ok).toBe(false);
+  });
 
   it("launchd wait still refuses a non-descendant PID or mismatched /healthz PID", async () => {
     vi.useFakeTimers();

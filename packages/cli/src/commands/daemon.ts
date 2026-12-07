@@ -16,9 +16,9 @@ import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonCl
 import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
+import { STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "../daemon-startup-budgets.js";
 import {
   DEFAULT_HOST,
-  STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
   startDaemon,
   stopDaemon,
   getDaemonStatus,

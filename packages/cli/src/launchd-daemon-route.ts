@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import {
-  STARTUP_CEILING_MS,
-  STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
-  type DaemonState,
-  type StartOptions,
-} from "./daemon-lifecycle.js";
+import { STARTUP_CEILING_MS, STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "./daemon-startup-budgets.js";
+import type { DaemonState, StartOptions } from "./daemon-lifecycle.js";
 
 export const LAUNCHD_THROTTLE_SECONDS = 30;
 /** Headroom on top of startOwnedDaemon's STARTUP_CEILING_MS for launchd spawn, CLI boot, and SystemPreflight under load. */
