@@ -6,8 +6,8 @@ import type { SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
-import { validatePiRetainedMemberFields } from "./rigspec-schema.js";
-import { diffRetainedClaudeFields, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
+import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
+import { diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
 import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
@@ -217,7 +217,8 @@ export interface SeatRefusal {
     | "invalid_effort"
     | "effort_unsupported_runtime"
     | "effort_unavailable"
-    | "invalid_claude_config_dir" | "claude_home_unsupported_runtime" | "claude_home_unavailable" | "claude_config_dir_missing";
+    | "invalid_claude_config_dir" | "claude_home_unsupported_runtime" | "claude_home_unavailable" | "claude_config_dir_missing"
+    | "invalid_env_passthrough" | "env_passthrough_conflict" | "env_passthrough_unsupported_runtime" | "env_passthrough_not_saved";
   message: string;
   guidance?: string;
   previewMessage?: string;
@@ -796,7 +797,10 @@ export class SeatLifecycleService {
     if (!member || !pod) return { ok: false, code: "apply_spec_seat_undeclared", message: `The spec ${specPath} does not declare seat ${seat.logicalId}, so it says nothing about its retained fields.` };
     const surgeOf = read.surge ? qualifyLogicalId(pod.id, member.id) : undefined;
     if (member.runtime !== node.runtime) {
-      return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; this seat's node runs ${node.runtime}. Nothing was changed.` };
+      const piHint = node.runtime === "pi"
+        ? ` To set env_passthrough on a runtime-switched Pi seat, run \`rig seat set-env-passthrough ${input.seatRef} --env <NAME> --reason <why>\` or declare a hosts.<host> overlay.`
+        : "";
+      return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; this seat's node runs ${node.runtime}. Nothing was changed.${piHint}` };
     }
 
     // The fields this runtime retains, as the spec states them and as the node holds them, and the one write that stores them.
@@ -804,8 +808,20 @@ export class SeatLifecycleService {
     let envAdded: string[] = [];
     let envRemoved: string[] = [];
     let retainedWrite: DeclaredRetainedFields;
-    if (surgeOf || kernelClaude || identityOnly) {
-      // A surge seat's per-seat fields are its own (set when it was added); the base member's do not describe it. A kernel
+    if (surgeOf && node.runtime === "pi") {
+      // workspaces-qfjq.3: a Pi surge seat inherits its base member's env_passthrough (BR-3 validated),
+      // while leaving its own model_overrides and pi.link_operator_models untouched.
+      const rawMember = rawMemberOf(read.raw, pod.id, member.id);
+      const problems = validatePiEnvPassthroughMemberField(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
+      if (problems.length > 0) return { ok: false, code: "apply_spec_fields_refused", message: `The spec ${specPath} states these fields in a way the spec load refuses, so nothing was changed: ${problems.join("; ")}` };
+
+      const retainedEnv = this.rigRepo.getNodeEnvPassthrough(seat.nodeId);
+      const specEnv = [...(member.envPassthrough ?? [])];
+      fields = [diffRetainedPiEnvPassthrough(retainedEnv, specEnv)];
+      ({ added: envAdded, removed: envRemoved } = envNameChanges(retainedEnv, specEnv));
+      retainedWrite = { runtime: "pi-env-only", envPassthrough: specEnv };
+    } else if (surgeOf || kernelClaude || identityOnly) {
+      // A non-Pi surge seat's per-seat fields are its own (set when it was added); the base member's do not describe it. A kernel
       // seat's Claude Code fields are not this step's to change (above). Codex and agy seats have no runtime-specific retained fields.
       fields = [];
       retainedWrite = { runtime: "none" };
@@ -847,7 +863,9 @@ export class SeatLifecycleService {
       ...(surgeOf ? { surgeOf } : {}), envAdded, envRemoved };
 
     if (!input.yes) {
-      const what = surgeOf ? `the seat's agent_ref and profile (from ${surgeOf}, the member this surge seat copies)`
+      const what = surgeOf && node.runtime === "pi"
+        ? `${fieldsChanged ? "env_passthrough" : ""}${fieldsChanged && identityChanged ? " and " : ""}${identityChanged ? "the seat's agent_ref and profile" : ""} (from ${surgeOf}, the member this surge seat copies)`
+        : surgeOf ? `the seat's agent_ref and profile (from ${surgeOf}, the member this surge seat copies)`
         : kernelClaude || identityOnly ? "the seat's agent_ref and profile"
         : `these three fields${identityChanged ? " and the seat's agent_ref and profile" : ""}`;
       return { ok: true, ...base, dryRun: true, written: false, effect: (changed
@@ -877,6 +895,86 @@ export class SeatLifecycleService {
     }
     if (persisted) this.eventBus.notifySubscribers(persisted);
     return { ok: true, ...base, dryRun: false, written: true, effect: `Saved. These take effect at this seat's next launch (stop and launch, restore, rig up --existing, a handover successor); the running process is unchanged and nothing was relaunched.${identityChanged ? " A fresh launch from the spec now finds this seat's agent_ref and profile as its member declares them." : ""}${kernelNote}` };
+  }
+
+  /**
+   * workspaces-qfjq.3: `rig seat set-env-passthrough`. Set or clear a Pi seat's retained `env_passthrough`
+   * environment variable NAMES (for runtime-switched Pi seats whose base member is not `pi`, or per-seat overrides).
+   * Validated through the exact BR-3 refusal list (`piEnvPassthroughRefusal`) and max cap; never reads, stores, or
+   * prints any environment VALUE; never relaunches the running process.
+   */
+  setEnvPassthrough(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string }): Promise<
+    | { ok: true; seat: SeatDescriptor; from: string[]; to: string[]; added: string[]; removed: string[]; changed: boolean; effect: string }
+    | SeatRefusal
+  > {
+    return new Promise((resolve) => {
+      resolve(this.setEnvPassthroughSync(input));
+    });
+  }
+
+  private setEnvPassthroughSync(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string }):
+    | { ok: true; seat: SeatDescriptor; from: string[]; to: string[]; added: string[]; removed: string[]; changed: boolean; effect: string }
+    | SeatRefusal {
+    const required = this.requireReason(input.reason);
+    if (required) return required;
+    if (!input.actor?.trim()) {
+      return { ok: false, code: "missing_actor", message: "Sender identity is required for the env_passthrough audit; pass --operator <address> when running outside a managed seat." };
+    }
+    const checked = validateSeatEnvPassthroughNames(input.envPassthrough, { clear: input.clear === true });
+    if (!checked.ok) return { ok: false, code: checked.code, message: checked.message };
+
+    const resolved = this.resolveSeat(input.seatRef);
+    if ("code" in resolved) return resolved;
+    const seat = this.describe(resolved);
+    const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
+    if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
+    if (node.runtime !== "pi") {
+      return {
+        ok: false,
+        code: "env_passthrough_unsupported_runtime",
+        message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough applies to pi seats only (Claude, Codex and agy seats inherit the pane environment).`,
+      };
+    }
+
+    const from = this.rigRepo.getNodeEnvPassthrough(seat.nodeId);
+    const to = checked.names;
+    const { added, removed } = envNameChanges(from, to);
+    const changed = JSON.stringify(from) !== JSON.stringify(to);
+    if (changed) {
+      let outcome: ReturnType<SeatWriter["changeEnvPassthrough"]>;
+      try {
+        outcome = this.seatWriter.changeEnvPassthrough(seatId(seat.rigId, seat.logicalId), to, {
+          type: "node.env_passthrough_changed",
+          rigId: seat.rigId,
+          nodeId: seat.nodeId,
+          logicalId: seat.logicalId,
+          from,
+          to,
+          added,
+          removed,
+          reason: input.reason.trim(),
+          actor: input.actor.trim(),
+        });
+      } catch (err) {
+        return { ok: false, code: "env_passthrough_not_saved", message: `env_passthrough for seat "${input.seatRef}" was not saved; nothing changed: ${(err as Error).message}` };
+      }
+      if (outcome.kind === "no-seat") return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
+      if (outcome.kind !== "written") return { ok: false, code: "env_passthrough_not_saved", message: `env_passthrough for seat "${input.seatRef}" was not saved (no node row matched); nothing changed.` };
+      this.eventBus.notifySubscribers(outcome.event);
+    }
+
+    return {
+      ok: true,
+      seat,
+      from,
+      to,
+      added,
+      removed,
+      changed,
+      effect: changed
+        ? "Saved. These environment variable names take effect at this seat's next launch (stop and launch, restore, rig up --existing, a handover successor); the running process is unchanged and nothing was relaunched."
+        : "No change: the seat already retains these env_passthrough names. Nothing was written and no event was recorded.",
+    };
   }
 
   /** OPR.0.7.0.7 — requested, saved, emitted at launch and observed in the native session, each from

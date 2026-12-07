@@ -470,12 +470,12 @@ function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
   if (code === "seat_ref_required" || code === "missing_model" || code === "missing_reason" || code === "fresh_required"
     || code === "missing_effort" || code === "invalid_effort" || code === "invalid_startup_from" || code === "invalid_hand_over_since"
     || code === "missing_actor" || code === "invalid_mcp_server" || code === "invalid_mcp_state" || code === "invalid_mcp_spec_file" || code === "apply_spec_invalid_spec_file"
-    || code === "invalid_claude_config_dir" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;
+    || code === "invalid_claude_config_dir" || code === "invalid_env_passthrough" || code === "env_passthrough_conflict" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;
   if (code === "seat_not_found" || code === "lease_not_found") return 404;
   if (code === "tmux_probe_failed" || code === "process_table_unavailable") return 502;
   if (code === "launch_unavailable" || code === "runtime_adapter_missing" || code === "launch_failed" || code === "startup_failed"
     || code === "effort_unavailable" || code === "mcp_unavailable" || code === "apply_spec_not_saved" || code === "claude_home_unavailable"
-    || code === "leases_unavailable") return 500;
+    || code === "env_passthrough_not_saved" || code === "leases_unavailable") return 500;
   // seat_ambiguous / session_live / session_not_live / no_session / claimed_session /
   // nothing_to_clean — state conflicts, not client syntax errors.
   return 409;
@@ -548,6 +548,26 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     actor,
     ...(typeof body["specFile"] === "string" ? { specFile: body["specFile"] } : {}),
+  });
+  if (result.ok) return c.json(result);
+  return c.json(result, seatLifecycleStatus(result.code));
+});
+
+// workspaces-qfjq.3 — set or clear a Pi seat's retained env_passthrough names (audited; names only, never values; no relaunch).
+seatRoutes.post("/set-env-passthrough/:seatRef", async (c) => {
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
+  if (!actor) return c.json({ ok: false, code: "missing_actor", message: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
+  const rawNames = body["envPassthrough"];
+  if (rawNames !== undefined && !Array.isArray(rawNames)) {
+    return c.json({ ok: false, code: "invalid_env_passthrough", message: "envPassthrough must be an array of environment variable names." }, 400);
+  }
+  const result = await seatLifecycleService(c).setEnvPassthrough({
+    seatRef: c.req.param("seatRef"),
+    envPassthrough: Array.isArray(rawNames) ? rawNames : [],
+    clear: body["clear"] === true,
+    reason: typeof body["reason"] === "string" ? body["reason"] : "",
+    actor,
   });
   if (result.ok) return c.json(result);
   return c.json(result, seatLifecycleStatus(result.code));

@@ -990,7 +990,7 @@ identity remains unverified; a version number alone cannot clear it.
   // Thin CLI over the daemon's SeatLifecycleService; refusals print message +
   // guidance + match list exactly as the daemon named them.
   const runLifecycleVerb = async (
-    path: "set-model" | "set-effort" | "set-claude-home" | "set-mcp" | "apply-spec" | "set-permissions" | "launch" | "launch-plan" | "continue" | "stop" | "clean" | "restart" | "restart-plan" | "restart-verify" | "lease",
+    path: "set-model" | "set-effort" | "set-claude-home" | "set-env-passthrough" | "set-mcp" | "apply-spec" | "set-permissions" | "launch" | "launch-plan" | "continue" | "stop" | "clean" | "restart" | "restart-plan" | "restart-verify" | "lease",
     seat: string,
     body: Record<string, unknown>,
     opts: { json?: boolean },
@@ -1173,6 +1173,46 @@ Examples:
     });
 
   cmd
+    .command("set-env-passthrough")
+    .argument("<seat>", "Canonical session name or logical seat ref")
+    .option("--env <name>", "Environment variable NAME to pass into the Pi child (repeatable; never a value)", (v: string, acc: string[]) => [...acc, v], [] as string[])
+    .option("--clear", "Clear all env_passthrough names on this Pi seat (back to the baseline only)")
+    .requiredOption("--reason <text>", "Audit reason recorded on the node.env_passthrough_changed event")
+    .option("--operator <address>", "Operator recorded on the audit event when no session identity is present")
+    .option("--json", "JSON output for agents")
+    .description("Save one Pi seat's retained env_passthrough variable names for its next launch (audited; names only, BR-3 validated); no restart")
+    .addHelpText("after", `
+Only this Pi seat changes (useful for runtime-switched Pi seats whose base spec member declares another runtime).
+Variable NAMES only — never values; every name is validated against the BR-3 refusal list. Nothing is relaunched:
+the updated list takes effect at the seat's next launch, resume, restore, or handover successor.
+Examples:
+  rig seat set-env-passthrough verify-qa2@eztrack --env TYPESAFE_API_KEY --reason "qfjq: enable Jev on Pi reviewer"
+  rig seat set-env-passthrough verify-qa2@eztrack --clear --reason "remove extra env names" --json`)
+    .action(async (seat: string, opts: { env: string[]; clear?: boolean; reason: string; operator?: string; json?: boolean }) => {
+      const hasEnv = opts.env.length > 0;
+      if (Boolean(opts.clear) === hasEnv) {
+        console.error("Pass either --env <name> (one or more) or --clear, not both.");
+        process.exitCode = 1;
+        return;
+      }
+      const body = opts.clear
+        ? { clear: true, reason: opts.reason, operator: opts.operator }
+        : { envPassthrough: opts.env, reason: opts.reason, operator: opts.operator };
+      await runLifecycleVerb("set-env-passthrough", seat, body, opts, (data) => {
+        const s = data["seat"] as { sessionName?: string } | undefined;
+        const from = (data["from"] as string[] | undefined) ?? [];
+        const to = (data["to"] as string[] | undefined) ?? [];
+        const name = s?.sessionName ?? seat;
+        console.log(
+          data["changed"] === false
+            ? `env_passthrough for ${name} is already [${to.join(", ")}]. No change recorded.`
+            : `env_passthrough for ${name}: [${from.join(", ")}] -> [${to.join(", ")}].`,
+        );
+        console.log(String(data["effect"]));
+      });
+    });
+
+  cmd
     .command("set-mcp")
     .argument("<seat>", "Canonical session name or logical seat ref")
     .argument("<server>", "MCP server name, as declared under the member's mcp_servers in the rig spec")
@@ -1234,7 +1274,8 @@ A seat keeps these fields on its node, and every launch other than rig up from t
                from the spec refuses a seat whose recorded agent_ref or profile differs from its member's,
                as after rig add records a path: ref)
 A surge seat (<member><N>, added beside <member> with rig-here's add-seat --as) is read as declared by
-<member>: only its agent_ref and profile are taken from <member>; its own per-seat fields stay as they are.
+<member>: its agent_ref and profile are taken from <member>, and a Pi surge seat also inherits <member>'s
+env_passthrough (BR-3 validated); other per-seat fields stay as they are.
 A later spec change reaches a running rig's seat only through this command (or rig up). It reads the seat's
 member from the rig's recorded spec source (judged by the same trust rule as set-mcp) or from --spec, checks the
 fields as the spec load does, and shows 'retained -> spec' for each (names and override keys only, never a

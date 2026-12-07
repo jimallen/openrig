@@ -564,11 +564,9 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
  * raw member exactly as the spec load does. `rig seat apply-spec` (OF-283) calls this same function before it writes them to a
  * node, so a value the spec load would refuse is never stored by the apply.
  */
-export function validatePiRetainedMemberFields(member: Record<string, unknown>, prefix: string): string[] {
+/** Validate only `env_passthrough` on a Pi member (used by canonical spec validation and Pi surge `apply-spec`). */
+export function validatePiEnvPassthroughMemberField(member: Record<string, unknown>, prefix: string): string[] {
   const errors: string[] = [];
-  // Extra environment names a Pi seat's child keeps (its runner takes the values from the seat pane, as a Codex seat
-  // inherits them). Names only, never values; a malformed list is refused, never partly applied. Pi only: the OMP
-  // adapters are not wired to pass them, and a declaration that does nothing is refused like remote_control's.
   if (member["env_passthrough"] !== undefined) {
     const names = member["env_passthrough"];
     if (member["runtime"] !== "pi") {
@@ -588,6 +586,15 @@ export function validatePiRetainedMemberFields(member: Record<string, unknown>, 
       }
     }
   }
+  return errors;
+}
+
+export function validatePiRetainedMemberFields(member: Record<string, unknown>, prefix: string): string[] {
+  const errors: string[] = [];
+  // Extra environment names a Pi seat's child keeps (its runner takes the values from the seat pane, as a Codex seat
+  // inherits them). Names only, never values; a malformed list is refused, never partly applied. Pi only: the OMP
+  // adapters are not wired to pass them, and a declaration that does nothing is refused like remote_control's.
+  errors.push(...validatePiEnvPassthroughMemberField(member, prefix));
   // OF-270: a Pi seat's model overrides, merged by its runner into the seat's own models.json at every launch. Pi only (the
   // OMP runner has no such file semantics here, and a declaration that does nothing is refused like env_passthrough's);
   // a positive integer contextWindow per provider and model, no other key; a malformed block is refused, never partly applied.

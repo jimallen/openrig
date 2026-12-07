@@ -297,6 +297,15 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
+  changeEnvPassthrough(id: SeatId, envPassthrough: readonly string[], event: RigEvent): SeatCommandOutcome {
+    return this.db.transaction((): SeatCommandOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      if (!this.rigs.setNodeEnvPassthrough(asNodeId(node), envPassthrough)) return { kind: "not-written" };
+      return { kind: "written", event: appendEventInTransaction(this.db, event) };
+    })();
+  }
+
   changeEffort(id: SeatId, choice: string | null, event: RigEvent): SeatCommandOutcome {
     return this.db.transaction((): SeatCommandOutcome => {
       const node = nodeOfSeat(this.db, id);
@@ -433,6 +442,7 @@ export class SqliteSeatWriter implements SeatWriter {
   private writeRetained(node: NodeId, retained: DeclaredRetainedFields): boolean {
     if (retained.runtime === "claude-code") return this.rigs.setNodeClaudeRetainedFields(node, retained.fields);
     if (retained.runtime === "pi") return this.rigs.setNodePiRetainedFields(node, retained.fields);
+    if (retained.runtime === "pi-env-only") return this.rigs.setNodeEnvPassthrough(node, retained.envPassthrough);
     return true;
   }
 

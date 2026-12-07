@@ -292,6 +292,12 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return result.changes > 0;
   }
 
+  writeEnvPassthrough(nodeId: NodeId, envPassthrough: string[]): boolean {
+    const result = this.db.prepare("UPDATE nodes SET env_passthrough = ? WHERE id = ?")
+      .run(envPassthrough.length > 0 ? JSON.stringify(envPassthrough) : null, nodeId);
+    return result.changes > 0;
+  }
+
   writeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean {
     return this.db.prepare("UPDATE nodes SET remote_control = ?, ask_in_modal = ?, code_mode = ? WHERE id = ?")
       .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, fields.codeMode ? 1 : null, nodeId).changes > 0;

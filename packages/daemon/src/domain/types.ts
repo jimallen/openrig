@@ -195,6 +195,8 @@ export type RigEvent =
   | { type: "node.effort_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // A seat's own Claude config home set or cleared (rig seat set-claude-home); paths only (null = the daemon's own).
   | { type: "node.claude_home_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
+  // A Pi seat's own env_passthrough names set or cleared (rig seat set-env-passthrough, workspaces-qfjq.3); variable NAMES only, never values.
+  | { type: "node.env_passthrough_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string[]; to: string[]; added: string[]; removed: string[]; reason: string; actor: string }
   // Per-seat Codex MCP servers (rig seat set-mcp): one server switched on or off for one seat instance.
   | { type: "node.mcp_server_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; server: string; from: "on" | "off"; to: "on" | "off"; reason: string; actor: string; declaredIn: string | null; declarationSha256: string | null; commandSha256: string | null; warning: string | null; specSource: "recorded" | "operator" | null; specSha256: string | null }
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a

@@ -95,6 +95,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   // a domain test that needs one drives the SQLite writer. Each refuses loudly, never a plausible default.
   changeModel(): never { throw new Error("InMemorySeats does not model the lifecycle command changeModel"); }
   changeClaudeHome(): never { throw new Error("InMemorySeats does not model the lifecycle command changeClaudeHome"); }
+  changeEnvPassthrough(): never { throw new Error("InMemorySeats does not model the lifecycle command changeEnvPassthrough"); }
   changeEffort(): never { throw new Error("InMemorySeats does not model the lifecycle command changeEffort"); }
   changeMcpServer(): never { throw new Error("InMemorySeats does not model the lifecycle command changeMcpServer"); }
   applyDeclaredFields(): never { throw new Error("InMemorySeats does not model the lifecycle command applyDeclaredFields"); }

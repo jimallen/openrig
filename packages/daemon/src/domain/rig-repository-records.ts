@@ -85,6 +85,8 @@ export interface RigRepositoryRecords {
   storedEnvPassthrough(nodeId: NodeId): StoredJson;
   /** Rewrites a Pi seat's retained fields, already validated, in one write; false when no row matched. */
   writePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | null; piLinkOperatorModels: boolean; piSkills?: readonly PiSkillOverride[] | null }): boolean;
+  /** Update only `nodes.env_passthrough` (names only; empty clears to NULL), returning whether a row matched. */
+  writeEnvPassthrough(nodeId: NodeId, envPassthrough: string[]): boolean;
   /** Rewrites a Claude Code seat's three retained declarations in one write; false when no row matched. */
   writeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean;
   /** Stores an edge under an id the repository minted and returns it as stored. */

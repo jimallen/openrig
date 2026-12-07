@@ -10,6 +10,7 @@
 import type { Runtime } from "./runtime.js";
 import type { PiSkillOverride } from "./pi-skills.js";
 import type { RigSpecPodMember } from "./types.js";
+import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "./runner-vocabulary.js";
 
 /** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */
 export const APPLY_SPEC_IDENTITY_RUNTIMES = ["pi", "claude-code", "codex", "agy"] as const satisfies readonly Runtime[];
@@ -76,6 +77,52 @@ export function diffRetainedPiFields(retained: RetainedPiFields, spec: RetainedP
     return { field, retained: a, spec: b, changed: JSON.stringify(a) !== JSON.stringify(b) };
   };
   return [row("env_passthrough", env), row("model_overrides", models), row("pi.link_operator_models", link), row("pi.skills", skills)];
+}
+
+/** Single-field diff for a Pi surge seat inheriting `env_passthrough` from its base member (workspaces-qfjq.3). */
+export function diffRetainedPiEnvPassthrough(retained: readonly string[], spec: readonly string[]): RetainedFieldDiff {
+  const a = [...retained];
+  const b = [...spec];
+  return { field: "env_passthrough", retained: a, spec: b, changed: JSON.stringify(a) !== JSON.stringify(b) };
+}
+
+/**
+ * Pure BR-3 validator for `rig seat set-env-passthrough` (workspaces-qfjq.3). Names only — never values.
+ * Refuses empty lists unless `clear` is explicit, enforces `PI_ENV_PASSTHROUGH_MAX`, duplicates, and every BR-3 refusal.
+ */
+export function validateSeatEnvPassthroughNames(
+  names: readonly unknown[],
+  opts: { clear: boolean },
+): { ok: true; names: string[] } | { ok: false; code: "env_passthrough_conflict" | "invalid_env_passthrough"; message: string } {
+  if (opts.clear) {
+    if (names.length > 0) {
+      return { ok: false, code: "env_passthrough_conflict", message: "Pass either --env <name> or --clear, not both." };
+    }
+    return { ok: true, names: [] };
+  }
+  if (names.length === 0) {
+    return { ok: false, code: "invalid_env_passthrough", message: "env_passthrough must be a non-empty list of environment variable names (or pass --clear)." };
+  }
+  if (names.length > PI_ENV_PASSTHROUGH_MAX) {
+    return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names.` };
+  }
+  const seen = new Set<string>();
+  const validated: string[] = [];
+  for (const raw of names) {
+    if (typeof raw !== "string") {
+      return { ok: false, code: "invalid_env_passthrough", message: "env_passthrough: every entry must be an environment variable name (a string)." };
+    }
+    const refusal = piEnvPassthroughRefusal(raw);
+    if (refusal) {
+      return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: ${raw} ${refusal}` };
+    }
+    if (seen.has(raw)) {
+      return { ok: false, code: "invalid_env_passthrough", message: `env_passthrough: ${raw} is listed twice.` };
+    }
+    seen.add(raw);
+    validated.push(raw);
+  }
+  return { ok: true, names: validated };
 }
 
 /** The names the apply adds to and removes from env_passthrough, for the audit line. */

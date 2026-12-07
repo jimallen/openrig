@@ -82,6 +82,7 @@ export interface PiRetainedFields {
 export type DeclaredRetainedFields =
   | { readonly runtime: "claude-code"; readonly fields: ClaudeRetainedFields }
   | { readonly runtime: "pi"; readonly fields: PiRetainedFields }
+  | { readonly runtime: "pi-env-only"; readonly envPassthrough: string[] }
   | { readonly runtime: "none" };
 
 /** The managed-launch check a permission selection re-runs inside its transaction, just before it reads and writes (CoS 02:25Z): the launch it
@@ -155,6 +156,8 @@ export interface SeatWriter {
   changeModel(id: SeatId, model: string, event: RigEvent): SeatCommandOutcome;
   /** setClaudeHome: the seat's Claude home (`not-written` on a database without the column), and node.claude_home_changed. */
   changeClaudeHome(id: SeatId, dir: string | null, event: RigEvent): SeatCommandOutcome;
+  /** setEnvPassthrough: a Pi seat's extra environment variable names (`not-written` on a missing row), and node.env_passthrough_changed. */
+  changeEnvPassthrough(id: SeatId, envPassthrough: readonly string[], event: RigEvent): SeatCommandOutcome;
   /** setEffort: the seat's saved effort choice (`not-written` without the column), and node.effort_changed. */
   changeEffort(id: SeatId, choice: string | null, event: RigEvent): SeatCommandOutcome;
   /** setMcpServer: the seat's MCP selection (`not-written` without the column), and node.mcp_server_changed. */

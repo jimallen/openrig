@@ -441,6 +441,23 @@ export class RigRepository {
     return this.records.writePiRetainedFields(nodeId, { envPassthrough: fields.envPassthrough, modelOverrides: overrides, piLinkOperatorModels: fields.piLinkOperatorModels, piSkills });
   }
 
+  /**
+   * workspaces-qfjq.3: rewrite only a Pi seat's `env_passthrough` names (leaving `model_overrides` and `pi.link_operator_models`
+   * untouched). Empty list clears to NULL. Re-validates every name through the BR-3 refusal list and max cap before writing.
+   */
+  setNodeEnvPassthrough(nodeId: NodeId, envPassthrough: readonly string[]): boolean {
+    if (!this.records.canStore("envPassthrough")) throw new Error("nodes.env_passthrough is missing; env_passthrough cannot be stored");
+    if (envPassthrough.length > PI_ENV_PASSTHROUGH_MAX) throw new Error(`env_passthrough: at most ${PI_ENV_PASSTHROUGH_MAX} names`);
+    const seen = new Set<string>();
+    for (const name of envPassthrough) {
+      const refusal = piEnvPassthroughRefusal(name);
+      if (refusal) throw new Error(`env_passthrough ${name} ${refusal}`);
+      if (seen.has(name)) throw new Error(`env_passthrough ${name} is listed twice`);
+      seen.add(name);
+    }
+    return this.records.writeEnvPassthrough(nodeId, [...envPassthrough]);
+  }
+
   setNodeEffort(nodeId: NodeId, effort: string): boolean {
     return this.records.setNodeEffort(nodeId, effort);
   }
