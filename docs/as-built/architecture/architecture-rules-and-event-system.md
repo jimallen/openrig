@@ -147,13 +147,14 @@ comments:
   and Codex seats, and is saved per rig, off by default
   (`domain/non-interruptive.ts:9`–`26`; `rigs.non_interruptive`, migration
   `095`). A rig spec can author it as `non_interruptive` (`rigspec-schema.ts:179`).
-- **Inside a notify envelope, events are delivered from the log.** Within
-  `withNotifyEnvelope` (`event-bus.ts:106`–`112`), every event persisted through
-  the event bus must be registered before the callback returns; after commit
-  the bus delivers the committed rows from the log, and an unreadable row
-  emits `event.delivery_poisoned`. Legacy callers outside an envelope persist
-  inside their own transaction and notify subscribers explicitly after commit
-  (`persistWithinTransaction`, `:70`; for example `node-launcher.ts:241`).
+- **Events are delivered from the log only after commit.** Multi-write
+  adapters open their own `db.transaction`, persist each event inside it via
+  `appendEventInTransaction` (`adapters/sqlite-rig-event-log.ts:46`), and call
+  `eventBus.notifySubscribers(...)` (`domain/event-bus.ts:84`) after commit;
+  `eventBus.emit(...)` (`domain/event-bus.ts:52`) likewise defers subscriber
+  drain until after any open store transaction ends. On drain, the bus reads
+  committed rows from the log after its delivered-through watermark, and an
+  unreadable row emits `event.delivery_poisoned`.
 
 ## 2. Event system
 
@@ -212,12 +213,14 @@ Family counts sum to 99 type literals (18 multi-type families totalling 87 +
 
 ### Emission and delivery
 
-Events are emitted via `eventBus.emit({ type: ... })` (`event-bus.ts:57`) or,
-inside a caller-managed transaction, `eventBus.persistWithinTransaction(...)`
-(`event-bus.ts:70`) with subscribers notified after commit — across domain
-services (`stream-store.ts`, `workflow-runtime.ts`, `restore-orchestrator.ts`,
-`node-launcher.ts`, etc.) and route handlers. The event log is append-only and
-SQLite-backed.
+Events are emitted via `eventBus.emit({ type: ... })` (`domain/event-bus.ts:52`)
+or, inside an adapter-managed `db.transaction`, persisted via
+`appendEventInTransaction(db, ...)` (`adapters/sqlite-rig-event-log.ts:46`) with
+`eventBus.notifySubscribers(...)` (`domain/event-bus.ts:84`) called after commit
+— across domain services and SQLite adapters (`sqlite-stream-items.ts`,
+`sqlite-queue-ports.ts`, `sqlite-mission-control-write-store.ts`,
+`workflow-runtime.ts`, `restore-orchestrator.ts`, `node-launcher.ts`, etc.) and
+route handlers. The event log is append-only and SQLite-backed.
 
 SSE delivery surfaces include the following. The daemon has **11**
 `streamSSE(` call sites across **10** files in `packages/daemon/src/routes/`

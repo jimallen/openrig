@@ -117,16 +117,17 @@ mapping, so it returns 500 (`mission-control-action-log.ts:128–133`,
 a human seat. An unknown item returns 404 `qitem_not_found`
 (`routes/mission-control.ts:240–251`, `:330–341`).
 
-Each verb is one atomic daemon transaction: the queue mutation via
+Each verb is one atomic daemon transaction opened by `SqliteMissionControlWriteStore`
+(`adapters/sqlite-mission-control-write-store.ts`, `applyClosure` `:82`,
+`applyAnnotation` `:135`, `applyResolution` `:150`): the queue mutation via
 `QueueRepository.updateWithinTransaction()` (`domain/queue-repository.ts:2371`,
 which keeps the hot-potato closure validation — see
 `coordination-primitive.md` §3), an audit row in `mission_control_actions`
-(`mission-control-write-contract.ts:207`), and a persisted
-`mission_control.action_executed` event (`:225`), all in one
-`db.transaction`. For every verb except `annotate`, that transaction is
-opened by `EventBus.withNotifyEnvelope` (`:157`; `domain/event-bus.ts:112`,
-`:126`); `annotate` opens `db.transaction` itself
-(`mission-control-write-contract.ts:308`).
+(`:115`, `:140`, `:158`), and a persisted `mission_control.action_executed`
+event via `appendEventInTransaction(this.db, ...)` (`:118`, `:141`, `:159`), all
+in one `db.transaction`. After the transaction commits, the write store calls
+`this.eventBus.notifySubscribers(...)` for each persisted event (`:129`, `:144`,
+`:162`) so subscribers observe committed rows from the log only.
 
 The 4-step `handoff` shape (source-update + destination-create + best-effort
 notify + audit-record append) is shared by `route`. The destination item is
