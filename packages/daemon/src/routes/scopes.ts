@@ -1,4 +1,5 @@
-import { listProjects, selectedProject, projectReadResponse, projectMission, workSource, insideProject } from "../domain/workspace/project-read.js";
+import { projectMission, workSource, insideProject } from "../domain/workspace/project-read.js";
+import { listProjectsFromContext, selectedProjectFromContext, projectReadResponse, type ProjectReadRouteContext } from "./project-read-http.js";
 // SCOPES VIEW (sealed plan d64d2f5c) — the store-direct read routes behind the scopes TUI.
 // GET /api/scopes?mission=X          -> mission slice summaries (cards/counts/locks)
 // GET /api/scopes/slice?mission=&slice= -> the full detail (intent/mini-reqs/contract+drops)
@@ -23,8 +24,8 @@ const realFs: ScopeFsDeps = {
   isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
 };
 
-function rootOf(c: Parameters<typeof selectedProject>[0] & { get: (key: "sliceIndexer") => unknown }): { root: string } | { error: Response } {
-  const selected = selectedProject(c);
+function rootOf(c: ProjectReadRouteContext & { get: (key: "sliceIndexer") => unknown }): { root: string } | { error: Response } {
+  const selected = selectedProjectFromContext(c);
   if (selected) return { root: selected.missionsRoot };
   const indexer = c.get("sliceIndexer") as SliceIndexer | undefined;
   if (!indexer) return { error: Response.json({ error: "slices_indexer_unavailable" }, { status: 503 }) };
@@ -34,13 +35,13 @@ function rootOf(c: Parameters<typeof selectedProject>[0] & { get: (key: "sliceIn
 
 export function scopesRoutes(): Hono {
   const app = new Hono();
-  app.get("/projects", c => { try { return c.json(listProjects(c)); } catch (err) { return projectReadResponse(err); } });
+  app.get("/projects", c => { try { return c.json(listProjectsFromContext(c)); } catch (err) { return projectReadResponse(err); } });
   app.onError(err => projectReadResponse(err));
 
   app.get("/", (c) => {
     const r = rootOf(c);
     if ("error" in r) return r.error;
-    const selected = selectedProject(c);
+    const selected = selectedProjectFromContext(c);
     const mission = c.req.query("mission");
     if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const wantDetail = c.req.query("detail") === "1";
@@ -93,13 +94,13 @@ export function scopesRoutes(): Hono {
         return missionFor(name);
       } catch (err) { return { mission: name, slices: [], error: (err as Error).message }; }
     });
-    return c.json({ missions, sources, readErrors, project: selected, sourceObservation: proofSourceObservation(c) });
+    return c.json({ missions, sources, readErrors, project: selected, sourceObservation: proofSourceObservation(c.get("proofSourceWatch")) });
   });
 
   app.get("/slice", (c) => {
     const r = rootOf(c);
     if ("error" in r) return r.error;
-    const selected = selectedProject(c);
+    const selected = selectedProjectFromContext(c);
     const mission = c.req.query("mission");
     if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const slice = c.req.query("slice");
@@ -113,7 +114,7 @@ export function scopesRoutes(): Hono {
   app.get("/narrative", (c) => {
     const r = rootOf(c);
     if ("error" in r) return r.error;
-    const selected = selectedProject(c);
+    const selected = selectedProjectFromContext(c);
     const mission = c.req.query("mission");
     if (selected && mission) projectMission(fileIoOf(c).reader, selected, mission);
     const slice = c.req.query("slice");

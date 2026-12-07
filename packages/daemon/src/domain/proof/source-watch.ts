@@ -34,8 +34,8 @@ export interface ProofSourceObservation {
 /** The cause on a "watching" claim the platform gives no evidence for. */
 export const UNVERIFIED_WATCH_CAUSE = "no kernel evidence of the watch on this platform: the file watcher's word only";
 
-export function proofSourceObservation(c: { get: (key: "proofSourceWatch") => ProofSourceWatch | undefined }): ProofSourceObservation {
-  return c.get("proofSourceWatch")?.observation() ?? { state: "unavailable", revision: "unverified" };
+export function proofSourceObservation(watch: ProofSourceWatch | undefined): ProofSourceObservation {
+  return watch?.observation() ?? { state: "unavailable", revision: "unverified" };
 }
 
 export interface SourceTreeWatch { close(): void }

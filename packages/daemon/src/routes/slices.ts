@@ -1,5 +1,6 @@
 import type { SliceIndex } from "../domain/slices/slice-indexes.js";
-import { selectedProject, projectMission, workSource, projectReadResponse } from "../domain/workspace/project-read.js";
+import { projectMission, workSource } from "../domain/workspace/project-read.js";
+import { selectedProjectFromContext, projectReadResponse } from "./project-read-http.js";
 // Slice Story View v0 — HTTP routes.
 //
 // Endpoints:
@@ -188,7 +189,7 @@ export function slicesRoutes(): Hono {
     let projector = deps.projector;
     const name = c.req.param("name");
     try {
-      const project = selectedProject(c);
+      const project = selectedProjectFromContext(c);
       if (project) {
         const mission = c.req.query("mission");
         if (!mission || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(name)) return c.json({ error: "exact_mission_and_slice_required" }, 400);

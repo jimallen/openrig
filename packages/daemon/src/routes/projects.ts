@@ -1,6 +1,6 @@
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
 import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
-import { selectedProject } from "../domain/workspace/project-read.js";
+import { selectedProjectFromContext } from "./project-read-http.js";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
@@ -106,7 +106,7 @@ export function projectsRoutes(): Hono {
     const occupant = occupants ? classifierOccupant(occupants, actor.session) : null;
     if (!occupants || !occupant) return c.json({ error: "occupant_unavailable", message: "A real running classifier occupant is required." }, 409);
     try {
-      const project = selectedProject(c);
+      const project = selectedProjectFromContext(c);
       if (!project) return c.json({ error: "project_required" }, 400);
       const streamStore = c.get("streamStore");
       if (!streamStore) return c.json({ error: "candidate_sources_unavailable", message: "stream store unavailable" }, 409);

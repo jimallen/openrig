@@ -1,30 +1,39 @@
 import * as path from "node:path";
 import { parse, YAMLParseError } from "yaml";
-import type { SettingsStore } from "../user-settings/settings-store.js";
+import type { SettingsReader } from "../user-settings/settings-store.js";
 import { NODE_FILE_PRECEDENCE } from "../scope/node-file.js";
-import { decodeUtf8, isFileIo, type FileReader } from "../files/files-ports.js";
+import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import { readProjectCatalog, selectCatalogProject, yamlObject, ProjectReadError, type CatalogReader } from "./project-catalog.js";
 
 /** What a project read needs from the file system: the catalog reads, plus a directory listing. */
 export type ProjectReader = CatalogReader & Pick<FileReader, "readDirectory">;
 
-/** The file system the request context carries (startup.ts builds it; server.ts puts it on every context). */
-function readerOf(c: Pick<ReadContext, "get">): ProjectReader {
-  const io = c.get("fileIo");
-  if (!isFileIo(io)) throw new ProjectReadError("source_unavailable", "the file system is not wired into this app (createApp needs fileIo)");
-  return io.reader;
+export interface ProjectReadDeps {
+  readonly reader?: ProjectReader;
+  readonly settingsStore: Pick<SettingsReader, "resolveOne"> | undefined;
+}
+
+export interface ProjectSelectionInput {
+  readonly projectId: string | undefined;
+  readonly expectedRoot?: string | undefined;
+}
+
+export interface ProjectReadRefusal {
+  readonly code: string;
+  readonly message: string;
+}
+
+function requireProjectReader(reader: ProjectReader | undefined): ProjectReader {
+  if (!reader) throw new ProjectReadError("source_unavailable", "the file system is not wired into this app (createApp needs fileIo)");
+  return reader;
 }
 
 export interface ProjectRead { id: string; root: string; name: string; sourcePath: string | null; missionsRoot: string; error?: string }
-type ReadContext = {
-  get: { (key: "fileIo"): unknown; (key: "settingsStore"): SettingsStore | undefined };
-  req: { query: (key: string) => string | undefined };
-};
-export function projectCatalogPaths(c: Pick<ReadContext, "get">) {
-  const store = c.get("settingsStore");
-  const workspace = store?.resolveOne("workspace.root").value;
+
+export function projectCatalogPaths(settingsStore: Pick<SettingsReader, "resolveOne"> | undefined): { workspace: string; catalog: string } {
+  const workspace = settingsStore?.resolveOne("workspace.root").value;
   if (typeof workspace !== "string" || !workspace) throw new ProjectReadError("workspace_root_missing", "Workspace root is not configured");
-  const configured = store?.resolveOne("workspace.catalog_path").value;
+  const configured = settingsStore?.resolveOne("workspace.catalog_path").value;
   return { workspace, catalog: typeof configured === "string" && configured ? configured : path.join(workspace, "workspace.yaml") };
 }
 export function insideProject(reader: ProjectReader, root: string, target: string): string {
@@ -84,9 +93,9 @@ function projectEntry(reader: ProjectReader, id: string, root: string): ProjectR
   } catch (err) { p.error = (err as Error).message; }
   return p;
 }
-export function listProjects(c: Pick<ReadContext, "get">): { catalogPath: string; projects: ProjectRead[] } {
-  const { workspace, catalog } = projectCatalogPaths(c);
-  const reader = readerOf(c);
+export function listProjects(deps: ProjectReadDeps): { catalogPath: string; projects: ProjectRead[] } {
+  const { workspace, catalog } = projectCatalogPaths(deps.settingsStore);
+  const reader = requireProjectReader(deps.reader);
   const entries = readProjectCatalog(reader, catalog);
   if (entries) return { catalogPath: catalog, projects: entries.map(e => projectEntry(reader, e.id, path.resolve(path.dirname(catalog), e.root))) };
   // Uncatalogued workspaces keep their existing single-project authority.
@@ -97,12 +106,12 @@ export function listProjects(c: Pick<ReadContext, "get">): { catalogPath: string
   const projectId = typeof rawId === "string" && rawId ? rawId : "workspace";
   return { catalogPath: catalog, projects: [projectEntry(reader, projectId, workspace)] };
 }
-function lookupProject(c: Pick<ReadContext, "get">, id: string): ProjectRead {
+function lookupProject(deps: ProjectReadDeps, id: string): ProjectRead {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) throw new ProjectReadError("invalid_project", "Invalid project ID");
-  const { catalog } = projectCatalogPaths(c);
-  const reader = readerOf(c);
+  const { catalog } = projectCatalogPaths(deps.settingsStore);
+  const reader = requireProjectReader(deps.reader);
   const selected = selectCatalogProject(reader, catalog, id);
-  const p = selected ? projectEntry(reader, selected.id, selected.root) : listProjects(c).projects.find(p => p.id === id);
+  const p = selected ? projectEntry(reader, selected.id, selected.root) : listProjects(deps).projects.find(p => p.id === id);
   if (!p) throw new ProjectReadError("project_not_found", `Project ${id} is unavailable`);
   return p;
 }
@@ -112,18 +121,22 @@ function usableProject(reader: ProjectReader, p: ProjectRead): ProjectRead {
   return p;
 }
 /** One catalog project by id, with the same resolution and checks as `?project=` selection. */
-export function projectById(c: Pick<ReadContext, "get">, id: string): ProjectRead {
-  return usableProject(readerOf(c), lookupProject(c, id));
+export function projectById(deps: ProjectReadDeps, id: string): ProjectRead {
+  const p = lookupProject(deps, id);
+  return usableProject(requireProjectReader(deps.reader), p);
 }
-export function selectedProject(c: ReadContext): ProjectRead | null {
-  const id = c.req.query("project");
+export function selectedProject(deps: ProjectReadDeps, selection: ProjectSelectionInput): ProjectRead | null {
+  const id = selection.projectId;
   if (id === undefined) return null;
-  const p = lookupProject(c, id);
-  if (c.req.query("projectRoot") && c.req.query("projectRoot") !== p.root) throw new ProjectReadError("project_changed", `Project ${id} root changed; choose it again`);
-  return usableProject(readerOf(c), p);
+  const p = lookupProject(deps, id);
+  if (selection.expectedRoot && selection.expectedRoot !== p.root) throw new ProjectReadError("project_changed", `Project ${id} root changed; choose it again`);
+  return usableProject(requireProjectReader(deps.reader), p);
 }
-export function projectReadResponse(err: unknown): Response {
-  return Response.json({ error: err instanceof ProjectReadError ? err.code : "project_source_unavailable", message: (err as Error).message }, { status: 409 });
+export function projectReadRefusal(err: unknown): ProjectReadRefusal {
+  return {
+    code: err instanceof ProjectReadError ? err.code : "project_source_unavailable",
+    message: err instanceof Error ? err.message : String(err),
+  };
 }
 export function projectMission(reader: ProjectReader, p: ProjectRead, mission: string): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(mission)) throw new ProjectReadError("invalid_mission", "Invalid mission directory");

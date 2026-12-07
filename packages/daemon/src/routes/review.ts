@@ -107,7 +107,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
     if (missions.length > 1) return c.json({ error: "slice_name_ambiguous", name, missions }, 409);
     const composed = gatherer.composeSlice(name, mission);
     if (!composed) return c.json({ error: "slice_not_found", name }, 404);
-    return c.json({ ...composed, sourceObservation: proofSourceObservation(c) });
+    return c.json({ ...composed, sourceObservation: proofSourceObservation(c.get("proofSourceWatch")) });
   });
 
   app.get("/mission/:name", (c) => {
@@ -115,7 +115,7 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
     const composed = gatherer.composeMission(c.req.param("name"));
     if (!composed) return c.json({ error: "mission_not_found", name: c.req.param("name") }, 404);
-    return c.json({ ...composed, sourceObservation: proofSourceObservation(c) });
+    return c.json({ ...composed, sourceObservation: proofSourceObservation(c.get("proofSourceWatch")) });
   });
 
   // FR-6 — the ONE synchronous compose-and-freeze endpoint (the P1/P2

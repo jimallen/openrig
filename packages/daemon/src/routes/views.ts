@@ -1,5 +1,6 @@
 import { jsonBody } from "./json-body.js";
-import { selectedProject, projectMission, projectReadResponse } from "../domain/workspace/project-read.js";
+import { projectMission } from "../domain/workspace/project-read.js";
+import { selectedProjectFromContext, projectReadResponse } from "./project-read-http.js";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
@@ -128,7 +129,7 @@ export function viewsRoutes(): Hono {
     try {
       let project;
       try {
-        project = viewName === "execution" ? selectedProject(c) : null;
+        project = viewName === "execution" ? selectedProjectFromContext(c) : null;
         if (project && mission) projectMission(fileIoOf(c).reader, project, mission);
       } catch (err) { return projectReadResponse(err); }
       const result = await getProjector(c).show(viewName, { rig, limit, mission, project });

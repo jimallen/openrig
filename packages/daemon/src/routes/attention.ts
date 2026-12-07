@@ -5,7 +5,8 @@ import * as path from "node:path";
 import type { AttentionRead, AttentionItem } from "../attention-surface.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import type { HealthSourceCoverage } from "../domain/health/health-detectors.js";
-import { listProjects, insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
+import { insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
+import { listProjectsFromContext } from "./project-read-http.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
@@ -29,7 +30,7 @@ export function attentionRoutes(): Hono {
     const unavailable = (source: string, error: unknown) => result.sources.push({ source, state: "unavailable", detail: error instanceof Error ? error.message : String(error) });
     let projects: ProjectRead[] = [];
     try {
-      projects = listProjects(c).projects;
+      projects = listProjectsFromContext(c).projects;
       result.sources.push({ source: "project catalog", state: "available", detail: "Exact catalog identities; unscoped requests remain instance facts." });
     } catch (e) { unavailable("project catalog", e); }
     const queue = c.get("queueRepo");

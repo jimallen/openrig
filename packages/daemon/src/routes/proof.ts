@@ -6,7 +6,8 @@ import type { EventBus } from "../domain/event-bus.js";
 import { JudgmentError, evidenceAt, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
-import { projectById } from "../domain/workspace/project-read.js";
+import { projectByIdFromContext } from "./project-read-http.js";
+import type { ProjectRead } from "../domain/workspace/project-read.js";
 import { ProjectReadError } from "../domain/workspace/project-catalog.js";
 
 // #132 — `<project-id>:<scope>` names a scope inside one workspace-catalog project. Project ids share the
@@ -44,7 +45,7 @@ export function proofRoutes(): Hono {
     : e;
   /** A catalog project by id, or null when the catalog has no such project (other catalog failures still throw). */
   const catalogued = (c: Parameters<typeof indexer>[0], id: string) => {
-    try { return projectById(c, id); }
+    try { return projectByIdFromContext(c, id); }
     catch (e) { if (e instanceof ProjectReadError && (e.code === "project_not_found" || e.code === "invalid_project")) return null; throw catalogError(e); }
   };
   const workspaceRoot = (c: Parameters<typeof indexer>[0]) => {
@@ -67,8 +68,8 @@ export function proofRoutes(): Hono {
     if (id === undefined) { const owner = indexer(c); return { root: owner.slicesRoot, evidenceRoot: path.dirname(owner.slicesRoot), scope, owner, project: null }; }
     // Evidence is prepared against the project root (where project.yaml lives), the same root recordJudgment derives,
     // so prepared references still match at judgment time under a nested authored missions.root.
-    let p: ReturnType<typeof projectById>;
-    try { p = projectById(c, id); }
+    let p: ProjectRead;
+    try { p = projectByIdFromContext(c, id); }
     catch (e) { throw catalogError(e); }
     // A judgment carries the root its prepared read resolved: if the catalog now maps the id elsewhere, refuse
     // rather than record against a different project.
@@ -78,7 +79,7 @@ export function proofRoutes(): Hono {
   // Catalog-project reads have no source watcher (it observes the daemon's selected workspace only), so their
   // freshness is reported as unverified rather than borrowing the selected workspace's state.
   const observation = (c: Parameters<typeof indexer>[0], project: { id: string; root: string } | null) =>
-    project ? { state: "unavailable" as const, revision: "unverified" } : proofSourceObservation(c);
+    project ? { state: "unavailable" as const, revision: "unverified" } : proofSourceObservation(c.get("proofSourceWatch"));
   app.get("/", c => {
     const { root, evidenceRoot, scope, project } = target(c, c.req.query("scope"), c.req.query("project"), c.req.query("projectRoot"));
     const common = { sourceObservation: observation(c, project), ...(project ? { project } : {}) };
