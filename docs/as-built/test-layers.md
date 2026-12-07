@@ -7,13 +7,15 @@ applies-when: |
   request, what each check actually proves, and what CI will run for you. Also
   read it before claiming a stub-agent scenario covers a behaviour.
 siblings: [arteries.md, README.md, codemap.md]
-last-verified-against-source: e8f0ab340db773392ec8be75b072d1c0f3068a50
-last-updated: 2026-10-08
+last-verified-against-source: 40f9ab939e621d075f69edc98f543765327fa5f4
+last-updated: 2026-12-07
 ---
 
 # Test layers: what to run before you push, and what each layer proves
 
 > **This page is a map, not the territory.** It was checked against source at `e8f0ab34`
+> (with merge-gate, typecheck, ESLint, and repo-check sections updated against `40f9ab93`
+> after `workspaces-uhju` landed on `release-7` at `5ff7527b`)
 > and it will drift. It is also incomplete on purpose. Before you rely on a command or a
 > claim here, read the script it names or run it. If a behaviour is missing from this page
 > (or from [arteries.md](arteries.md)), that tells you nothing about whether a change to it
@@ -37,9 +39,9 @@ to `main`. In the PR description, say which layers you ran and which you could n
 
 | Layer | Command | What it proves | What it cannot prove | When to run it |
 |---|---|---|---|---|
-| Typecheck and lint | `npm run lint` | Builds the daemon, then `tsc --noEmit` passes for daemon, ui, cli and tui and their test projects, then ESLint (`npm run lint:eslint`: its groups in parallel within `LINT_ESLINT_MEMORY_GB`, default 12; about 75 s, or about 1 s when the whole input is unchanged since the last run in this worktree) finds nothing beyond the debt recorded in `eslint-suppressions.json`, and no count in that record rises above the record at the merge base with the integration branch | Any runtime behaviour. Formatting. | Every change |
+| Typecheck and lint | `npm run lint` | Builds the daemon once (`typecheck:prep`, skipped when `OPENRIG_SKIP_DAEMON_BUILD=1`), then `scripts/run-typechecks.mjs` runs all 8 independent `tsc --noEmit` projects (daemon, ui, cli, tui and their test projects) in parallel with buffered deterministic output and fail-closed exit codes, then `scripts/lint-eslint.mjs` runs ESLint groups in parallel within `LINT_ESLINT_MEMORY_GB` (default 12 GB — 1 `daemon-test` shard on 12 GB laptops; auto-shards `daemon-test` into 3 deterministic shards when `LINT_ESLINT_MEMORY_GB >= 18`, e.g. 24 GB on merge-gate hosts with `--workers >= 4`, cutting cold ESLint from ~92 s to ~46 s, or ~1 s cached) and ensures nothing exceeds `eslint-suppressions.json` or rises above the merge base | Any runtime behaviour. Formatting. | Every change |
 | Build | `npm run build` | All four workspaces compile (the UI also runs `vite build`) | That the *published* package is complete (see Packaging) | Every change |
-| Repo checks | `npm run test:repo` | Builds the daemon, then runs `node --test --test-concurrency=1 scripts/*.test.mjs`, `scripts/check-first-run-references.mjs`, `scripts/check-docs-guard.mjs`, `mirror-skills --check` and `generate-context-packs --check` | Package behaviour | Every change. It matters most when you touch `scripts/`, `docs/` or skills. |
+| Repo checks | `npm run test:repo` | Runs `scripts/run-test-repo.mjs`: builds the daemon (skipped when `OPENRIG_SKIP_DAEMON_BUILD=1`), runs hermetic `scripts/*.test.mjs` in parallel (keeping packaging/mutation script tests serial), then runs the 4 read-only guards (`check-first-run-references.mjs`, `check-docs-guard.mjs`, `mirror-skills --check`, `generate-context-packs --check`) in parallel with deterministic buffered output and fail-closed exits | Package behaviour | Every change. It matters most when you touch `scripts/`, `docs/` or skills. |
 | Package suites | `npm run test:workspaces`. One package: `npm run test -w packages/cli`. One file, from the repo root: `npx vitest run packages/cli/test/<file>.test.ts` | Vitest unit and integration tests for daemon, cli, tui and ui. Some of them start real scenario daemons, tmux sessions and stub runners. | The installed package. Real Claude Code or Codex. CI's sandbox conditions (see CI). | Every change (`npm test` covers it) |
 | Web UI suite | `npm run test:ui` (also part of `npm test`) | jsdom unit tests for `packages/ui` | Real browser rendering | When you touch `packages/ui`, or a daemon API the UI reads. Upstream keeps it out of `npm test` because its pull-request CI runs it; this fork merges and releases without that CI, so `npm test` runs it (workspaces-o9o.107). |
 | UI accessibility gate | `CHROME_BIN=<chrome> npm run twin:a11y -w packages/ui -- --out <dir> --check` (about 15 min) | axe-core's default rules on every twin surface in light and dark, in real headless Chrome, against `packages/ui/test/a11y-baseline.json`: exit 0 pass, 1 a violation not in the baseline or an entry no longer violated, 2 the run could not judge. See [the twin README](../../packages/ui/twin/README.md). | Routes and dialogs the twin cannot reach (listed in the report). States after interaction other than the scripted dialogs. Rules axe leaves off by default. | Before merging a change to `packages/ui`. Not part of `npm test`; the gate's own logic is (`test/a11y-baseline.test.ts`). |
@@ -164,7 +166,7 @@ cheapest first, and each tier refuses to start until every tier below it has pas
 | Tier | What runs | What it proves | Typical time |
 |---|---|---|---|
 | 0, diff hygiene | `git diff --check`, then a scan of every line the diff adds | No whitespace errors (reported by file, line and kind; the offending line is never printed, since it can hold a credential). No unconditional skip, todo, `.only`, `.fails` or `x`-prefixed test, no skip whose condition is a constant (`skipIf(true)`, `runIf(false)`), no lint or type suppression, no loosened `tsconfig` strictness (code files), and no credential-shaped literal (any file; the scan reports where, never the value). Other conditional skips such as `skipIf(isWindows)` pass here; the never-skip reporter checks them. | seconds |
-| 1, build, types and lint | `npm run lint` | The daemon builds, `tsc --noEmit` is clean for every package and test project, and ESLint adds no finding to `eslint-suppressions.json` | about 2.5 min, or about 80 s re-run on an unchanged tree (the type checks, about 77 s, are not cached) |
+| 1, build, types and lint | `npm run lint` | The daemon builds once, `scripts/run-typechecks.mjs` checks all 8 `tsc --noEmit` projects in parallel, and ESLint adds no finding to `eslint-suppressions.json` | about 1.2–2 min cold (about 26 s typechecks + 46–92 s ESLint depending on `LINT_ESLINT_MEMORY_GB`), or ~27 s re-run on an unchanged tree |
 | 2, reach | `npm run test:repo`, then for each of daemon, cli, tui and ui, `vitest run --maxWorkers=4` (under `nice`) on the files the diff reaches | The repo checks pass, and every test that imports, names or is itself a changed file passes | seconds up to about half the suite |
 | 3, full suite | the command after `--`, `npm test` by default | Everything `npm test` proves | the full suite |
 
@@ -219,6 +221,32 @@ tree or a missing receipt), 64 usage, 3 the script itself errored.
 **`npm run gate` is not tiered.** It runs tier 1 and tier 3 together (lint and `npm test`), always both, without
 stopping at the first failure, under its own machine-wide lock. It is unchanged; use it when you want its receipt.
 It does not hold or check the receipts above.
+
+## Merge-gate and lint efficiency patterns
+
+These rules govern `scripts/run-merge-gate.sh`, `scripts/run-typechecks.mjs`, `scripts/lint-eslint.mjs`, and
+`scripts/run-test-repo.mjs` (and apply to any downstream rig repository's merge gate and lint scripts):
+
+1. **Build once per merge gate (no duplicate prep builds).** A merge gate that already ran `npm run build` sets
+   `OPENRIG_SKIP_DAEMON_BUILD=1` for its downstream `npm run lint` and `npm run test:repo` steps so shared packages are
+   not rebuilt three times per gate. Standalone `npm run lint` and `npm run test:repo` keep building the daemon by
+   default so single-command developer invocations stay self-contained.
+2. **Parallel independent read-only checks with deterministic output and fail-closed exits.** Independent `tsc --noEmit`
+   projects, read-only linters, hermetic script tests, and repo guards run concurrently up to the configured worker
+   budget. Each worker buffers its stdout/stderr and prints in a fixed deterministic order so finding diffs stay
+   byte-identical, and the runner aggregates the worst non-zero exit code (failing closed if any child rejects or exits
+   non-zero). Tests that mutate shared packaging artifacts or spawn package installs stay serial.
+3. **Memory-cap-aware sharding of oversized lint groups.** Splitting a large single-threaded lint group (such as
+   `daemon-test`) speeds up cold runs only when the memory cap can hold the extra worker alongside the other groups.
+   Measured on the same commit: 1 shard at 12 GB took ~92.5 s; 2 shards at 12 GB starved sibling groups and took
+   ~88.6 s (almost no gain); 3 shards at 24 GB (`LINT_ESLINT_MEMORY_GB >= 18`) cut cold ESLint to ~46.1 s (~2.0x
+   faster). `scripts/lint-eslint.mjs` therefore keeps 1 `daemon-test` shard under the default 12 GB cap (and under
+   `--prune`) and auto-shards to 3 deterministic shards when `LINT_ESLINT_MEMORY_GB >= 18` (auto-selected by
+   `scripts/run-merge-gate.sh` when `--workers >= 4`).
+4. **Keep seats lean alongside fast gates.** Fast verification gates are wasted if every seat burns context on bloated
+   startup prompts. Keep exactly one culture block per seat, remove legacy dual-workspace instruction files (`CLAUDE.md`
+   and `AGENTS.md` duplicating each other in the same seat), and scope plugin skills per role with `uses.plugin_skills`
+   instead of projecting every skill to every seat.
 
 ## Stub-agent scenarios
 

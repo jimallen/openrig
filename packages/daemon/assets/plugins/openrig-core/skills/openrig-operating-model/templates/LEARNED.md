@@ -7,7 +7,9 @@ status: UNSEEDED  # the first real occupant replaces this line with: seeded-by-s
 ---
 # LEARNED — <instance coords>
 <!-- Size is soft guidance: keep the file as small as honestly covers the job.
-     Before handover or clear, distill LESSONS into HOW I WORK and retain needed context. -->
+     Before handover or clear, distill LESSONS into HOW I WORK and retain needed context.
+     Seat-leanness check: one culture block, no legacy dual-workspace instruction files
+     (CLAUDE.md + AGENTS.md duplicating each other), and per-role uses.plugin_skills. -->
 
 ## MY JOB HERE
 <!-- This instance's actual function, in operational terms. If you cannot write

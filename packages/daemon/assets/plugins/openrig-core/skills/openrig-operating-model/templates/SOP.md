@@ -17,7 +17,8 @@ status: UNSEEDED
 
 ## DEFAULT PRACTICES
 <!-- each with its reason attached -->
-- 
+- Keep seat context lean (one culture block, no duplicate dual-workspace instruction files, per-role `uses.plugin_skills`) — every extra startup token compounds on every turn and compaction.
+- Build once per merge gate; run independent read-only typechecks, linters, and guards in parallel with deterministic buffered output and fail-closed exits; shard large lint groups only when the memory cap supports the extra workers (e.g. 1 shard at 12 GB vs 3 shards at >= 18–24 GB) — cuts gate wall time without weakening coverage or starving sibling workers.
 
 ## BOUNDARIES
 <!-- what this kind never does; where its authority ends -->

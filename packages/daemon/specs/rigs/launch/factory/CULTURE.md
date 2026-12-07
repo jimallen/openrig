@@ -22,7 +22,12 @@ select a pre-edit, QA, guard, review or lock gate.
 
 Load only addressed context and skills relevant to the assignment, expanding the
 investigation when evidence requires it. Do not preload unrelated doctrine or
-turn an idle review seat into a milestone scanner.
+turn an idle review seat into a milestone scanner. Keep seats lean (one culture
+block, no duplicate dual-workspace instruction files, per-role `uses.plugin_skills`)
+and keep verification gates fast without dropping coverage (build once per gate,
+run independent read-only typechecks/linters in parallel with deterministic
+fail-closed output, and shard large lint groups only when the host memory cap
+supports the extra workers).
 
 ## Design workflow
 

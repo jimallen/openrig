@@ -386,6 +386,40 @@ are what survived. Attach distillation to a **trigger**: distil at deposit bound
 already required and the author still remembers why each line exists; refocus merely *notices*
 when the log has outgrown the distilled part.
 
+## 8b. Seat leanness and verification-gate efficiency
+
+Attention and machine throughput are shared budgets across every seat in a rig. Apply these checks
+whenever you stand up a rig, tune a merge gate, or audit seat health:
+
+### Seat leanness checks
+
+- **One culture block per seat.** Verify each seat's projected instruction file (`CLAUDE.md` or
+  `AGENTS.md`) carries exactly one rig culture block — never stacked or duplicated blocks across
+  handovers or projection refreshes.
+- **No legacy dual-workspace instruction files.** Keep one canonical instruction file for the
+  seat's active runtime; do not leave stale `CLAUDE.md` and `AGENTS.md` duplicates in the same
+  seat workspace competing for context.
+- **Per-role `uses.plugin_skills`.** Declare only the plugin skills each role actually uses in its
+  agent/role spec (`uses.plugin_skills`) rather than projecting every skill to every seat.
+- **Constitutional `CULTURE.md`, not a runbook dump.** Rig `CULTURE.md` carries shared values and
+  invariants; role-specific operational runbooks belong in that role's SOP or `LEARNED.md`.
+
+### Verification-gate efficiency
+
+- **Build once per merge gate.** Build shared artifacts once at the start of a merge gate and pass
+  an explicit skip-rebuild signal (such as `OPENRIG_SKIP_DAEMON_BUILD=1`) to downstream lint and
+  repo-check steps instead of repeating prep builds. Keep standalone `lint` / `test:repo` runs
+  self-contained when invoked directly.
+- **Run independent read-only checks in parallel with deterministic output and fail-closed exits.**
+  Independent `tsc --noEmit` projects, read-only linters, hermetic script tests, and repo guards
+  run concurrently, buffer output per task and flush in a fixed deterministic order (so finding
+  reports stay byte-identical), and fail closed on any non-zero exit or rejected child. Keep
+  shared-artifact or packaging-mutation tests serial.
+- **Memory-cap-aware sharding of large lint groups.** Do not blindly split a large single-threaded
+  lint group when memory is tight: under a 12 GB cap, adding shards starves sibling groups and
+  yields near-zero speedup, whereas raising the cap to >= 18–24 GB on multi-core hosts allows
+  deterministic 3-way sharding (~2x faster cold lint) without swapping or OOM.
+
 ## 9. Standing the structure up
 
 `scripts/scaffold.sh` creates any missing chain files from `templates/` and
