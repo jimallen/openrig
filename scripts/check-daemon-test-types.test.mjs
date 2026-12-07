@@ -302,9 +302,12 @@ test("repo baseline covers all 4 packages (cli, daemon, tui, ui) with repo-relat
   assert.ok(Object.keys(sources).length >= trackedTs.length, "live scan must cover at least every tracked TS file under packages/");
   const { current, regressions } = evaluatePackageCastEscapes(root, baseline);
   assert.deepEqual(regressions, []);
+  for (const key of Object.keys(current)) {
+    assert.ok(key in sources, `expected counted file ${key} to come from live scan`);
+  }
   for (const prefix of ["packages/cli/", "packages/daemon/", "packages/tui/", "packages/ui/"]) {
     assert.ok(
-      Object.keys(current).some((k) => k.startsWith(prefix)),
+      Object.keys(sources).some((k) => k.startsWith(prefix)),
       `expected live scan to cover ${prefix}`,
     );
   }
