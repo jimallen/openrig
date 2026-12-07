@@ -524,6 +524,30 @@ export type CompactQueueItem = Omit<QueueItem, (typeof COMPACT_ELIDED_FIELDS)[nu
 type FindOverdueOptions = { now?: string; rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
 type FindUndeliveredOptions = { rig?: string; limit?: number; compact?: boolean; damage?: "refuse" | "mark" };
 
+const ISO_OFFSET_INSTANT = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?[+-](\d{2}):(\d{2})$/;
+
+/** Legacy closure-overdue dedupe normalizes canonical ISO, no-ms ISO, SQLite UTC, and valid ISO-8601 UTC-offset spellings
+ *  to canonical UTC Instant (matching SQLite julianday parity on offset claim times while leaving empty/unparseable null). */
+function legacyClaimSinceInstant(text: string): Instant | null {
+  const stored = storedInstantOf(text);
+  if (stored !== null) return stored;
+  const match = ISO_OFFSET_INSTANT.exec(text);
+  if (!match) return null;
+  const y = Number(match[1]);
+  const mo = Number(match[2]);
+  const d = Number(match[3]);
+  const h = Number(match[4]);
+  const mi = Number(match[5]);
+  const s = Number(match[6]);
+  const oh = Number(match[7]);
+  const om = Number(match[8]);
+  const calendar = new Date(Date.UTC(y, mo - 1, d));
+  if (calendar.getUTCFullYear() !== y || calendar.getUTCMonth() !== mo - 1 || calendar.getUTCDate() !== d) return null;
+  if (h > 23 || mi > 59 || s > 59 || oh > 23 || om > 59) return null;
+  const ms = Date.parse(text);
+  return Number.isFinite(ms) ? instantOf(new Date(ms)) : null;
+}
+
 /** A stored closure deadline at or before `cutoffMs`, as its moment in ms; null when it is later or unreadable, so it is never judged overdue (workspaces-8vpk S1, S2). */
 function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffMs: number): number | null {
   const due = storedInstantMs(closureRequiredAt);
@@ -3561,7 +3585,7 @@ export class QueueRepository {
     } else {
       // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
       if (!this.isConnectionSharedBy(this.transitionLog)) throw new Error("legacy closure overdue history must use the same database connection");
-      const sinceInstant = storedInstantOf(claimSince);
+      const sinceInstant = legacyClaimSinceInstant(claimSince);
       if (sinceInstant !== null && this.transitionLog.hasLegacyClosureOverdue(qitemId, sinceInstant)) return null;
     }
     const txn = this.transaction(() => {
