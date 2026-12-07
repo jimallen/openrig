@@ -11,7 +11,7 @@
 // It runs lsof and ps from the system directories (SYSTEM_PATH, never the daemon's own PATH, which on stu may lack /usr/sbin), with LC_ALL=C. It
 // reads names only, never a descriptor's contents; it terminates only its own timed-out probes, never surveyed processes.
 import { execFile } from "node:child_process";
-import type { ProcessCwds } from "../domain/worktree-sweep.js";
+import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
 import { classifyUnreadableCwdProcess, parsePsProcessTable } from "../domain/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
@@ -75,7 +75,7 @@ export const nodeLsofCwdsIo = (openrigRootPids?: LsofCwdsIo["openrigRootPids"]):
   run: systemCommandRunner(),
   openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
   ownProbePids: () => new Set(activeDarwinProbePids),
-  details: processDetails,
+  details: () => processDetails({ trackedProbePids: activeDarwinProbePids }),
 });
 
 /** One process's cwd as lsof printed it. */
@@ -187,7 +187,14 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
       }
     }
     if (!io.details) return { ok: true, cwds: [...cwds.values()] };
-    const details = await io.details();
+    // workspaces-zuo4: display details are optional metadata; a details() failure must keep the
+    // verified cwd table and mark only the detail fields unknown (never discard verified cwds).
+    let details: Map<number, Omit<WorktreeProcess, "cwd">>;
+    try {
+      details = await io.details();
+    } catch {
+      details = new Map();
+    }
     const processes = [...cwds].flatMap(([pid, cwd]) => {
       const detail = details.get(Number(pid)) ?? { pid: Number(pid), ppid: -1, startedAt: "unavailable", command: "unavailable" };
       return [{ ...detail, cwd }];

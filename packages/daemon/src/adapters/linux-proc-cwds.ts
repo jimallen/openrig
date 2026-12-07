@@ -45,7 +45,17 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<
       return { ok: false, reason: `/proc could not be listed: ${err instanceof Error ? err.message : String(err)}` };
     }
     const cwds: string[] = [];
-    const details = io.details ? await io.details() : new Map<number, Omit<WorktreeProcess, "cwd">>();
+    // workspaces-zuo4: display details are optional metadata; a details() failure keeps verified cwds.
+    let details: Map<number, Omit<WorktreeProcess, "cwd">>;
+    if (io.details) {
+      try {
+        details = await io.details();
+      } catch {
+        details = new Map();
+      }
+    } else {
+      details = new Map();
+    }
     const processes: WorktreeProcess[] = [];
     const failures: string[] = [];
     const ancestryCache = new Map<number, ProcessAncestryNode | null>();
