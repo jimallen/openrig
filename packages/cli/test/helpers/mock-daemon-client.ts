@@ -1,17 +1,21 @@
 // Typed seam for hand-rolled DaemonClient test doubles. A test that needs only `get` / `post` (or a
 // handful of verbs) builds that subset and hands it to a command's `clientFactory`; the command
-// only calls the verbs the test stubbed. DaemonClient's verbs are generic (`get<T>` returns
-// `Promise<DaemonResponse<T>>`), so a stub returning `{ status, data: unknown }` is not assignable
-// to the real signature, and the subset cannot be checked against Partial<DaemonClient>. What the
-// type does check is that every stubbed key is a real DaemonClient member, so a typo or a verb
-// renamed in src fails to compile here instead of silently stubbing nothing.
+// only calls the verbs the test stubbed. Unstubbed verbs throw TypeError("client.<verb> is not a
+// function") rather than hitting the network, and every stub return value is validated at runtime
+// before crossing the DaemonResponse boundary.
 import {
   DaemonClient,
   type DaemonResponse,
   type HomeFetch,
 } from "../../src/client.js";
 
-export type KnownClientMembers<T> = { [K in keyof T]: K extends keyof DaemonClient ? T[K] : never };
+export type KnownClientMembers<T> = {
+  [K in keyof T]: K extends "homeFetch"
+    ? DaemonClient["homeFetch"]
+    : K extends keyof DaemonClient
+      ? T[K]
+      : never;
+};
 
 type MethodStub = (...args: unknown[]) => unknown;
 
@@ -19,13 +23,44 @@ function isMethodStub(value: unknown): value is MethodStub {
   return typeof value === "function";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseStubResponse(verb: string, raw: unknown): { status: number; data: unknown } {
+  if (!isRecord(raw) || typeof raw["status"] !== "number" || !Number.isInteger(raw["status"]) || raw["status"] < 200 || raw["status"] > 599 || !("data" in raw)) {
+    throw new TypeError(`StubDaemonClient.${verb} expected { status: 200..599, data: unknown }`);
+  }
+  return { status: raw["status"], data: raw["data"] };
+}
+
+function parseTextResponse(verb: string, raw: unknown): DaemonResponse<string> {
+  const parsed = parseStubResponse(verb, raw);
+  if (typeof parsed.data !== "string") {
+    throw new TypeError(`StubDaemonClient.${verb} expected { status: 200..599, data: string }`);
+  }
+  return { status: parsed.status, data: parsed.data };
+}
+
+function responseForStub(status: number, data: unknown): Response {
+  if (status === 204 || status === 205 || status === 304) {
+    return new Response(null, { status });
+  }
+  return new Response(JSON.stringify(data === undefined ? null : data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 class StubDaemonClient extends DaemonClient {
   private readonly methods = new Map<string, MethodStub>();
+  private readonly homeFetchStub: DaemonClient["homeFetch"] | undefined;
 
-  constructor(stubs: object) {
+  constructor(stubs: object, homeFetchStub?: DaemonClient["homeFetch"]) {
     const entries = new Map<string, unknown>(Object.entries(stubs));
-    const baseUrl = typeof entries.get("baseUrl") === "string"
-      ? (entries.get("baseUrl") as string)
+    const rawBaseUrl = entries.get("baseUrl");
+    const baseUrl = typeof rawBaseUrl === "string"
+      ? rawBaseUrl
       : "http://stub-daemon-client.invalid";
     super(baseUrl, {
       fetchImpl: () => Promise.reject(new Error("StubDaemonClient: unstubbed network fetch")),
@@ -34,54 +69,73 @@ class StubDaemonClient extends DaemonClient {
     if (typeof originSelfHostId === "string") this.originSelfHostId = originSelfHostId;
     const remoteTarget = entries.get("remoteTarget");
     if (typeof remoteTarget === "boolean") this.remoteTarget = remoteTarget;
+    this.homeFetchStub = homeFetchStub;
     for (const [key, value] of entries) {
       if (isMethodStub(value)) this.methods.set(key, value);
     }
   }
 
-  private invoke(name: string, args: unknown[]): unknown {
+  private lookup(name: string): MethodStub {
     const fn = this.methods.get(name);
     if (!fn) throw new TypeError(`client.${name} is not a function`);
-    return fn(...args);
+    return fn;
+  }
+
+  private async invokeJson<T>(name: string, args: unknown[]): Promise<DaemonResponse<T>> {
+    const fn = this.lookup(name);
+    const raw = await fn(...args);
+    const { status, data } = parseStubResponse(name, raw);
+    // Deliver validated JSON through a real DaemonClient wire boundary so no `as` cast exists here.
+    const wire = new DaemonClient("http://stub-daemon-client.invalid", {
+      redirectPolicy: null,
+      fetchImpl: () => Promise.resolve(responseForStub(status, data)),
+    });
+    wire.originSelfHostId = "stub";
+    wire.remoteTarget = true;
+    return wire.get<T>("/stub");
   }
 
   override homeFetch(): HomeFetch {
-    return this.invoke("homeFetch", []) as HomeFetch;
+    if (!this.homeFetchStub) throw new TypeError("client.homeFetch is not a function");
+    return this.homeFetchStub();
   }
 
-  override get<T = unknown>(...args: Parameters<DaemonClient["get"]>): Promise<DaemonResponse<T>> {
-    return this.invoke("get", args) as Promise<DaemonResponse<T>>;
+  override async get<T = unknown>(...args: Parameters<DaemonClient["get"]>): Promise<DaemonResponse<T>> {
+    return this.invokeJson<T>("get", args);
   }
 
-  override getText(...args: Parameters<DaemonClient["getText"]>): Promise<DaemonResponse<string>> {
-    return this.invoke("getText", args) as Promise<DaemonResponse<string>>;
+  override async getText(...args: Parameters<DaemonClient["getText"]>): Promise<DaemonResponse<string>> {
+    const fn = this.lookup("getText");
+    return parseTextResponse("getText", await fn(...args));
   }
 
-  override post<T = unknown>(...args: Parameters<DaemonClient["post"]>): Promise<DaemonResponse<T>> {
-    return this.invoke("post", args) as Promise<DaemonResponse<T>>;
+  override async post<T = unknown>(...args: Parameters<DaemonClient["post"]>): Promise<DaemonResponse<T>> {
+    return this.invokeJson<T>("post", args);
   }
 
-  override postText<T = unknown>(...args: Parameters<DaemonClient["postText"]>): Promise<DaemonResponse<T>> {
-    return this.invoke("postText", args) as Promise<DaemonResponse<T>>;
+  override async postText<T = unknown>(...args: Parameters<DaemonClient["postText"]>): Promise<DaemonResponse<T>> {
+    return this.invokeJson<T>("postText", args);
   }
 
-  override postExpectText(...args: Parameters<DaemonClient["postExpectText"]>): Promise<DaemonResponse<string>> {
-    return this.invoke("postExpectText", args) as Promise<DaemonResponse<string>>;
+  override async postExpectText(...args: Parameters<DaemonClient["postExpectText"]>): Promise<DaemonResponse<string>> {
+    const fn = this.lookup("postExpectText");
+    return parseTextResponse("postExpectText", await fn(...args));
   }
 
-  override delete<T = unknown>(...args: Parameters<DaemonClient["delete"]>): Promise<DaemonResponse<T>> {
-    return this.invoke("delete", args) as Promise<DaemonResponse<T>>;
+  override async delete<T = unknown>(...args: Parameters<DaemonClient["delete"]>): Promise<DaemonResponse<T>> {
+    return this.invokeJson<T>("delete", args);
   }
 
-  override put<T = unknown>(...args: Parameters<DaemonClient["put"]>): Promise<DaemonResponse<T>> {
-    return this.invoke("put", args) as Promise<DaemonResponse<T>>;
+  override async put<T = unknown>(...args: Parameters<DaemonClient["put"]>): Promise<DaemonResponse<T>> {
+    return this.invokeJson<T>("put", args);
   }
 }
 
 export type { DaemonResponse, HomeFetch };
 
 /** View a stubbed subset of DaemonClient as the full client the command under test expects. */
-export function asDaemonClient<T extends object>(stubs: T & KnownClientMembers<T>): DaemonClient {
-  // Unstubbed verbs throw TypeError("client.<verb> is not a function") rather than hitting the network.
-  return new StubDaemonClient(stubs);
+export function asDaemonClient<T extends object>(
+  stubs: T & KnownClientMembers<T> & { homeFetch?: DaemonClient["homeFetch"] },
+): DaemonClient {
+  return new StubDaemonClient(stubs, stubs.homeFetch);
 }

@@ -420,16 +420,47 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   }
 
   type SpecPods = Parameters<typeof topologyFromRigSpec>[0]["pods"];
-  let spec: { name?: unknown; pods?: SpecPods };
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const parseDoctorSpec = (rawSpec: unknown): { rigName: string; pods: SpecPods } | null => {
+    if (!isRecord(rawSpec)) return null;
+    const nameValue = rawSpec["name"];
+    const rawPods = rawSpec["pods"];
+    if (typeof nameValue !== "string" || !nameValue || !Array.isArray(rawPods)) return null;
+    const pods: SpecPods = [];
+    for (const rawPod of rawPods) {
+      if (!isRecord(rawPod)) return null;
+      const podId = rawPod["id"];
+      if (typeof podId !== "string" || podId.trim() === "") return null;
+      const rawMembers = rawPod["members"];
+      if (rawMembers !== undefined && !Array.isArray(rawMembers)) return null;
+      const members: SpecPods[number]["members"] = [];
+      for (const rawMember of rawMembers ?? []) {
+        if (!isRecord(rawMember)) return null;
+        const memberId = rawMember["id"];
+        if (typeof memberId !== "string" || memberId.trim() === "") return null;
+        members.push({ id: memberId, agentRef: "", profile: "", runtime: "", cwd: "" });
+      }
+      pods.push({
+        id: podId,
+        label: typeof rawPod["label"] === "string" ? rawPod["label"] : "",
+        members,
+        edges: [],
+      });
+    }
+    return { rigName: nameValue, pods };
+  };
+  let rawSpec: unknown;
   try {
-    spec = parseYaml(raw) as { name?: unknown; pods?: SpecPods };
+    rawSpec = parseYaml(raw);
   } catch (err) {
     return { name, status: "fail", message: `Rig spec at ${deps.specPath} is not valid YAML: ${(err as Error).message}` };
   }
-  const rigName = typeof spec?.name === "string" ? spec.name : "";
-  if (!rigName || !Array.isArray(spec?.pods)) {
+  const parsedSpec = parseDoctorSpec(rawSpec);
+  if (!parsedSpec) {
     return { name, status: "fail", message: `Rig spec at ${deps.specPath} declares no name or no pods.` };
   }
+  const { rigName, pods } = parsedSpec;
 
   const liveIds = deps.fetchLiveLogicalIds ? await deps.fetchLiveLogicalIds(rigName) : null;
   if (liveIds === null) {
@@ -446,7 +477,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
       reason: "Absence of live data is not evidence of conformance, so this is reported as unknown rather than passing.", fix: liveIds.whatToDo };
   }
 
-  const result = compareSpecToLive(topologyFromRigSpec({ pods: spec.pods }), topologyFromLiveLogicalIds(liveIds));
+  const result = compareSpecToLive(topologyFromRigSpec({ pods }), topologyFromLiveLogicalIds(liveIds));
   if (result.conforms) {
     return {
       name,

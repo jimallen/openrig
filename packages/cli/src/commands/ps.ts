@@ -629,9 +629,20 @@ function psApiPath(opts: PsCliOptions): string {
   return opts.includeArchived ? "/api/ps?includeArchived=true" : "/api/ps";
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFanOutRigEntry(value: unknown): value is PsEntry {
+  if (!isRecord(value)) return false;
+  if (typeof value["rigId"] !== "string" || typeof value["name"] !== "string") return false;
+  if (value["rigName"] !== undefined && typeof value["rigName"] !== "string") return false;
+  return true;
+}
+
 function responseErrorText(data: unknown): string | undefined {
-  if (typeof data !== "object" || data === null || !("error" in data)) return undefined;
-  const reason = (data as { error?: unknown }).error;
+  if (!isRecord(data)) return undefined;
+  const reason = data["error"];
   return typeof reason === "string" && reason ? reason : undefined;
 }
 
@@ -1051,7 +1062,7 @@ Exit codes:
         if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
         else {
           const reason = responseErrorText(res.data);
-          if (reason) console.error(reason);
+          if (reason !== undefined) console.error(reason);
           console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
           printRefusalHint(res.data);
         }
@@ -1213,7 +1224,7 @@ async function handleNodes(
   if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
   if (isDaemonResponseError(rigRes)) {
     const reason = responseErrorText(rigRes.data);
-    if (reason) console.error(reason);
+    if (reason !== undefined) console.error(reason);
     console.error(`Failed to fetch rig list from daemon (HTTP ${rigRes.status}). Check daemon status with: rig status`);
     printRefusalHint(rigRes.data);
     process.exitCode = 2;
@@ -1738,13 +1749,13 @@ async function runFanOutPs(
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
-        const res = await client.get<PsEntry[]>(`/api/ps${psQuery}`);
+        const res = await client.get<unknown>(`/api/ps${psQuery}`);
         const failedStep = classifyHttpFailedStep(res.status);
         if (failedStep !== "none") {
           const hint = refusalHintLine(res.data);
           return { host: id, ok: false, failedStep, error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}` };
         }
-        const rigs = Array.isArray(res.data) ? res.data : [];
+        const rigs = Array.isArray(res.data) ? res.data.filter(isFanOutRigEntry) : [];
         if (!opts.nodes) {
           return { host: id, ok: true, failedStep: "none", data: res.data, rigs };
         }
@@ -1786,7 +1797,12 @@ async function runFanOutPs(
       let narrowed = results.flatMap((r) =>
         r.ok && r.nodes ? r.nodes.map((row) => ({ ...row, hostId: r.host })) : [],
       );
-      if (opts.rig) narrowed = narrowed.filter((e) => e.rigName === opts.rig);
+      if (opts.rig) {
+        narrowed = narrowed.filter((e) => {
+          const rowName = Object.entries(e).find(([k]) => k === "name")?.[1];
+          return (e.rigName || (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
+        });
+      }
       if (opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);
       const filtered = shaping.parsedFilter ? applyNodeFilter(narrowed, shaping.parsedFilter) : narrowed;
       if (opts.summary) {

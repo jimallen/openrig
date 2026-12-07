@@ -79,6 +79,117 @@ interface WhoamiResult {
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseWhoamiEdgeEndpoint(raw: unknown): { logicalId: string; sessionName: string | null } | undefined {
+  if (!isRecord(raw) || typeof raw["logicalId"] !== "string") return undefined;
+  const sessionName = raw["sessionName"];
+  if (sessionName !== null && sessionName !== undefined && typeof sessionName !== "string") return undefined;
+  return { logicalId: raw["logicalId"], sessionName: sessionName ?? null };
+}
+
+function parseWhoamiEdges(raw: unknown): WhoamiEdge[] | null {
+  if (!Array.isArray(raw)) return null;
+  const edges: WhoamiEdge[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item["kind"] !== "string") return null;
+    const to = parseWhoamiEdgeEndpoint(item["to"]);
+    const from = parseWhoamiEdgeEndpoint(item["from"]);
+    edges.push({
+      kind: item["kind"],
+      ...(to ? { to } : {}),
+      ...(from ? { from } : {}),
+    });
+  }
+  return edges;
+}
+
+function parseWhoamiResult(raw: unknown): WhoamiResult | null {
+  if (!isRecord(raw) || typeof raw["resolvedBy"] !== "string") return null;
+  const idRaw = raw["identity"];
+  if (!isRecord(idRaw)) return null;
+  if (
+    typeof idRaw["rigName"] !== "string"
+    || typeof idRaw["logicalId"] !== "string"
+    || typeof idRaw["memberId"] !== "string"
+    || typeof idRaw["runtime"] !== "string"
+  ) {
+    return null;
+  }
+  const attachmentType = idRaw["attachmentType"];
+  const podId = idRaw["podId"];
+  const podNamespace = idRaw["podNamespace"];
+  const sessionName = idRaw["sessionName"];
+  if (attachmentType !== null && attachmentType !== undefined && typeof attachmentType !== "string") return null;
+  if (podId !== null && podId !== undefined && typeof podId !== "string") return null;
+  if (podNamespace !== null && podNamespace !== undefined && typeof podNamespace !== "string") return null;
+  if (sessionName !== null && sessionName !== undefined && typeof sessionName !== "string") return null;
+  if (!Array.isArray(raw["peers"])) return null;
+  const peers: WhoamiPeer[] = [];
+  for (const p of raw["peers"]) {
+    if (!isRecord(p) || typeof p["logicalId"] !== "string" || typeof p["runtime"] !== "string") return null;
+    const peerSession = p["sessionName"];
+    if (peerSession !== null && peerSession !== undefined && typeof peerSession !== "string") return null;
+    const peerPodNs = p["podNamespace"];
+    if (peerPodNs !== null && peerPodNs !== undefined && typeof peerPodNs !== "string") return null;
+    peers.push({
+      logicalId: p["logicalId"],
+      sessionName: peerSession ?? null,
+      runtime: p["runtime"],
+      ...(peerPodNs !== undefined ? { podNamespace: peerPodNs } : {}),
+      ...(typeof p["reachable"] === "boolean" ? { reachable: p["reachable"] } : {}),
+    });
+  }
+  const edgesRaw = raw["edges"];
+  if (!isRecord(edgesRaw)) return null;
+  const outgoing = parseWhoamiEdges(edgesRaw["outgoing"]);
+  const incoming = parseWhoamiEdges(edgesRaw["incoming"]);
+  if (!outgoing || !incoming) return null;
+  const transcriptRaw = raw["transcript"];
+  if (!isRecord(transcriptRaw) || typeof transcriptRaw["enabled"] !== "boolean") return null;
+  const tPath = transcriptRaw["path"];
+  const tTail = transcriptRaw["tailCommand"];
+  if (tPath !== null && tPath !== undefined && typeof tPath !== "string") return null;
+  if (tTail !== null && tTail !== undefined && typeof tTail !== "string") return null;
+  let contextUsage: WhoamiResult["contextUsage"];
+  if (isRecord(raw["contextUsage"])) {
+    const cu = raw["contextUsage"];
+    const availability = cu["availability"];
+    if (typeof availability === "string") {
+      contextUsage = {
+        availability,
+        ...(cu["usedPercentage"] === null || typeof cu["usedPercentage"] === "number" ? { usedPercentage: cu["usedPercentage"] } : {}),
+        ...(cu["remainingPercentage"] === null || typeof cu["remainingPercentage"] === "number" ? { remainingPercentage: cu["remainingPercentage"] } : {}),
+        ...(cu["contextWindowSize"] === null || typeof cu["contextWindowSize"] === "number" ? { contextWindowSize: cu["contextWindowSize"] } : {}),
+      };
+    }
+  }
+  return {
+    resolvedBy: raw["resolvedBy"],
+    identity: {
+      ...idRaw,
+      rigName: idRaw["rigName"],
+      logicalId: idRaw["logicalId"],
+      attachmentType: attachmentType ?? null,
+      podId: podId ?? null,
+      ...(podNamespace !== undefined ? { podNamespace } : {}),
+      memberId: idRaw["memberId"],
+      sessionName: sessionName ?? null,
+      runtime: idRaw["runtime"],
+    },
+    peers,
+    edges: { outgoing, incoming },
+    transcript: {
+      enabled: transcriptRaw["enabled"],
+      path: tPath ?? null,
+      tailCommand: tTail ?? null,
+    },
+    ...(contextUsage ? { contextUsage } : {}),
+  };
+}
+
 /**
  * OPR.0.4.0.27 — project the full whoami payload to the identity-recovery
  * ALLOWLIST (not a denylist: a future payload field defaults to --full and
@@ -348,7 +459,7 @@ left out. --all-peers lists every one (today's compact output).`)
       // the daemon also skips the contextUsage/runtimeContext compute.
       if (!full) params.set("compact", "1");
 
-      const res = await client.get<WhoamiResult & Record<string, unknown>>(`/api/whoami?${params.toString()}`);
+      const res = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       const hint = res.status === 404 ? await identityRoutingHint(client) : undefined;
 
@@ -392,7 +503,12 @@ left out. --all-peers lists every one (today's compact output).`)
       }
 
       // Human-readable output
-      const data: WhoamiResult = res.data;
+      const data = parseWhoamiResult(res.data);
+      if (!data) {
+        console.error("Unexpected whoami response from daemon.");
+        process.exitCode = 1;
+        return;
+      }
       const id = data.identity;
       // OPR.0.4.6.MH1 FR-4: the own-host name renders here when RENAMED;
       // unnamed (default "localhost") keeps today's output byte-identical.

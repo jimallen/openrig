@@ -72,8 +72,27 @@ export interface StartCandidate {
   preview: PlanPreviewResponse | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isPlanPreviewResponse(data: Record<string, unknown>): data is PlanPreviewResponse & Record<string, unknown> {
-  return data["status"] === "plan";
+  if (data["status"] !== "plan") return false;
+  if (typeof data["mode"] !== "string" || typeof data["rigId"] !== "string" || typeof data["rigName"] !== "string") return false;
+  if (typeof data["wouldCaptureCurrentState"] !== "boolean" || typeof data["mutated"] !== "boolean") return false;
+  if (!Array.isArray(data["nodes"])) return false;
+  const snapshot = data["snapshot"];
+  if (snapshot !== null) {
+    if (
+      !isRecord(snapshot)
+      || typeof snapshot["id"] !== "string"
+      || typeof snapshot["kind"] !== "string"
+      || typeof snapshot["createdAt"] !== "string"
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Default interactive [y/N] prompt (same shape as up.ts, reused for the TTY path). */

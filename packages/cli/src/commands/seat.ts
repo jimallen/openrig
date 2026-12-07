@@ -12,7 +12,7 @@ import { shellQuote } from "../cross-host-executor.js";
 import { damagedRowsIn, unreadableHeldIn, warnDamagedRows, warnSavedRowRefusal } from "../lib/damaged-rows.js";
 import { warnWithheldBodies } from "../lib/withheld-bodies.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
-import { formatQueuedListing, type QueuedListingView } from "../lib/queued-listing.js";
+import { formatQueuedListing, type QueuedItemView, type QueuedListingView, type QueuedWaitReasonView } from "../lib/queued-listing.js";
 import { formatSeatRepresentation, type SeatRepresentationView } from "../lib/seat-representation-listing.js";
 import { formatSeatPlacement, type SeatPlacementView } from "../lib/seat-placement-listing.js";
 
@@ -340,6 +340,197 @@ function handOverLines(handOver: LaunchHandOverReport | undefined): string[] {
   return lines;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseSeatMatches(raw: unknown): NonNullable<SeatStatusError["matches"]> {
+  if (!Array.isArray(raw)) return [];
+  const matches: NonNullable<SeatStatusError["matches"]> = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const logicalId = item["logical_id"];
+    const rigName = item["rig_name"];
+    const occupant = item["current_occupant"];
+    if (typeof logicalId !== "string" || typeof rigName !== "string") continue;
+    if (occupant !== null && occupant !== undefined && typeof occupant !== "string") continue;
+    matches.push({
+      logical_id: logicalId,
+      rig_name: rigName,
+      current_occupant: occupant ?? null,
+    });
+  }
+  return matches;
+}
+
+function parseSeatClients(raw: unknown): NonNullable<SeatStatusError["clients"]> {
+  if (!Array.isArray(raw)) return [];
+  const clients: NonNullable<SeatStatusError["clients"]> = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const name = item["name"];
+    const session = item["session"];
+    if (typeof name !== "string" || typeof session !== "string") continue;
+    clients.push({ name, session });
+  }
+  return clients;
+}
+
+function parseWaitReason(raw: unknown): QueuedWaitReasonView | null | undefined {
+  if (raw === null || raw === undefined) return raw;
+  if (!isRecord(raw)) return undefined;
+  if (raw["kind"] === "paused" && typeof raw["reason"] === "string") {
+    return { kind: "paused", reason: raw["reason"] };
+  }
+  if (
+    raw["kind"] === "behind_head"
+    && typeof raw["headId"] === "string"
+    && (raw["headPauseReason"] === null || typeof raw["headPauseReason"] === "string")
+  ) {
+    return { kind: "behind_head", headId: raw["headId"], headPauseReason: raw["headPauseReason"] };
+  }
+  return undefined;
+}
+
+function parseQueuedListingView(raw: unknown): QueuedListingView | null {
+  if (!isRecord(raw)) return null;
+  if (
+    typeof raw["seat"] !== "string"
+    || typeof raw["knownSeat"] !== "boolean"
+    || typeof raw["total"] !== "number"
+    || !Array.isArray(raw["items"])
+  ) {
+    return null;
+  }
+  const items: QueuedItemView[] = [];
+  for (const entry of raw["items"]) {
+    if (!isRecord(entry)) return null;
+    if (
+      typeof entry["id"] !== "string"
+      || typeof entry["sender"] !== "string"
+      || typeof entry["recordedAt"] !== "string"
+      || typeof entry["state"] !== "string"
+      || typeof entry["attempts"] !== "number"
+      || typeof entry["preview"] !== "string"
+    ) {
+      return null;
+    }
+    const item: QueuedItemView = {
+      id: entry["id"],
+      sender: entry["sender"],
+      recordedAt: entry["recordedAt"],
+      state: entry["state"],
+      attempts: entry["attempts"],
+      preview: entry["preview"],
+    };
+    if (entry["farBindingMode"] === "far_unbound") item.farBindingMode = "far_unbound";
+    if (entry["pauseReason"] === null || typeof entry["pauseReason"] === "string") item.pauseReason = entry["pauseReason"];
+    const waitReason = parseWaitReason(entry["waitReason"]);
+    if (waitReason !== undefined) item.waitReason = waitReason;
+    if (entry["lastRefusal"] === null || typeof entry["lastRefusal"] === "string") item.lastRefusal = entry["lastRefusal"];
+    if (typeof entry["endpointLost"] === "boolean") item.endpointLost = entry["endpointLost"];
+    if (entry["previousOccupant"] === null || typeof entry["previousOccupant"] === "string") item.previousOccupant = entry["previousOccupant"];
+    if (entry["redeliveryOf"] === null || typeof entry["redeliveryOf"] === "string") item.redeliveryOf = entry["redeliveryOf"];
+    if (typeof entry["bodyBytes"] === "number") item.bodyBytes = entry["bodyBytes"];
+    items.push(item);
+  }
+  return {
+    seat: raw["seat"],
+    knownSeat: raw["knownSeat"],
+    total: raw["total"],
+    ...(typeof raw["redaction"] === "string" ? { redaction: raw["redaction"] } : {}),
+    items,
+  };
+}
+
+function parseSeatRepresentationView(raw: unknown): SeatRepresentationView | null {
+  if (!isRecord(raw) || !Array.isArray(raw["seats"])) return null;
+  const seats: SeatRepresentationView["seats"] = [];
+  for (const entry of raw["seats"]) {
+    if (!isRecord(entry)) return null;
+    const state = entry["state"];
+    if (
+      typeof entry["rigName"] !== "string"
+      || typeof entry["logicalId"] !== "string"
+      || typeof entry["sessionName"] !== "string"
+      || (state !== "represented" && state !== "unrepresented" && state !== "unknown")
+    ) {
+      return null;
+    }
+    let tasks: Array<{ source: string; ref: string }> | undefined;
+    if (entry["tasks"] !== undefined) {
+      if (!Array.isArray(entry["tasks"])) return null;
+      tasks = [];
+      for (const task of entry["tasks"]) {
+        if (!isRecord(task) || typeof task["source"] !== "string" || typeof task["ref"] !== "string") return null;
+        tasks.push({ source: task["source"], ref: task["ref"] });
+      }
+    }
+    let reasons: string[] | undefined;
+    if (entry["reasons"] !== undefined) {
+      if (!Array.isArray(entry["reasons"]) || !entry["reasons"].every((r): r is string => typeof r === "string")) return null;
+      reasons = entry["reasons"];
+    }
+    seats.push({
+      rigName: entry["rigName"],
+      logicalId: entry["logicalId"],
+      sessionName: entry["sessionName"],
+      state,
+      ...(tasks !== undefined ? { tasks } : {}),
+      ...(reasons !== undefined ? { reasons } : {}),
+    });
+  }
+  return { seats };
+}
+
+function parseSeatPlacementView(raw: unknown): SeatPlacementView | null {
+  if (!isRecord(raw) || !Array.isArray(raw["seats"])) return null;
+  const seats: SeatPlacementView["seats"] = [];
+  for (const entry of raw["seats"]) {
+    if (!isRecord(entry)) return null;
+    const state = entry["state"];
+    if (
+      typeof entry["rigName"] !== "string"
+      || typeof entry["logicalId"] !== "string"
+      || typeof entry["sessionName"] !== "string"
+      || (state !== "placed" && state !== "unplaced" && state !== "unknown")
+    ) {
+      return null;
+    }
+    let shownIn: { space: string; tab: string } | null | undefined;
+    if (entry["shownIn"] === null) {
+      shownIn = null;
+    } else if (entry["shownIn"] !== undefined) {
+      if (!isRecord(entry["shownIn"]) || typeof entry["shownIn"]["space"] !== "string" || typeof entry["shownIn"]["tab"] !== "string") return null;
+      shownIn = { space: entry["shownIn"]["space"], tab: entry["shownIn"]["tab"] };
+    }
+    seats.push({
+      rigName: entry["rigName"],
+      logicalId: entry["logicalId"],
+      sessionName: entry["sessionName"],
+      state,
+      ...(typeof entry["space"] === "string" ? { space: entry["space"] } : {}),
+      ...(typeof entry["tab"] === "string" ? { tab: entry["tab"] } : {}),
+      ...(shownIn !== undefined ? { shownIn } : {}),
+      ...(typeof entry["reason"] === "string" ? { reason: entry["reason"] } : {}),
+    });
+  }
+  return { seats };
+}
+
+type SeatHandoverQueuedResult = { renewal: { id: string; seat: string; state: string } };
+
+function isSeatHandoverQueuedResult(value: unknown): value is SeatHandoverQueuedResult {
+  if (!isRecord(value)) return false;
+  const renewal = value["renewal"];
+  if (!isRecord(renewal)) return false;
+  return (
+    typeof renewal["id"] === "string"
+    && typeof renewal["seat"] === "string"
+    && typeof renewal["state"] === "string"
+  );
+}
+
 function printSeatError(error: SeatStatusError | Record<string, unknown>, fallback: string): void {
   const message = typeof error.message === "string" ? error.message : undefined;
   const errText = typeof error.error === "string" ? error.error : undefined;
@@ -350,14 +541,15 @@ function printSeatError(error: SeatStatusError | Record<string, unknown>, fallba
   if (typeof error.guidance === "string" && error.guidance) {
     console.error(error.guidance);
   }
-  if (error.code === "seat_ambiguous" && Array.isArray(error.matches) && error.matches.length) {
-    for (const match of error.matches as NonNullable<SeatStatusError["matches"]>) {
+  if (error.code === "seat_ambiguous") {
+    for (const match of parseSeatMatches(error.matches)) {
       console.error(`  ${match.logical_id}@${match.rig_name} (${display(match.current_occupant)})`);
     }
   }
-  if (Array.isArray(error.clients) && error.clients.length) {
+  const clients = parseSeatClients(error.clients);
+  if (clients.length) {
     console.error("Attached clients:");
-    for (const cl of error.clients as NonNullable<SeatStatusError["clients"]>) {
+    for (const cl of clients) {
       console.error(`  ${cl.name} (viewing ${display(cl.session)})`);
     }
   }
@@ -461,7 +653,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
     .action(async (seat: string, opts: { limit: string; id?: string; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<QueuedListingView & Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -474,7 +666,13 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       }
       if (opts.json) { console.log(JSON.stringify(result.data)); return; }
       if (opts.id !== undefined) { console.log(result.data["body"]); return; }
-      for (const line of formatQueuedListing(result.data)) console.log(line);
+      const listing = parseQueuedListingView(result.data);
+      if (!listing) {
+        console.error("Unexpected seat queued response from daemon.");
+        process.exitCode = 2;
+        return;
+      }
+      for (const line of formatQueuedListing(listing)) console.log(line);
     });
   // workspaces-gy8r (Jim, 2026-11-30): "a seat cannot exist unless it is represented in a task".
   cmd.command("unrepresented").option("--rig <name>", "Only this rig's seats").option("--all", "List represented seats too").option("--json")
@@ -488,7 +686,7 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<SeatRepresentationView & Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -499,7 +697,13 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
         process.exitCode = 2;
         return;
       }
-      const { lines, exitCode } = formatSeatRepresentation(result.data, opts.all === true);
+      const view = parseSeatRepresentationView(result.data);
+      if (!view) {
+        console.error("Unexpected seat representation response from daemon.");
+        process.exitCode = 2;
+        return;
+      }
+      const { lines, exitCode } = formatSeatRepresentation(view, opts.all === true);
       if (opts.json) console.log(JSON.stringify(result.data));
       else for (const line of lines) console.log(line);
       process.exitCode = exitCode;
@@ -517,7 +721,7 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<SeatPlacementView & Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -528,7 +732,13 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
         process.exitCode = 2;
         return;
       }
-      const { lines, exitCode } = formatSeatPlacement(result.data, opts.all === true);
+      const view = parseSeatPlacementView(result.data);
+      if (!view) {
+        console.error("Unexpected seat placement response from daemon.");
+        process.exitCode = 2;
+        return;
+      }
+      const { lines, exitCode } = formatSeatPlacement(view, opts.all === true);
       if (opts.json) console.log(JSON.stringify(result.data));
       else for (const line of lines) console.log(line);
       process.exitCode = exitCode;
@@ -1522,7 +1732,6 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     dryRun: opts.dryRun === true,
     ...(opts.despite && opts.despite.length > 0 ? { despite: opts.despite } : {}),
   };
-  type SeatHandoverQueuedResult = { renewal: { id: string; seat: string; state: string } };
   type SeatHandoverResponse = SeatHandoverPlan | SeatHandoverMutationResult | SeatHandoverQueuedResult | SeatStatusError;
   let res;
   try {
@@ -1563,8 +1772,12 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
   }
 
   if (opts.whenIdle) {
-    const queued = res.data as SeatHandoverQueuedResult;
-    console.log(`Handover ${queued.renewal.id} for ${queued.renewal.seat}: ${queued.renewal.state}.`);
+    if (!isSeatHandoverQueuedResult(res.data)) {
+      console.error("Unexpected queued handover response from daemon.");
+      process.exitCode = 2;
+      return;
+    }
+    console.log(`Handover ${res.data.renewal.id} for ${res.data.renewal.seat}: ${res.data.renewal.state}.`);
     return;
   }
   const data = res.data as SeatHandoverPlan | SeatHandoverMutationResult;
