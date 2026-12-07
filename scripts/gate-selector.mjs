@@ -1,0 +1,256 @@
+#!/usr/bin/env node
+// Thin FS/git/CLI adapter around scripts/gate-selector-core.mjs (workspaces-qlw7 Parts 2 & 3).
+// Invoked ONLY when run-merge-gate.sh is explicitly opted in via --reach-only / MERGE_GATE_REACH_ONLY=1.
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  NIGHTLY_FILENAME_RE,
+  formatSelectionReport,
+  normalizeRelPath,
+  selectGatePlan,
+} from "./gate-selector-core.mjs";
+
+const RESOLVE_EXTS = [".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs"];
+
+function gitOut(cwd, args) {
+  return execFileSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function tryGitOut(cwd, args) {
+  try {
+    return gitOut(cwd, args).trim();
+  } catch {
+    return null;
+  }
+}
+
+export function defaultNightlyDirForWorktree(worktree) {
+  const commonDir = tryGitOut(worktree, ["rev-parse", "--git-common-dir"]);
+  if (commonDir) {
+    const absCommon = realpathSync(resolve(worktree, commonDir));
+    return join(dirname(absCommon), ".workspaces", "handoffs", "nightly");
+  }
+  return join(worktree, ".workspaces", "handoffs", "nightly");
+}
+
+export function resolveDefaultBaseRef(worktree) {
+  for (const candidate of ["origin/release-7", "release-7", "HEAD~1"]) {
+    const sha = tryGitOut(worktree, ["rev-parse", "--verify", `${candidate}^{commit}`]);
+    if (sha) return sha;
+  }
+  return null;
+}
+
+export function loadNightlyEntries(nightlyDir) {
+  if (!nightlyDir || !existsSync(nightlyDir)) return [];
+  let names;
+  try {
+    names = readdirSync(nightlyDir);
+  } catch {
+    return [];
+  }
+  const entries = [];
+  for (const filename of names.sort()) {
+    if (!NIGHTLY_FILENAME_RE.test(filename)) continue;
+    try {
+      const content = readFileSync(join(nightlyDir, filename), "utf8");
+      entries.push({ filename, content });
+    } catch {
+      entries.push({ filename, content: "" });
+    }
+  }
+  return entries;
+}
+
+function walkTestFiles(dir, root, out) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkTestFiles(full, root, out);
+    } else if (entry.isFile() && entry.name.endsWith(".test.ts")) {
+      out.push(normalizeRelPath(relative(root, full)));
+    }
+  }
+}
+
+export function collectPackageTests(worktree) {
+  const result = { daemon: [], cli: [], tui: [] };
+  for (const pkg of ["daemon", "cli", "tui"]) {
+    walkTestFiles(join(worktree, "packages", pkg, "test"), worktree, result[pkg]);
+    result[pkg].sort();
+  }
+  return result;
+}
+
+function loadWorkspaceExports(worktree) {
+  const map = new Map();
+  for (const pkg of ["daemon", "cli", "tui", "ui"]) {
+    const pkgJsonPath = join(worktree, "packages", pkg, "package.json");
+    if (!existsSync(pkgJsonPath)) continue;
+    try {
+      const pkgJson = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
+      const pkgName = pkgJson.name;
+      if (!pkgName) continue;
+      map.set(pkgName, `packages/${pkg}/src/index.ts`);
+      if (pkgJson.exports && typeof pkgJson.exports === "object") {
+        for (const [sub, target] of Object.entries(pkgJson.exports)) {
+          const raw = typeof target === "string" ? target : target?.import ?? target?.default;
+          if (typeof raw !== "string") continue;
+          const mapped = raw.replace(/^\.\/dist\//, `./packages/${pkg}/src/`).replace(/\.js$/, ".ts");
+          const spec = sub === "." ? pkgName : `${pkgName}/${sub.replace(/^\.\//, "")}`;
+          map.set(spec, normalizeRelPath(mapped));
+        }
+      }
+    } catch {
+      // Ignore malformed fixture package.json
+    }
+  }
+  return map;
+}
+
+function tryResolveFile(absBase, worktree) {
+  const candidates = [];
+  if (/\.[cm]?js$/.test(absBase)) {
+    const stem = absBase.replace(/\.[cm]?js$/, "");
+    for (const ext of RESOLVE_EXTS) candidates.push(stem + ext);
+  }
+  candidates.push(absBase);
+  for (const ext of RESOLVE_EXTS) candidates.push(absBase + ext);
+  for (const ext of RESOLVE_EXTS) candidates.push(join(absBase, `index${ext}`));
+
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate).isFile()) {
+        const rel = normalizeRelPath(relative(worktree, candidate));
+        if (!rel.startsWith("..")) return rel;
+      }
+    } catch {
+      // continue
+    }
+  }
+  return null;
+}
+
+export function makeRepoImportResolver(worktree, workspaceExports) {
+  return (fromFile, spec) => {
+    if (spec.startsWith(".")) {
+      const absTarget = resolve(worktree, dirname(fromFile), spec);
+      return tryResolveFile(absTarget, worktree);
+    }
+    if (workspaceExports.has(spec)) {
+      const target = workspaceExports.get(spec);
+      return tryResolveFile(resolve(worktree, target), worktree);
+    }
+    return null;
+  };
+}
+
+class LazySourceMap {
+  constructor(worktree) {
+    this.worktree = worktree;
+    this.cache = new Map();
+  }
+  get(relPath) {
+    const norm = normalizeRelPath(relPath);
+    if (this.cache.has(norm)) return this.cache.get(norm);
+    const full = resolve(this.worktree, norm);
+    let content = "";
+    try {
+      if (statSync(full).isFile()) content = readFileSync(full, "utf8");
+    } catch {
+      content = "";
+    }
+    this.cache.set(norm, content);
+    return content;
+  }
+}
+
+export function parseCliArgs(argv) {
+  const opts = {
+    worktree: "",
+    base: "",
+    nightlyDir: "",
+    jsonOut: "",
+    nowIso: "",
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--worktree") opts.worktree = argv[++i] ?? "";
+    else if (arg === "--base") opts.base = argv[++i] ?? "";
+    else if (arg === "--nightly-dir") opts.nightlyDir = argv[++i] ?? "";
+    else if (arg === "--json-out") opts.jsonOut = argv[++i] ?? "";
+    else if (arg === "--now") opts.nowIso = argv[++i] ?? "";
+    else throw new Error(`gate-selector: unknown argument: ${arg}`);
+  }
+  return opts;
+}
+
+export function runGateSelector(opts) {
+  const worktree = resolve(opts.worktree || process.cwd());
+  const headRef = tryGitOut(worktree, ["rev-parse", "HEAD"]);
+  if (!headRef) throw new Error(`gate-selector: not a git worktree: ${worktree}`);
+
+  let baseRef = opts.base ? tryGitOut(worktree, ["rev-parse", "--verify", `${opts.base}^{commit}`]) : resolveDefaultBaseRef(worktree);
+  let changedFiles = [];
+  let diffText = "";
+
+  if (baseRef) {
+    const mergeBase = tryGitOut(worktree, ["merge-base", baseRef, headRef]) ?? baseRef;
+    baseRef = mergeBase;
+    const namesRaw = gitOut(worktree, ["diff", "--name-only", `${baseRef}..${headRef}`]);
+    changedFiles = namesRaw.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (changedFiles.length > 0) {
+      diffText = gitOut(worktree, ["diff", "-U0", `${baseRef}..${headRef}`]);
+    }
+  } else {
+    baseRef = opts.base || "(unresolved)";
+  }
+
+  const nightlyDir = opts.nightlyDir || defaultNightlyDirForWorktree(worktree);
+  const nightlyEntries = loadNightlyEntries(nightlyDir);
+  const nowMs = opts.nowIso ? Date.parse(opts.nowIso) : Date.now();
+  if (!Number.isFinite(nowMs)) {
+    throw new Error(`gate-selector: invalid --now timestamp: ${opts.nowIso}`);
+  }
+
+  const packageTests = collectPackageTests(worktree);
+  const workspaceExports = loadWorkspaceExports(worktree);
+  const resolveImport = makeRepoImportResolver(worktree, workspaceExports);
+  const fileSources = new LazySourceMap(worktree);
+
+  const plan = selectGatePlan({
+    baseRef,
+    headRef,
+    changedFiles,
+    diffText,
+    packageTests,
+    fileSources,
+    resolveImport,
+    nightlyEntries,
+    nowMs,
+  });
+
+  if (opts.jsonOut) {
+    mkdirSync(dirname(resolve(opts.jsonOut)), { recursive: true });
+    writeFileSync(resolve(opts.jsonOut), `${JSON.stringify(plan, null, 2)}\n`, "utf8");
+  }
+  return plan;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  try {
+    const opts = parseCliArgs(process.argv.slice(2));
+    const plan = runGateSelector(opts);
+    process.stdout.write(formatSelectionReport(plan));
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.exitCode = 2;
+  }
+}

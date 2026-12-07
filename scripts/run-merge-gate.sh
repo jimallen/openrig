@@ -17,26 +17,47 @@
 #      suffix characters.
 #
 # Usage:
-#   scripts/run-merge-gate.sh --worktree <W> --log-dir <D> [--workers 1..6]
+#   scripts/run-merge-gate.sh --worktree <W> --log-dir <D> [--workers 1..6] \
+#     [--reach-only] [--base <ref>] [--nightly-dir <dir>]
+#
+# Opt-in reaching-only slow-test selector (workspaces-qlw7 Parts 2-3):
+#   Ships OFF by default so run-merge-gate.sh runs the exact full suite unchanged.
+#   Pass --reach-only (or MERGE_GATE_REACH_ONLY=1) to narrow ONLY *.real.test.ts and
+#   *.integration.test.ts files via scripts/gate-selector.mjs while keeping build,
+#   lint, all tsc/check-daemon-test-types, test:repo, all *census*.test.ts, and all
+#   fast unit tests, falling back to full suite on shared arteries or red/stale (>26h)
+#   nightly reports.
 set -u
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W=""
 D=""
 WORKERS="${MERGE_GATE_WORKERS:-6}"
+REACH_ONLY="${MERGE_GATE_REACH_ONLY:-0}"
+BASE_REF="${MERGE_GATE_BASE:-}"
+NIGHTLY_DIR="${MERGE_GATE_NIGHTLY_DIR:-}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --worktree) W="$2"; shift 2 ;;
-    --log-dir)  D="$2"; shift 2 ;;
-    --workers)  WORKERS="$2"; shift 2 ;;
+    --worktree)    W="$2"; shift 2 ;;
+    --log-dir)     D="$2"; shift 2 ;;
+    --workers)     WORKERS="$2"; shift 2 ;;
+    --reach-only)  REACH_ONLY="1"; shift ;;
+    --base)        BASE_REF="$2"; shift 2 ;;
+    --nightly-dir) NIGHTLY_DIR="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,22p' "$0"
+      sed -n '2,31p' "$0"
       exit 0 ;;
     *)
       echo "run-merge-gate.sh: unknown argument: $1" >&2
       exit 2 ;;
   esac
 done
+
+case "$REACH_ONLY" in
+  0|1) ;;
+  *) echo "run-merge-gate.sh: MERGE_GATE_REACH_ONLY must be 0 or 1, got $REACH_ONLY" >&2; exit 2 ;;
+esac
 
 if [ -z "$W" ]; then
   W="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -93,6 +114,47 @@ CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=$CLI_WORK
 TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=$TUI_WORKERS")" || exit $?
 
 mkdir -p "$D" || exit 9
+
+# workspaces-qlw7 Parts 2-3: explicit opt-in slow-test selector (OFF by default).
+# When REACH_ONLY=0 (default), DAEMON_CMD, CLI_CMD, and TUI_CMD remain byte-for-byte
+# identical to the full suite above. When REACH_ONLY=1, run scripts/gate-selector.mjs
+# and append --exclude <pkgRel> flags ONLY for non-reaching slow (.real/.integration)
+# files when the caller did not override that package's command.
+append_excluded_args() {
+  local base_cmd=$1 json_file=$2 pkg=$3
+  node -e '
+    const fs = require("node:fs");
+    const plan = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+    const excluded = plan.mode === "reach-only" ? (plan.packages[process.argv[3]]?.excludedSlow ?? []) : [];
+    const quote = (s) => "\x27" + String(s).replace(/\x27/g, "\x27\\\x27\x27") + "\x27";
+    let out = process.argv[1];
+    for (const item of excluded) {
+      out += " --exclude " + quote(item.pkgRel);
+    }
+    process.stdout.write(out);
+  ' "$base_cmd" "$json_file" "$pkg"
+}
+
+if [ "$REACH_ONLY" = "1" ]; then
+  SELECTOR_ARGS=(--worktree "$W" --json-out "$D/gate-selection.json")
+  [ -n "$BASE_REF" ] && SELECTOR_ARGS+=(--base "$BASE_REF")
+  [ -n "$NIGHTLY_DIR" ] && SELECTOR_ARGS+=(--nightly-dir "$NIGHTLY_DIR")
+  node "$SCRIPT_DIR/gate-selector.mjs" "${SELECTOR_ARGS[@]}" | tee "$D/gate-selection.txt"
+  rc_sel=${PIPESTATUS[0]}
+  if [ "$rc_sel" -ne 0 ]; then
+    echo "run-merge-gate.sh: gate-selector failed (exit $rc_sel); refusing to narrow" >&2
+    exit 2
+  fi
+  if [ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]; then
+    DAEMON_CMD="$(append_excluded_args "$DAEMON_CMD" "$D/gate-selection.json" daemon)" || exit 2
+  fi
+  if [ "${MERGE_GATE_CLI_CMD+set}" != "set" ]; then
+    CLI_CMD="$(append_excluded_args "$CLI_CMD" "$D/gate-selection.json" cli)" || exit 2
+  fi
+  if [ "${MERGE_GATE_TUI_CMD+set}" != "set" ]; then
+    TUI_CMD="$(append_excluded_args "$TUI_CMD" "$D/gate-selection.json" tui)" || exit 2
+  fi
+fi
 
 export VITEST_MAX_WORKERS="$WORKERS"
 export VITEST_MAX_FORKS="$WORKERS"

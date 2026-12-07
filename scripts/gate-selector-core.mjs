@@ -1,0 +1,568 @@
+// Pure domain core for the workspaces-qlw7 merge-gate selector (Parts 2 & 3).
+// Holds the shared-artery policy, nightly report freshness/verdict policy (matching
+// verify-ops's installed nightly-gate.sh format), slow-test classification (census
+// files always win), import-graph + changed-identifier reachability, and report
+// formatting. Zero FS/process/git I/O — adapters live in scripts/gate-selector.mjs.
+
+export const MAX_NIGHTLY_AGE_MS = 26 * 60 * 60 * 1000;
+export const NIGHTLY_FILENAME_RE = /^(\d{4}-\d{2}-\d{2})(?:-dryrun)?\.md$/;
+
+const VERDICT_LINE_RE = /^- \*\*Verdict:\s*(.+?)\*\*\s*$/m;
+const TIMING_LINE_RE =
+  /^- Started\s+\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z,\s*ended\s+(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z),\s*wall\s+/m;
+const SHA_LINE_RE = /^- release-7:\s*`([0-9a-f]{40})`\s*$/m;
+
+/**
+ * Authoritative shared-artery list (workspaces-qlw7 part 3; pinned by
+ * scripts/gate-selector.test.mjs). Any diff touching one of these falls back
+ * to the full suite.
+ */
+export const SHARED_ARTERIES = Object.freeze([
+  Object.freeze({
+    id: "test-helpers-and-harnesses",
+    label: "test helpers and harnesses",
+    patterns: Object.freeze([
+      /^test\//,
+      /^packages\/[^/]+\/test\/helpers\//,
+      /^packages\/[^/]+\/test\/harness\//,
+      /^packages\/[^/]+\/test\/hermetic-env[^/]*\.ts$/,
+    ]),
+  }),
+  Object.freeze({
+    id: "vitest-configs",
+    label: "vitest configs",
+    patterns: Object.freeze([/(?:^|\/)vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s$/]),
+  }),
+  Object.freeze({
+    id: "scripts",
+    label: "scripts/",
+    patterns: Object.freeze([/^scripts\//]),
+  }),
+  Object.freeze({
+    id: "package-json",
+    label: "package.json",
+    patterns: Object.freeze([/(?:^|\/)package\.json$/]),
+  }),
+  Object.freeze({
+    id: "lockfiles",
+    label: "lockfiles",
+    patterns: Object.freeze([/(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$/]),
+  }),
+  Object.freeze({
+    id: "event-bus",
+    label: "event bus",
+    patterns: Object.freeze([
+      /^packages\/daemon\/src\/domain\/event-bus\.ts$/,
+      /^packages\/daemon\/src\/adapters\/sqlite-rig-event-log\.ts$/,
+    ]),
+  }),
+  Object.freeze({
+    id: "db-schema-and-migrations",
+    label: "DB schema or migrations",
+    patterns: Object.freeze([/^packages\/daemon\/src\/db\//]),
+  }),
+  Object.freeze({
+    id: "daemon-entry-and-composition-roots",
+    label: "daemon entry and composition roots",
+    patterns: Object.freeze([
+      /^packages\/daemon\/src\/(?:index|startup|server)\.ts$/,
+      /^packages\/daemon\/src\/adapters\/(?:compose-[^/]+|[^/]+-composition)\.ts$/,
+      /^packages\/(?:cli|tui)\/src\/index\.ts$/,
+    ]),
+  }),
+]);
+
+export function normalizeRelPath(filePath) {
+  return String(filePath).replace(/\\/g, "/").replace(/^\.\//, "");
+}
+
+/** Return every changed file that hits a shared artery. */
+export function matchSharedArteries(changedFiles) {
+  const hits = [];
+  for (const raw of changedFiles) {
+    const file = normalizeRelPath(raw);
+    for (const artery of SHARED_ARTERIES) {
+      if (artery.patterns.some((re) => re.test(file))) {
+        hits.push({ file, arteryId: artery.id, label: artery.label });
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+/**
+ * Parse one `handoffs/nightly/<date>[-dryrun].md` report written by verify-ops's
+ * installed nightly-gate.sh.
+ */
+export function parseNightlyReport(filename, content) {
+  const nameMatch = NIGHTLY_FILENAME_RE.exec(filename);
+  if (!nameMatch) {
+    return { ok: false, filename, reason: `filename does not match nightly pattern: ${filename}` };
+  }
+  const datePrefix = nameMatch[1];
+  const isDryRun = filename.endsWith("-dryrun.md");
+  const verdictMatch = VERDICT_LINE_RE.exec(content);
+  const timingMatch = TIMING_LINE_RE.exec(content);
+  const shaMatch = SHA_LINE_RE.exec(content);
+
+  if (!verdictMatch) {
+    return { ok: false, filename, datePrefix, isDryRun, reason: `${filename}: missing Verdict line` };
+  }
+  if (!timingMatch) {
+    return { ok: false, filename, datePrefix, isDryRun, reason: `${filename}: missing Started/ended timestamp line` };
+  }
+  const endedAt = timingMatch[1];
+  const endedAtMs = Date.parse(endedAt);
+  if (!Number.isFinite(endedAtMs)) {
+    return { ok: false, filename, datePrefix, isDryRun, reason: `${filename}: invalid ended timestamp ${endedAt}` };
+  }
+  return {
+    ok: true,
+    filename,
+    datePrefix,
+    isDryRun,
+    verdict: verdictMatch[1].trim(),
+    endedAt,
+    endedAtMs,
+    sha: shaMatch ? shaMatch[1] : null,
+  };
+}
+
+/**
+ * Evaluate all nightly markdown entries and judge whether the latest nightly is
+ * GREEN and <= 26 h old. Fails closed on missing, unparseable, RED, or stale reports.
+ */
+export function evaluateNightlyReports(entries, nowMs, maxAgeMs = MAX_NIGHTLY_AGE_MS) {
+  const candidates = entries
+    .filter((e) => NIGHTLY_FILENAME_RE.test(e.filename))
+    .map((e) => parseNightlyReport(e.filename, e.content));
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      status: "MISSING",
+      filename: null,
+      verdict: null,
+      endedAt: null,
+      ageHours: null,
+      reason: "nightly MISSING: no YYYY-MM-DD[-dryrun].md report found",
+    };
+  }
+
+  // Pick the newest date prefix first. If any file on that newest date is unparseable,
+  // fail closed rather than silently falling back to an older GREEN report.
+  const latestDate = candidates.map((c) => c.datePrefix).sort().at(-1);
+  const onLatestDate = candidates.filter((c) => c.datePrefix === latestDate);
+  const broken = onLatestDate.find((c) => !c.ok);
+  if (broken) {
+    return {
+      ok: false,
+      status: "UNPARSEABLE",
+      filename: broken.filename,
+      verdict: null,
+      endedAt: null,
+      ageHours: null,
+      reason: `nightly UNPARSEABLE: ${broken.reason}`,
+    };
+  }
+
+  onLatestDate.sort((a, b) => {
+    if (b.endedAtMs !== a.endedAtMs) return b.endedAtMs - a.endedAtMs;
+    if (a.isDryRun !== b.isDryRun) return a.isDryRun ? 1 : -1;
+    return b.filename.localeCompare(a.filename);
+  });
+  const latest = onLatestDate[0];
+
+  if (latest.verdict !== "GREEN") {
+    return {
+      ok: false,
+      status: "RED",
+      filename: latest.filename,
+      verdict: latest.verdict,
+      endedAt: latest.endedAt,
+      ageHours: Math.max(0, (nowMs - latest.endedAtMs) / 3_600_000),
+      reason: `nightly RED: ${latest.filename} recorded Verdict: ${latest.verdict}`,
+    };
+  }
+
+  const ageMs = nowMs - latest.endedAtMs;
+  const ageHours = Number((Math.max(0, ageMs) / 3_600_000).toFixed(2));
+  if (ageMs > maxAgeMs) {
+    return {
+      ok: false,
+      status: "STALE",
+      filename: latest.filename,
+      verdict: latest.verdict,
+      endedAt: latest.endedAt,
+      ageHours,
+      reason: `nightly STALE: ${latest.filename} ended ${latest.endedAt} (${ageHours}h > ${maxAgeMs / 3_600_000}h)`,
+    };
+  }
+
+  return {
+    ok: true,
+    status: "GREEN",
+    filename: latest.filename,
+    verdict: latest.verdict,
+    endedAt: latest.endedAt,
+    sha: latest.sha,
+    ageHours,
+    reason: `nightly GREEN (${latest.filename}, ended ${latest.endedAt}, ${ageHours}h <= ${maxAgeMs / 3_600_000}h)`,
+  };
+}
+
+/** Matches any `*census*.test.ts` file (always kept on every gate, even if `*.real.test.ts`). */
+export function isCensusTestFile(relPath) {
+  const norm = normalizeRelPath(relPath);
+  const base = norm.split("/").at(-1) ?? "";
+  return base.includes("census") && base.endsWith(".test.ts");
+}
+
+/** Matches slow `*.real.test.ts` / `*.integration.test.ts` files eligible for narrowing (never census files). */
+export function isSlowTestFile(relPath) {
+  const norm = normalizeRelPath(relPath);
+  if (isCensusTestFile(norm)) return false;
+  return /\.(?:real|integration)\.test\.ts$/.test(norm);
+}
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1 ");
+}
+
+/** Extract static ESM imports/re-exports, dynamic `import(...)`, and `require(...)` literal specifiers. */
+export function extractImportSpecifiers(source) {
+  const clean = stripComments(source);
+  const specs = [];
+  const seen = new Set();
+  const patterns = [
+    /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm,
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(clean)) !== null) {
+      const spec = m[1];
+      if (!seen.has(spec)) {
+        seen.add(spec);
+        specs.push(spec);
+      }
+    }
+  }
+  return specs;
+}
+
+const IDENTIFIER_STOPWORDS = new Set([
+  "abstract", "afterall", "aftereach", "array", "async", "await", "before", "beforeall",
+  "beforeeach", "boolean", "break", "case", "catch", "class", "client", "config", "const",
+  "continue", "daemon", "default", "delete", "describe", "detail", "else", "enum", "error",
+  "expect", "export", "extends", "false", "finally", "from", "function", "header", "implements",
+  "import", "index", "input", "interface", "json", "length", "logger", "message", "module",
+  "never", "null", "number", "object", "openrig_db", "openrig_home", "openrig_url", "options",
+  "output", "override", "package", "params", "payload", "port", "private", "promise",
+  "protected", "public", "readonly", "record", "request", "require", "response", "result",
+  "return", "server", "session", "static", "status", "stderr", "stdout", "string", "super",
+  "switch", "target", "test", "this", "throw", "tobe", "tocontain", "toequal", "tomatch",
+  "tomatchobject", "tothrow", "true", "type", "typeof", "undefined", "unknown", "value",
+  "void", "while",
+]);
+
+function isTestFilePath(filePath) {
+  const norm = normalizeRelPath(filePath);
+  return /(?:^|\/)test\//.test(norm) || /\.test\.[cm]?[jt]sx?$/.test(norm);
+}
+
+/**
+ * Extract changed identifiers (exported/declared symbols and `/api/...` route literals)
+ * from unified git diff hunks of non-test source files.
+ */
+export function extractChangedIdentifiers(diffText) {
+  const found = new Set();
+  let inTestFile = false;
+
+  for (const line of diffText.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+      const currentFile = m ? m[2] : null;
+      inTestFile = currentFile !== null && isTestFilePath(currentFile);
+      continue;
+    }
+    if (inTestFile) continue;
+    if (!line.startsWith("+") && !line.startsWith("-")) continue;
+    if (line.startsWith("+++") || line.startsWith("---")) continue;
+    const body = line.slice(1);
+
+    // 1. Exported or top-level symbol declarations (`export function Foo`, `class Bar`, etc.)
+    const exportDeclRe =
+      /\bexport\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]{3,})\b/g;
+    let m;
+    while ((m = exportDeclRe.exec(body)) !== null) {
+      const name = m[1];
+      if (!IDENTIFIER_STOPWORDS.has(name.toLowerCase())) found.add(name);
+    }
+
+    // 2. Non-exported function/class/type/interface/enum declarations (excluding generic local `const`)
+    const namedDeclRe = /\b(?:function|class|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]{4,})\b/g;
+    while ((m = namedDeclRe.exec(body)) !== null) {
+      const name = m[1];
+      if (!IDENTIFIER_STOPWORDS.has(name.toLowerCase())) found.add(name);
+    }
+
+    // 3. Compound identifiers (camelCase, PascalCase, or snake_case >= 8 chars) from source diffs
+    const compoundRe = /\b([A-Za-z][A-Za-z0-9_]{7,})\b/g;
+    while ((m = compoundRe.exec(body)) !== null) {
+      const name = m[1];
+      if (IDENTIFIER_STOPWORDS.has(name.toLowerCase())) continue;
+      if (/[A-Z]/.test(name.slice(1)) || name.includes("_")) {
+        found.add(name);
+      }
+    }
+
+    // 4. HTTP route paths like `/api/...` (skip generic `/healthz` unless specifically targeted by a non-test route change)
+    const routeRe = /["'`](\/api\/[A-Za-z0-9_:/-]+)["'`]/g;
+    while ((m = routeRe.exec(body)) !== null) {
+      found.add(m[1]);
+    }
+  }
+  return [...found].sort();
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function makeReachFinder(changedSet, fileSources, resolveImport) {
+  // Memoize import specifiers and resolved targets per file so 90+ slow tests share one walk.
+  const edgesCache = new Map();
+  const resolveCache = new Map();
+  // 0 = unvisited, 1 = visiting (cycle guard), 2 = done
+  const reachMemo = new Map();
+
+  const getEdges = (file) => {
+    if (edgesCache.has(file)) return edgesCache.get(file);
+    const src = fileSources.get(file);
+    const targets = [];
+    if (src) {
+      for (const spec of extractImportSpecifiers(src)) {
+        const key = `${file}\0${spec}`;
+        let target;
+        if (resolveCache.has(key)) {
+          target = resolveCache.get(key);
+        } else {
+          const raw = resolveImport(file, spec);
+          target = raw ? normalizeRelPath(raw) : null;
+          resolveCache.set(key, target);
+        }
+        if (target) targets.push(target);
+      }
+    }
+    edgesCache.set(file, targets);
+    return targets;
+  };
+
+  return (startFile) => {
+    if (reachMemo.has(startFile)) return reachMemo.get(startFile);
+    const visited = new Set([startFile]);
+    const queue = [startFile];
+    let hit = null;
+    while (queue.length > 0) {
+      const current = queue.shift();
+      for (const target of getEdges(current)) {
+        if (changedSet.has(target)) {
+          hit = target;
+          break;
+        }
+        if (reachMemo.has(target)) {
+          const cached = reachMemo.get(target);
+          if (cached !== null) {
+            hit = cached;
+            break;
+          }
+          continue;
+        }
+        if (!visited.has(target)) {
+          visited.add(target);
+          queue.push(target);
+        }
+      }
+      if (hit !== null) break;
+    }
+    if (hit === null) {
+      // Every node reached in this component without hitting changedSet has no path to changedSet.
+      for (const node of visited) reachMemo.set(node, null);
+    } else {
+      reachMemo.set(startFile, hit);
+    }
+    return hit;
+  };
+}
+
+function findIdentifierMatch(source, identifierMatchers) {
+  for (const { ident, re } of identifierMatchers) {
+    if (re.test(source)) return ident;
+  }
+  return null;
+}
+
+function packageRelPath(pkg, repoRelPath) {
+  const prefix = `packages/${pkg}/`;
+  return repoRelPath.startsWith(prefix) ? repoRelPath.slice(prefix.length) : repoRelPath;
+}
+
+/**
+ * Pure gate-selection planner (workspaces-qlw7 Parts 2 & 3).
+ */
+export function selectGatePlan({
+  baseRef,
+  headRef,
+  changedFiles,
+  diffText,
+  packageTests,
+  fileSources,
+  resolveImport,
+  nightlyEntries,
+  nowMs,
+  maxNightlyAgeMs = MAX_NIGHTLY_AGE_MS,
+}) {
+  const normChanged = [...new Set(changedFiles.map(normalizeRelPath))].sort();
+  const changedSet = new Set(normChanged);
+  const arteryHits = matchSharedArteries(normChanged);
+  const nightly = evaluateNightlyReports(nightlyEntries, nowMs, maxNightlyAgeMs);
+  const changedIdentifiers = extractChangedIdentifiers(diffText ?? "");
+
+  const fallbackReasons = [];
+  if (normChanged.length === 0) {
+    fallbackReasons.push("no changed files detected between base and HEAD (fail-closed to full suite)");
+  }
+  if (arteryHits.length > 0) {
+    const summary = arteryHits.map((h) => `${h.file} [${h.arteryId}]`).join(", ");
+    fallbackReasons.push(`shared artery touched: ${summary}`);
+  }
+  if (!nightly.ok) {
+    fallbackReasons.push(nightly.reason);
+  }
+
+  const mode = fallbackReasons.length > 0 ? "full" : "reach-only";
+  const findImportReach = makeReachFinder(changedSet, fileSources, resolveImport);
+  const identifierMatchers = changedIdentifiers.map((ident) => ({
+    ident,
+    re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),
+  }));
+
+  const packages = {};
+  for (const pkg of ["daemon", "cli", "tui"]) {
+    const files = [...new Set((packageTests[pkg] ?? []).map(normalizeRelPath))].sort();
+    let censusCount = 0;
+    let fastCount = 0;
+    let slowTotal = 0;
+    const selectedSlow = [];
+    const excludedSlow = [];
+
+    for (const file of files) {
+      if (isCensusTestFile(file)) {
+        censusCount += 1;
+        continue;
+      }
+      if (!isSlowTestFile(file)) {
+        fastCount += 1;
+        continue;
+      }
+      slowTotal += 1;
+      const pkgRel = packageRelPath(pkg, file);
+
+      if (mode === "full") {
+        selectedSlow.push({ file, pkgRel, reason: `full-suite-fallback: ${fallbackReasons[0]}` });
+        continue;
+      }
+
+      if (changedSet.has(file)) {
+        selectedSlow.push({ file, pkgRel, reason: "changed-file" });
+        continue;
+      }
+
+      const importHit = findImportReach(file);
+      if (importHit) {
+        selectedSlow.push({ file, pkgRel, reason: `import-graph:${importHit}` });
+        continue;
+      }
+
+      const source = fileSources.get(file) ?? "";
+      const identHit = findIdentifierMatch(source, identifierMatchers);
+      if (identHit) {
+        selectedSlow.push({ file, pkgRel, reason: `identifier-grep:${identHit}` });
+        continue;
+      }
+
+      excludedSlow.push({
+        file,
+        pkgRel,
+        reason: `does not reach diff via import graph or changed identifiers (${nightly.reason})`,
+      });
+    }
+
+    packages[pkg] = {
+      total: files.length,
+      censusCount,
+      fastCount,
+      slowTotal,
+      selectedSlow,
+      excludedSlow,
+    };
+  }
+
+  return {
+    mode,
+    baseRef,
+    headRef,
+    changedFiles: normChanged,
+    changedIdentifiers,
+    arteryHits,
+    nightly,
+    fallbackReasons,
+    packages,
+  };
+}
+
+/** Build the vitest CLI argv for one package suite. */
+export function buildVitestArgs(workers, excludedPkgRels) {
+  const args = ["vitest", "run", `--maxWorkers=${workers}`];
+  for (const rel of excludedPkgRels) {
+    args.push("--exclude", rel);
+  }
+  return args;
+}
+
+/** Human-readable selection report printed by run-merge-gate.sh when opt-in is active. */
+export function formatSelectionReport(plan) {
+  const lines = [
+    `gate-selector: mode=${plan.mode} base=${plan.baseRef} head=${plan.headRef} changed=${plan.changedFiles.length}`,
+    `gate-selector: ${plan.nightly.reason}`,
+  ];
+  if (plan.fallbackReasons.length > 0) {
+    for (const reason of plan.fallbackReasons) {
+      lines.push(`gate-selector: fallback: ${reason}`);
+    }
+    lines.push("gate-selector: NOT RUN: 0 slow files (full suite selected)");
+    return lines.join("\n") + "\n";
+  }
+
+  lines.push(
+    "gate-selector: always kept: build, lint (all tsc + check-daemon-test-types + eslint), test:repo, all *census*.test.ts, all fast unit tests",
+  );
+  for (const pkg of ["daemon", "cli", "tui"]) {
+    const p = plan.packages[pkg];
+    lines.push(
+      `gate-selector: [${pkg}] total=${p.total} census=${p.censusCount} fast=${p.fastCount} slow=${p.selectedSlow.length}/${p.slowTotal} excluded=${p.excludedSlow.length}`,
+    );
+    for (const item of p.selectedSlow) {
+      lines.push(`  SELECTED slow [${pkg}]: ${item.pkgRel} (${item.reason})`);
+    }
+    for (const item of p.excludedSlow) {
+      lines.push(`  NOT RUN [${pkg}]: ${item.pkgRel} (${item.reason})`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}

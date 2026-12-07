@@ -1,0 +1,402 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import {
+  MAX_NIGHTLY_AGE_MS,
+  SHARED_ARTERIES,
+  buildVitestArgs,
+  evaluateNightlyReports,
+  extractChangedIdentifiers,
+  extractImportSpecifiers,
+  formatSelectionReport,
+  isCensusTestFile,
+  isSlowTestFile,
+  matchSharedArteries,
+  parseNightlyReport,
+  selectGatePlan,
+} from "./gate-selector-core.mjs";
+
+const REPO_ROOT = resolve(import.meta.dirname, "..");
+const SELECTOR_CLI = join(REPO_ROOT, "scripts", "gate-selector.mjs");
+
+const NOW_ISO = "2026-12-08T05:00:00Z";
+const NOW_MS = Date.parse(NOW_ISO);
+
+function makeNightlyMd({ date = "2026-12-08", verdict = "GREEN", sha = "9c06ff3edda51ec5bcd3c02d6b3e630eea5f21d6", started = "2026-12-08T04:10:00Z", ended = "2026-12-08T04:45:00Z" } = {}) {
+  return [
+    `# Nightly full gate, ${date}`,
+    "",
+    `- **Verdict: ${verdict}**`,
+    `- release-7: \`${sha}\``,
+    `- Started ${started}, ended ${ended}, wall 2100s (35 min)`,
+    "- Worktree: `/home/jima/Work/openrig/.rig-worktrees/nightly-test` (detached; removed after the run, see below)",
+    "- Gate: `scripts/run-merge-gate.sh --workers 6` through heavy-run; logs in `/tmp/logs/`",
+    "- npm ci exit 0",
+    "",
+    "## Failures",
+    "",
+    verdict === "GREEN" ? "None reported." : "### daemon\n```\nFAIL test/boom.test.ts\n```",
+    "",
+  ].join("\n");
+}
+
+test("SHARED_ARTERIES pins all eight required artery categories and excludes ordinary leaf files", () => {
+  const ids = SHARED_ARTERIES.map((a) => a.id);
+  assert.deepEqual(ids, [
+    "test-helpers-and-harnesses",
+    "vitest-configs",
+    "scripts",
+    "package-json",
+    "lockfiles",
+    "event-bus",
+    "db-schema-and-migrations",
+    "daemon-entry-and-composition-roots",
+  ]);
+
+  const positiveCases = [
+    ["test/hermetic-env.setup.ts", "test-helpers-and-harnesses"],
+    ["packages/daemon/test/helpers/scenario-daemon.ts", "test-helpers-and-harnesses"],
+    ["packages/daemon/test/harness/tmux-exec-load.ts", "test-helpers-and-harnesses"],
+    ["packages/cli/test/helpers/fake-daemon.ts", "test-helpers-and-harnesses"],
+    ["packages/cli/test/hermetic-env.setup.ts", "test-helpers-and-harnesses"],
+    ["packages/tui/test/helpers/tui-harness.ts", "test-helpers-and-harnesses"],
+    ["vitest.config.ts", "vitest-configs"],
+    ["packages/daemon/vitest.config.ts", "vitest-configs"],
+    ["packages/cli/vitest.opt-in.config.ts", "vitest-configs"],
+    ["scripts/run-merge-gate.sh", "scripts"],
+    ["scripts/gate-selector.mjs", "scripts"],
+    ["package.json", "package-json"],
+    ["packages/daemon/package.json", "package-json"],
+    ["packages/cli/package.json", "package-json"],
+    ["package-lock.json", "lockfiles"],
+    ["packages/daemon/src/domain/event-bus.ts", "event-bus"],
+    ["packages/daemon/src/adapters/sqlite-rig-event-log.ts", "event-bus"],
+    ["packages/daemon/src/db/connection.ts", "db-schema-and-migrations"],
+    ["packages/daemon/src/db/all-migrations.ts", "db-schema-and-migrations"],
+    ["packages/daemon/src/db/migrations/145_node_seat_mcp_servers.ts", "db-schema-and-migrations"],
+    ["packages/daemon/src/index.ts", "daemon-entry-and-composition-roots"],
+    ["packages/daemon/src/startup.ts", "daemon-entry-and-composition-roots"],
+    ["packages/daemon/src/server.ts", "daemon-entry-and-composition-roots"],
+    ["packages/daemon/src/adapters/compose-rig-repository.ts", "daemon-entry-and-composition-roots"],
+    ["packages/daemon/src/adapters/sqlite-lifecycle-b-composition.ts", "daemon-entry-and-composition-roots"],
+    ["packages/cli/src/index.ts", "daemon-entry-and-composition-roots"],
+    ["packages/tui/src/index.ts", "daemon-entry-and-composition-roots"],
+  ];
+
+  for (const [file, expectedId] of positiveCases) {
+    const hits = matchSharedArteries([file]);
+    assert.ok(hits.length >= 1, `expected ${file} to match shared artery ${expectedId}`);
+    assert.equal(hits[0].arteryId, expectedId, `expected ${file} -> ${expectedId}, got ${hits[0].arteryId}`);
+  }
+
+  const nonArteryLeafFiles = [
+    "packages/daemon/src/domain/policies/parked-owner-lifecycle.ts",
+    "packages/cli/src/commands/seat.ts",
+    "packages/cli/src/daemon-refusal.ts",
+    "packages/tui/src/view/status-bar.ts",
+    "packages/daemon/test/workspaces-k5id-pump-watchdog-hygiene.test.ts",
+  ];
+  assert.deepEqual(matchSharedArteries(nonArteryLeafFiles), []);
+});
+
+test("parseNightlyReport and evaluateNightlyReports follow verify-ops nightly-gate.sh format and 26 h boundary", () => {
+  assert.equal(MAX_NIGHTLY_AGE_MS, 26 * 3600 * 1000);
+
+  // Fresh GREEN dry-run (first nightly format recorded by verify-ops)
+  const dryRunContent = makeNightlyMd({
+    date: "2026-12-07",
+    verdict: "GREEN",
+    started: "2026-12-07T12:13:40Z",
+    ended: "2026-12-07T12:49:57Z",
+  });
+  const parsed = parseNightlyReport("2026-12-07-dryrun.md", dryRunContent);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.verdict, "GREEN");
+  assert.equal(parsed.endedAt, "2026-12-07T12:49:57Z");
+  assert.equal(parsed.sha, "9c06ff3edda51ec5bcd3c02d6b3e630eea5f21d6");
+
+  // Exact 26 h boundary: <= 26 h is fresh, 26 h + 1 s is stale
+  const exact26hMs = Date.parse("2026-12-07T12:49:57Z") + 26 * 3600 * 1000;
+  const freshAt26h = evaluateNightlyReports(
+    [{ filename: "2026-12-07-dryrun.md", content: dryRunContent }],
+    exact26hMs,
+  );
+  assert.equal(freshAt26h.ok, true);
+  assert.equal(freshAt26h.status, "GREEN");
+
+  const staleAt26hPlus1s = evaluateNightlyReports(
+    [{ filename: "2026-12-07-dryrun.md", content: dryRunContent }],
+    exact26hMs + 1000,
+  );
+  assert.equal(staleAt26hPlus1s.ok, false);
+  assert.equal(staleAt26hPlus1s.status, "STALE");
+
+  // RED nightly forces fallback even when fresh
+  const redRes = evaluateNightlyReports(
+    [{ filename: "2026-12-08.md", content: makeNightlyMd({ verdict: "RED (gate exit 1)" }) }],
+    NOW_MS,
+  );
+  assert.equal(redRes.ok, false);
+  assert.equal(redRes.status, "RED");
+  assert.match(redRes.reason, /RED \(gate exit 1\)/);
+
+  // Missing nightly forces fallback
+  const missingRes = evaluateNightlyReports([], NOW_MS);
+  assert.equal(missingRes.ok, false);
+  assert.equal(missingRes.status, "MISSING");
+
+  // Corrupt/unparseable newest file MUST fail closed instead of falling back to an older GREEN report
+  const corruptLatest = evaluateNightlyReports(
+    [
+      { filename: "2026-12-07.md", content: makeNightlyMd({ date: "2026-12-07", ended: "2026-12-07T05:00:00Z" }) },
+      { filename: "2026-12-08.md", content: "# Nightly full gate, 2026-12-08\n\ngarbled output\n" },
+    ],
+    NOW_MS,
+  );
+  assert.equal(corruptLatest.ok, false);
+  assert.equal(corruptLatest.status, "UNPARSEABLE");
+
+  // Non-nightly markdown files (e.g. README.md) are ignored
+  const ignoresReadme = evaluateNightlyReports(
+    [
+      { filename: "README.md", content: "not a nightly" },
+      { filename: "2026-12-08.md", content: makeNightlyMd() },
+    ],
+    NOW_MS,
+  );
+  assert.equal(ignoresReadme.ok, true);
+});
+
+test("census files take precedence over slow .real/.integration suffixes and fast tests are never slow", () => {
+  assert.equal(isCensusTestFile("packages/daemon/test/message-pump-census.real.test.ts"), true);
+  assert.equal(isSlowTestFile("packages/daemon/test/message-pump-census.real.test.ts"), false);
+
+  assert.equal(isCensusTestFile("packages/daemon/test/route-db-reads-census.test.ts"), true);
+  assert.equal(isSlowTestFile("packages/daemon/test/route-db-reads-census.test.ts"), false);
+
+  assert.equal(isSlowTestFile("packages/daemon/test/message-pump-crash.real.test.ts"), true);
+  assert.equal(isSlowTestFile("packages/daemon/test/seat-stop-cli.integration.test.ts"), true);
+  assert.equal(isSlowTestFile("packages/daemon/test/message-pump.test.ts"), false);
+});
+
+test("selectGatePlan narrows only slow non-census files via import graph and changed identifiers, and prints NOT RUN with reasons", () => {
+  const fileSources = new Map([
+    ["packages/daemon/src/domain/widget-core.ts", 'export function computeWidgetScore(n: number) { return n + 1; }\n'],
+    ["packages/daemon/src/domain/widget-caller.ts", 'import { computeWidgetScore } from "./widget-core.js";\nexport const runWidget = () => computeWidgetScore(1);\n'],
+    ["packages/daemon/test/widget-transitive.real.test.ts", 'import { runWidget } from "../src/domain/widget-caller.js";\nconsole.log(runWidget);\n'],
+    ["packages/daemon/test/widget-grep.integration.test.ts", '// invokes CLI that prints computeWidgetScore output\n'],
+    ["packages/daemon/test/widget-direct.real.test.ts", '// directly edited slow test\n'],
+    ["packages/daemon/test/unrelated-heavy.real.test.ts", 'import { somethingElse } from "../src/domain/other.js";\nconsole.log(somethingElse);\n'],
+    ["packages/daemon/test/message-pump-census.real.test.ts", '// unrelated census with .real.test.ts suffix — MUST STAY KEPT\n'],
+    ["packages/daemon/test/unrelated-fast.test.ts", '// fast unit test — MUST STAY KEPT\n'],
+    ["packages/daemon/src/domain/other.ts", 'export const somethingElse = 42;\n'],
+    ["packages/cli/test/cli-unrelated.real.test.ts", '// unrelated cli real test\n'],
+    ["packages/tui/test/tui-unrelated.real.test.ts", '// unrelated tui real test\n'],
+  ]);
+
+  const resolveImport = (fromFile, spec) => {
+    if (fromFile === "packages/daemon/test/widget-transitive.real.test.ts" && spec === "../src/domain/widget-caller.js") {
+      return "packages/daemon/src/domain/widget-caller.ts";
+    }
+    if (fromFile === "packages/daemon/src/domain/widget-caller.ts" && spec === "./widget-core.js") {
+      return "packages/daemon/src/domain/widget-core.ts";
+    }
+    if (fromFile === "packages/daemon/test/unrelated-heavy.real.test.ts" && spec === "../src/domain/other.js") {
+      return "packages/daemon/src/domain/other.ts";
+    }
+    return null;
+  };
+
+  const diffText = [
+    "diff --git a/packages/daemon/src/domain/widget-core.ts b/packages/daemon/src/domain/widget-core.ts",
+    "@@ -1 +1 @@",
+    "-export function computeWidgetScore(n: number) { return n; }",
+    "+export function computeWidgetScore(n: number) { return n + 1; }",
+  ].join("\n");
+
+  const plan = selectGatePlan({
+    baseRef: "0d8a20f5e",
+    headRef: "111111111",
+    changedFiles: [
+      "packages/daemon/src/domain/widget-core.ts",
+      "packages/daemon/test/widget-direct.real.test.ts",
+    ],
+    diffText,
+    packageTests: {
+      daemon: [
+        "packages/daemon/test/widget-transitive.real.test.ts",
+        "packages/daemon/test/widget-grep.integration.test.ts",
+        "packages/daemon/test/widget-direct.real.test.ts",
+        "packages/daemon/test/unrelated-heavy.real.test.ts",
+        "packages/daemon/test/message-pump-census.real.test.ts",
+        "packages/daemon/test/unrelated-fast.test.ts",
+      ],
+      cli: ["packages/cli/test/cli-unrelated.real.test.ts"],
+      tui: ["packages/tui/test/tui-unrelated.real.test.ts"],
+    },
+    fileSources,
+    resolveImport,
+    nightlyEntries: [{ filename: "2026-12-08.md", content: makeNightlyMd() }],
+    nowMs: NOW_MS,
+  });
+
+  assert.equal(plan.mode, "reach-only");
+  assert.deepEqual(plan.fallbackReasons, []);
+  assert.equal(plan.packages.daemon.censusCount, 1);
+  assert.equal(plan.packages.daemon.fastCount, 1);
+  assert.deepEqual(
+    plan.packages.daemon.selectedSlow.map((s) => s.pkgRel),
+    [
+      "test/widget-direct.real.test.ts",
+      "test/widget-grep.integration.test.ts",
+      "test/widget-transitive.real.test.ts",
+    ],
+  );
+  assert.deepEqual(
+    plan.packages.daemon.excludedSlow.map((s) => s.pkgRel),
+    ["test/unrelated-heavy.real.test.ts"],
+  );
+  // Census file with .real.test.ts suffix MUST NOT appear in excludedSlow
+  assert.ok(!plan.packages.daemon.excludedSlow.some((s) => s.pkgRel.includes("census")));
+
+  const report = formatSelectionReport(plan);
+  assert.match(report, /mode=reach-only/);
+  assert.match(report, /SELECTED slow/);
+  assert.match(report, /NOT RUN/);
+  assert.match(report, /test\/unrelated-heavy\.real\.test\.ts/);
+  assert.match(report, /does not reach diff/);
+
+  assert.deepEqual(buildVitestArgs(6, []), ["vitest", "run", "--maxWorkers=6"]);
+  assert.deepEqual(buildVitestArgs(6, ["test/unrelated-heavy.real.test.ts"]), [
+    "vitest",
+    "run",
+    "--maxWorkers=6",
+    "--exclude",
+    "test/unrelated-heavy.real.test.ts",
+  ]);
+});
+
+test("selectGatePlan falls back to full suite on shared artery, red/stale nightly, or empty diff", () => {
+  const baseInput = {
+    baseRef: "0d8a20f5e",
+    headRef: "111111111",
+    changedFiles: ["packages/daemon/src/domain/widget-core.ts"],
+    diffText: "+export function fooBar() {}",
+    packageTests: {
+      daemon: ["packages/daemon/test/unrelated.real.test.ts"],
+      cli: [],
+      tui: [],
+    },
+    fileSources: new Map([["packages/daemon/test/unrelated.real.test.ts", "// none"]]),
+    resolveImport: () => null,
+    nightlyEntries: [{ filename: "2026-12-08.md", content: makeNightlyMd() }],
+    nowMs: NOW_MS,
+  };
+
+  // Shared artery hit -> full suite
+  const arteryPlan = selectGatePlan({
+    ...baseInput,
+    changedFiles: ["packages/daemon/src/domain/event-bus.ts"],
+  });
+  assert.equal(arteryPlan.mode, "full");
+  assert.ok(arteryPlan.fallbackReasons.some((r) => r.includes("event-bus")));
+  assert.deepEqual(arteryPlan.packages.daemon.excludedSlow, []);
+
+  // Red nightly -> full suite
+  const redPlan = selectGatePlan({
+    ...baseInput,
+    nightlyEntries: [{ filename: "2026-12-08.md", content: makeNightlyMd({ verdict: "RED (gate exit 1)" }) }],
+  });
+  assert.equal(redPlan.mode, "full");
+  assert.ok(redPlan.fallbackReasons.some((r) => r.includes("nightly RED")));
+  assert.deepEqual(redPlan.packages.daemon.excludedSlow, []);
+
+  // Stale nightly (>26 h) -> full suite
+  const stalePlan = selectGatePlan({
+    ...baseInput,
+    nightlyEntries: [{ filename: "2026-12-06.md", content: makeNightlyMd({ date: "2026-12-06", ended: "2026-12-06T00:00:00Z" }) }],
+  });
+  assert.equal(stalePlan.mode, "full");
+  assert.ok(stalePlan.fallbackReasons.some((r) => r.includes("nightly STALE")));
+  assert.deepEqual(stalePlan.packages.daemon.excludedSlow, []);
+
+  // Empty changedFiles -> fail closed to full suite
+  const emptyPlan = selectGatePlan({ ...baseInput, changedFiles: [] });
+  assert.equal(emptyPlan.mode, "full");
+  assert.ok(emptyPlan.fallbackReasons.some((r) => r.includes("no changed files")));
+});
+
+test("extractImportSpecifiers and extractChangedIdentifiers handle ESM imports, dynamic imports, and route/symbol diffs", () => {
+  const specs = extractImportSpecifiers([
+    'import { a } from "./alpha.js";',
+    'export * from "../beta.js";',
+    'const c = await import("@openrig/daemon/shared-docs-root");',
+    '// import { ignored } from "./commented.js";',
+    '/* import { alsoIgnored } from "./block.js"; */',
+  ].join("\n"));
+  assert.deepEqual(specs, ["./alpha.js", "../beta.js", "@openrig/daemon/shared-docs-root"]);
+
+  const idents = extractChangedIdentifiers([
+    "+export function printHumanHealthRefusal(status) {",
+    '+  const route = "/api/v1/healthz";',
+    "+  return status;",
+    "+}",
+  ].join("\n"));
+  assert.ok(idents.includes("printHumanHealthRefusal"));
+  assert.ok(idents.includes("/api/v1/healthz"));
+  assert.ok(!idents.includes("return"));
+  assert.ok(!idents.includes("const"));
+});
+
+test("gate-selector CLI selects reaching slow tests in a real fixture git repo and writes JSON output", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-qlw7-cli-"));
+  try {
+    const wt = join(root, "wt");
+    const nightlyDir = join(root, "nightly");
+    const jsonOut = join(root, "selection.json");
+    mkdirSync(join(wt, "packages", "daemon", "src", "domain"), { recursive: true });
+    mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
+    mkdirSync(join(wt, "packages", "cli", "test"), { recursive: true });
+    mkdirSync(join(wt, "packages", "tui", "test"), { recursive: true });
+    mkdirSync(nightlyDir, { recursive: true });
+
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafAction() { return 1; }\n");
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "other.ts"), "export function otherAction() { return 2; }\n");
+    writeFileSync(join(wt, "packages", "daemon", "test", "leaf-reach.real.test.ts"), 'import { leafAction } from "../src/domain/leaf.js";\nconsole.log(leafAction);\n');
+    writeFileSync(join(wt, "packages", "daemon", "test", "other-skip.real.test.ts"), 'import { otherAction } from "../src/domain/other.js";\nconsole.log(otherAction);\n');
+    writeFileSync(join(wt, "packages", "daemon", "test", "keep-census.real.test.ts"), "// census\n");
+    writeFileSync(join(wt, "packages", "daemon", "test", "fast.test.ts"), "// fast\n");
+    writeFileSync(join(nightlyDir, "2026-12-08.md"), makeNightlyMd());
+
+    execFileSync("git", ["init", "-q"], { cwd: wt });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
+    execFileSync("git", ["add", "-A"], { cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "base"], { cwd: wt });
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafAction() { return 42; }\n");
+    execFileSync("git", ["add", "-A"], { cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "change leaf"], { cwd: wt });
+
+    const res = spawnSync(
+      process.execPath,
+      [SELECTOR_CLI, "--worktree", wt, "--base", baseSha, "--nightly-dir", nightlyDir, "--now", NOW_ISO, "--json-out", jsonOut],
+      { encoding: "utf8" },
+    );
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /mode=reach-only/);
+    assert.match(res.stdout, /NOT RUN/);
+    assert.match(res.stdout, /test\/other-skip\.real\.test\.ts/);
+
+    const plan = JSON.parse(readFileSync(jsonOut, "utf8"));
+    assert.equal(plan.mode, "reach-only");
+    assert.deepEqual(plan.packages.daemon.selectedSlow.map((s) => s.pkgRel), ["test/leaf-reach.real.test.ts"]);
+    assert.deepEqual(plan.packages.daemon.excludedSlow.map((s) => s.pkgRel), ["test/other-skip.real.test.ts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

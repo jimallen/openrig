@@ -223,3 +223,254 @@ test("run-merge-gate census set comparison uses LC_ALL=C so UTF-8 locale collati
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function makeStubNpxBin(root, argvLogPath) {
+  const binDir = join(root, "stub-bin");
+  mkdirSync(binDir, { recursive: true });
+  const npxPath = join(binDir, "npx");
+  // Stub npx records cwd + argv as JSON lines and prints a census pass line when invoked inside packages/daemon.
+  writeFileSync(
+    npxPath,
+    [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'const path = require("node:path");',
+      `fs.appendFileSync(${JSON.stringify(argvLogPath)}, JSON.stringify({ cwd: path.basename(process.cwd()), args: process.argv.slice(2) }) + "\\n");`,
+      'if (path.basename(process.cwd()) === "daemon") {',
+      '  const files = fs.readdirSync(path.join(process.cwd(), "test")).filter(f => f.includes("census") && f.endsWith(".test.ts")).sort();',
+      '  for (const f of files) console.log(`✓ test/${f} (1 test) 1ms`);',
+      "}",
+      'console.log(" Test Files  1 passed (1)");',
+      'console.log("      Tests  1 passed (1)");',
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  return binDir;
+}
+
+function makeQlw7FixtureRepo(root) {
+  const wt = join(root, "wt");
+  const nightlyDir = join(root, "nightly");
+  mkdirSync(join(wt, "packages", "daemon", "src", "domain"), { recursive: true });
+  mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
+  mkdirSync(join(wt, "packages", "cli", "test"), { recursive: true });
+  mkdirSync(join(wt, "packages", "tui", "test"), { recursive: true });
+  mkdirSync(nightlyDir, { recursive: true });
+
+  writeFileSync(join(wt, "package.json"), JSON.stringify({ name: "fixture" }));
+  writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafWork() { return 1; }\n");
+  writeFileSync(join(wt, "packages", "daemon", "src", "domain", "event-bus.ts"), "export class EventBus {}\n");
+  writeFileSync(join(wt, "packages", "daemon", "test", "alpha-census.test.ts"), "// census\n");
+  writeFileSync(join(wt, "packages", "daemon", "test", "message-pump-census.real.test.ts"), "// census + real\n");
+  writeFileSync(join(wt, "packages", "daemon", "test", "leaf-reach.real.test.ts"), 'import { leafWork } from "../src/domain/leaf.js";\nconsole.log(leafWork);\n');
+  writeFileSync(join(wt, "packages", "daemon", "test", "unrelated.real.test.ts"), "// unrelated slow daemon test\n");
+  writeFileSync(join(wt, "packages", "daemon", "test", "fast.test.ts"), "// fast unit test\n");
+  writeFileSync(join(wt, "packages", "cli", "test", "cli-unrelated.real.test.ts"), "// unrelated slow cli test\n");
+  writeFileSync(join(wt, "packages", "tui", "test", "tui-unrelated.real.test.ts"), "// unrelated slow tui test\n");
+
+  const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  writeFileSync(
+    join(nightlyDir, "2026-12-08.md"),
+    [
+      "# Nightly full gate, 2026-12-08",
+      "",
+      "- **Verdict: GREEN**",
+      "- release-7: `9c06ff3edda51ec5bcd3c02d6b3e630eea5f21d6`",
+      `- Started ${nowIso}, ended ${nowIso}, wall 10s (0 min)`,
+      "",
+    ].join("\n"),
+  );
+
+  execFileSync("git", ["init", "-q"], { cwd: wt });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
+  execFileSync("git", ["add", "-A"], { cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "base"], { cwd: wt });
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+
+  writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafWork() { return 2; }\n");
+  execFileSync("git", ["add", "-A"], { cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "leaf edit"], { cwd: wt });
+  return { wt, nightlyDir, baseSha };
+}
+
+test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte unchanged) and narrows only slow non-census files on explicit opt-in", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-qlw7-gate-"));
+  try {
+    const { wt, nightlyDir, baseSha } = makeQlw7FixtureRepo(root);
+    const defaultLog = join(root, "npx-default.jsonl");
+    const defaultBin = makeStubNpxBin(join(root, "bin-default"), defaultLog);
+
+    // 1. Default OFF: no --reach-only, no MERGE_GATE_REACH_ONLY -> exact full vitest args, zero --exclude
+    const rDefault = spawnSync(
+      "bash",
+      [SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-default"), "--workers", "2"],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${defaultBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+          MERGE_GATE_BASE: baseSha,
+          MERGE_GATE_NIGHTLY_DIR: nightlyDir,
+        },
+      },
+    );
+    assert.equal(rDefault.status, 0, rDefault.stdout + rDefault.stderr);
+    const defaultInvocations = readFileSync(defaultLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(
+      defaultInvocations.sort((a, b) => a.cwd.localeCompare(b.cwd)),
+      [
+        { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
+        { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
+        { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
+      ],
+    );
+    assert.equal(existsSync(join(root, "logs-default", "gate-selection.json")), false);
+
+    // 2. Explicit opt-in (--reach-only): narrows only non-reaching slow files, keeps census + fast + reaching slow
+    const optInLog = join(root, "npx-optin.jsonl");
+    const optInBin = makeStubNpxBin(join(root, "bin-optin"), optInLog);
+    const optInLogsDir = join(root, "logs-optin");
+    const rOptIn = spawnSync(
+      "bash",
+      [
+        SCRIPT,
+        "--worktree", wt,
+        "--log-dir", optInLogsDir,
+        "--workers", "2",
+        "--reach-only",
+        "--base", baseSha,
+        "--nightly-dir", nightlyDir,
+      ],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${optInBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(rOptIn.status, 0, rOptIn.stdout + rOptIn.stderr);
+    assert.match(rOptIn.stdout, /gate-selector: mode=reach-only/);
+    assert.match(rOptIn.stdout, /NOT RUN/);
+    assert.match(rOptIn.stdout, /test\/unrelated\.real\.test\.ts/);
+    assert.match(rOptIn.stdout, /census files in the daemon run: 2 {2}of 2 on disk/);
+
+    const optInInvocations = readFileSync(optInLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .sort((a, b) => a.cwd.localeCompare(b.cwd));
+    assert.deepEqual(optInInvocations, [
+      { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1", "--exclude", "test/cli-unrelated.real.test.ts"] },
+      { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2", "--exclude", "test/unrelated.real.test.ts"] },
+      { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1", "--exclude", "test/tui-unrelated.real.test.ts"] },
+    ]);
+    assert.equal(existsSync(join(optInLogsDir, "gate-selection.json")), true);
+
+    // 3. Shared artery edit falls back to full suite even under MERGE_GATE_REACH_ONLY=1
+    writeFileSync(join(wt, "packages", "daemon", "src", "domain", "event-bus.ts"), "export class EventBus { v = 2; }\n");
+    execFileSync("git", ["add", "-A"], { cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "touch event-bus"], { cwd: wt });
+
+    const arteryLog = join(root, "npx-artery.jsonl");
+    const arteryBin = makeStubNpxBin(join(root, "bin-artery"), arteryLog);
+    const rArtery = spawnSync(
+      "bash",
+      [SCRIPT, "--worktree", wt, "--log-dir", join(root, "logs-artery"), "--workers", "2", "--base", baseSha, "--nightly-dir", nightlyDir],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${arteryBin}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_REACH_ONLY: "1",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(rArtery.status, 0, rArtery.stdout + rArtery.stderr);
+    assert.match(rArtery.stdout, /gate-selector: mode=full/);
+    assert.match(rArtery.stdout, /event-bus/);
+    const arteryInvocations = readFileSync(arteryLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .sort((a, b) => a.cwd.localeCompare(b.cwd));
+    assert.deepEqual(arteryInvocations, [
+      { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
+      { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
+      { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
+    ]);
+
+    // 4. RED nightly and STALE (>26 h) nightly each force fallback to full suite under --reach-only
+    const redDir = join(root, "nightly-red");
+    mkdirSync(redDir, { recursive: true });
+    const freshIso = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    writeFileSync(
+      join(redDir, "2026-12-08.md"),
+      `# Nightly full gate, 2026-12-08\n\n- **Verdict: RED (gate exit 1)**\n- Started ${freshIso}, ended ${freshIso}, wall 10s (0 min)\n`,
+    );
+    const staleDir = join(root, "nightly-stale");
+    mkdirSync(staleDir, { recursive: true });
+    const oldIso = new Date(Date.now() - 27 * 3600 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    writeFileSync(
+      join(staleDir, "2026-12-06.md"),
+      `# Nightly full gate, 2026-12-06\n\n- **Verdict: GREEN**\n- Started ${oldIso}, ended ${oldIso}, wall 10s (0 min)\n`,
+    );
+
+    // Reset repo to leaf-only commit (no artery touched) so nightly is the SOLE fallback trigger.
+    execFileSync("git", ["reset", "--hard", "HEAD~1"], { cwd: wt });
+    for (const [label, dir, expectedPat] of [
+      ["red", redDir, /nightly RED/],
+      ["stale", staleDir, /nightly STALE/],
+    ]) {
+      const nLog = join(root, `npx-${label}.jsonl`);
+      const nBin = makeStubNpxBin(join(root, `bin-${label}`), nLog);
+      const rNightly = spawnSync(
+        "bash",
+        [SCRIPT, "--worktree", wt, "--log-dir", join(root, `logs-${label}`), "--workers", "2", "--reach-only", "--base", baseSha, "--nightly-dir", dir],
+        {
+          encoding: "utf8",
+          env: {
+            PATH: `${nBin}:${process.env.PATH ?? ""}`,
+            HOME: process.env.HOME ?? "",
+            MERGE_GATE_BUILD_CMD: "true",
+            MERGE_GATE_LINT_CMD: "true",
+            MERGE_GATE_TEST_REPO_CMD: "true",
+          },
+        },
+      );
+      assert.equal(rNightly.status, 0, rNightly.stdout + rNightly.stderr);
+      assert.match(rNightly.stdout, /gate-selector: mode=full/);
+      assert.match(rNightly.stdout, expectedPat);
+      const nInvocations = readFileSync(nLog, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .sort((a, b) => a.cwd.localeCompare(b.cwd));
+      assert.deepEqual(nInvocations, [
+        { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
+        { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
+        { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
+      ]);
+    }
+
+    // 5. Invalid MERGE_GATE_REACH_ONLY fails closed (exit 2)
+    const rBadEnv = runGate(wt, join(root, "logs-bad-env"), { MERGE_GATE_REACH_ONLY: "yes" }, "1");
+    assert.equal(rBadEnv.status, 2);
+    assert.match(rBadEnv.stderr, /MERGE_GATE_REACH_ONLY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
