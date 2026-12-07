@@ -3,7 +3,17 @@ import { Command } from "commander";
 import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
-import { isDaemonResponseError, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  isGuidedRedirect,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
@@ -381,6 +391,27 @@ export async function identityRoutingHint(client: DaemonClient): Promise<string>
     + "Compare OPENRIG_URL and OPENRIG_HOME in this shell with the daemon that launched this seat.";
 }
 
+function handleWhoamiGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (reportGuidedRedirect(res, json, partial)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload, partial)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
+
 export function whoamiCommand(depsOverride?: WhoamiDeps): Command {
   const cmd = new Command("whoami").description("Show current managed identity in an OpenRig topology");
   const getDeps = (): WhoamiDeps => depsOverride ?? {
@@ -460,7 +491,7 @@ left out. --all-peers lists every one (today's compact output).`)
       if (!full) params.set("compact", "1");
 
       const res = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleWhoamiGuidedRefusal(res, Boolean(opts.json))) return;
       const hint = res.status === 404 ? await identityRoutingHint(client) : undefined;
 
       if (opts.json) {
@@ -649,22 +680,30 @@ async function runHttpWhoami(
   try {
     const infoRes = await client.get<{ installRoot?: string }>("/api/info");
     const infoStep = classifyStatus(infoRes.status);
+    if (handleWhoamiGuidedRefusal(infoRes, Boolean(opts.json), {
+      cross_host: { host: host.id },
+      failedStep: infoStep === "none" ? "remote-daemon-refused" : infoStep,
+    })) {
+      return;
+    }
     if (infoStep !== "none") {
       const message = `Remote /api/info returned HTTP ${infoRes.status}`;
-      const hint = refusalHintLine(infoRes.data);
-      if (opts.json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep: infoStep, error: message, what_to_do: hint.slice("what to do: ".length) }));
-      else { emitCrossHostError(host.id, infoStep, message, opts.json); if (!opts.json) printRefusalHint(infoRes.data); }
+      emitCrossHostError(host.id, infoStep, message, opts.json);
       process.exitCode = 1;
       return;
     }
 
     const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
     const psStep = classifyStatus(psRes.status);
+    if (handleWhoamiGuidedRefusal(psRes, Boolean(opts.json), {
+      cross_host: { host: host.id },
+      failedStep: psStep === "none" ? "remote-daemon-refused" : psStep,
+    })) {
+      return;
+    }
     if (psStep !== "none") {
       const message = `Remote /api/ps returned HTTP ${psRes.status}`;
-      const hint = refusalHintLine(psRes.data);
-      if (opts.json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep: psStep, error: message, what_to_do: hint.slice("what to do: ".length) }));
-      else { emitCrossHostError(host.id, psStep, message, opts.json); if (!opts.json) printRefusalHint(psRes.data); }
+      emitCrossHostError(host.id, psStep, message, opts.json);
       process.exitCode = 1;
       return;
     }
@@ -736,14 +775,26 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
       try {
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
         const infoRes = await client.get<{ installRoot?: string }>("/api/info");
-        if (classifyStatus(infoRes.status) !== "none") {
-          const hint = refusalHintLine(infoRes.data);
-          return { host: id, ok: false, failedStep: classifyStatus(infoRes.status), error: `HTTP ${infoRes.status}${hint ? `; ${hint}` : ""}` };
+        const infoStep = classifyStatus(infoRes.status);
+        const infoHint = refusalHintLine(decodeRefusalPayload(infoRes.data));
+        if (infoStep !== "none" || isGuidedRedirect(infoRes) || infoHint !== null) {
+          return {
+            host: id,
+            ok: false,
+            failedStep: infoStep === "none" ? "remote-daemon-refused" : infoStep,
+            error: `HTTP ${infoRes.status}${infoHint ? `; ${infoHint}` : ""}`,
+          };
         }
         const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
-        if (classifyStatus(psRes.status) !== "none") {
-          const hint = refusalHintLine(psRes.data);
-          return { host: id, ok: false, failedStep: classifyStatus(psRes.status), error: `HTTP ${psRes.status}${hint ? `; ${hint}` : ""}` };
+        const psStep = classifyStatus(psRes.status);
+        const psHint = refusalHintLine(decodeRefusalPayload(psRes.data));
+        if (psStep !== "none" || isGuidedRedirect(psRes) || psHint !== null) {
+          return {
+            host: id,
+            ok: false,
+            failedStep: psStep === "none" ? "remote-daemon-refused" : psStep,
+            error: `HTTP ${psRes.status}${psHint ? `; ${psHint}` : ""}`,
+          };
         }
         return {
           host: id,

@@ -1,6 +1,15 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  daemonResponseExitCode,
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -28,13 +37,25 @@ async function withClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
-  if (reportGuidedRedirect({ status, data: body }, json)) return;
+  const response = { status, data: body };
+  if (reportGuidedRedirect(response, json)) return;
+  const payload = decodeRefusalPayload(body);
+  if (refusalHintLine(payload) !== null) {
+    if (json && printJsonRefusal(payload)) {
+      if (isDaemonServerError(response)) process.exitCode = 2;
+      return;
+    }
+    console.error(formatHumanRefusal(payload, status));
+    printRefusalHint(payload);
+    process.exitCode = isDaemonServerError(response) ? 2 : 1;
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(body));
   } else {
     console.log(JSON.stringify(body, null, 2));
   }
-  const exitCode = daemonResponseExitCode({ status, data: body });
+  const exitCode = daemonResponseExitCode(response);
   if (exitCode !== 0) process.exitCode = exitCode;
 }
 

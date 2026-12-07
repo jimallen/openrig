@@ -2,7 +2,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  daemonResponseExitCode,
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonResponseOk,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { positiveIntArg } from "../cli-error.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -32,8 +43,20 @@ async function withClient<T>(
   return fn(client);
 }
 
-function printResult(json: boolean, body: unknown, status: number): void {
-  if (reportGuidedRedirect({ status, data: body }, json)) return;
+function printResult(json: boolean, body: unknown, status: number): boolean {
+  const response = { status, data: body };
+  if (reportGuidedRedirect(response, json)) return true;
+  const payload = decodeRefusalPayload(body);
+  if (refusalHintLine(payload) !== null) {
+    if (json && printJsonRefusal(payload)) {
+      if (isDaemonServerError(response)) process.exitCode = 2;
+      return true;
+    }
+    console.error(formatHumanRefusal(payload, status));
+    printRefusalHint(payload);
+    process.exitCode = isDaemonServerError(response) ? 2 : 1;
+    return true;
+  }
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -41,8 +64,9 @@ function printResult(json: boolean, body: unknown, status: number): void {
   }
   // OF-136: a refusal of a damaged saved row says so in words, on stderr (stdout is unchanged).
   warnSavedRowRefusal(status, body);
-  const exitCode = daemonResponseExitCode({ status, data: body });
+  const exitCode = daemonResponseExitCode(response);
   if (exitCode !== 0) process.exitCode = exitCode;
+  return false;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -251,7 +275,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/status`);
-        printResult(opts.json ?? false, res.data, res.status);
+        if (printResult(opts.json ?? false, res.data, res.status)) return;
         // OF-136: history entries whose saved notes are damaged are served flagged; name them (stderr).
         if (isDaemonResponseOk(res)) warnDamagedRows("watchdog history entry", damagedRowsIn((res.data as { recentHistory?: unknown })?.recentHistory));
 

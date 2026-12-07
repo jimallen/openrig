@@ -1,6 +1,16 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+    daemonResponseExitCode,
+    decodeRefusalPayload,
+    formatHumanRefusal,
+    isDaemonResponseError,
+    isDaemonServerError,
+    printJsonRefusal,
+    printRefusalHint,
+    refusalHintLine,
+    reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -32,6 +42,28 @@ interface Page {
         gapCount: number;
     };
 }
+function handleTelemetryGuidedRefusal(
+    response: { status: number; data: unknown },
+    json: boolean,
+): boolean {
+    if (reportGuidedRedirect(response, json))
+        return true;
+    const payload = decodeRefusalPayload(response.data);
+    if (refusalHintLine(payload) === null)
+        return false;
+    if (json) {
+        if (printJsonRefusal(payload)) {
+            if (isDaemonServerError(response))
+                process.exitCode = 2;
+            return true;
+        }
+        return false;
+    }
+    console.error(formatHumanRefusal(payload, response.status));
+    printRefusalHint(payload);
+    process.exitCode = isDaemonServerError(response) ? 2 : 1;
+    return true;
+}
 /** Thin, single-page consumer: a printed cursor is never automatically followed. */
 export function telemetryCommand(depsOverride?: StatusDeps): Command {
     const command = new Command("telemetry").description("Read one bounded page of retained metadata, with explicit history gaps");
@@ -48,7 +80,7 @@ export function telemetryCommand(depsOverride?: StatusDeps): Command {
         const response = await deps.clientFactory(getDaemonUrl(daemon)).get<Page & {
             error?: string;
         }>(`/api/telemetry/v1/${path}?${params.toString()}`);
-        if (reportGuidedRedirect(response, Boolean(opts.json)))
+        if (handleTelemetryGuidedRefusal(response, Boolean(opts.json)))
             return;
         if (opts.json)
             console.log(JSON.stringify(response.data, null, 2));

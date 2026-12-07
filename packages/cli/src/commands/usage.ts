@@ -6,7 +6,16 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
-import { isDaemonResponseOk, isDaemonServerError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseOk,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
@@ -128,6 +137,17 @@ export function usageCommand(depsOverride?: StatusDeps): Command {
 
   function handleHttpError(res: { status: number; data: unknown }, label: string, json?: boolean): boolean {
     if (reportGuidedRedirect(res, Boolean(json))) return true;
+    const payload = decodeRefusalPayload(res.data);
+    if (refusalHintLine(payload) !== null) {
+      if (json && printJsonRefusal(payload)) {
+        if (isDaemonServerError(res)) process.exitCode = 2;
+        return true;
+      }
+      console.error(formatHumanRefusal(payload, res.status));
+      printRefusalHint(payload);
+      process.exitCode = isDaemonServerError(res) ? 2 : 1;
+      return true;
+    }
     if (isDaemonResponseOk(res)) return false;
     if (json) {
       console.log(JSON.stringify(res.data, null, 2));

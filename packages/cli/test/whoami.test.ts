@@ -11,10 +11,11 @@ function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
 
-async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  const logs: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
-  console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
-  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, exitCode };
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = []; const stdout: string[] = []; const stderr: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, stdout, stderr, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -99,8 +100,10 @@ describe("Whoami CLI", () => {
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--host", "h", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain(`/api/${failed}`);
     expect(result.exitCode).toBe(1);
-    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ what_to_do: body.what_to_do });
-    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+    if (json) {
+      expect(JSON.parse(result.stdout.join("\n"))).toMatchObject({ ok: false, what_to_do: body.what_to_do });
+      expect(result.stderr.join("\n")).toContain(body.what_to_do);
+    } else expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
   it.each([false, true])("keeps local identity refusal guidance (json=%s)", async (json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
@@ -110,8 +113,10 @@ describe("Whoami CLI", () => {
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--node-id", "node-1", ...(json ? ["--json"] : [])]); });
     expect(paths[0]).toContain("/api/whoami?");
     expect(result.exitCode).toBe(1);
-    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
-    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+    if (json) {
+      expect(JSON.parse(result.stdout.join("\n"))).toMatchObject({ ok: false, ...body });
+      expect(result.stderr.join("\n")).toContain(body.what_to_do);
+    } else expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
   let server: http.Server;
   let port: number;

@@ -10,7 +10,16 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import * as path from "node:path";
 import { realDeps } from "./daemon.js";
@@ -73,6 +82,26 @@ function emit3PartError(json: boolean, fact: string, consequence: string, action
   process.exitCode = 1;
 }
 
+function handleWorkspaceGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
+
 export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
   const cmd = new Command("workspace").description(
     "PL-007 Workspace Primitive — typed-kind tooling. `validate` walks a root and reports frontmatter gaps; `doctor` runs the 8-check workspace-readiness diagnostic.",
@@ -126,7 +155,7 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
             requireFrontmatter: opts.requireFrontmatter ?? false,
             maxFiles,
           });
-          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+          if (handleWorkspaceGuidedRefusal(res, Boolean(opts.json))) return;
           if (isDaemonResponseError(res)) {
             console.error(JSON.stringify(res.data, null, 2));
             process.exitCode = 1;
@@ -177,7 +206,7 @@ export function workspaceCommand(depsOverride?: WorkspaceDeps): Command {
           requestBody.filesAllowlistOverride = cliAllowlistEnv;
         }
         const res = await client.post<DoctorReport>("/api/workspace/doctor", requestBody);
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handleWorkspaceGuidedRefusal(res, Boolean(opts.json))) return;
         if (isDaemonResponseError(res)) {
           console.error(JSON.stringify(res.data, null, 2));
           process.exitCode = 1;
