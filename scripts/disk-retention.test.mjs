@@ -28,6 +28,7 @@ import {
   parseLsofFieldNames,
   parseRigPsNodesJson,
   readActiveProcessPathsFromHost,
+  readProcActivePaths,
   sanitizeSessionForPath,
   verifyNoSymlinkEscape,
 } from "./disk-retention.mjs";
@@ -118,14 +119,16 @@ test("sanitizeSessionForPath mirrors daemon codex-seat-home hashing for long and
   assert.equal(sanitizeSessionForPath("short@rig"), "short@rig");
   assert.equal(sanitizeSessionForPath("exec-cos@jims-team-eztrack"), "exec-cos@jims-t-16e442b0");
 
-  // Pin exact byte parity against the daemon's compiled codex-seat-home module when built.
+  // Pin exact byte parity against the daemon's compiled codex-seat-home module (fail loudly if dist is missing).
   const builtDaemonCodex = join(REPO_ROOT, "packages", "daemon", "dist", "domain", "provider", "codex", "codex-seat-home.js");
-  if (existsSync(builtDaemonCodex)) {
-    const mod = await import(builtDaemonCodex);
-    for (const [input, expected] of cases) {
-      assert.equal(sanitizeSessionForPath(input), mod.sanitizeSessionForPath(input), `mismatch for ${input}`);
-      if (expected !== null) assert.equal(sanitizeSessionForPath(input), expected);
-    }
+  assert.ok(
+    existsSync(builtDaemonCodex),
+    `daemon dist missing at ${builtDaemonCodex}; run \`npm run build -w packages/daemon\` so F3 parity is verified`,
+  );
+  const mod = await import(builtDaemonCodex);
+  for (const [input, expected] of cases) {
+    assert.equal(sanitizeSessionForPath(input), mod.sanitizeSessionForPath(input), `mismatch for ${input}`);
+    if (expected !== null) assert.equal(sanitizeSessionForPath(input), expected);
   }
 });
 
@@ -513,6 +516,207 @@ test("F1: symlinked intermediate folders (rsi, state, exec-cos) refuse fail-clos
     assert.equal(existsSync(join(outState, "pi", "old-pi@rig", "s.db")), true);
     assert.equal(existsSync(join(outCos, "gates", "g1", "gate.log")), true);
     assert.equal(existsSync(trashDir), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("Y3: symlinked named roots (--openrig-home and --workspaces-dir) refuse fail-closed and move zero files", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-y3-"));
+  try {
+    const realOh = join(base, "real-oh");
+    const realWs = join(base, "real-ws");
+    const linkOh = join(base, "link-oh");
+    const linkWs = join(base, "link-ws");
+    const trashDir = join(base, "trash");
+
+    mkdirSync(join(realOh, "rsi", "deploys", "old-d1"), { recursive: true });
+    mkdirSync(join(realOh, "rsi", "deploys", "old-d2"), { recursive: true });
+    mkdirSync(join(realWs, "retired", "bulk"), { recursive: true });
+    touchWithAge(join(realOh, "rsi", "deploys", "old-d1", "a.bin"), "x", OLD_10D);
+    touchWithAge(join(realOh, "rsi", "deploys", "old-d2", "b.bin"), "x", OLD_10D);
+    touchWithAge(join(realWs, "retired", "bulk", "c.log"), "x", OLD_10D);
+    setDirMtime(join(realOh, "rsi", "deploys", "old-d1"), OLD_10D);
+    setDirMtime(join(realOh, "rsi", "deploys", "old-d2"), OLD_10D);
+    setDirMtime(join(realWs, "retired", "bulk"), OLD_10D);
+    symlinkSync(realOh, linkOh);
+    symlinkSync(realWs, linkWs);
+
+    const logs = [];
+    const rc = main(
+      ["--openrig-home", linkOh, "--workspaces-dir", linkWs, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+        readActivePaths: () => [],
+        readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+        log: (s) => logs.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(rc, EXIT_REFUSED);
+    const payload = JSON.parse(logs.join("\n"));
+    assert.equal(payload.refused, true);
+    assert.equal(payload.candidates.length, 0);
+    assert.ok(payload.refusals.some((r) => r.includes("named root is a symlink") && r.includes("link-oh")));
+    assert.ok(payload.refusals.some((r) => r.includes("named root is a symlink") && r.includes("link-ws")));
+    assert.equal(existsSync(join(realOh, "rsi", "deploys", "old-d1", "a.bin")), true);
+    assert.equal(existsSync(join(realWs, "retired", "bulk", "c.log")), true);
+    assert.equal(existsSync(trashDir), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("Y5: readProcActivePaths fails closed on unreadable dumpable own-uid fd list while skipping non-dumpable root-owned fd dirs", () => {
+  const eacces = () => Object.assign(new Error("EACCES"), { code: "EACCES" });
+
+  // Case 1: dumpable own-uid process (procUid=1000, fdDirUid=1000) whose fd dir throws EACCES -> MUST fail closed (null).
+  const resDumpable = readProcActivePaths({
+    procDir: "/proc",
+    myUid: 1000,
+    myPid: 1,
+    fsOps: {
+      readdirSync: (p) => {
+        if (p === "/proc/self/fd") return ["0"];
+        if (p === "/proc") return ["4242"];
+        if (p === "/proc/4242/fd") throw eacces();
+        return [];
+      },
+      lstatSync: () => ({ uid: 1000 }),
+      readlinkSync: () => "/srv/app",
+      readFileSync: () => "node server.js",
+    },
+  });
+  assert.equal(resDumpable, null, "unreadable dumpable own-uid /proc/<pid>/fd must fail closed (null)");
+
+  // Case 2: non-dumpable own-uid process (procUid=1000, fdDirUid=0, e.g. sshd/ssh-agent) skipped, while normal pid's open fd is collected.
+  const resMixed = readProcActivePaths({
+    procDir: "/proc",
+    myUid: 1000,
+    myPid: 1,
+    fsOps: {
+      readdirSync: (p) => {
+        if (p === "/proc/self/fd") return ["0"];
+        if (p === "/proc") return ["4243", "4244"];
+        if (p === "/proc/4243/fd") throw eacces();
+        if (p === "/proc/4244/fd") return ["3"];
+        return [];
+      },
+      lstatSync: (p) => ({ uid: p === "/proc/4243/fd" ? 0 : 1000 }),
+      readlinkSync: (p) => (p === "/proc/4244/fd/3" ? "/srv/held/open.log (deleted)" : "/"),
+      readFileSync: () => "sleep 100",
+    },
+  });
+  assert.ok(Array.isArray(resMixed));
+  assert.ok(resMixed.includes("/srv/held/open.log"));
+
+  // Case 3: unreadable /proc/self/fd -> fails closed (null).
+  const resSelf = readProcActivePaths({
+    procDir: "/proc",
+    myUid: 1000,
+    myPid: 1,
+    fsOps: {
+      readdirSync: () => { throw eacces(); },
+      lstatSync: () => ({ uid: 1000 }),
+      readlinkSync: () => "/",
+      readFileSync: () => "",
+    },
+  });
+  assert.equal(resSelf, null);
+});
+
+test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (exit 3), and record target protects non-hex folder names", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-r5-y10-"));
+  try {
+    const orHome = join(base, "oh");
+    const trashDir = join(base, "trash");
+    // Deploy folders have NO hex commit tokens in their names (Y10 pin): only release-record.json identifies d2 as live and d3 as rollback.
+    for (const [name, mtime, rec] of [
+      ["d1", OLD_10D - 3000, { target: "1111111111111111111111111111111111111111" }],
+      ["d2", OLD_10D - 2000, {
+        target: "d10fdb4df0000000000000000000000000000000",
+        steps: { before_install: { rollback: { cliBackup: { path: join(orHome, "rsi", "deploys", "d3", "cli.tgz") } } } },
+      }],
+      ["d3", OLD_10D - 1000, { target: "2222222222222222222222222222222222222222" }],
+      ["d4", OLD_10D, { target: "3333333333333333333333333333333333333333" }],
+    ]) {
+      const p = join(orHome, "rsi", "deploys", name);
+      mkdirSync(p, { recursive: true });
+      touchWithAge(join(p, "cli.tgz"), "pkg", mtime);
+      touchWithAge(join(p, "release-record.json"), JSON.stringify(rec), mtime);
+      setDirMtime(p, mtime);
+    }
+
+    const baseDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+      readActivePaths: () => [],
+    };
+
+    // R5a: when live deploy is unknown (e.g. rig --version unavailable), BOTH dry-run and --apply fail closed (exit 3) and say why.
+    const unknownDeploy = () => ({
+      liveInstallCommit: null,
+      liveDeployError: "live deploy unknown: rig --version unavailable (ENOENT)",
+      protectedDeployNames: [],
+      protectedDeployPaths: [],
+    });
+    const dryHuman = [];
+    const dryRc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1"],
+      { ...baseDeps, readLiveDeployInfo: unknownDeploy, log: (s) => dryHuman.push(s), logErr: () => {} },
+    );
+    assert.equal(dryRc, EXIT_REFUSED);
+    assert.match(dryHuman.join("\n"), /REFUSED/);
+    assert.match(dryHuman.join("\n"), /live deploy unknown.*rig --version unavailable/);
+
+    const applyJson = [];
+    const applyRc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      { ...baseDeps, readLiveDeployInfo: unknownDeploy, log: (s) => applyJson.push(s), logErr: () => {} },
+    );
+    assert.equal(applyRc, EXIT_REFUSED);
+    const applyPayload = JSON.parse(applyJson.join("\n"));
+    assert.equal(applyPayload.refused, true);
+    assert.equal(applyPayload.candidates.length, 0);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d2")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d3")), true);
+    assert.equal(existsSync(trashDir), false);
+
+    // Y10: with liveInstallCommit known, d2 (by release-record.json target, NO hex in name) + d3 (rollback) + d4 (newest 1) are KEPT; ONLY d1 is listed!
+    const okJson = [];
+    const okRc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
+      {
+        ...baseDeps,
+        readLiveDeployInfo: () => ({ liveInstallCommit: "d10fdb4d", liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+        log: (s) => okJson.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(okRc, EXIT_OK);
+    const okPayload = JSON.parse(okJson.join("\n"));
+    assert.deepEqual(okPayload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d1")]);
+
+    // R5b: corrupt / unreadable release-record.json refuses fail-closed (exit 3) on both dry-run and --apply.
+    touchWithAge(join(orHome, "rsi", "deploys", "d2", "release-record.json"), "{broken-json", OLD_10D);
+    const corruptJson = [];
+    const corruptRc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      {
+        ...baseDeps,
+        readLiveDeployInfo: () => ({ liveInstallCommit: "d10fdb4d", liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+        log: (s) => corruptJson.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(corruptRc, EXIT_REFUSED);
+    const corruptPayload = JSON.parse(corruptJson.join("\n"));
+    assert.equal(corruptPayload.refused, true);
+    assert.equal(corruptPayload.candidates.length, 0);
+    assert.ok(corruptPayload.refusals.some((r) => r.includes("release-record.json")));
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d1")), true);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

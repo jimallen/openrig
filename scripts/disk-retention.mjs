@@ -535,7 +535,7 @@ export function buildRetentionPlan({
   options,
   liveSeats,
   activePaths,
-  liveDeployInfo = { liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] },
+  liveDeployInfo = { liveInstallCommit: null, liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] },
   scanRefusals = [],
   nowMs,
 }) {
@@ -548,6 +548,21 @@ export function buildRetentionPlan({
   }
   if (activePaths === null) {
     refusals.push("active-process inspection unavailable (refusing to classify active paths)");
+  }
+  const hasDeployEntries = snapshot.rsiDeploys.length > 0 || snapshot.handover.length > 0;
+  for (const e of [...snapshot.rsiDeploys, ...snapshot.handover]) {
+    if (e.recordError) refusals.push(e.recordError);
+  }
+  if (
+    hasDeployEntries
+    && !liveDeployInfo.liveInstallCommit
+    && (liveDeployInfo.protectedDeployNames ?? []).length === 0
+    && (liveDeployInfo.protectedDeployPaths ?? []).length === 0
+  ) {
+    refusals.push(
+      liveDeployInfo.liveDeployError
+      || "live deploy unknown (no installed commit from rig --version and no current deploy pointer)",
+    );
   }
   if (refusals.length > 0) {
     return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {} };
@@ -831,16 +846,47 @@ function scanVerdictSafeNode(targetPath, namedRoot, depth = 0) {
   return node;
 }
 
-/** Read `release-record.json` inside a real deploy directory without following symlinks. */
+/** Read `release-record.json` inside a real deploy directory without following symlinks; report unreadable/corrupt records fail-closed. */
 function readDeployRecordMetaFromDir(entryPath) {
   const recordPath = join(entryPath, "release-record.json");
+  let st;
   try {
-    const st = lstatSync(recordPath);
-    if (st.isSymbolicLink() || !st.isFile()) return { targetCommit: null, rollbackPaths: [] };
-    return extractDeployRecordMeta(readFileSync(recordPath, "utf8"));
-  } catch {
-    return { targetCommit: null, rollbackPaths: [] };
+    st = lstatSync(recordPath);
+  } catch (err) {
+    const code = err && typeof err === "object" ? err.code : null;
+    if (code === "ENOENT") return { targetCommit: null, rollbackPaths: [], recordError: null };
+    return {
+      targetCommit: null,
+      rollbackPaths: [],
+      recordError: `live deploy record unreadable (${recordPath}): ${err instanceof Error ? err.message : String(err)}`,
+    };
   }
+  if (st.isSymbolicLink() || !st.isFile()) {
+    return {
+      targetCommit: null,
+      rollbackPaths: [],
+      recordError: `live deploy record is not a regular file (${recordPath})`,
+    };
+  }
+  let raw;
+  try {
+    raw = readFileSync(recordPath, "utf8");
+  } catch (err) {
+    return {
+      targetCommit: null,
+      rollbackPaths: [],
+      recordError: `live deploy record unreadable (${recordPath}): ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  const meta = extractDeployRecordMeta(raw);
+  if (!meta.targetCommit) {
+    return {
+      targetCommit: null,
+      rollbackPaths: meta.rollbackPaths,
+      recordError: `live deploy record has no readable target commit (${recordPath})`,
+    };
+  }
+  return { ...meta, recordError: null };
 }
 
 function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMeta = false, refusals = [] } = {}) {
@@ -965,74 +1011,96 @@ function readLiveDeployInfoFromHost(openrigHome) {
   }
 
   let liveInstallCommit = null;
+  let liveDeployError = null;
   const ver = spawnSync("rig", ["--version"], { encoding: "utf8", timeout: 10_000 });
-  if (!ver.error && ver.status === 0) {
+  if (ver.error) {
+    liveDeployError = `live deploy unknown: rig --version unavailable (${ver.error.message})`;
+  } else if (ver.status !== 0) {
+    liveDeployError = `live deploy unknown: rig --version exited ${ver.status}`;
+  } else {
     liveInstallCommit = parseLiveInstallCommit(ver.stdout);
+    if (!liveInstallCommit) {
+      liveDeployError = "live deploy unknown: rig --version output contained no commit SHA";
+    }
   }
-  return { liveInstallCommit, protectedDeployNames, protectedDeployPaths };
+  return { liveInstallCommit, liveDeployError, protectedDeployNames, protectedDeployPaths };
+}
+
+/**
+ * Purely injectable Linux `/proc` reader: collects cwd, cmdline, and open fd symlink targets
+ * (readlink ONLY, never opens an fd). Fails closed (`null`) if `/proc/self/fd` or any dumpable
+ * own-uid process's `/proc/<pid>/fd` directory cannot be listed.
+ */
+export function readProcActivePaths({
+  procDir = "/proc",
+  myUid = typeof process.getuid === "function" ? process.getuid() : null,
+  myPid = process.pid,
+  fsOps = { lstatSync, readdirSync, readFileSync, readlinkSync },
+} = {}) {
+  const paths = [];
+  try {
+    // Fail closed if even our own /proc/self/fd cannot be read (e.g. restricted /proc mount).
+    fsOps.readdirSync(join(procDir, "self", "fd"));
+    for (const entry of fsOps.readdirSync(procDir)) {
+      if (!/^\d+$/.test(entry)) continue;
+      if (Number(entry) === myPid) continue;
+      const pidDir = join(procDir, entry);
+      let procUid = null;
+      try {
+        procUid = fsOps.lstatSync(pidDir).uid;
+      } catch {
+        continue; // Process exited between readdir and lstat
+      }
+      try { paths.push(fsOps.readlinkSync(join(pidDir, "cwd"))); } catch { /* EACCES on other users or exited */ }
+      try {
+        const cmd = fsOps.readFileSync(join(pidDir, "cmdline"), "utf8").replace(/\0/g, " ").trim();
+        if (cmd) paths.push(cmd);
+      } catch { /* exited or EACCES */ }
+      // Inspect open file descriptors via readlink only (never open an fd!).
+      const fdDir = join(pidDir, "fd");
+      let fdDirUid = null;
+      try {
+        fdDirUid = fsOps.lstatSync(fdDir).uid;
+      } catch {
+        continue; // Exited or inaccessible
+      }
+      let fds;
+      try {
+        fds = fsOps.readdirSync(fdDir);
+      } catch (err) {
+        const code = err && typeof err === "object" ? err.code : null;
+        if (code === "ENOENT" || code === "ESRCH") continue;
+        // Non-dumpable processes (sshd, ssh-agent, sd-pam) have root-owned /proc/<pid>/fd even when procUid === myUid.
+        // Fail closed if a dumpable own-uid process's fd directory cannot be read.
+        if (myUid !== null && procUid === myUid && fdDirUid === myUid) return null;
+        continue;
+      }
+      for (const fd of fds) {
+        try {
+          const target = fsOps.readlinkSync(join(fdDir, fd));
+          if (target.startsWith("/")) {
+            // Strip Linux's " (deleted)" suffix so parent dir stays protected while open.
+            paths.push(target.replace(/ \(deleted\)$/, ""));
+          }
+        } catch { /* fd closed concurrently */ }
+      }
+    }
+    return paths;
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Collect paths in use by running processes: cwd, cmdline, AND open file descriptors.
- * - Linux: reads `/proc/<pid>/cwd`, `/proc/<pid>/cmdline`, and `readlinkSync('/proc/<pid>/fd/<n>')`
- *   (readlink ONLY, never opens a live process's fd). Fails closed (`null`) if own-uid `/proc/<pid>/fd`
- *   cannot be listed for a reason other than the process exiting (`ENOENT`/`ESRCH`).
+ * - Linux: delegates to `readProcActivePaths()`.
  * - macOS: runs `ps -eo args` AND `lsof -Fn`; fails closed (`null`) if either fails.
  */
 export function readActiveProcessPathsFromHost() {
-  const paths = [];
   if (existsSync("/proc")) {
-    const myUid = typeof process.getuid === "function" ? process.getuid() : null;
-    try {
-      // Fail closed if even our own /proc/self/fd cannot be read (e.g. restricted /proc mount).
-      readdirSync("/proc/self/fd");
-      for (const entry of readdirSync("/proc")) {
-        if (!/^\d+$/.test(entry)) continue;
-        if (Number(entry) === process.pid) continue;
-        let procUid = null;
-        try {
-          procUid = lstatSync(`/proc/${entry}`).uid;
-        } catch {
-          continue; // Process exited between readdir and lstat
-        }
-        try { paths.push(readlinkSync(`/proc/${entry}/cwd`)); } catch { /* EACCES on other users or exited */ }
-        try {
-          const cmd = readFileSync(`/proc/${entry}/cmdline`, "utf8").replace(/\0/g, " ").trim();
-          if (cmd) paths.push(cmd);
-        } catch { /* exited or EACCES */ }
-        // Inspect open file descriptors via readlink only (never open an fd!).
-        let fdDirUid = null;
-        try {
-          fdDirUid = lstatSync(`/proc/${entry}/fd`).uid;
-        } catch {
-          continue; // Exited or inaccessible
-        }
-        let fds;
-        try {
-          fds = readdirSync(`/proc/${entry}/fd`);
-        } catch (err) {
-          const code = err && typeof err === "object" ? err.code : null;
-          if (code === "ENOENT" || code === "ESRCH") continue;
-          // Non-dumpable processes (sshd, ssh-agent, sd-pam) have root-owned /proc/<pid>/fd even when procUid === myUid.
-          // Fail closed if a dumpable own-uid process's fd directory cannot be read.
-          if (myUid !== null && procUid === myUid && fdDirUid === myUid) return null;
-          continue;
-        }
-        for (const fd of fds) {
-          try {
-            const target = readlinkSync(`/proc/${entry}/fd/${fd}`);
-            if (target.startsWith("/")) {
-              // Strip Linux's " (deleted)" suffix so parent dir stays protected while open.
-              paths.push(target.replace(/ \(deleted\)$/, ""));
-            }
-          } catch { /* fd closed concurrently */ }
-        }
-      }
-      return paths;
-    } catch {
-      return null;
-    }
+    return readProcActivePaths();
   }
+  const paths = [];
   // macOS fallback: read argv via ps AND open file descriptors via lsof -Fn.
   const psRes = spawnSync("ps", ["-eo", "args"], { encoding: "utf8", timeout: 10_000 });
   if (psRes.error || psRes.status !== 0) return null;
@@ -1040,7 +1108,10 @@ export function readActiveProcessPathsFromHost() {
     const trimmed = line.trim();
     if (trimmed) paths.push(trimmed);
   }
-  const lsofRes = spawnSync("lsof", ["-Fn"], { encoding: "utf8", timeout: 15_000, maxBuffer: 64 * 1024 * 1024 });
+  const lsofArgs = typeof process.getuid === "function"
+    ? ["-Fn", "-n", "-P", "-u", String(process.getuid())]
+    : ["-Fn", "-n", "-P"];
+  const lsofRes = spawnSync("lsof", lsofArgs, { encoding: "utf8", timeout: 30_000, maxBuffer: 128 * 1024 * 1024 });
   if (lsofRes.error || (lsofRes.status !== 0 && !lsofRes.stdout.trim())) return null;
   paths.push(...parseLsofFieldNames(lsofRes.stdout));
   return paths;
