@@ -542,4 +542,74 @@ describe("workspaces-pkrl: rig start preview guided refusal skips only that rig"
     expect(run.stderr.join("\n")).toContain("what to do: Join the tailnet.");
     expect(run.exitCode).toBe(1);
   });
+
+  it("B1 control: --rigs <missing> --json with NO preview refusals keeps base behavior (empty stdout, stderr listing missing + available candidates, exit 1)", async () => {
+    summaryRigs = [
+      { id: "rig-ok", name: "ok-rig", nodeCount: 1, lifecycleState: "detached" },
+    ];
+    handleUp = (_rigId, plan) => (
+      plan === true
+        ? { status: 200, body: planBody("rig-ok", "ok-rig") }
+        : { status: 200, body: restoredBody() }
+    );
+
+    const run = await captureRun(async () => {
+      await makeProgram().parseAsync(["node", "rig", "start", "--rigs", "ghost-rig", "--json"]);
+    });
+
+    expect(upRequests.some((r) => r.plan === false)).toBe(false);
+    expect(run.stdout).toEqual([]);
+    expect(run.stderr.join("\n")).toContain("Rig(s) not found in candidate set: ghost-rig");
+    expect(run.stderr.join("\n")).toContain("Available candidates: ok-rig");
+    expect(run.exitCode).toBe(1);
+  });
+
+  it.each([false, true])("B2: guided HTTP 503 preview refusal skips only that rig, prints error + hint, restores ok rig, emits ob79 --json refusal document, and exits 1 (json=%s)", async (json) => {
+    handleUp = (rigId, plan) => {
+      if (rigId === "rig-refused") {
+        return {
+          status: 503,
+          body: {
+            error: "service_unavailable",
+            code: "maintenance_window",
+            what_to_do: "Retry after maintenance window.",
+          },
+        };
+      }
+      return plan === true
+        ? { status: 200, body: planBody("rig-ok", "ok-rig") }
+        : { status: 200, body: restoredBody() };
+    };
+
+    const run = await captureRun(async () => {
+      await makeProgram().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]);
+    });
+
+    expect(upRequests.some((r) => r.rigId === "rig-refused" && r.plan === false)).toBe(false);
+    expect(upRequests.some((r) => r.rigId === "rig-ok" && r.plan === false)).toBe(true);
+    expect(run.stderr.join("\n")).toContain("what to do: Retry after maintenance window.");
+    expect(run.exitCode).toBe(1);
+    if (json) {
+      const doc = parseSingleJsonLine(run.stdout);
+      expect(doc).toMatchObject({
+        ok: false,
+        error: "service_unavailable",
+        what_to_do: "Retry after maintenance window.",
+        status: "started_with_errors",
+        restoredRigs: [expect.objectContaining({ rigName: "ok-rig", status: "fully_restored" })],
+        previewErrors: [
+          expect.objectContaining({
+            rigId: "rig-refused",
+            rigName: "refused-rig",
+            code: "maintenance_window",
+            message: "service_unavailable",
+            what_to_do: "Retry after maintenance window.",
+          }),
+        ],
+      });
+    } else {
+      expect(run.stderr.join("\n")).toContain("service_unavailable");
+      expect(run.stdout.join("\n")).toContain("ok-rig: fully_restored");
+    }
+  });
 });

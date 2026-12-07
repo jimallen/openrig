@@ -524,7 +524,7 @@ Examples:
         selectedCandidates = candidates.filter((c) => opts.rigs!.includes(c.rigName));
         const missing = opts.rigs.filter((n) => !candidates.some((c) => c.rigName === n));
         if (missing.length > 0) {
-          if (opts.json) {
+          if (opts.json && previewRefusals.length > 0) {
             const matchingRefusals = previewRefusals.filter((r) => missing.includes(r.rigName));
             emitStartJson({
               status: previewErrors.length > 0 ? "started_with_errors" : "started",
@@ -582,7 +582,7 @@ Examples:
       }
 
       if (selectedCandidates.length === 0) {
-        if (opts.json) {
+        if (opts.json && previewRefusals.length > 0) {
           emitStartJson({
             status: previewErrors.length > 0 ? "started_with_errors" : "started",
             uiUrl,
@@ -590,7 +590,7 @@ Examples:
             restoredRigs: [],
             previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
           }, previewRefusals);
-        } else {
+        } else if (!opts.json) {
           console.log("No rigs selected for restore.");
         }
         if (previewErrors.length > 0) process.exitCode = 1;
