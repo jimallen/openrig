@@ -6,9 +6,10 @@
 import { describe, it, expect } from "vitest";
 import { resolveContextRef, walkSizedWarning, WALK_SIZED_THRESHOLD_BYTES } from "../src/context-resolve.js";
 import type { DaemonClient } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 function fakeClient(status: number, data: unknown): DaemonClient {
-  return { get: () => Promise.resolve({ status, data }) } as unknown as DaemonClient;
+  return asDaemonClient({ get: () => Promise.resolve({ status, data }) });
 }
 
 describe("resolveContextRef (Atom 6b)", () => {

@@ -4,6 +4,7 @@
 // workspaces-06u5: the daemon listens on its tailnet address only, so a default bind with no tailnet address has no listener at all, and a
 // test home's daemon reports mode `test`.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -82,7 +83,7 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
 
   async function status(): Promise<string> {
     const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-      spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
+      spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-11-26T00:00:00Z" }) : null)),
       writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
       openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),

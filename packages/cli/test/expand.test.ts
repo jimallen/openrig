@@ -10,10 +10,11 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -151,7 +152,7 @@ describe("rig expand", () => {
   // purpose (restated, not imported): a value under 60 s is the reported defect.
   it("gives the expand request a long client timeout, not the 5 s default", async () => {
     const post = vi.fn(() => Promise.resolve({ status: 201, data: OK_RESPONSE }));
-    const deps: StatusDeps = { ...runningDeps(), clientFactory: () => ({ post }) as unknown as DaemonClient };
+    const deps: StatusDeps = { ...runningDeps(), clientFactory: () => asDaemonClient({ post }) };
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath]);
     });
@@ -163,7 +164,7 @@ describe("rig expand", () => {
   // workspaces-gy8r fix round: every seat an expansion adds is admitted for one task; --task rides the request body, and without it no key is sent.
   it("--task rides the expand request body; without it the body carries no task key", async () => {
     const post = vi.fn(() => Promise.resolve({ status: 201, data: OK_RESPONSE }));
-    const deps: StatusDeps = { ...runningDeps(), clientFactory: () => ({ post }) as unknown as DaemonClient };
+    const deps: StatusDeps = { ...runningDeps(), clientFactory: () => asDaemonClient({ post }) };
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, "--task", "workspaces-gy8r"]);
       await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath]);

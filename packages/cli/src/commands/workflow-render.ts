@@ -27,7 +27,7 @@ export interface RenderInstance {
   status: string;
   /** OF-117/OF-136: the saved columns of this instance the daemon could not read. Its frontier, packets and deadline are
    *  UNKNOWN (served empty/"healthy" only to keep the shape); no attention class, action or "healthy" claim rests on them. */
-  unreadable?: string[];
+  unreadable?: unknown;
   createdBySession?: string;
   createdAt?: string;
   currentStepId?: string | null;

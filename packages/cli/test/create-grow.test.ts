@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
-import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { RigDeps } from "../src/commands/rig.js";
 import { asDaemonClient, type KnownClientMembers } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function lifecycleDeps(): LifecycleDeps {
   const state: DaemonState = {
@@ -15,7 +15,7 @@ function lifecycleDeps(): LifecycleDeps {
     startedAt: "2026-08-31T00:00:00Z",
   };
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((path: string) => path === STATE_FILE ? JSON.stringify(state) : null),
@@ -495,7 +495,7 @@ describe("rig grow --culture and --agent-ref", () => {
   }
 
   function run(client: ReturnType<typeof growClient>, ...args: string[]) {
-    const program = createProgram({ growDeps: deps(client as unknown as Partial<DaemonClient>) });
+    const program = createProgram({ growDeps: deps(client) });
     program.exitOverride();
     // A commander parse error (an option the command does not know) must surface as a failed run, not as a
     // promise captureLogs never settles.

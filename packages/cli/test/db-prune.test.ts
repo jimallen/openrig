@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { dbCommand } from "../src/commands/db.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 afterEach(() => {
   process.exitCode = undefined;
@@ -8,11 +9,9 @@ afterEach(() => {
 describe("rig db prune (workspaces-vxhz)", () => {
   it.each([false, true])("preserves daemon refusal guidance (json=%s)", async (json) => {
     const lines: string[] = [];
-    const client = {
-      get<T>() {
-        return Promise.resolve({ status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } as unknown as T });
-      },
-    };
+    const client = asDaemonClient({
+      get: () => Promise.resolve({ status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } }),
+    });
     const cmd = dbCommand({ client, write: (line) => lines.push(line), writeErr: (line) => lines.push(line) });
     await cmd.parseAsync(["node", "db", "prune", "--dry-run", ...(json ? ["--json"] : [])]);
     expect(process.exitCode).toBe(1);
@@ -54,12 +53,12 @@ describe("rig db prune (workspaces-vxhz)", () => {
         eventsOtherEphemeral: { total: 200, prunable: 150 },
       },
     };
-    const fakeClient = {
-      get<T>(p: string) {
+    const fakeClient = asDaemonClient({
+      get: (p: string) => {
         seenPath = p;
-        return Promise.resolve({ status: 200, data: payload as unknown as T });
+        return Promise.resolve({ status: 200, data: payload });
       },
-    };
+    });
 
     const jsonLines: string[] = [];
     await dbCommand({ client: fakeClient, write: (l) => jsonLines.push(l) }).parseAsync(["node", "db", "prune", "--dry-run", "--json"]);

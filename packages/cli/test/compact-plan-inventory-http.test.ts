@@ -3,6 +3,7 @@ import http from "node:http";
 import { compactPlanCommand } from "../src/commands/compact-plan.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 let server: http.Server | undefined;
 afterEach(async () => {
@@ -40,11 +41,11 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
-  const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: {
+  const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
-  } as never };
+  }) };
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   for (const output of [[], ["--json"]]) {

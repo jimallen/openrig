@@ -15,7 +15,7 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 const defaultConfig = {
   daemon: { port: 7433, host: "127.0.0.1" },
   db: { path: "/tmp/openrig-doctor-test/openrig.sqlite" },
-  transcripts: { enabled: false, path: "/tmp/openrig-doctor-test/transcripts" },
+  transcripts: { enabled: false, path: "/tmp/openrig-doctor-test/transcripts", lines: 1000, pollIntervalSeconds: 60 },
 };
 
 function deps(slackSecretsEnvFile: string | null): DoctorDeps & { slackSecretsEnvFile: () => Promise<string | null> } {
@@ -25,7 +25,7 @@ function deps(slackSecretsEnvFile: string | null): DoctorDeps & { slackSecretsEn
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
     checkPort: () => Promise.resolve(true),
-    configStore: stubConfigStore(defaultConfig as never),
+    configStore: stubConfigStore(defaultConfig),
     platform: "darwin",
     mkdirp: () => {},
     checkWritable: () => {},

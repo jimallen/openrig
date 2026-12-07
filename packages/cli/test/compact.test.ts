@@ -3,7 +3,11 @@ import {it,expect,vi,afterEach} from 'vitest';
 import {compactCommand} from '../src/commands/compact.js';
 import type {LifecycleDeps} from '../src/daemon-lifecycle.js';
 import {DaemonClient} from '../src/client.js';
-import {Hono} from 'hono';
+import {Hono, type ContextVariableMap} from 'hono';
+import type {} from '../../daemon/src/routes/app-context.js';
+import {stubOf} from '../../daemon/test/helpers/tmux-stub.js';
+import {logicalId} from '../../daemon/src/domain/logical-id.js';
+import type {PreparationState} from '../../daemon/src/domain/claude-compaction-enforcer.js';
 import {compactionRoutes} from '../../daemon/src/routes/compaction.js';
 vi.mock('../src/daemon-lifecycle.js',()=>({getDaemonStatus:()=>Promise.resolve({state:'running',port:7433}),getDaemonUrl:()=> 'http://fixture'}));
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();process.exitCode=0;});
@@ -23,8 +27,9 @@ it('contradictory explicit actions do not contact daemon',async()=>{const f=fixt
 it('state and cancel reach the daemon, and the route answers a request with no token',async()=>{
  const app=new Hono();const records:{path:string;status:number}[]=[];
  app.use('*',async(c,next)=>{
-  c.set('compactionEnforcer' as never,{getManualCompactionState:()=>null,getPreparationState:()=>({status:'waiting'}),cancelPreparation:()=>({status:'stopped'})} as never);
-  c.set('sessionTransport' as never,{resolveSessions:()=>Promise.resolve({ok:true,sessions:['writer@demo']})} as never);await next();
+  const prep=(status:PreparationState['status']):PreparationState=>({attemptId:'a1',occupantGeneration:null,mapPath:'/tmp/map.md',marker:'m1',mode:'manual',status,delivery:'delivered',deadlineAt:null});
+  c.set('compactionEnforcer',stubOf<NonNullable<ContextVariableMap['compactionEnforcer']>>({getManualCompactionState:()=>null,getPreparationState:()=>prep('waiting'),cancelPreparation:()=>prep('stopped')}));
+  c.set('sessionTransport',stubOf<NonNullable<ContextVariableMap['sessionTransport']>>({resolveSessions:()=>Promise.resolve({ok:true,sessions:[{sessionName:'writer@demo',rigName:'demo',nodeLogicalId:logicalId('writer')}]})}));await next();
  });
  app.route('/api/compaction',compactionRoutes());
  const client=new DaemonClient('http://fixture',{...fakeTransportProtection,fetchImpl:async(url,init)=>{

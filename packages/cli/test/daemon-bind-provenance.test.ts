@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { buildDaemonEnv, resolveBindIntent, verifyRequiredListeners } from "../src/daemon-lifecycle.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 // OPR.0.5.5.20 — injected routing environment must never silently become daemon bind
 // policy. Three seams pinned here: the env-construction passthrough (the incident's
@@ -173,7 +174,7 @@ function gateDeps(lateBehavior: (attempt: number) => Behavior, shape: { hosts: s
   const bindBody = { pid: 4242, bind: { mode: "default", hosts: shape.hosts, tailscaleDetected: true } };
   const deps: LifecycleDeps = {
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
-    spawn: vi.fn(() => { spawned = true; return child as never; }),
+    spawn: vi.fn(() => { spawned = true; return stubChildProcess(child); }),
     fetch: vi.fn((url: string) => {
       if (!spawned) return Promise.reject(new Error("connect ECONNREFUSED (nothing on the port yet)"));
       if (url.includes(shape.late.includes(":") ? `[${shape.late}]` : shape.late)) {
@@ -182,7 +183,7 @@ function gateDeps(lateBehavior: (attempt: number) => Behavior, shape: { hosts: s
         if (behavior === "throw-timeout") return Promise.reject(new Error("fetch timeout while probing"));
         if (behavior === "throw-refused") return Promise.reject(REFUSED());
       }
-      return Promise.resolve({ ok: true, json: () => Promise.resolve(bindBody) } as never);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(bindBody) });
     }),
     kill,
     fetchListenerHealth: (url) => deps.fetch(url),

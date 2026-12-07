@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Command } from "commander";
-import { askCommand } from "../src/commands/ask.js";
+import { askCommand, type AskCommandDeps } from "../src/commands/ask.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
-import type { StatusDeps } from "../src/commands/status.js";
 import type { WakeRunner } from "../src/ask-wake.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -26,7 +28,7 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; e
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -40,36 +42,38 @@ function mockLifecycleDeps(): LifecycleDeps {
 }
 
 // Raw-token wakes never touch the daemon — inert lifecycle/client are fine.
-function tokenDeps(runner: WakeRunner): StatusDeps {
+function tokenDeps(runner: WakeRunner): AskCommandDeps {
   return {
-    lifecycleDeps: {} as never,
-    clientFactory: () => ({ post: vi.fn() }) as never,
+    lifecycleDeps: asLifecycleDeps({}),
+    clientFactory: () => asDaemonClient({ post: vi.fn() }),
     wakeRunner: runner,
     wakeFileLocator: () => null,
-  } as unknown as StatusDeps;
+  };
 }
 
 // Seat wakes resolve via the daemon first: running status + a post() that returns
 // the WakeResolution.
-function seatDeps(runner: WakeRunner, resolution: unknown, httpStatus = 200): StatusDeps {
+function seatDeps(runner: WakeRunner, resolution: unknown, httpStatus = 200): { deps: AskCommandDeps; post: ReturnType<typeof vi.fn> } {
   const post = vi.fn(() => Promise.resolve({ status: httpStatus, data: resolution }));
   return {
-    lifecycleDeps: {
-      ...mockLifecycleDeps(),
-      exists: vi.fn((p: string) => p === STATE_FILE),
-      readFile: vi.fn((p: string) =>
-        p === STATE_FILE ? JSON.stringify({ pid: 1, port: 5000, db: "t", startedAt: "2026-01-01T00:00:00Z" }) : null,
-      ),
-      fetch: vi.fn(() => Promise.resolve({ ok: true })),
+    deps: {
+      lifecycleDeps: {
+        ...mockLifecycleDeps(),
+        exists: vi.fn((p: string) => p === STATE_FILE),
+        readFile: vi.fn((p: string) =>
+          p === STATE_FILE ? JSON.stringify({ pid: 1, port: 5000, db: "t", startedAt: "2026-01-01T00:00:00Z" }) : null,
+        ),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
+      },
+      clientFactory: () => asDaemonClient({ post }),
+      wakeRunner: runner,
+      wakeFileLocator: () => null,
     },
-    clientFactory: () => ({ post }) as never,
-    wakeRunner: runner,
-    wakeFileLocator: () => null,
-    __post: post,
-  } as unknown as StatusDeps;
+    post,
+  };
 }
 
-function makeCmd(deps: StatusDeps): Command {
+function makeCmd(deps: AskCommandDeps): Command {
   const prog = new Command();
   prog.exitOverride();
   prog.addCommand(askCommand(deps));
@@ -95,12 +99,12 @@ describe("rig ask --wake (L3 CLI)", () => {
       e.code = "ECONNREFUSED";
       return Promise.reject(e);
     });
-    const downDeps = {
+    const downDeps: AskCommandDeps = {
       lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn(() => false), readFile: vi.fn(() => null), fetch: refused },
-      clientFactory: () => ({ post: vi.fn() }) as never,
+      clientFactory: () => asDaemonClient({ post: vi.fn() }),
       wakeRunner: runner,
       wakeFileLocator: () => null,
-    } as unknown as StatusDeps;
+    };
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(downDeps).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "dev-qa@my-rig"]);
     });
@@ -153,33 +157,33 @@ describe("rig ask --wake (L3 CLI)", () => {
     ["1e308", "overflows to Infinity ms, which execFile rejects"],
     ["2147484", "exceeds 2^31-1 ms, which a Node timer runs after 1ms"],
   ])("rejects --wake-timeout %s before resolving a seat (%s)", async (value) => {
-    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
-    const deps = seatDeps(runner, { resolved: true, token: "t", runtime: "claude", sessionId: 1 });
+    const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const { deps, post } = seatDeps(runner, { resolved: true, token: "t", runtime: "claude", sessionId: 1 });
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "dev@my-rig", "--wake-timeout", value]);
     });
-    expect((deps as unknown as { __post: ReturnType<typeof vi.fn> }).__post).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
     expect(runner).not.toHaveBeenCalled();
     expect(logs.join("\n")).toContain(`--wake-timeout must be a number of seconds from 1 to 2147483; got '${value}'`);
     expect(exitCode).toBe(1);
   });
 
   it("accepts the largest --wake-timeout a Node timer can honour", async () => {
-    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "2147483"]);
     });
-    const call = (runner as unknown as { mock: { calls: [string, string[], { timeoutMs: number }][] } }).mock.calls[0]!;
+    const call = runner.mock.calls[0]!;
     expect(call[2].timeoutMs).toBe(2_147_483_000);
   });
 
   it("passes a whole-millisecond timeout for fractional --wake-timeout seconds", async () => {
     // execFile also rejects a fractional timeout: 1.0005s must not become 1000.5ms.
-    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "1.0005"]);
     });
-    const call = (runner as unknown as { mock: { calls: [string, string[], { timeoutMs: number }][] } }).mock.calls[0]!;
+    const call = runner.mock.calls[0]!;
     expect(Number.isInteger(call[2].timeoutMs)).toBe(true);
   });
 
@@ -195,15 +199,15 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("resolves a SEAT target via the daemon, then wakes with the resolved token+runtime", async () => {
-    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "resolved-and-woke", stderr: "", code: 0, timedOut: false }));
-    const deps = seatDeps(runner, { resolved: true, token: "resolved-tok", runtime: "codex", sessionId: 7 });
+    const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "resolved-and-woke", stderr: "", code: 0, timedOut: false }));
+    const { deps } = seatDeps(runner, { resolved: true, token: "resolved-tok", runtime: "codex", sessionId: 7 });
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "dev-planner@my-rig"]);
     });
     const out = logs.join("\n");
     // resolved runtime (codex) and token used; answer rendered
     expect(runner).toHaveBeenCalled();
-    const call = (runner as unknown as { mock: { calls: [string, string[], unknown][] } }).mock.calls[0]!;
+    const call = runner.mock.calls[0]!;
     expect(call[0]).toBe("codex");
     expect(call[1]).toContain("resolved-tok");
     expect(out).toContain("resolved-and-woke");
@@ -212,7 +216,7 @@ describe("rig ask --wake (L3 CLI)", () => {
 
   it("renders the teaching REFUSAL for an unresolvable seat (lists tenures), exit 2, no wake", async () => {
     const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
-    const deps = seatDeps(runner, {
+    const { deps } = seatDeps(runner, {
       resolved: false,
       reason: "Generation 5 does not exist for seat 'dev-planner@my-rig' — only 2 tenure(s) recorded.",
       known: [

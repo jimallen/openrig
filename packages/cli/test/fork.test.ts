@@ -3,6 +3,7 @@
 // and never prints a native resume id (kept daemon-local by the route).
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { Command } from "commander";
 import { forkCommand } from "../src/commands/fork.js";
 import { DaemonClient } from "../src/client.js";
@@ -13,7 +14,7 @@ import { execFileSync } from "node:child_process";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),

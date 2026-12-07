@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { EventEmitter } from "node:events";
-import { spawn as spawnChild } from "node:child_process";
+import { PassThrough } from "node:stream";
+import { spawn as spawnChild, type ChildProcess } from "node:child_process";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import {
   runCrossHostCommand,
   classifyResult,
@@ -13,18 +15,19 @@ import type { HostEntry } from "../src/host-registry.js";
 // Mock spawn helpers
 // ---------------------------------------------------------------------------
 
-interface MockChild extends EventEmitter {
-  stdin: { write: (s: string) => void; end: () => void };
-  stdout: EventEmitter;
-  stderr: EventEmitter;
+interface MockChild {
+  child: ChildProcess;
+  stdin: PassThrough;
+  stdout: PassThrough;
+  stderr: PassThrough;
 }
 
 function makeMockChild(): MockChild {
-  const child = new EventEmitter() as MockChild;
-  child.stdin = { write: vi.fn(), end: vi.fn() };
-  child.stdout = new EventEmitter();
-  child.stderr = new EventEmitter();
-  return child;
+  const stdin = new PassThrough();
+  const stdout = new PassThrough();
+  const stderr = new PassThrough();
+  const child = stubChildProcess(Object.assign(new EventEmitter(), { stdin, stdout, stderr }));
+  return { child, stdin, stdout, stderr };
 }
 
 function mockSpawnFor(opts: {
@@ -38,13 +41,13 @@ function mockSpawnFor(opts: {
       opts.capture.command = command;
       opts.capture.args = args;
     }
-    const child = makeMockChild();
+    const { child, stdout, stderr } = makeMockChild();
     queueMicrotask(() => {
-      if (opts.stdout) child.stdout.emit("data", Buffer.from(opts.stdout, "utf-8"));
-      if (opts.stderr) child.stderr.emit("data", Buffer.from(opts.stderr, "utf-8"));
+      if (opts.stdout) stdout.emit("data", Buffer.from(opts.stdout, "utf-8"));
+      if (opts.stderr) stderr.emit("data", Buffer.from(opts.stderr, "utf-8"));
       child.emit("close", opts.exitCode);
     });
-    return child as never;
+    return child;
   });
 }
 
@@ -297,7 +300,7 @@ describe("runCrossHostCommand", () => {
 
   it("rejects non-ssh transport (defense-in-depth on top of registry validation)", async () => {
     const result = await runCrossHostCommand(
-      { id: "vm-x", transport: "tailscale" as never, target: "vm-x.local" },
+      { id: "vm-x", transport: "http", url: "http://vm-x.local:7433" },
       ["rig", "ps"],
       { spawn: mockSpawnFor({ exitCode: 0 }) },
     );
@@ -309,17 +312,17 @@ describe("runCrossHostCommand", () => {
 
   it("forwards stdin to the spawned process when provided", async () => {
     const writes: string[] = [];
-    let stdinEnded = false;
+    let stdinStream: PassThrough | undefined;
     const spawn: SpawnFn = (() => {
-      const child = makeMockChild();
-      child.stdin.write = (s: string) => writes.push(s);
-      child.stdin.end = () => { stdinEnded = true; };
+      const { child, stdin } = makeMockChild();
+      stdinStream = stdin;
+      stdin.on("data", (chunk: Buffer) => writes.push(chunk.toString("utf-8")));
       queueMicrotask(() => child.emit("close", 0));
-      return child as never;
+      return child;
     });
     await runCrossHostCommand(HOST, ["cat"], { spawn, stdin: "from-stdin\n" });
     expect(writes).toEqual(["from-stdin\n"]);
-    expect(stdinEnded).toBe(true);
+    expect(stdinStream?.writableEnded).toBe(true);
   });
 
   it("respects custom connect timeout", async () => {
@@ -382,13 +385,13 @@ describe("remote output byte boundaries", () => {
 
   it("flushes an incomplete final UTF-8 character from both pipes on close", async () => {
     const spawn: SpawnFn = () => {
-      const child = makeMockChild();
+      const { child, stdout, stderr } = makeMockChild();
       queueMicrotask(() => {
-        child.stdout.emit("data", Buffer.from([0xe7]));
-        child.stderr.emit("data", Buffer.from([0xf0, 0x9f]));
+        stdout.emit("data", Buffer.from([0xe7]));
+        stderr.emit("data", Buffer.from([0xf0, 0x9f]));
         child.emit("close", 0);
       });
-      return child as never;
+      return child;
     };
     const result = await runCrossHostCommand(HOST, ["rig", "capture", "dev@rig"], { spawn });
     expect(result).toMatchObject({ ok: true, stdout: "\ufffd", stderr: "\ufffd" });
@@ -398,13 +401,13 @@ describe("remote output byte boundaries", () => {
     const stdout = '{"content":"界🙂café"}\n';
     const stderr = "diagnostic: naïve 日本語\n";
     const spawn: SpawnFn = () => {
-      const child = makeMockChild();
+      const { child, stdout: stdoutPipe, stderr: stderrPipe } = makeMockChild();
       queueMicrotask(() => {
-        for (const byte of Buffer.from(stdout)) child.stdout.emit("data", Buffer.from([byte]));
-        for (const byte of Buffer.from(stderr)) child.stderr.emit("data", Buffer.from([byte]));
+        for (const byte of Buffer.from(stdout)) stdoutPipe.emit("data", Buffer.from([byte]));
+        for (const byte of Buffer.from(stderr)) stderrPipe.emit("data", Buffer.from([byte]));
         child.emit("close", exitCode);
       });
-      return child as never;
+      return child;
     };
     const result = await runCrossHostCommand(HOST, ["rig", "capture", "dev@rig", "--json"], { spawn });
     expect(result).toMatchObject({ stdout, stderr });

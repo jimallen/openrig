@@ -1,4 +1,6 @@
 import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 // OPR.0.4.6.MH4 C4 — the http transport branch + §4 target-sugar/precedence
 // matrix for the four cross-host coordination verbs. Everything runs through
 // the shipped depsOverride injection (mock clientFactory + hostRegistryLoader
@@ -86,14 +88,14 @@ interface RecordedCall {
 
 interface MockClientHarness {
   calls: RecordedCall[];
-  clientFactory: (url: string) => never;
+  clientFactory: (url: string) => DaemonClient;
 }
 
 // A capture answer with a pane and no prompt line: the effect check reads it as not staged, so the transport verdict is what shows.
 const IDLE_PANE = { status: 200, data: { content: "agent idle" } };
 function mockClient(respond: (call: RecordedCall) => { status: number; data: unknown } | Error): MockClientHarness {
   const calls: RecordedCall[] = [];
-  const clientFactory = (url: string) => ({
+  const clientFactory = (url: string) => asDaemonClient({
     post: (path: string, body?: unknown, options?: RecordedCall["options"]) => {
       // These pin today's path, which a plain send takes when this host's daemon has no such route. S4h's own path is in send.test.ts.
       if (path === "/api/messages/send-far") return Promise.reject(new DaemonResponseError(404, "404 Not Found"));
@@ -110,7 +112,7 @@ function mockClient(respond: (call: RecordedCall) => { status: number; data: unk
       if (res instanceof Error) return Promise.reject(res);
       return Promise.resolve(res);
     },
-  }) as never;
+  });
   return { calls, clientFactory };
 }
 
@@ -118,7 +120,7 @@ const sshRunnerNeverCalled = vi.fn((): Promise<CrossHostResult> => Promise.rejec
 
 function httpDeps(harness: MockClientHarness, overrides: Partial<SendDeps & CaptureDeps & TranscriptDeps & BroadcastDeps> = {}): SendDeps & CaptureDeps & TranscriptDeps & BroadcastDeps {
   return {
-    lifecycleDeps: { exists: () => false } as never,
+    lifecycleDeps: asLifecycleDeps({ exists: () => false }),
     clientFactory: harness.clientFactory,
     hostRegistryLoader: () => REGISTRY,
     crossHostRun: sshRunnerNeverCalled,
@@ -595,10 +597,10 @@ describe("capture --host (http branch)", () => {
     const sshCalls: { argv?: readonly string[] } = {};
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = captureCommand(httpDeps(h, {
-      crossHostRun: ((_hh: never, argv: readonly string[]) => {
+      crossHostRun: (_hh, argv) => {
         sshCalls.argv = argv;
         return Promise.resolve({ ok: true, failedStep: "none", stdout: "remote pane\n", stderr: "", remoteExitCode: 0 } as CrossHostResult);
-      }) as never,
+      },
     }));
     await cmd.parseAsync(["--host", "vm-ssh", "dev-impl@my-rig"], { from: "user" });
     expect(h.calls.length).toBe(0); // http client never touched for an ssh host
@@ -771,7 +773,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     // so the local path fails on daemon status — the assertion is that the
     // REMOTE client was never called and the message was not reinterpreted.
     const h = mockClient(() => ({ status: 200, data: {} }));
-    const cmd = broadcastCommand(httpDeps(h, { lifecycleDeps: { getStatus: () => Promise.resolve({ state: "stopped" }) } as never }));
+    const cmd = broadcastCommand(httpDeps(h, { lifecycleDeps: asLifecycleDeps({ exists: () => false, readFile: () => null, fetch: () => Promise.resolve({ ok: false }) }) }));
     await cmd.parseAsync(["ping a@b@vps-b please"], { from: "user" }).catch(() => undefined);
     expect(h.calls.length).toBe(0);
   });
@@ -810,18 +812,18 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
       const wire: { headers: Record<string, string> } = { headers: {} };
       const realClientFactory = (url: string) => new DaemonClient(url, {
         ...fakeTransportProtection,
-        fetchImpl: ((_u: string, init: RequestInit) => {
-          wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
+        fetchImpl: (_u, init) => {
+          wire.headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
           return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
-        }) as unknown as typeof fetch,
+        },
       });
       // A destination identity must never become the source identity.
-      const lifecycleDeps = {
+      const lifecycleDeps = asLifecycleDeps({
         exists: () => false,
         fetch: (u: string) => Promise.resolve(u.includes("/healthz")
           ? { ok: true, json: () => Promise.resolve({ selfHostId: "destination-host" }) }
           : { ok: false }),
-      } as never;
+      });
       const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
       const cmd = broadcastCommand(deps);
       await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });
@@ -836,12 +838,12 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const wire: { headers: Record<string, string> } = { headers: {} };
     const realClientFactory = (url: string) => new DaemonClient(url, {
       ...fakeTransportProtection,
-      fetchImpl: ((_u: string, init: RequestInit) => {
-        wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
+      fetchImpl: (_u, init) => {
+        wire.headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>));
         return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
-      }) as unknown as typeof fetch,
+      },
     });
-    const lifecycleDeps = { exists: () => false, fetch: () => Promise.resolve({ ok: false }) } as never; // /healthz fails ⇒ no selfHostId
+    const lifecycleDeps = asLifecycleDeps({ exists: () => false, fetch: () => Promise.resolve({ ok: false }) }); // /healthz fails ⇒ no selfHostId
     const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
     const cmd = broadcastCommand(deps);
     await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });

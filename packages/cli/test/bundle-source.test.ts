@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import type { StatusDeps } from "../src/commands/status.js";
-import { DaemonClient } from "../src/client.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../../daemon/src/domain/pod-bundle-assembler.js";
 
 // The production wiring adds the guarded readers (readVendoredFile, readPersonaFile); this suite deliberately runs the
 // assembler on a plain filesystem, where it falls back to readFileBuffer / readFile (the type documents the fallback).
 const unguardedFsOps = (ops: Omit<PodAssemblerFsOps, "readVendoredFile" | "readPersonaFile">): PodAssemblerFsOps => ops as PodAssemblerFsOps;
 import { parseGitHubBundleLink, selectGitHubBundleSource, prepareGitHubBundle, importGitHubBundle, bundleIdentityLines, bundleGit, authoredCompatibility } from "../src/lib/bundle-source.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 
@@ -308,7 +308,7 @@ describe("GitHub bundle source", () => {
     fs.writeFileSync(path.join(checkoutDir, "bundle.yaml"), 'compatibility:\n  min_daemon_version: "0.6.6"\n  min_cli_version: "0.6.5"\n');
     const prepared = { source: selectGitHubBundleSource(URL, refs), folder: checkoutDir, checkoutDir, archivePath: path.join(root, "bundle.rigbundle"), receiptPath: path.join(root, "source.json") };
     const post = vi.fn((_url: string, body: Record<string, unknown>) => Promise.resolve({ status: 201, data: { source: (body.provenance as { source: unknown }).source, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "archive" } }));
-    const client = { get: vi.fn(() => Promise.resolve({ status: 200, data: { selfHostId: state.remote } })), post } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: vi.fn(() => Promise.resolve({ status: 200, data: { selfHostId: state.remote } })), post });
     const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client };
     return { prepared, post, deps, prepare: vi.fn(() => Promise.resolve(prepared)) };
   }

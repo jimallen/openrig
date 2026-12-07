@@ -8,7 +8,8 @@ import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
 import { prepareDaemonAutoStart } from "../src/daemon-auto-start.js";
 import { announceDaemonStartPath } from "../src/node-launchd-daemon.js";
-import type { DaemonClient } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 
@@ -58,7 +59,7 @@ describe("context add local auto-start", () => {
       acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
       spawn: vi.fn(() => {
         started = true;
-        return Object.assign(new EventEmitter(), { pid: 4321, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
+        return stubChildProcess(Object.assign(new EventEmitter(), { pid: 4321, exitCode: null, signalCode: null, unref: vi.fn() }));
       }),
       fetch: vi.fn(() => {
         if (initial === "unknown") return Promise.reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }));
@@ -76,7 +77,7 @@ describe("context add local auto-start", () => {
       sleep: () => Promise.resolve(),
     };
     const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [], errors: [] } }));
-    const clientFactory = vi.fn(() => ({ post }) as unknown as DaemonClient);
+    const clientFactory = vi.fn(() => asDaemonClient({ post }));
     const preflightExec = vi.fn((cmd: string) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""));
     const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(portAvailable));
     const command = () => new Command().exitOverride().addCommand(contextCommand({ lifecycleDeps, clientFactory, preflightExec, checkPort }));

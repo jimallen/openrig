@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { damagedRowsIn, damagedRowsNotice, describeSavedRowRefusal, unreadableHeldIn } from "../src/lib/damaged-rows.js";
 import { composeAttentionRollup, renderInstanceList, renderInstanceShow, renderStatus } from "../src/commands/workflow-render.js";
 
@@ -34,11 +36,11 @@ function reply(routes: Record<string, Reply>, method: string, path: string): Rep
 
 function deps(routes: Record<string, Reply>): StatusDeps {
   return {
-    lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
-    clientFactory: () => ({
+    lifecycleDeps: asLifecycleDeps({}),
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => Promise.resolve(reply(routes, "GET", path))),
       post: vi.fn((path: string) => Promise.resolve(reply(routes, "POST", path))),
-    }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
+    }),
   };
 }
 
@@ -236,7 +238,7 @@ describe("OF-136 workflow instances and specs", () => {
   });
 
   it("a non-list marker on an instance still renders DAMAGED in the list and the rollup", () => {
-    const odd = { ...DAMAGED_INSTANCE, unreadable: "frontier" } as unknown as Parameters<typeof renderInstanceList>[0][number];
+    const odd = { ...DAMAGED_INSTANCE, unreadable: "frontier" };
     expect(renderInstanceList([odd]).join("\n")).toContain("▲ DAMAGED (frontier)");
     expect(composeAttentionRollup([odd]).attention[0]).toMatchObject({ classes: ["damaged"] });
   });

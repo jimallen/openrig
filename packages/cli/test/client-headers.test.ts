@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { DaemonClient, remoteDaemonClient, senderIdentityHeaders, SENDER_IDENTITY_HEADER } from "../src/client.js";
 import { resolveOriginSelfHostId } from "../src/daemon-lifecycle.js";
 import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 /** Walk every non-test, non-dist .ts under a package's src/, returning [absPath, contents]. */
 function srcFiles(pkg: string): Array<[string, string]> {
@@ -27,7 +28,7 @@ function srcFiles(pkg: string): Array<[string, string]> {
 }
 
 function mockFetch(handler: (url: string, init: RequestInit) => Promise<Response>): typeof fetch {
-  return handler as unknown as typeof fetch;
+  return (input, init) => handler(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url, init ?? {});
 }
 
 describe("DaemonClient header merge", () => {
@@ -179,7 +180,7 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     try {
       // deps whose probe throws — getDaemonStatus is OUTSIDE fetchSelfHostId's own catch, so only a
       // whole-body try/catch keeps this fail-open (the regression the full gate caught).
-      const deps = { fetch: () => Promise.reject(new Error("local probe exploded")), exists: () => { throw new Error("boom"); } } as never;
+      const deps = asLifecycleDeps({ fetch: () => Promise.reject(new Error("local probe exploded")), exists: () => { throw new Error("boom"); } });
       await expect(resolveOriginSelfHostId(deps)).resolves.toBeUndefined();
     } finally {
       if (savedUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = savedUrl;
@@ -191,10 +192,10 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     process.env.OPENRIG_SESSION_NAME = "dev50@v-rig";
     const box: { headers: Record<string, string> } = { headers: {} };
     const factory = (url: string) => new DaemonClient(url, {
-      fetchImpl: ((_u: string, init: RequestInit) => {
+      fetchImpl: mockFetch((_u, init) => {
         box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
         return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
-      }) as unknown as typeof fetch,
+      }),
     });
     const client = remoteDaemonClient(factory, "http://vps-b:7433", "mm2-openrig1");
     expect(client.originSelfHostId).toBe("mm2-openrig1");
@@ -206,10 +207,10 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     process.env.OPENRIG_SESSION_NAME = "dev50@v-rig";
     const box: { headers: Record<string, string> } = { headers: {} };
     const client = new DaemonClient("http://localhost:7433", {
-      fetchImpl: ((_u: string, init: RequestInit) => {
+      fetchImpl: mockFetch((_u, init) => {
         box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
         return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
-      }) as unknown as typeof fetch,
+      }),
     });
     expect(client.originSelfHostId).toBeUndefined();
     await client.post("/api/transport/send", { text: "hi" });

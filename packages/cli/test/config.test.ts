@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -191,7 +192,7 @@ describe("getDaemonStatus host preservation", () => {
     process.env["OPENRIG_URL"] = "http://10.0.0.5:8080";
     try {
       const mockDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-        spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+        spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
         fetch: vi.fn(() => Promise.resolve({ ok: true })),
         kill: vi.fn(() => true),
         readFile: vi.fn(() => null),

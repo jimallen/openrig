@@ -6,9 +6,11 @@ import { broadcastCommand } from "../src/commands/broadcast.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
 async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; exitCode: number | undefined }> {
   const logs: string[] = []; const stdout: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
@@ -152,10 +154,10 @@ describe("Broadcast CLI", () => {
 
   it("broadcast refuses an empty resolved context before fan-out transport", async () => {
     const posts: unknown[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: () => Promise.resolve({ status: 200, data: { ref: "packs/empty", text: " \n", bytes: 2, missingFiles: [] } }),
       post: (_path: string, body: unknown) => { posts.push(body); return Promise.resolve({ status: 200, data: {} }); },
-    } as unknown as DaemonClient;
+    });
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
     const { logs, exitCode } = await captureLogs(async () => {
@@ -177,10 +179,10 @@ describe("Broadcast CLI", () => {
   // Slice-03 Atom 6b — --context delivery flag on broadcast.
   it("broadcast --context resolves a ref and fans out the whole content", async () => {
     const posts: Array<{ body: Record<string, unknown> }> = []; const gets: string[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: (p: string) => { gets.push(p); return Promise.resolve({ status: 200, data: { ref: "packs/fleet", text: "FLEET-UPDATE", bytes: 12, missingFiles: [] } }); },
       post: (_p: string, b: unknown) => { posts.push({ body: b as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },
-    } as unknown as DaemonClient;
+    });
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
     const { exitCode } = await captureLogs(async () => {
@@ -197,10 +199,10 @@ describe("Broadcast CLI", () => {
     // context-resolve.test.ts; here we assert the broadcast-level contract:
     // exit non-zero and ZERO fan-out (no partial context ever leaves).
     const posts: unknown[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: () => Promise.resolve({ status: 200, data: { ref: "packs/broken", text: "X", bytes: 1, missingFiles: [{ path: "gone.md" }] } }),
       post: (_p: string, b: unknown) => { posts.push(b); return Promise.resolve({ status: 200, data: {} }); },
-    } as unknown as DaemonClient;
+    });
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
     const { exitCode } = await captureLogs(async () => {
@@ -217,10 +219,10 @@ describe("Broadcast CLI", () => {
   // the From: from the transport; the marker VALUE is ignored.
   function crossHostBcast(): { posts: Array<{ path: string; body: Record<string, unknown> }>; deps: Parameters<typeof broadcastCommand>[0] } {
     const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
-    const client = {
+    const client = asDaemonClient({
       get: (p: string) => { posts.push({ path: p, body: {} }); return Promise.resolve({ status: 200, data: {} }); },
       post: (p: string, b: unknown) => { posts.push({ path: p, body: (b ?? {}) as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },
-    } as unknown as DaemonClient;
+    });
     const hostRegistryLoader = () => ({ ok: true as const, registry: { hosts: [{ id: "vm-a", transport: "http" as const, url: "http://vm-a:7433" }] } });
     return { posts, deps: { ...runningDeps(port), clientFactory: () => client, hostRegistryLoader } };
   }

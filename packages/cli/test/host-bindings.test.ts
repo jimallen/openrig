@@ -170,7 +170,7 @@ describe("resolveCrossHostTarget — the lived reply-hint scenario via the sidec
 describe("doctorLegs — Source-1 learning from the healthz body already in hand", () => {
   const anonHost = { id: "mm2-host", transport: "http", url: "http://x:7433" } as const;
   const baseDeps = {
-    run: () => Promise.resolve(({ ok: true as const, stdout: "", sshStderr: "", failedStep: null })),
+    run: () => Promise.resolve({ ok: true as const, failedStep: "none" as const, stdout: "", stderr: "", remoteExitCode: 0 as const }),
     tcpProbe: () => Promise.resolve("open" as const),
   };
 
@@ -184,7 +184,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
         calls.push([alias, id]);
         return { outcome: "bound", binding: { hostId: id, firstObservedAt: "x", lastObservedAt: "x" } };
       },
-    } as never);
+    });
     expect(calls).toEqual([["mm2-host", "host-84c37990"]]);
     const row = rows.find((r) => r.step === "host-identity-binding");
     expect(row).toMatchObject({ status: "pass" });
@@ -201,7 +201,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
         outcome: "conflict",
         binding: { hostId: "host-84c37990", firstObservedAt: "x", lastObservedAt: "x", conflict: { hostId: id, observedAt: "y" } },
       }),
-    } as never);
+    });
     const row = rows.find((r) => r.step === "host-identity-binding");
     expect(row).toMatchObject({ status: "fail" });
     expect(row!.detail).toContain("host-84c37990");
@@ -219,7 +219,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
         calls.push(alias);
         return { outcome: "bound", binding: { hostId: "x", firstObservedAt: "x", lastObservedAt: "x" } };
       },
-    } as never);
+    });
     expect(calls).toEqual([]);
     expect(rows.find((r) => r.step === "host-identity-binding")).toBeUndefined();
   });
@@ -229,7 +229,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
       httpGet: () => Promise.resolve(({ status: 200, body: JSON.stringify({ selfHostId: "host-84c37990" }) })),
-    } as never);
+    });
     expect(rows.find((r) => r.step === "host-identity-binding")).toBeUndefined();
   });
 });

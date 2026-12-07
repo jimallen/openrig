@@ -9,7 +9,7 @@ import type { FileCopyResult } from "../src/lib/file-transfer.js";
 import type { SshHostEntry } from "../src/host-registry.js";
 
 const VPS: SshHostEntry = { id: "vps-a", transport: "ssh", target: "vps-a.tail.net", user: "openrig" };
-const registryLoader = (() => ({ ok: true as const, registry: { hosts: [VPS] } })) as never;
+const registryLoader = () => ({ ok: true as const, registry: { hosts: [VPS] } });
 
 let logs: string[];
 let errs: string[];

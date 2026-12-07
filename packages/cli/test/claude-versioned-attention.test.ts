@@ -16,6 +16,9 @@ import { fixedHostEnvironment } from "../../daemon/test/helpers/host-environment
 import { afterEach, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
@@ -82,18 +85,18 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       ]);
     };
     const sendText = vi.fn(), sendKeys = vi.fn();
-    const tmux = {
-      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), listSessions: () => Promise.resolve([{ name }]), listPanes: () => Promise.resolve([{ id: "%1" }]),
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), listSessions: () => Promise.resolve([{ name, windows: 1, created: "", attached: false }]), listPanes: () => Promise.resolve([{ id: "%1", index: 0, cwd: "", width: 80, height: 24, active: true }]),
       getPanePid: () => Promise.resolve(10), getPaneCommand: () => Promise.resolve("zsh"),
       readAllPaneProcesses: () => Promise.resolve(new Map([["%1", { pid: 10, command: "zsh" }]])),
       capturePaneContent: () => Promise.resolve(mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on"),
       sendText, sendKeys,
-    } as unknown as TmuxAdapter;
+    });
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux, db });
     const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
-      claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
-      codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,
+      claudeResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } },
+      codexResume: { canResume: () => false, resume: () => { throw new Error("no launch"); } }, listProcesses,
     }).orchestrator;
     const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
@@ -102,7 +105,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
+    app.use("*", async (c, next) => { c.set("seatAttentionReconciler", clear); await next(); });
     app.route("/api/sessions", sessionAdminRoutes);
     const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
@@ -110,11 +113,11 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: () => 3, isProcessAlive: () => true,
     };
     const posted: string[] = [];
-    const clientFactory: SeatDeps["clientFactory"] = () => ({ post: async (url: string, body: unknown) => {
+    const clientFactory: SeatDeps["clientFactory"] = () => asDaemonClient({ post: async (url: string, body: unknown) => {
       posted.push(url);
       const response = await app.request(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: JSON.stringify(body) });
       return { status: response.status, data: (await response.json()) as unknown };
-    } }) as never;
+    } });
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const cli = new Command().exitOverride().addCommand(seatCommand({ lifecycleDeps, clientFactory }));
     await cli.parseAsync(["node", "rig", "seat", "clear-attention", name, "--json"]);

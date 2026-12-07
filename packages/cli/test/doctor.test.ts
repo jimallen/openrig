@@ -377,7 +377,7 @@ describe("runDoctorChecks", () => {
 
   it("port in use by OpenRig daemon -> pass", async () => {
     const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true })) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 200 })));
     try {
       const deps = makeDeps({ checkPort: () => Promise.resolve(false), configStore: configuredStore(defaultConfig) });
       const { portCheck } = runDoctorChecks(deps);
@@ -479,12 +479,10 @@ describe("rig doctor", () => {
     const fetchUrls: string[] = [];
     const deps = makeDeps({
       configStore: stubConfigStore({ ...defaultConfig, daemon: { port: 8999, host: "10.0.0.5" } }),
-      // Widened test double (test-only): capture ALL args so we can prove the configured
-      // HOST is passed, not only the port. Cast to the current (port)-only dep type.
-      checkPort: ((...args: unknown[]) => {
-        checkPortArgs.push(...args);
+      checkPort: (port, host) => {
+        checkPortArgs.push(port, host);
         return Promise.resolve(false); // in use = a daemon is there
-      }) as unknown as (port: number) => Promise<boolean>,
+      },
       fetch: (url: string) => {
         fetchUrls.push(url);
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ available: true }) });

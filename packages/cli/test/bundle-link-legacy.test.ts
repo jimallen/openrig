@@ -7,7 +7,8 @@ import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { createTestApp } from "../../daemon/test/helpers/test-app.js";
-import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { importGitHubBundle, prepareGitHubBundle } from "../src/lib/bundle-source.js";
 
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => "synthetic-instance" }));
@@ -59,7 +60,7 @@ describe("GitHub legacy package containment", () => {
         let error: unknown;
         try {
           result = await importGitHubBundle("https://github.com/example/fixture/tree/main/rigs/dev",
-            { lifecycleDeps: {}, clientFactory: () => client } as unknown as StatusDeps, opts, async link => {
+            { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => asDaemonClient(client) }, opts, async link => {
               const prepared = await prepareGitHubBundle(link, git, imports);
               opts.includePackages = includePackages;
               return prepared;

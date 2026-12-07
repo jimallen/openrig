@@ -8,6 +8,7 @@ import { acquireDaemonStartLock } from "../src/daemon-start-lock.js";
 import { createLaunchdStartRoute } from "../src/launchd-daemon-route.js";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import {
   startDaemon,
   stopDaemon,
@@ -65,7 +66,7 @@ function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   const child = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
-    spawn: vi.fn(() => child as unknown as ChildProcess),
+    spawn: vi.fn(() => stubChildProcess(child)),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     isPortOccupied: vi.fn(() => Promise.resolve(false)),
     kill: vi.fn(() => { child.exitCode = 0; child.emit("exit", 0, "SIGTERM"); return true; }),
@@ -130,7 +131,7 @@ describe("Daemon Lifecycle", () => {
   it("start: a supervised daemon remains a tracked child after the normal startup handshake", async () => {
     const unref = vi.fn();
     const childProcess = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null, signalCode: null, unref });
-    const deps = startableDeps({ spawn: vi.fn(() => childProcess as unknown as ChildProcess) });
+    const deps = startableDeps({ spawn: vi.fn(() => stubChildProcess(childProcess)) });
     const supervise = vi.fn();
     await startDaemon({ port: 7433, db: "openrig.sqlite", superviseChild: supervise }, deps);
     const spawnMock = vi.mocked(deps.spawn);
@@ -559,7 +560,7 @@ describe("Daemon Lifecycle", () => {
       readFileFrom: vi.fn(() => `file:///x/dist/index.js:59\n    throw new Error(...)\n          ^\n\nError: ${reason}\n    at claimDaemonDatabase (file:///x)\n`),
       spawn: vi.fn(() => {
         setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
-        return child as unknown as ChildProcess;
+        return stubChildProcess(child);
       }),
     });
     const pending = rejectionOf(startDaemon({}, deps));
@@ -578,7 +579,7 @@ describe("Daemon Lifecycle", () => {
       readFileFrom: vi.fn(() => "Error: listen EADDRINUSE\n"),
       spawn: vi.fn(() => {
         setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
-        return child as unknown as ChildProcess;
+        return stubChildProcess(child);
       }),
     });
     const pending = rejectionOf(startDaemon({}, deps));
@@ -601,7 +602,7 @@ describe("Daemon Lifecycle", () => {
           child.exitCode = 1;
           child.emit("exit", 1, null);
         }, 1);
-        return child as unknown as ChildProcess;
+        return stubChildProcess(child);
       }),
     });
     const pending = rejectionOf(startDaemon({ port: 7433 }, deps));
@@ -623,7 +624,7 @@ describe("Daemon Lifecycle", () => {
       readFile: vi.fn((p: string) => p === LOG_FILE ? "Old error: EADDRINUSE\n" : null),
       spawn: vi.fn(() => {
         setTimeout(() => { child.exitCode = 1; child.emit("exit", 1, null); }, 1);
-        return child as unknown as ChildProcess;
+        return stubChildProcess(child);
       }),
     });
     const pending = rejectionOf(startDaemon({}, deps));
@@ -1145,7 +1146,7 @@ describe("Daemon Lifecycle", () => {
 
   // Test 16: logs --follow passes follow flag to tailLogs
   it("tailLogs: called with follow=true invokes follow behavior", () => {
-    const spawnFn = vi.fn<LifecycleDeps["spawn"]>(() => ({ pid: 1, unref: vi.fn(), on: vi.fn() }) as unknown as ChildProcess);
+    const spawnFn = vi.fn<LifecycleDeps["spawn"]>(() => stubChildProcess({ pid: 1, unref: vi.fn(), on: vi.fn() }));
     const deps = mockDeps({
       exists: vi.fn((p: string) => p === LOG_FILE),
       spawn: spawnFn,

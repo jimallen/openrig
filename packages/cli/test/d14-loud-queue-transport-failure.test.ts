@@ -4,14 +4,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
 import { DaemonTimeoutError } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 function lifecycleStub(): QueueDeps["lifecycleDeps"] {
-  return {
+  return asLifecycleDeps({
     spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(),
     exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 0),
     isProcessAlive: vi.fn(() => false), sleep: () => Promise.resolve(),
-  } as unknown as QueueDeps["lifecycleDeps"];
+  });
 }
 
 describe("D14 — queue transport failures are LOUD", () => {
@@ -32,9 +34,9 @@ describe("D14 — queue transport failures are LOUD", () => {
   it("create --host with a throwing transport prints a classified error + exit 1 (never silent)", async () => {
     const deps: QueueDeps = {
       lifecycleDeps: lifecycleStub(),
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         post: vi.fn(() => Promise.reject(new DaemonTimeoutError("POST /api/queue/create timed out after 5000ms"))),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     };
     // B8 supersession (reconciles D14 with the response-integrity render authority):
     // withClient prints the D14 context lines then RETHROWS; the shared runProgram

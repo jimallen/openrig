@@ -236,7 +236,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const gw = gatewayCommand({ queueRows: rows });
     // Drive the injected command directly (same commander surface the program mounts).
     gw.exitOverride();
-    try { await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" as never }); } catch { /* exitCode */ }
+    try { await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" }); } catch { /* exitCode */ }
     expect(process.exitCode).toBe(1);
     const err = errSpy.mock.calls.map((c) => String(c[0])).join("\n");
     expect(err).toContain("qitem-777");
@@ -250,7 +250,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       process.exitCode = undefined;
       const gw = gatewayCommand({ queueRows: rows });
       gw.exitOverride();
-      try { await gw.parseAsync(["node", "gateway", "human", ...args], { from: "node" as never }); } catch { /* exitCode */ }
+      try { await gw.parseAsync(["node", "gateway", "human", ...args], { from: "node" }); } catch { /* exitCode */ }
       expect(process.exitCode).toBe(1);
     }
     const err = errSpy.mock.calls.map((c) => String(c[0])).join("\n");
@@ -373,7 +373,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     try {
       const gw = gatewayCommand(); // REAL default lookup — the exhaustion path under test
       gw.exitOverride();
-      await gw.parseAsync(["node", "gateway", "human", "remove", "mike", "--force"], { from: "node" as never });
+      await gw.parseAsync(["node", "gateway", "human", "remove", "mike", "--force"], { from: "node" });
       expect(process.exitCode).toBeUndefined();
       const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; orphanRecordPath?: string };
       expect(out.ok).toBe(true);
@@ -393,7 +393,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const rows: HumanRowsLookup = () => Promise.resolve(({ ok: true, rows: [] }));
     const gw = gatewayCommand({ queueRows: rows });
     gw.exitOverride();
-    await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" as never });
+    await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" });
     expect(process.exitCode).toBeUndefined();
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
     const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; archivedPath: string };

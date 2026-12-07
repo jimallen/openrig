@@ -6,6 +6,8 @@ import { getCliVersion } from "../src/commands/bundle.js";
 import { importGitHubBundle } from "../src/lib/bundle-source.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { BundleBehaviour } from "@openrig/daemon/bundle-behaviour";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: (host?: string) => host }));
 vi.mock("../src/lib/bundle-source.js", async importOriginal => ({
@@ -32,9 +34,9 @@ describe("prepared GitHub bundle view", () => {
     });
     vi.mocked(importGitHubBundle).mockImplementation(() => {
       events.push("prepare");
-      return Promise.resolve({ client: { post }, bundlePath: "/retained/single.rigbundle", res: { status: 201, data: { archiveHash: "same" } } } as never);
+      return Promise.resolve({ client: asDaemonClient({ post }), bundlePath: "/retained/single.rigbundle", res: { status: 201, data: { archiveHash: "same" } } });
     });
-    const deps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: {} } as unknown as StatusDeps;
+    const deps: StatusDeps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: asLifecycleDeps({}) };
     const program = new Command().exitOverride();
     program.addCommand(action === "up" ? upCommand(deps) : bundleCommand(deps));
     const oldExit = process.exitCode;
@@ -65,8 +67,8 @@ describe("prepared GitHub bundle view", () => {
         ? { status: 200, data: { manifest: {}, digestValid: true, integrityResult: { passed: true }, behaviour: view } }
         : { status: 201, data: { status: "completed" } });
     });
-    vi.mocked(importGitHubBundle).mockImplementation(() => Promise.resolve({ client: { post }, bundlePath: "/retained/v.rigbundle", res: { status: 201, data: {} } } as never));
-    const deps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: {} } as unknown as StatusDeps;
+    vi.mocked(importGitHubBundle).mockImplementation(() => Promise.resolve({ client: asDaemonClient({ post }), bundlePath: "/retained/v.rigbundle", res: { status: 201, data: {} } }));
+    const deps: StatusDeps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: asLifecycleDeps({}) };
     const program = new Command().exitOverride();
     program.addCommand(upCommand(deps));
     const oldExit = process.exitCode;

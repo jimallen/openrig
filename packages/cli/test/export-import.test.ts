@@ -7,10 +7,11 @@ import { importCommand, type ImportDeps } from "../src/commands/import.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -464,8 +465,8 @@ describe("rig export + import", () => {
   it("createProgram mounts both export and import commands", async () => {
     const stoppedLC = stoppedLifecycleDeps();
 
-    const exportD: ExportDeps = { lifecycleDeps: stoppedLC, clientFactory: vi.fn() as never, writeFile: vi.fn() };
-    const importD: ImportDeps = { lifecycleDeps: stoppedLC, clientFactory: vi.fn() as never, readFile: vi.fn(() => "yaml") };
+    const exportD: ExportDeps = { lifecycleDeps: stoppedLC, clientFactory: vi.fn<ExportDeps["clientFactory"]>(), writeFile: vi.fn() };
+    const importD: ImportDeps = { lifecycleDeps: stoppedLC, clientFactory: vi.fn<ImportDeps["clientFactory"]>(), readFile: vi.fn(() => "yaml") };
 
     // export mounted
     const p1 = createProgram({ exportDeps: exportD });
@@ -595,7 +596,7 @@ describe("rig export + import", () => {
 
     const deps: ImportDeps = {
       lifecycleDeps: runningLifecycleDeps(port),
-      clientFactory: () => ({ postText } as unknown as DaemonClient),
+      clientFactory: () => asDaemonClient({ postText }),
       readFile: vi.fn(() => 'version: "0.2"\nname: test\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        agent_ref: "local:agents/impl"\n        profile: default\n        runtime: claude-code\n        cwd: .\n    edges: []\nedges: []'),
     };
 

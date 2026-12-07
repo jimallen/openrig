@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from "vitest";
 import { runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
+import { stubConfigStore } from "./helpers/stub-config-store.js";
 
 const SPEC_3_8 = `version: "0.2"
 name: v-openrig-build
@@ -34,13 +35,11 @@ function baseDeps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     exec: () => "hc 0.1.16",
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     checkPort: () => Promise.resolve(true),
-    configStore: {
-      resolve: () => ({
-        db: { path: "/tmp/openrig/openrig.sqlite" },
-        transcripts: { path: "/tmp/openrig/transcripts" },
-        daemon: { host: "127.0.0.1", port: 7433 },
-      }),
-    } as never,
+    configStore: stubConfigStore({
+      db: { path: "/tmp/openrig/openrig.sqlite" },
+      transcripts: { enabled: false, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 60 },
+      daemon: { host: "127.0.0.1", port: 7433 },
+    }),
     mkdirp: () => {},
     checkWritable: () => {},
     ...over,

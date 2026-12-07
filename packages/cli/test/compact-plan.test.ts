@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { compactPlanCommand, type CompactPlanDeps } from "../src/commands/compact-plan.js";
 import { createProgram } from "../src/index.js";
 
@@ -145,7 +146,7 @@ function makeDeps(overrides?: {
     mutationMethods,
     deps: {
       lifecycleDeps: {} as CompactPlanDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           requestedPaths.push(path);
           if (path === "/api/ps") return Promise.resolve({ status: 200, data: rigs });
@@ -163,7 +164,7 @@ function makeDeps(overrides?: {
           return Promise.resolve({ status: 200, data: "" });
         }),
         ...mutationMethods,
-      }) as unknown as ReturnType<CompactPlanDeps["clientFactory"]>,
+      }),
     },
   };
 }

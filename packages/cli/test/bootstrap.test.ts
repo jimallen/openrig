@@ -6,10 +6,12 @@ import { bootstrapCommand } from "../src/commands/bootstrap.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -290,7 +292,7 @@ describe("Bootstrap CLI", () => {
 
     const deps: StatusDeps = {
       lifecycleDeps: runningDeps(port).lifecycleDeps,
-      clientFactory: () => ({ post } as unknown as DaemonClient),
+      clientFactory: () => asDaemonClient({ post }),
     };
 
     const prog = new Command();

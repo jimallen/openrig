@@ -6,6 +6,7 @@ import { expect, it, vi } from "vitest";
 import { contextCommand } from "../src/commands/context.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 it.each([
@@ -30,7 +31,7 @@ it.each([
       exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true,
       fetch: () => Promise.resolve({ ok: true }),
     }),
-    clientFactory: () => ({ post }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
+    clientFactory: () => asDaemonClient({ post }),
   };
   try {
     const program = new Command();

@@ -3,13 +3,14 @@ import { Command } from "commander";
 import { afterEach, expect, it, vi } from "vitest";
 import { daemonCommand } from "../src/commands/daemon.js";
 import { STATE_FILE, getDaemonStatus, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 function fixture(opts: { survives?: boolean; unknownProbe?: boolean; receipt?: string | null; exited?: boolean; noState?: boolean } = {}) {
   let killed = opts.exited === true;
   let removed = opts.noState === true;
   const state = { pid: 987, host: "127.0.0.1", port: 17433, db: "private.db", startedAt: "2026-01-01T00:00:00Z" };
-  const deps = {
+  const deps = asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE && !removed,
     readFile: (p: string) => p === STATE_FILE ? (removed ? null : JSON.stringify(state))
       : p === path.join(path.dirname(STATE_FILE), "daemon-shutdown.json") ? opts.receipt !== undefined ? opts.receipt : JSON.stringify({
@@ -25,7 +26,7 @@ function fixture(opts: { survives?: boolean; unknownProbe?: boolean; receipt?: s
       if (opts.unknownProbe) return Promise.reject(new Error("probe unavailable"));
       return Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
     }),
-  } as unknown as LifecycleDeps;
+  });
   return deps;
 }
 async function stop(deps: LifecycleDeps) {

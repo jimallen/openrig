@@ -40,7 +40,7 @@
 import os from "node:os";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { spawn as nodeSpawn } from "node:child_process";
+import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { loadHostRegistry, resolveHost, type SshHostEntry } from "./../host-registry.js";
 import { looksLikePermissionGate } from "./../cross-host-executor.js";
 import { getDefaultOpenRigPath, getOpenRigHome } from "./../openrig-compat.js";
@@ -297,7 +297,7 @@ export interface FileCopyResult {
   hint?: string;
 }
 
-type SpawnFn = typeof nodeSpawn;
+type SpawnFn = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
 
 const CONNECTION_FAILURE_PATTERNS = [
   /connection refused/i,

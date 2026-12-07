@@ -73,13 +73,13 @@ interface AskResult {
 /** Largest delay a Node timer honours (2^31-1 ms); execFile's timeout uses one. */
 const MAX_WAKE_TIMEOUT_MS = 2_147_483_647;
 
-interface AskCommandDeps extends StatusDeps {
+export interface AskCommandDeps extends StatusDeps {
   identityResolver?: typeof resolveIdentitySource;
   wakeRunner?: WakeRunner;
   wakeFileLocator?: (token: string) => { path: string; sizeBytes: number } | null;
 }
 
-export function askCommand(depsOverride?: StatusDeps): Command {
+export function askCommand(depsOverride?: AskCommandDeps): Command {
   const cmd = new Command("ask")
     .description("Search rig transcript history with a natural language question")
     .argument("<rig>", "Rig name to search")

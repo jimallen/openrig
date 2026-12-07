@@ -27,9 +27,11 @@ interface FetchGuardState {
   allow: Set<string>;
   originalFetch: typeof globalThis.fetch | undefined;
 }
-const g = globalThis as unknown as { __openrigFetchGuard?: FetchGuardState };
-g.__openrigFetchGuard ??= { allow: new Set<string>(), originalFetch: undefined };
-const state = g.__openrigFetchGuard;
+declare global {
+  var __openrigFetchGuard: FetchGuardState | undefined;
+}
+globalThis.__openrigFetchGuard ??= { allow: new Set<string>(), originalFetch: undefined };
+const state = globalThis.__openrigFetchGuard;
 const allowedOrigins = state.allow;
 
 // The permit rule is a SHAPE, not a registry: an in-process fixture is loopback on an

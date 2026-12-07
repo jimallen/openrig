@@ -5,6 +5,9 @@ import { psCommand, type PsDeps } from "../src/commands/ps.js";
 import { whoamiCommand, type WhoamiDeps } from "../src/commands/whoami.js";
 import type { CrossHostResult, RunCrossHostCommandOpts } from "../src/cross-host-executor.js";
 import type { HostEntry, HostRegistryLoadResult } from "../src/host-registry.js";
+import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 // Capture stdout / stderr / exitCode for command actions.
 interface CapturedOutput {
@@ -59,8 +62,8 @@ const KNOWN_REGISTRY: HostRegistryLoadResult = {
 };
 
 function deps(overrides: { run?: (h: HostEntry, argv: readonly string[], opts?: RunCrossHostCommandOpts) => Promise<CrossHostResult>; registry?: HostRegistryLoadResult } = {}): SendDeps & CaptureDeps {
-  const lifecycleDeps = { exists: () => false } as never;
-  const clientFactory = (() => ({}) as never) as never;
+  const lifecycleDeps = asLifecycleDeps({ exists: () => false });
+  const clientFactory = () => asDaemonClient({});
   return {
     lifecycleDeps,
     clientFactory,
@@ -361,8 +364,8 @@ describe("compat regression: no --host means no cross-host annotation", () => {
   });
 
   it("send without --host does NOT call the cross-host executor (registry loader untouched, executor untouched)", async () => {
-    const loaderSpy = vi.fn();
-    const runSpy = vi.fn();
+    const loaderSpy = vi.fn<NonNullable<SendDeps["hostRegistryLoader"]>>();
+    const runSpy = vi.fn<NonNullable<SendDeps["crossHostRun"]>>();
     // qitem-c113bd41: the local probe is advisory now — the send proceeds to
     // the ACTUAL local transport even when the probe fails, so the client
     // stub must answer the POST (the old empty stub relied on the removed
@@ -370,9 +373,9 @@ describe("compat regression: no --host means no cross-host annotation", () => {
     const postSpy = vi.fn<(path: string, body?: unknown, opts?: unknown) => Promise<{ status: number; data: { ok: boolean; sessionName: string } }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "s@r" } }));
     const cmd = sendCommand({
       lifecycleDeps: makeFailingLifecycleDeps(),
-      clientFactory: () => ({ post: postSpy } as never),
-      hostRegistryLoader: loaderSpy as never,
-      crossHostRun: runSpy as never,
+      clientFactory: () => asDaemonClient({ post: postSpy }),
+      hostRegistryLoader: loaderSpy,
+      crossHostRun: runSpy,
     });
     await cmd.parseAsync(["s@r", "msg"], { from: "user" });
     // The local transport was attempted exactly once — and the cross-host
@@ -384,13 +387,13 @@ describe("compat regression: no --host means no cross-host annotation", () => {
   });
 
   it("capture without --host does NOT call the cross-host executor", async () => {
-    const loaderSpy = vi.fn();
-    const runSpy = vi.fn();
+    const loaderSpy = vi.fn<NonNullable<CaptureDeps["hostRegistryLoader"]>>();
+    const runSpy = vi.fn<NonNullable<CaptureDeps["crossHostRun"]>>();
     const cmd = captureCommand({
       lifecycleDeps: makeFailingLifecycleDeps(),
-      clientFactory: () => ({} as never),
-      hostRegistryLoader: loaderSpy as never,
-      crossHostRun: runSpy as never,
+      clientFactory: () => asDaemonClient({}),
+      hostRegistryLoader: loaderSpy,
+      crossHostRun: runSpy,
     });
     await cmd.parseAsync(["s@r"], { from: "user" });
     expect(loaderSpy).not.toHaveBeenCalled();
@@ -398,17 +401,16 @@ describe("compat regression: no --host means no cross-host annotation", () => {
   });
 });
 
-function makeFailingLifecycleDeps(): never {
+function makeFailingLifecycleDeps(): LifecycleDeps {
   // Stub LifecycleDeps that responds with "no daemon" on every probe — the
   // local-path branch short-circuits with "Daemon not running" before doing
   // anything cross-host.
-  return {
+  return asLifecycleDeps({
     exists: () => false,
-    readFileText: () => "",
-    spawnDetached: () => ({ pid: 0 }),
-    isPidAlive: () => false,
-    fetchHealthDetail: () => Promise.resolve({ ok: false, code: "unreachable" }),
-  } as never;
+    readFile: () => null,
+    isProcessAlive: () => false,
+    fetch: () => Promise.resolve({ ok: false }),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -417,8 +419,8 @@ function makeFailingLifecycleDeps(): never {
 
 function psDeps(overrides: { run?: (h: HostEntry, argv: readonly string[]) => Promise<CrossHostResult>; registry?: HostRegistryLoadResult } = {}): PsDeps {
   return {
-    lifecycleDeps: { exists: () => false } as never,
-    clientFactory: (() => ({}) as never),
+    lifecycleDeps: asLifecycleDeps({ exists: () => false }),
+    clientFactory: () => asDaemonClient({}),
     hostRegistryLoader: () => overrides.registry ?? KNOWN_REGISTRY,
     crossHostRun: overrides.run ?? (() => Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 })),
   };
@@ -530,13 +532,13 @@ describe("ps --host (cross-host short-circuit)", () => {
   });
 
   it("compat regression: ps without --host does NOT call registry loader OR executor", async () => {
-    const loaderSpy = vi.fn();
-    const runSpy = vi.fn();
+    const loaderSpy = vi.fn<NonNullable<PsDeps["hostRegistryLoader"]>>();
+    const runSpy = vi.fn<NonNullable<PsDeps["crossHostRun"]>>();
     const cmd = psCommand({
       lifecycleDeps: makeFailingLifecycleDeps(),
-      clientFactory: () => ({} as never),
-      hostRegistryLoader: loaderSpy as never,
-      crossHostRun: runSpy as never,
+      clientFactory: () => asDaemonClient({}),
+      hostRegistryLoader: loaderSpy,
+      crossHostRun: runSpy,
     });
     await cmd.parseAsync([], { from: "user" });
     expect(loaderSpy).not.toHaveBeenCalled();
@@ -550,8 +552,8 @@ describe("ps --host (cross-host short-circuit)", () => {
 
 function whoamiDeps(overrides: { run?: (h: HostEntry, argv: readonly string[]) => Promise<CrossHostResult>; registry?: HostRegistryLoadResult } = {}): WhoamiDeps {
   return {
-    lifecycleDeps: { exists: () => false } as never,
-    clientFactory: (() => ({}) as never),
+    lifecycleDeps: asLifecycleDeps({ exists: () => false }),
+    clientFactory: () => asDaemonClient({}),
     hostRegistryLoader: () => overrides.registry ?? KNOWN_REGISTRY,
     crossHostRun: overrides.run ?? (() => Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 })),
   };
@@ -662,13 +664,13 @@ describe("whoami --host (cross-host short-circuit)", () => {
   });
 
   it("compat regression: whoami without --host does NOT call registry loader OR executor", async () => {
-    const loaderSpy = vi.fn();
-    const runSpy = vi.fn();
+    const loaderSpy = vi.fn<NonNullable<WhoamiDeps["hostRegistryLoader"]>>();
+    const runSpy = vi.fn<NonNullable<WhoamiDeps["crossHostRun"]>>();
     const cmd = whoamiCommand({
       lifecycleDeps: makeFailingLifecycleDeps(),
-      clientFactory: () => ({} as never),
-      hostRegistryLoader: loaderSpy as never,
-      crossHostRun: runSpy as never,
+      clientFactory: () => asDaemonClient({}),
+      hostRegistryLoader: loaderSpy,
+      crossHostRun: runSpy,
     });
     // Passing --node-id avoids the "cannot determine identity" branch; the
     // local daemon-down path runs after that (or partial-result; either way

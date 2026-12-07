@@ -5,10 +5,12 @@ import http from "node:http";
 import { healthCommand, type HealthDeps } from "../src/commands/health.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -121,7 +123,7 @@ describe("rig health — daemon-backed read-only projection", () => {
     ["explain", ["explain", "finding-a"]],
   ])("%s preserves daemon refusal guidance in human output", async (_name, args) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
-    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 403, data: body }) });
     const deps = { ...runningDeps(1), clientFactory: () => client };
     const human = await run(args, deps);
     expect(human.exitCode).toBe(1);
@@ -133,7 +135,7 @@ describe("rig health — daemon-backed read-only projection", () => {
     ["explain", ["explain", "finding-a"]],
   ])("%s preserves daemon refusal guidance in JSON output", async (_name, args) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
-    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 403, data: body }) });
     const result = await run([...args, "--json"], { ...runningDeps(1), clientFactory: () => client });
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.logs.join("\n"))).toMatchObject({ ok: false, ...body });

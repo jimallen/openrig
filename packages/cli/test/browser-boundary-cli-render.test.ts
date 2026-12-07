@@ -2,6 +2,7 @@
 // refusal body produced by the daemon's browser boundary. (A real CLI request cannot present an
 // unlisted target name without DNS: Node fetch sends the URL's host, not an explicit Host header.)
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { Command } from "commander";
@@ -31,7 +32,7 @@ afterEach(() => { process.exitCode = undefined; });
 
 function deps() {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => p === STATE_FILE

@@ -6,6 +6,7 @@
 // resolution behavior (the daemon owns that).
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
@@ -15,7 +16,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE

@@ -13,6 +13,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
 import { AgentImageLibraryService } from "../../daemon/src/domain/agent-images/agent-image-library-service.js";
 import { agentImagesRoutes } from "../../daemon/src/routes/agent-images.js";
 import { nodeImageShelf, nodeSpecLibrary } from "../../daemon/test/helpers/agent-image-shelves.js";
@@ -21,10 +22,12 @@ import { Command } from "commander";
 import { agentImageCommand } from "../src/commands/agent-image.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -319,7 +322,7 @@ describe("rig agent-image preview — an id that becomes shared after the lookup
       const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: a, sourceType: "user_file" }, { path: b, sourceType: "workspace" }] });
       library.scan();
       const app = new Hono();
-      app.use("*", async (c, next) => { c.set("agentImageLibrary" as never, library as never); await next(); });
+      app.use("*", async (c, next) => { c.set("agentImageLibrary", library); await next(); });
       app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [spec] }));
       const statuses: number[] = [];
       const client = {
@@ -336,7 +339,7 @@ describe("rig agent-image preview — an id that becomes shared after the lookup
       process.exitCode = 0;
       const program = new Command();
       program.exitOverride();
-      program.addCommand(agentImageCommand({ lifecycleDeps: runningLifecycleDeps(0), clientFactory: () => client as never }));
+      program.addCommand(agentImageCommand({ lifecycleDeps: runningLifecycleDeps(0), clientFactory: () => asDaemonClient(client) }));
       await program.parseAsync(["node", "rig", "agent-image", "preview", "agent-image:race:1"]);
       expect(statuses).toEqual([200, 409]);
       expect(process.exitCode).toBe(1);

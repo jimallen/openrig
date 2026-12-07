@@ -4,6 +4,7 @@ import path from "node:path";
 import { bundleCommand } from "../src/commands/bundle.js";
 import { upCommand } from "../src/commands/up.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 const f = vi.hoisted(() => ({ imported: vi.fn(), post: vi.fn<(path: string, body?: Record<string, unknown>) => Promise<unknown>>() }));
 vi.mock("../src/lib/bundle-source.js", async original => ({ ...await original<object>(), importGitHubBundle: f.imported }));
@@ -11,7 +12,7 @@ const link = "https://github.com/example/team/tree/main/rig";
 const identity = { source: { resolvedCommit: "a".repeat(40), canonicalUrl: link }, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, archiveHash: "archive", assembler: { openrigVersion: "0.6.6" } };
 
 describe("bundle link command dispatch", () => {
-  const deps = { lifecycleDeps: {}, clientFactory: vi.fn(() => { throw new Error("unexpected second client"); }) } as unknown as StatusDeps;
+  const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: vi.fn(() => { throw new Error("unexpected second client"); }) };
   let log: MockInstance<typeof console.log>;
   let oldExit: typeof process.exitCode;
   beforeEach(() => {

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { EventEmitter } from "node:events";
-import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { startDaemon, STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { acquireDaemonStartLock } from "../src/daemon-start-lock.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -18,7 +18,7 @@ function fixture() {
   const files = new Map<string, string>();
   // `fake` is the writable view of the child (ChildProcess.exitCode is read-only); `child` is what the code under test sees.
   const fake = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null as number | null, signalCode: null, unref: vi.fn() });
-  const child = fake as unknown as ChildProcess;
+  const child = stubChildProcess(fake);
   let spawned = false;
   const lock = { recordChild: vi.fn(), release: vi.fn() };
   // workspaces-06u5: a default start in this suite's home (not the default one, OPENRIG_TEST_LISTENER=loopback) is the loopback test listener.

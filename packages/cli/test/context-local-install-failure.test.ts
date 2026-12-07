@@ -6,6 +6,8 @@ import { contextCommand } from "../src/commands/context.js";
 import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 const failure = vi.hoisted(() => ({ enabled: false, observe: undefined as (() => void) | undefined }));
 vi.mock("node:fs", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs")>();
@@ -30,10 +32,10 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
   writeFileSync(join(source, "manifest.yaml"), manifest); writeFileSync(join(source, "notes.md"), "complete bytes");
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", library);
   const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [] } }));
-  const deps = { lifecycleDeps: { exists: (p: string) => p === STATE_FILE,
+  const deps = { lifecycleDeps: asLifecycleDeps({ exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) } as never,
-    clientFactory: () => ({ post }) as never };
+    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
+    clientFactory: () => asDaemonClient({ post }) };
   vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
@@ -74,10 +76,10 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("installs in
   writeFileSync(join(source, "notes.md"), "complete bytes");
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", library);
   const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [] } }));
-  const deps = { lifecycleDeps: { exists: (p: string) => p === STATE_FILE,
+  const deps = { lifecycleDeps: asLifecycleDeps({ exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) } as never,
-    clientFactory: () => ({ post }) as never };
+    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
+    clientFactory: () => asDaemonClient({ post }) };
   vi.spyOn(console, "log").mockImplementation(() => {});
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   chmodSync(root, 0o500);

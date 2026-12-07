@@ -107,7 +107,7 @@ describe("advisory bundle check", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const exitCode = process.exitCode;
     try {
-      const deps = { clientFactory: vi.fn(), lifecycleDeps: {} } as unknown as StatusDeps;
+      const deps: StatusDeps = { clientFactory: vi.fn(), lifecycleDeps: asLifecycleDeps({}) };
       await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "check", root], { from: "user" });
       expect(log.mock.calls.map(c => String(c[0]))).toContain("finding: referenced_files: Declared file is missing, unreadable or outside the bundle folder. (docs/missing.md)");
       expect(process.exitCode).toBe(1);

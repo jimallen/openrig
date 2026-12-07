@@ -5,7 +5,8 @@ import { upCommand } from "../src/commands/up.js";
 import { getCliVersion } from "../src/commands/bundle.js";
 import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE } from "../src/daemon-lifecycle.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: (host?: string) => host }));
 vi.mock("../src/remote-host-ops.js", () => ({ runRemoteHttpOp: vi.fn() }));
@@ -14,12 +15,12 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 function runningDeps(client: DaemonClient) {
   const forbidden = vi.fn(() => { throw new Error("unexpected lifecycle mutation"); });
-  const lifecycleDeps = {
+  const lifecycleDeps = asLifecycleDeps({
     spawn: forbidden, fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: forbidden,
     readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 8123, db: "test.sqlite", startedAt: "2026-01-01T00:00:00Z" }) : null),
     writeFile: forbidden, removeFile: forbidden, exists: vi.fn((p: string) => p === STATE_FILE),
     mkdirp: forbidden, openForAppend: forbidden, isProcessAlive: vi.fn(() => true),
-  } as unknown as LifecycleDeps;
+  });
   return { lifecycleDeps, clientFactory: () => client, forbidden };
 }
 

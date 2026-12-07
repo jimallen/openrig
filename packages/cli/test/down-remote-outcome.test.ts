@@ -1,5 +1,7 @@
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { Hono, type ContextVariableMap } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 import { Command } from "commander";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
@@ -7,6 +9,7 @@ import { downCommand } from "../src/commands/down.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { RemoteHostDeps } from "../src/remote-host-ops.js";
 import { downRoutes } from "../../daemon/src/routes/down.js";
+import { rigId } from "../../daemon/src/domain/rig-id.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 describe("remote down operation outcomes", () => {
@@ -19,11 +22,11 @@ describe("remote down operation outcomes", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("teardownOrchestrator" as never, { teardown: () => { noticeAtTeardown = String(vi.mocked(console.error).mock.calls.at(-1)?.[0] ?? ""); return Promise.resolve(outcome); } } as never);
-      c.set("rigRepo" as never, {
-        getRig: () => ({ rig: { name: "owned-rig" } }),
-        findRigsByName: () => [{ id: "owned-rig-id" }],
-      } as never);
+      c.set("teardownOrchestrator", stubOf<ContextVariableMap["teardownOrchestrator"]>({ teardown: () => { noticeAtTeardown = String(vi.mocked(console.error).mock.calls.at(-1)?.[0] ?? ""); return Promise.resolve(outcome as Awaited<ReturnType<ContextVariableMap["teardownOrchestrator"]["teardown"]>>); } }));
+      c.set("rigRepo", stubOf<ContextVariableMap["rigRepo"]>({
+        getRig: () => stubOf<NonNullable<ReturnType<ContextVariableMap["rigRepo"]["getRig"]>>>({ rig: stubOf<NonNullable<ReturnType<ContextVariableMap["rigRepo"]["getRig"]>>["rig"]>({ name: "owned-rig" }) }),
+        findRigsByName: () => [stubOf<ReturnType<ContextVariableMap["rigRepo"]["findRigsByName"]>[number]>({ id: rigId("owned-rig-id") })],
+      }));
       await next();
     });
     app.get("/api/ps", c => c.json([{ rigId: "owned-rig-id", name: "owned-rig" }]));

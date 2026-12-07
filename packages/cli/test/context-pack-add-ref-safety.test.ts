@@ -4,6 +4,7 @@
 // the CLI trust boundary like the existing manifest hardening). PM watch: the
 // matrix pins the ACTUAL reject + no-write behavior verbatim, per clause.
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 
 function runningDeps(): StatusDeps {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) =>

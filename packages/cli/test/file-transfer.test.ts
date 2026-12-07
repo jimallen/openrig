@@ -10,6 +10,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, rmdirSync } from "node:fs";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import {
   parseFilePathArg,
   checkLocalPath,
@@ -265,7 +267,7 @@ describe("checkRemotePath — the shell-inert charset wall (G18-P3) + absolute-o
 // ── planning: the fail-closed set (all BEFORE any spawn) ────────────────────
 
 describe("planFileCopy — fail-closed set", () => {
-  const deps = { registryLoader: REGISTRY_OK as never };
+  const deps = { registryLoader: REGISTRY_OK };
 
   it("remote:remote rejects with the pull-then-push message", () => {
     const res = planFileCopy("vps-a:/a.md", "vps-a:/b.md", deps);
@@ -396,21 +398,20 @@ describe("classifyRsyncResult / runFileCopy", () => {
   });
 
   it("missing local rsync (spawn ENOENT) → rsync-missing with the install hint (arch Q6)", async () => {
-    const fakeSpawn = (() => {
-      const handlers: Record<string, (arg?: unknown) => void> = {};
-      return {
-        stdout: { on: () => {} },
-        stderr: { on: () => {} },
-        on: (evt: string, cb: (arg?: unknown) => void) => {
-          handlers[evt] = cb;
-          if (evt === "close") {
-            const err = new Error("spawn rsync ENOENT") as NodeJS.ErrnoException;
-            err.code = "ENOENT";
-            handlers["error"]?.(err);
-          }
-        },
-      };
-    }) as never;
+    const fakeSpawn = () => {
+      const child = new EventEmitter();
+      const origOn = child.on.bind(child);
+      child.on = ((evt: string | symbol, cb: (...args: unknown[]) => void) => {
+        origOn(evt, cb);
+        if (evt === "close") {
+          const err = new Error("spawn rsync ENOENT") as NodeJS.ErrnoException;
+          err.code = "ENOENT";
+          child.emit("error", err);
+        }
+        return child;
+      }) as typeof child.on;
+      return stubChildProcess(Object.assign(child, { stdout: new PassThrough(), stderr: new PassThrough() }));
+    };
     const res = await runFileCopy({ src: local("/tmp/a"), dst: local("/tmp/b"), dryRun: true }, { spawn: fakeSpawn });
     expect(res.failedStep).toBe("rsync-missing");
     expect(res.hint).toContain("brew install rsync");
@@ -421,18 +422,19 @@ describe("classifyRsyncResult / runFileCopy", () => {
 describe("file copy output byte boundaries", () => {
   it("preserves split UTF-8 on both rsync output pipes", async () => {
     const text = "copied café/日本語.md 🙂\n";
-    const spawn = (() => {
-      const child = new EventEmitter() as EventEmitter & { stdout: EventEmitter; stderr: EventEmitter };
-      child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    const spawn: NonNullable<Parameters<typeof runFileCopy>[1]>["spawn"] = () => {
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const child = stubChildProcess(Object.assign(new EventEmitter(), { stdout, stderr }));
       queueMicrotask(() => {
         for (const byte of Buffer.from(text)) {
-          child.stdout.emit("data", Buffer.from([byte]));
-          child.stderr.emit("data", Buffer.from([byte]));
+          stdout.emit("data", Buffer.from([byte]));
+          stderr.emit("data", Buffer.from([byte]));
         }
         child.emit("close", 0);
       });
       return child;
-    }) as unknown as NonNullable<Parameters<typeof runFileCopy>[1]>["spawn"];
+    };
     const result = await runFileCopy({ src: local("/tmp/src"), dst: local("/tmp/dst"), dryRun: true }, { spawn });
     expect(result).toMatchObject({ ok: true, stdout: text, stderr: text });
   });

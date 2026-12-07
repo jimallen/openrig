@@ -2,14 +2,15 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import http from "node:http";
 import { Command } from "commander";
 import { chatroomCommand, type ChatroomHcDeps, type HcRunResult } from "../src/commands/chatroom.js";
-import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../src/client.js";
+import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, type DaemonResponse } from "../src/client.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { ulid } from "ulid";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -538,11 +539,11 @@ describe("Chatroom CLI", () => {
 
   describe("chatroom wait across a slow or restarting daemon", () => {
     // Polls are mocked and timers faked, so the 3 s cadence and the deadline are exact.
-    async function waitWithPolls(timeout: string, poll: () => Promise<unknown>, advanceMs: number) {
+    async function waitWithPolls(timeout: string, poll: () => Promise<DaemonResponse<unknown>>, advanceMs: number) {
       vi.useFakeTimers();
       const get = vi.spyOn(DaemonClient.prototype, "get")
         .mockResolvedValueOnce({ status: 200, data: rigSummary })
-        .mockImplementation(poll as never);
+        .mockImplementation(poll);
       try {
         const run = captureLogs(() => makeCmd().parseAsync([
           "node", "rig", "chatroom", "wait", "my-rig", "--after", "000", "--timeout", timeout,
@@ -557,7 +558,7 @@ describe("Chatroom CLI", () => {
     }
 
     it("retries a timed-out poll and returns what the next poll finds", async () => {
-      const results: Array<() => Promise<unknown>> = [
+      const results: Array<() => Promise<DaemonResponse<unknown>>> = [
         () => Promise.reject(new DaemonTimeoutError("The OpenRig daemon did not respond in time")),
         () => Promise.resolve({ status: 200, data: [chatMessages[0]] }),
       ];
