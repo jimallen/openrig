@@ -29,7 +29,8 @@ import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import {
   WorkflowProjector,
-  type WorkflowProjectionCommit,
+  type DependencyGraphProjectionPlan,
+  type LinearProjectionPlan,
   type WorkflowProjectionCommitter,
 } from "../src/domain/workflow-projector.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
@@ -152,19 +153,40 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
       actorSession: "owner@rig",
     })).rejects.toThrow("WorkflowProjector: projectionCommitter port not wired");
 
-    const capturedCommits: WorkflowProjectionCommit[] = [];
+    const capturedLinear: LinearProjectionPlan[] = [];
+    const capturedDag: DependencyGraphProjectionPlan[] = [];
     const notified: PersistedEvent[] = [];
     const fakeCommitter: WorkflowProjectionCommitter = {
-      commitStepProjection(commit) {
-        capturedCommits.push(commit);
+      commitLinearProjection(prepare) {
+        const plan = prepare();
+        capturedLinear.push(plan);
         const syntheticEvent: PersistedEvent = {
           type: "workflow.step_closed",
-          instanceId: commit.instanceId,
-          stepId: commit.trailEntry.stepId,
-          closureReason: commit.trailEntry.closureReason,
-          actorSession: commit.actorSession,
-          priorQitemId: commit.currentPacketId,
+          instanceId: plan.instanceId,
+          stepId: plan.trailEntry.stepId,
+          closureReason: plan.trailEntry.closureReason,
+          actorSession: plan.actorSession,
+          priorQitemId: plan.currentPacketId,
           seq: 9001,
+          createdAt: "2026-12-07T10:00:00.000Z",
+        };
+        return {
+          persistedEvents: [syntheticEvent],
+          createdPackets: [],
+          failureExceptionWake: null,
+        };
+      },
+      commitDependencyGraphProjection(prepare) {
+        const plan = prepare();
+        capturedDag.push(plan);
+        const syntheticEvent: PersistedEvent = {
+          type: "workflow.step_closed",
+          instanceId: plan.instanceId,
+          stepId: plan.trailEntry.stepId,
+          closureReason: plan.trailEntry.closureReason,
+          actorSession: plan.actorSession,
+          priorQitemId: plan.currentPacketId,
+          seq: 9002,
           createdAt: "2026-12-07T10:00:00.000Z",
         };
         return {
@@ -198,9 +220,8 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
       exit: "handoff",
       actorSession: "owner@rig",
     });
-    expect(capturedCommits).toHaveLength(1);
-    expect(capturedCommits[0]?.nextPackets).toHaveLength(1);
-    expect(capturedCommits[0]?.assertWakeIntent).toBe("first_next_packet");
+    expect(capturedLinear).toHaveLength(1);
+    expect(capturedLinear[0]?.nextPacket).not.toBeNull();
     expect(notified).toHaveLength(1);
     expect(notified[0]?.seq).toBe(9001);
     expect(result.emittedEventTypes).toEqual(["workflow.step_closed"]);
@@ -210,18 +231,62 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     writeFileSync(dagSpecPath, DAG_SPEC);
     const dagStarted = await runtime.instantiate({ specPath: dagSpecPath, rootObjective: "S19 DAG pure notify", createdBySession: "owner@rig" });
     notified.length = 0;
-    capturedCommits.length = 0;
     const dagResult = await pureProjector.project({
       instanceId: dagStarted.instance.instanceId,
       currentPacketId: dagStarted.entryQitemId,
       exit: "handoff",
       actorSession: "owner@rig",
     });
-    expect(capturedCommits).toHaveLength(1);
-    expect(capturedCommits[0]?.nextPackets).toHaveLength(2);
+    expect(capturedDag).toHaveLength(1);
+    expect(capturedDag[0]?.nextPackets).toHaveLength(2);
     expect(notified).toHaveLength(1);
-    expect(notified[0]?.seq).toBe(9001);
+    expect(notified[0]?.seq).toBe(9002);
     expect(dagResult.emittedEventTypes).toEqual(["workflow.step_closed"]);
+
+    // Blocker 2 pin: when projectionCommitter throws on either linear or DAG commit,
+    // WorkflowProjector must propagate the error and never call eventBus.notifySubscribers.
+    const throwingNotified: PersistedEvent[] = [];
+    const throwingCommitter: WorkflowProjectionCommitter = {
+      commitLinearProjection() {
+        throw new Error("synthetic-linear-commit-failure");
+      },
+      commitDependencyGraphProjection() {
+        throw new Error("synthetic-dag-commit-failure");
+      },
+    };
+    const throwingProjector = new WorkflowProjector(
+      new SqliteWorkflowRigDirectory(db),
+      new SqliteSessionNameLookup(db),
+      inventoryOver(db),
+      { notifySubscribers: (ev) => { throwingNotified.push(ev); } },
+      queue,
+      runtime.instanceStore,
+      runtime.trailLog,
+      runtime.specCache,
+      () => new Date("2026-12-07T10:00:00.000Z"),
+      UNAVAILABLE_WORKSPACE_REPOSITORY,
+      undefined,
+      undefined,
+      undefined,
+      {},
+      undefined,
+      throwingCommitter,
+    );
+    await expect(throwingProjector.project({
+      instanceId: started.instance.instanceId,
+      currentPacketId: started.entryQitemId,
+      exit: "handoff",
+      actorSession: "owner@rig",
+    })).rejects.toThrow("synthetic-linear-commit-failure");
+    expect(throwingNotified).toEqual([]);
+
+    await expect(throwingProjector.project({
+      instanceId: dagStarted.instance.instanceId,
+      currentPacketId: dagStarted.entryQitemId,
+      exit: "handoff",
+      actorSession: "owner@rig",
+    })).rejects.toThrow("synthetic-dag-commit-failure");
+    expect(throwingNotified).toEqual([]);
   });
 
   it("linear + DAG SQLite atomicity: notifies subscribers post-commit and rolls back all writes with zero notifications on event failure", async () => {
@@ -293,5 +358,256 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     expect(dagOk.nextStepIds).toEqual(["branch_1", "branch_2"]);
     expect(seenTypes).toContain("workflow.step_closed");
     expect(seenTypes.filter((t) => t === "workflow.next_qitem_projected")).toHaveLength(2);
+  });
+
+  it("Blocker 1 + F002: linear and DAG preserve exact base write order, DB/subscriber event order, emittedEventTypes order, and in-transaction reads", async () => {
+    const inv = inventoryOver(db);
+    const runtime = composeWorkflowRuntime({
+      ...workflowStores(db),
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      db,
+      inventory: inv,
+      workflowSpecs: new SqliteWorkflowSpecs(db),
+      eventBus: bus,
+      queueRepo: queue,
+    });
+
+    const maxSeq = (): number => {
+      const row: unknown = db.prepare("SELECT COALESCE(MAX(seq), 0) AS s FROM events").get();
+      if (typeof row !== "object" || row === null || !("s" in row) || typeof row.s !== "number") {
+        throw new Error("unexpected maxSeq row");
+      }
+      return row.s;
+    };
+    const eventsAfter = (seq: number): string[] =>
+      db.prepare("SELECT type FROM events WHERE seq > ? ORDER BY seq ASC").all(seq).map((r: unknown) => {
+        if (typeof r !== "object" || r === null || !("type" in r) || typeof r.type !== "string") {
+          throw new Error("unexpected event row");
+        }
+        return r.type;
+      });
+
+    const subscriberTypes: string[] = [];
+    bus.subscribe((ev) => { subscriberTypes.push(ev.type); });
+
+    // 1. Linear handoff: exact DB & subscriber event order, emittedEventTypes order,
+    //    trailLog.record BEFORE updateFrontier, and role-resolution inventory read inside db.transaction.
+    const roleLinearSpec = `workflow:
+  id: s19-linear-role
+  version: 1
+  entry: { role: owner }
+  roles:
+    owner: { preferred_targets: [owner@rig] }
+    reviewer: {}
+  exception_routing: { orchestrator_role: owner }
+  steps:
+    - id: step_a
+      actor_role: owner
+      allowed_exits: [handoff, failed]
+    - id: step_b
+      actor_role: reviewer
+      allowed_exits: [done, failed]
+`;
+    db.prepare(
+      "INSERT INTO nodes(id, rig_id, logical_id, role, runtime) VALUES('node-rev', 'rig', 'qa.rev', 'reviewer', 'claude-code')",
+    ).run();
+    db.prepare(
+      "INSERT INTO sessions(id, node_id, session_name, status) VALUES('sess-rev', 'node-rev', 'qa-rev@rig', 'running')",
+    ).run();
+    const linearPath = join(dir, "linear-order.yaml");
+    writeFileSync(linearPath, roleLinearSpec);
+    const linear = await runtime.instantiate({
+      specPath: linearPath,
+      rootObjective: "S19 linear order",
+      createdBySession: "owner@rig",
+      targetRig: "rig",
+    });
+
+    const linearOps: string[] = [];
+    const origRecord = runtime.trailLog.record.bind(runtime.trailLog);
+    const origUpdateFrontier = runtime.instanceStore.updateFrontier.bind(runtime.instanceStore);
+    const origAssignedWork = inv.assignedWorkBySession.bind(inv);
+    let assignedWorkInTxn: boolean | null = null;
+    inv.assignedWorkBySession = (...args) => {
+      assignedWorkInTxn = db.inTransaction;
+      return origAssignedWork(...args);
+    };
+    runtime.trailLog.record = (...args) => {
+      linearOps.push(`trailLog.record:inTxn=${String(db.inTransaction)}`);
+      return origRecord(...args);
+    };
+    runtime.instanceStore.updateFrontier = (...args) => {
+      linearOps.push(`updateFrontier:inTxn=${String(db.inTransaction)}`);
+      return origUpdateFrontier(...args);
+    };
+
+    subscriberTypes.length = 0;
+    const seqBeforeLinear = maxSeq();
+    const linearHandoff = await runtime.project({
+      instanceId: linear.instance.instanceId,
+      currentPacketId: linear.entryQitemId,
+      exit: "handoff",
+      actorSession: "owner@rig",
+    });
+    expect(eventsAfter(seqBeforeLinear)).toEqual([
+      "queue.updated",
+      "queue.created",
+      "workflow.step_closed",
+      "workflow.next_qitem_projected",
+    ]);
+    expect(subscriberTypes).toEqual([
+      "queue.updated",
+      "queue.created",
+      "workflow.step_closed",
+      "workflow.next_qitem_projected",
+    ]);
+    expect(linearHandoff.emittedEventTypes).toEqual([
+      "queue.updated",
+      "workflow.step_closed",
+      "queue.created",
+      "workflow.next_qitem_projected",
+    ]);
+    expect(linearOps).toEqual([
+      "trailLog.record:inTxn=true",
+      "updateFrontier:inTxn=true",
+    ]);
+    expect(assignedWorkInTxn).toBe(true);
+
+    // 2. Linear failed: exact DB/subscriber event order and emittedEventTypes order.
+    subscriberTypes.length = 0;
+    const seqBeforeLinearFail = maxSeq();
+    const linearFail = await runtime.project({
+      instanceId: linear.instance.instanceId,
+      currentPacketId: linearHandoff.nextQitemId!,
+      exit: "failed",
+      resultNote: "linear step boom",
+      actorSession: "qa-rev@rig",
+    });
+    expect(eventsAfter(seqBeforeLinearFail)).toEqual([
+      "queue.updated",
+      "workflow.step_closed",
+      "workflow.failed",
+      "queue.created",
+    ]);
+    expect(subscriberTypes).toEqual([
+      "queue.updated",
+      "workflow.step_closed",
+      "workflow.failed",
+      "queue.created",
+    ]);
+    expect(linearFail.emittedEventTypes).toEqual([
+      "queue.updated",
+      "workflow.step_closed",
+      "workflow.failed",
+      "queue.created",
+    ]);
+
+    // 3. DAG handoff: exact DB/subscriber event order, emittedEventTypes order, and updateFrontier BEFORE trailLog.record.
+    const dagPath = join(dir, "dag-order.yaml");
+    writeFileSync(dagPath, DAG_SPEC);
+    const dagHandoffInst = await runtime.instantiate({ specPath: dagPath, rootObjective: "S19 dag handoff order", createdBySession: "owner@rig" });
+    const dagHandoffOps: string[] = [];
+    runtime.trailLog.record = (...args) => {
+      dagHandoffOps.push("trailLog.record");
+      return origRecord(...args);
+    };
+    runtime.instanceStore.updateFrontier = (...args) => {
+      dagHandoffOps.push("updateFrontier");
+      return origUpdateFrontier(...args);
+    };
+    subscriberTypes.length = 0;
+    const seqBeforeDagHandoff = maxSeq();
+    const dagHandoff = await runtime.project({
+      instanceId: dagHandoffInst.instance.instanceId,
+      currentPacketId: dagHandoffInst.entryQitemId,
+      exit: "handoff",
+      actorSession: "owner@rig",
+    });
+    const expectedDagHandoffEvents = [
+      "queue.updated",
+      "queue.created",
+      "workflow.next_qitem_projected",
+      "queue.created",
+      "workflow.next_qitem_projected",
+      "workflow.step_closed",
+    ];
+    expect(eventsAfter(seqBeforeDagHandoff)).toEqual(expectedDagHandoffEvents);
+    expect(subscriberTypes).toEqual(expectedDagHandoffEvents);
+    expect(dagHandoff.emittedEventTypes).toEqual(expectedDagHandoffEvents);
+    expect(dagHandoffOps).toEqual(["updateFrontier", "trailLog.record"]);
+
+    // 4. DAG failed: exact DB/subscriber event order (queue.created BEFORE workflow.step_closed/failed),
+    //    emittedEventTypes order, updateFrontier BEFORE trailLog.record, and F002 in-txn reads.
+    const dag = await runtime.instantiate({ specPath: dagPath, rootObjective: "S19 dag fail order", createdBySession: "owner@rig" });
+    const dagOps: string[] = [];
+    const inTxnReads: Array<{ fn: string; inTxn: boolean }> = [];
+    const origListFailures = runtime.instanceStore.listFailureOccurrences.bind(runtime.instanceStore);
+    const origListBindings = runtime.instanceStore.listFrontierBindings.bind(runtime.instanceStore);
+    const origGetById = queue.getById.bind(queue);
+    runtime.trailLog.record = (...args) => {
+      dagOps.push("trailLog.record");
+      return origRecord(...args);
+    };
+    runtime.instanceStore.updateFrontier = (...args) => {
+      dagOps.push("updateFrontier");
+      return origUpdateFrontier(...args);
+    };
+    runtime.instanceStore.listFailureOccurrences = (...args) => {
+      inTxnReads.push({ fn: "listFailureOccurrences", inTxn: db.inTransaction });
+      return origListFailures(...args);
+    };
+    runtime.instanceStore.listFrontierBindings = (...args) => {
+      inTxnReads.push({ fn: "listFrontierBindings", inTxn: db.inTransaction });
+      return origListBindings(...args);
+    };
+    queue.getById = (...args) => {
+      inTxnReads.push({ fn: "queueRepo.getById", inTxn: db.inTransaction });
+      return origGetById(...args);
+    };
+
+    // Fail branch_1 of dagHandoffInst (so remainingFrontier is non-empty -> exercises queueRepo.getById in-txn read)
+    // AND fail root of dag (so nextStatus becomes failed -> exercises exact DAG failed event order).
+    await runtime.project({
+      instanceId: dagHandoffInst.instance.instanceId,
+      currentPacketId: dagHandoff.nextQitemId!,
+      exit: "failed",
+      resultNote: "branch_1 boom",
+      actorSession: "owner@rig",
+    });
+    expect(inTxnReads.some((r) => r.fn === "queueRepo.getById" && r.inTxn)).toBe(true);
+
+    dagOps.length = 0;
+    inTxnReads.length = 0;
+    subscriberTypes.length = 0;
+    const seqBeforeDagFail = maxSeq();
+    const dagFail = await runtime.project({
+      instanceId: dag.instance.instanceId,
+      currentPacketId: dag.entryQitemId,
+      exit: "failed",
+      resultNote: "dag step boom",
+      actorSession: "owner@rig",
+    });
+    expect(eventsAfter(seqBeforeDagFail)).toEqual([
+      "queue.updated",
+      "queue.created",
+      "workflow.step_closed",
+      "workflow.failed",
+    ]);
+    expect(subscriberTypes).toEqual([
+      "queue.updated",
+      "queue.created",
+      "workflow.step_closed",
+      "workflow.failed",
+    ]);
+    expect(dagFail.emittedEventTypes).toEqual([
+      "queue.updated",
+      "queue.created",
+      "workflow.step_closed",
+      "workflow.failed",
+    ]);
+    expect(dagOps).toEqual(["updateFrontier", "trailLog.record"]);
+    expect(inTxnReads.some((r) => r.fn === "listFailureOccurrences" && r.inTxn)).toBe(true);
+    expect(inTxnReads.some((r) => r.fn === "listFrontierBindings" && r.inTxn)).toBe(true);
   });
 });

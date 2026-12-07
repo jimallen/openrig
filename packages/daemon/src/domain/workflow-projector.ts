@@ -252,36 +252,47 @@ export interface ProjectedFailureException {
   readonly chainOfRecord: QitemId[];
 }
 
-/** One coarse atomic persistence command for closing a frontier packet and projecting its successor(s) (workspaces-pocg.9.65, U9 Slice 2). */
-export interface WorkflowProjectionCommit {
+/** Packet closure fields shared by linear and dependency-graph projection plans. */
+export interface ProjectedPacketClose {
+  readonly state: "handed-off" | "blocked" | "done";
+  readonly closureReason: string;
+  readonly closureTarget?: string;
+  readonly handedOffTo?: string;
+  readonly blockedOn?: string;
+  readonly transitionNote: string;
+  readonly wakeMaxSeconds?: number;
+  readonly wakeProgressEvidence?: Record<string, unknown>;
+  readonly wakeAfterSeconds?: number;
+  readonly wakeMessage?: string;
+}
+
+/** Post-write frontier/status snapshot read inside the DAG projection transaction. */
+export interface DependencyGraphPostWriteSnapshot {
+  readonly unresolvedFailureCount: number;
+  readonly frontierPacketStates: readonly (string | null)[];
+  readonly nextBindings: readonly { readonly stepId: string }[];
+}
+
+/** Pure domain status/event decision derived from the in-transaction post-write DAG snapshot. */
+export interface DependencyGraphPostWriteDecision {
+  readonly nextStatus: WorkflowInstanceStatus;
+  readonly currentStepId: string;
+  readonly completedAt: Instant | null;
+  readonly terminalEvent:
+    | Extract<RigEvent, { type: "workflow.completed" }>
+    | Extract<RigEvent, { type: "workflow.failed" }>
+    | null;
+}
+
+/** Atomic persistence plan for a linear (serial) workflow step projection (workspaces-pocg.9.65, U9 Slice 2). */
+export interface LinearProjectionPlan {
   readonly instanceId: string;
   readonly currentPacketId: QitemId;
   readonly actorSession: string;
   readonly identityProvenance: string | null;
-  readonly closePacket: {
-    readonly state: "handed-off" | "blocked" | "done";
-    readonly closureReason: string;
-    readonly closureTarget?: string;
-    readonly handedOffTo?: string;
-    readonly blockedOn?: string;
-    readonly transitionNote: string;
-    readonly wakeMaxSeconds?: number;
-    readonly wakeProgressEvidence?: Record<string, unknown>;
-    readonly wakeAfterSeconds?: number;
-    readonly wakeMessage?: string;
-  };
-  readonly removeCurrentFrontierBinding?: boolean;
-  readonly disarmPacketKeepaliveReason?: string;
-  readonly nextPackets: readonly ProjectedPacketCreate[];
+  readonly closePacket: ProjectedPacketClose;
+  readonly nextPacket: ProjectedPacketCreate | null;
   readonly txnHoldMs?: number;
-  readonly failureOccurrence?: {
-    readonly stepId: string;
-    readonly branchDrive: number;
-    readonly hopCount: number;
-    readonly hopsBaseline: number;
-    readonly failureReason: string | null;
-  };
-  readonly failureException?: ProjectedFailureException;
   readonly trailEntry: {
     readonly stepId: string;
     readonly stepRole: string;
@@ -302,8 +313,48 @@ export interface WorkflowProjectionCommit {
   readonly instanceKeepalive?:
     | { readonly action: "arm"; readonly targetSession: string }
     | { readonly action: "disarm"; readonly reason: string };
-  readonly events: readonly RigEvent[];
-  readonly assertWakeIntent: "first_next_packet" | "failure_exception" | "none";
+  readonly stepClosedEvent: Extract<RigEvent, { type: "workflow.step_closed" }>;
+  readonly terminalEvent:
+    | Extract<RigEvent, { type: "workflow.completed" }>
+    | Extract<RigEvent, { type: "workflow.failed" }>
+    | null;
+  readonly failureException?: ProjectedFailureException;
+}
+
+/** Atomic persistence plan for a dependency-graph (DAG) workflow step projection (workspaces-pocg.9.65, U9 Slice 2). */
+export interface DependencyGraphProjectionPlan {
+  readonly instanceId: string;
+  readonly currentPacketId: QitemId;
+  readonly actorSession: string;
+  readonly identityProvenance: string | null;
+  readonly closePacket: ProjectedPacketClose;
+  readonly removeCurrentFrontierBinding: boolean;
+  readonly disarmPacketKeepaliveReason?: string;
+  readonly nextPackets: readonly ProjectedPacketCreate[];
+  readonly failureOccurrence?: {
+    readonly stepId: string;
+    readonly branchDrive: number;
+    readonly hopCount: number;
+    readonly hopsBaseline: number;
+    readonly failureReason: string | null;
+  };
+  readonly failureException?: ProjectedFailureException;
+  readonly nextFrontier: QitemId[];
+  readonly decidePostWrite: (snapshot: DependencyGraphPostWriteSnapshot) => DependencyGraphPostWriteDecision;
+  readonly frontierMeta: {
+    readonly bumpHopCount: boolean;
+    readonly expectedVersion: number;
+    readonly lastContinuationDecision: Record<string, unknown>;
+  };
+  readonly trailEntry: {
+    readonly stepId: string;
+    readonly stepRole: string;
+    readonly closedAt: Instant;
+    readonly closureReason: WorkflowExitKind;
+    readonly closureEvidence: Record<string, unknown> | null;
+    readonly nextQitemId: QitemId | null;
+  };
+  readonly stepClosedEvent: Extract<RigEvent, { type: "workflow.step_closed" }>;
 }
 
 export interface WorkflowProjectionCommitResult {
@@ -322,7 +373,8 @@ export interface WorkflowProjectionCommitResult {
 
 /** Outbound atomic persistence port for WorkflowProjector (implemented over SQLite in adapters/sqlite-workflow-composition.ts). */
 export interface WorkflowProjectionCommitter {
-  commitStepProjection(commit: WorkflowProjectionCommit): WorkflowProjectionCommitResult;
+  commitLinearProjection(prepare: () => LinearProjectionPlan): WorkflowProjectionCommitResult;
+  commitDependencyGraphProjection(prepare: () => DependencyGraphProjectionPlan): WorkflowProjectionCommitResult;
 }
 
 /** Builds the projector a runtime runs (workspaces-fs3h): the runtime hands it the collaborators it constructs. The runtime composition
@@ -361,7 +413,8 @@ export class WorkflowProjector {
       realpath: (p) => p,
     },
     private readonly projectionCommitter: WorkflowProjectionCommitter = {
-      commitStepProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
+      commitLinearProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
+      commitDependencyGraphProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
     },
   ) {
     void _watchdogJobsRepo;
@@ -611,259 +664,262 @@ export class WorkflowProjector {
     let nextOwnerSession: string | null = null;
     let nextStepId: string | null = null;
 
-    // 1. Resolve next owner BEFORE closing prior so closure_target is set.
-    // OPR.0.4.6.WF2: owner resolution runs for ANY route (structural
-    // handoff or branch-mapped exit). A gated target step compiles to
-    // the gate destination instead of the step's role owner (FR-5).
-    let resolvedNextOwner: string | null = null;
-    let gateCompile: GateCompileResult | null = null;
-    if (routes) {
-      if (!nextStep) {
-        throw new WorkflowProjectorError(
-          "no_next_step",
-          `workflow instance ${instance.instanceId} reached terminal step "${currentStep.id}" but exit was handoff; use exit=done for terminal steps or extend the spec with a next step`,
-          { instanceId: instance.instanceId, currentStepId: currentStep.id },
-        );
-      }
-      if (nextStep.gate) {
-        gateCompile = compileGate(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
-        resolvedNextOwner = gateCompile.destinationSession;
-      } else if (input.nextOwnerSession) {
-        reconcileExplicitOwnerHarness(nextStep, input.nextOwnerSession, (s) =>
-          this.nodeRuntimeOf(s),
-        );
-        resolvedNextOwner = input.nextOwnerSession;
-      } else {
-        const owner = resolveDefaultOwner(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
-        if (!owner) {
+    // Run role resolution + projection planning inside the committer's transaction so
+    // inventory assigned-work reads and all queue/trail/frontier/event writes observe one snapshot.
+    const committed = this.projectionCommitter.commitLinearProjection((): LinearProjectionPlan => {
+      // 1. Resolve next owner BEFORE closing prior so closure_target is set.
+      // OPR.0.4.6.WF2: owner resolution runs for ANY route (structural
+      // handoff or branch-mapped exit). A gated target step compiles to
+      // the gate destination instead of the step's role owner (FR-5).
+      let resolvedNextOwner: string | null = null;
+      let gateCompile: GateCompileResult | null = null;
+      if (routes) {
+        if (!nextStep) {
           throw new WorkflowProjectorError(
-            "next_owner_unresolved",
-            `cannot resolve next owner for step "${nextStep.id}" (role "${nextStep.actor_role}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
-            { instanceId: instance.instanceId, nextStepId: nextStep.id, nextRole: nextStep.actor_role },
+            "no_next_step",
+            `workflow instance ${instance.instanceId} reached terminal step "${currentStep.id}" but exit was handoff; use exit=done for terminal steps or extend the spec with a next step`,
+            { instanceId: instance.instanceId, currentStepId: currentStep.id },
           );
         }
-        resolvedNextOwner = owner;
+        if (nextStep.gate) {
+          gateCompile = compileGate(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
+          resolvedNextOwner = gateCompile.destinationSession;
+        } else if (input.nextOwnerSession) {
+          reconcileExplicitOwnerHarness(nextStep, input.nextOwnerSession, (s) =>
+            this.nodeRuntimeOf(s),
+          );
+          resolvedNextOwner = input.nextOwnerSession;
+        } else {
+          const owner = resolveDefaultOwner(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
+          if (!owner) {
+            throw new WorkflowProjectorError(
+              "next_owner_unresolved",
+              `cannot resolve next owner for step "${nextStep.id}" (role "${nextStep.actor_role}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
+              { instanceId: instance.instanceId, nextStepId: nextStep.id, nextRole: nextStep.actor_role },
+            );
+          }
+          resolvedNextOwner = owner;
+        }
       }
-    }
 
-    // 2. Plan the current packet closure and optional next-step packet.
-    const closure = workflowExitToQueueClosure(
-      { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
-      resolvedNextOwner,
-    );
-    const nextPackets: ProjectedPacketCreate[] = [];
-    if (routes && nextStep && resolvedNextOwner) {
-      nextOwnerSession = resolvedNextOwner;
-      nextStepId = nextStep.id;
-      effectiveClosureEvidence = {
-        ...(effectiveClosureEvidence ?? {}),
-        owner_resolution: {
-          mode: gateCompile
-            ? "gate"
-            : input.nextOwnerSession
-              ? "explicit"
-              : (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length > 0
-                ? "preferred_targets"
-                : "role",
-          role: nextStep.actor_role,
-          ...(instance.boundRig ? { boundRig: instance.boundRig } : {}),
-          seat: resolvedNextOwner,
-        },
-      };
-      const nextPacketId = newQitemId();
-      nextQitemId = nextPacketId;
-      const gateException =
-        gateCompile
-          ? classifyGateTrip({
-              workflowName: instance.workflowName,
-              instanceId: instance.instanceId,
-              gatedStepId: nextStep.id,
-              gateKind: gateCompile.kind,
-              gatePacketId: nextPacketId,
-              parkOn: gateCompile.parkOn,
-            })
-          : null;
-      nextPackets.push({
-        qitemId: nextPacketId,
-        sourceSession: input.actorSession,
-        destinationSession: resolvedNextOwner,
-        body: workflowHandoffBody({
-          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
-          spec,
-          instance,
-          currentStep,
-          nextStep,
-          actorSession: input.actorSession,
-          resultNote: effectiveResultNote,
-          gate: gateCompile,
-          packetId: nextPacketId,
-          ownerSession: resolvedNextOwner,
-        }),
-        priority: "routine",
-        tier: gateCompile?.tier ?? "mode2",
-        tags: [
-          "workflow",
-          gateCompile ? "gate" : "handoff",
-          `workflow:${spec.id}`,
-          `instance:${instance.instanceId}`,
-          ...(gateException ? workflowExceptionTags(gateException.identity).filter((t) => !t.startsWith("workflow:") && !t.startsWith("instance:")) : []),
-        ],
-        summary: gateCompile?.summary ?? undefined,
-        evidenceRef: gateCompile?.evidenceRef ?? undefined,
-        chainOfRecord: [input.currentPacketId],
-        identityProvenance: input.identityProvenance ?? null,
-        ...(gateCompile?.parkOn
-          ? {
-              gatePark: {
-                blockedOn: gateCompile.parkOn,
-                transitionNote: `workflow gate: parked on ${gateCompile.parkOn} pending sign-off`,
-              },
-            }
-          : {}),
-        projectedEvent: {
-          type: "workflow.next_qitem_projected",
-          instanceId: instance.instanceId,
-          nextQitemId: nextPacketId,
-          nextOwner: resolvedNextOwner,
-          nextStepId: nextStep.id,
-        },
-      });
-    }
-
-    // 3. Plan frontier + status + keepalive + workflow events + optional failure exception.
-    const remainingFrontier = instance.currentFrontier.filter(
-      (id) => id !== input.currentPacketId,
-    );
-    let nextFrontier: QitemId[];
-    if (nextQitemId) {
-      nextFrontier = [...remainingFrontier, nextQitemId];
-    } else if (effectiveExit === "waiting") {
-      nextFrontier = [...remainingFrontier, input.currentPacketId];
-    } else {
-      nextFrontier = remainingFrontier;
-    }
-    let nextStatus: WorkflowInstance["status"];
-    let completedAt: Instant | null = null;
-    if (routes) {
-      nextStatus = gateCompile ? "waiting" : "active";
-    } else if (effectiveExit === "waiting") {
-      nextStatus = "waiting";
-    } else if (effectiveExit === "failed") {
-      nextStatus = "failed";
-      completedAt = evaluatedAt;
-    } else if (nextFrontier.length === 0) {
-      nextStatus = "completed";
-      completedAt = evaluatedAt;
-    } else {
-      nextStatus = "active";
-    }
-    let currentStepIdUpdate: string;
-    if (routes && nextStep) {
-      currentStepIdUpdate = nextStep.id;
-    } else if (effectiveExit === "waiting") {
-      currentStepIdUpdate = "preserve";
-    } else {
-      currentStepIdUpdate = "clear";
-    }
-
-    const events: RigEvent[] = [
-      {
-        type: "workflow.step_closed",
-        instanceId: instance.instanceId,
-        stepId: currentStep.id,
-        closureReason: effectiveExit,
-        actorSession: input.actorSession,
-        priorQitemId: input.currentPacketId,
-      },
-    ];
-    let failureException: ProjectedFailureException | undefined;
-    if (nextStatus === "completed") {
-      events.push({
-        type: "workflow.completed",
-        instanceId: instance.instanceId,
-        workflowName: instance.workflowName,
-      });
-    } else if (nextStatus === "failed") {
-      events.push({
-        type: "workflow.failed",
-        instanceId: instance.instanceId,
-        workflowName: instance.workflowName,
-        reason: effectiveResultNote ?? "workflow_step_failed",
-      });
-      failureException = this.planFailureException(
-        input, instance, spec, currentStep, effectiveResultNote ?? null,
+      // 2. Plan the current packet closure and optional next-step packet.
+      const closure = workflowExitToQueueClosure(
+        { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
+        resolvedNextOwner,
       );
-    }
-
-    const instanceKeepalive: WorkflowProjectionCommit["instanceKeepalive"] =
-      routes && resolvedNextOwner
-        ? { action: "arm", targetSession: resolvedNextOwner }
-        : nextStatus === "completed" || nextStatus === "failed"
-          ? { action: "disarm", reason: `workflow_${nextStatus}` }
-          : undefined;
-
-    const committed = this.projectionCommitter.commitStepProjection({
-      instanceId: instance.instanceId,
-      currentPacketId: input.currentPacketId,
-      actorSession: input.actorSession,
-      identityProvenance: input.identityProvenance ?? null,
-      closePacket: {
-        state: closure.state,
-        closureReason: closure.closureReason,
-        closureTarget: closure.closureTarget ?? undefined,
-        handedOffTo: closure.handedOffTo,
-        blockedOn: closure.blockedOn,
-        transitionNote: closure.transitionNote,
-        wakeMaxSeconds: effectiveExit === "waiting" && !routes ? currentStep.re_present_max_seconds : undefined,
-        wakeProgressEvidence: input.closureEvidence,
-        wakeAfterSeconds:
-          effectiveExit === "waiting" && !routes
-            ? currentStep.re_present_after_seconds
-            : undefined,
-        wakeMessage:
-          effectiveExit === "waiting" && !routes && currentStep.re_present_after_seconds !== undefined
-            ? workflowWaitWakeMessage({
-                spec,
-                instance,
-                step: currentStep,
-                packetId: input.currentPacketId,
-                ownerSession: currentPacket.destinationSession,
-                files: this.guidanceFiles,
+      let nextPacket: ProjectedPacketCreate | null = null;
+      let planClosureEvidence = effectiveClosureEvidence;
+      if (routes && nextStep && resolvedNextOwner) {
+        nextOwnerSession = resolvedNextOwner;
+        nextStepId = nextStep.id;
+        planClosureEvidence = {
+          ...(planClosureEvidence ?? {}),
+          owner_resolution: {
+            mode: gateCompile
+              ? "gate"
+              : input.nextOwnerSession
+                ? "explicit"
+                : (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length > 0
+                  ? "preferred_targets"
+                  : "role",
+            role: nextStep.actor_role,
+            ...(instance.boundRig ? { boundRig: instance.boundRig } : {}),
+            seat: resolvedNextOwner,
+          },
+        };
+        const nextPacketId = newQitemId();
+        nextQitemId = nextPacketId;
+        const gateException =
+          gateCompile
+            ? classifyGateTrip({
+                workflowName: instance.workflowName,
+                instanceId: instance.instanceId,
+                gatedStepId: nextStep.id,
+                gateKind: gateCompile.kind,
+                gatePacketId: nextPacketId,
+                parkOn: gateCompile.parkOn,
               })
-            : undefined,
-      },
-      nextPackets,
-      txnHoldMs: this.ambient.txnHoldMs,
-      failureException,
-      trailEntry: {
-        stepId: currentStep.id,
-        stepRole: currentStep.actor_role,
-        closedAt: evaluatedAt,
-        closureReason: effectiveExit,
-        closureEvidence: effectiveClosureEvidence ?? null,
-        nextQitemId,
-      },
-      frontierUpdate: {
-        nextFrontier,
-        nextStatus,
-        bumpHopCount: routes,
-        lastContinuationDecision: {
-          exit: effectiveExit,
-          actorSession: input.actorSession,
-          closedPacket: input.currentPacketId,
-          nextPacket: nextQitemId,
-          resultNote: effectiveResultNote ?? null,
-          blockedOn: input.blockedOn ?? null,
-          currentStep: currentStep.id,
-          branchTaken: routes && branchRouted && nextStep ? nextStep.id : null,
+            : null;
+        nextPacket = {
+          qitemId: nextPacketId,
+          sourceSession: input.actorSession,
+          destinationSession: resolvedNextOwner,
+          body: workflowHandoffBody({
+            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
+            spec,
+            instance,
+            currentStep,
+            nextStep,
+            actorSession: input.actorSession,
+            resultNote: effectiveResultNote,
+            gate: gateCompile,
+            packetId: nextPacketId,
+            ownerSession: resolvedNextOwner,
+          }),
+          priority: "routine",
+          tier: gateCompile?.tier ?? "mode2",
+          tags: [
+            "workflow",
+            gateCompile ? "gate" : "handoff",
+            `workflow:${spec.id}`,
+            `instance:${instance.instanceId}`,
+            ...(gateException ? workflowExceptionTags(gateException.identity).filter((t) => !t.startsWith("workflow:") && !t.startsWith("instance:")) : []),
+          ],
+          summary: gateCompile?.summary ?? undefined,
+          evidenceRef: gateCompile?.evidenceRef ?? undefined,
+          chainOfRecord: [input.currentPacketId],
+          identityProvenance: input.identityProvenance ?? null,
+          ...(gateCompile?.parkOn
+            ? {
+                gatePark: {
+                  blockedOn: gateCompile.parkOn,
+                  transitionNote: `workflow gate: parked on ${gateCompile.parkOn} pending sign-off`,
+                },
+              }
+            : {}),
+          projectedEvent: {
+            type: "workflow.next_qitem_projected",
+            instanceId: instance.instanceId,
+            nextQitemId: nextPacketId,
+            nextOwner: resolvedNextOwner,
+            nextStepId: nextStep.id,
+          },
+        };
+      }
+
+      // 3. Plan frontier + status + keepalive + workflow events + optional failure exception.
+      const remainingFrontier = instance.currentFrontier.filter(
+        (id) => id !== input.currentPacketId,
+      );
+      let nextFrontier: QitemId[];
+      if (nextQitemId) {
+        nextFrontier = [...remainingFrontier, nextQitemId];
+      } else if (effectiveExit === "waiting") {
+        nextFrontier = [...remainingFrontier, input.currentPacketId];
+      } else {
+        nextFrontier = remainingFrontier;
+      }
+      let nextStatus: WorkflowInstance["status"];
+      let completedAt: Instant | null = null;
+      if (routes) {
+        nextStatus = gateCompile ? "waiting" : "active";
+      } else if (effectiveExit === "waiting") {
+        nextStatus = "waiting";
+      } else if (effectiveExit === "failed") {
+        nextStatus = "failed";
+        completedAt = evaluatedAt;
+      } else if (nextFrontier.length === 0) {
+        nextStatus = "completed";
+        completedAt = evaluatedAt;
+      } else {
+        nextStatus = "active";
+      }
+      let currentStepIdUpdate: string;
+      if (routes && nextStep) {
+        currentStepIdUpdate = nextStep.id;
+      } else if (effectiveExit === "waiting") {
+        currentStepIdUpdate = "preserve";
+      } else {
+        currentStepIdUpdate = "clear";
+      }
+
+      let terminalEvent: LinearProjectionPlan["terminalEvent"] = null;
+      let failureException: ProjectedFailureException | undefined;
+      if (nextStatus === "completed") {
+        terminalEvent = {
+          type: "workflow.completed",
+          instanceId: instance.instanceId,
+          workflowName: instance.workflowName,
+        };
+      } else if (nextStatus === "failed") {
+        terminalEvent = {
+          type: "workflow.failed",
+          instanceId: instance.instanceId,
+          workflowName: instance.workflowName,
+          reason: effectiveResultNote ?? "workflow_step_failed",
+        };
+        failureException = this.planFailureException(
+          input, instance, spec, currentStep, effectiveResultNote ?? null,
+        );
+      }
+
+      const instanceKeepalive: LinearProjectionPlan["instanceKeepalive"] =
+        routes && resolvedNextOwner
+          ? { action: "arm", targetSession: resolvedNextOwner }
+          : nextStatus === "completed" || nextStatus === "failed"
+            ? { action: "disarm", reason: `workflow_${nextStatus}` }
+            : undefined;
+
+      return {
+        instanceId: instance.instanceId,
+        currentPacketId: input.currentPacketId,
+        actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
+        closePacket: {
+          state: closure.state,
+          closureReason: closure.closureReason,
+          closureTarget: closure.closureTarget ?? undefined,
+          handedOffTo: closure.handedOffTo,
+          blockedOn: closure.blockedOn,
+          transitionNote: closure.transitionNote,
+          wakeMaxSeconds: effectiveExit === "waiting" && !routes ? currentStep.re_present_max_seconds : undefined,
+          wakeProgressEvidence: input.closureEvidence,
+          wakeAfterSeconds:
+            effectiveExit === "waiting" && !routes
+              ? currentStep.re_present_after_seconds
+              : undefined,
+          wakeMessage:
+            effectiveExit === "waiting" && !routes && currentStep.re_present_after_seconds !== undefined
+              ? workflowWaitWakeMessage({
+                  spec,
+                  instance,
+                  step: currentStep,
+                  packetId: input.currentPacketId,
+                  ownerSession: currentPacket.destinationSession,
+                  files: this.guidanceFiles,
+                })
+              : undefined,
         },
-        completedAt,
-        currentStepId: currentStepIdUpdate,
-        expectedVersion: instance.version,
-      },
-      instanceKeepalive,
-      events,
-      assertWakeIntent: nextPackets.length > 0 ? "first_next_packet" : failureException ? "failure_exception" : "none",
+        nextPacket,
+        txnHoldMs: this.ambient.txnHoldMs,
+        trailEntry: {
+          stepId: currentStep.id,
+          stepRole: currentStep.actor_role,
+          closedAt: evaluatedAt,
+          closureReason: effectiveExit,
+          closureEvidence: planClosureEvidence ?? null,
+          nextQitemId,
+        },
+        frontierUpdate: {
+          nextFrontier,
+          nextStatus,
+          bumpHopCount: routes,
+          lastContinuationDecision: {
+            exit: effectiveExit,
+            actorSession: input.actorSession,
+            closedPacket: input.currentPacketId,
+            nextPacket: nextQitemId,
+            resultNote: effectiveResultNote ?? null,
+            blockedOn: input.blockedOn ?? null,
+            currentStep: currentStep.id,
+            branchTaken: routes && branchRouted && nextStep ? nextStep.id : null,
+          },
+          completedAt,
+          currentStepId: currentStepIdUpdate,
+          expectedVersion: instance.version,
+        },
+        instanceKeepalive,
+        stepClosedEvent: {
+          type: "workflow.step_closed",
+          instanceId: instance.instanceId,
+          stepId: currentStep.id,
+          closureReason: effectiveExit,
+          actorSession: input.actorSession,
+          priorQitemId: input.currentPacketId,
+        },
+        terminalEvent,
+        failureException,
+      };
     });
 
     const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
@@ -1042,190 +1098,185 @@ export class WorkflowProjector {
     const isFailureOccurrence = effectiveExit === "failed" && (!mappedTarget || maxHopsTripped);
 
     const evaluatedAt = instantOf(this.now());
-    const ownerPlans = nextSteps.map((step) => {
-      const gate = step.gate
-        ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
-        : null;
-      const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
-      if (!owner) {
-        throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
-      }
-      return { step, gate, owner, packetId: newQitemId() };
-    });
+    let resolvedOwnerPlans: Array<{
+      step: WorkflowStepSpec;
+      gate: GateCompileResult | null;
+      owner: string;
+      packetId: QitemId;
+    }> = [];
 
-    const closureOwner = ownerPlans.length === 1 ? ownerPlans[0]!.owner : null;
-    const closure = effectiveExit === "handoff" && ownerPlans.length !== 1
-      ? {
-          state: "done" as const,
-          closureReason: "no-follow-on",
-          closureTarget: null,
-          transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${ownerPlans.length} successors projected transactionally`,
+    const committed = this.projectionCommitter.commitDependencyGraphProjection((): DependencyGraphProjectionPlan => {
+      const ownerPlans = nextSteps.map((step) => {
+        const gate = step.gate
+          ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
+          : null;
+        const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
+        if (!owner) {
+          throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
         }
-      : workflowExitToQueueClosure(
-          { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
-          closureOwner,
-        );
+        return { step, gate, owner, packetId: newQitemId() };
+      });
+      resolvedOwnerPlans = ownerPlans;
 
-    const nextPackets: ProjectedPacketCreate[] = ownerPlans.map((plan) => ({
-      qitemId: plan.packetId,
-      sourceSession: input.actorSession,
-      destinationSession: plan.owner,
-      body: workflowHandoffBody({
-        library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
-        spec,
-        instance,
-        currentStep,
-        nextStep: plan.step,
-        actorSession: input.actorSession,
-        resultNote: effectiveResultNote,
-        gate: plan.gate,
-        packetId: plan.packetId,
-        ownerSession: plan.owner,
-      }),
-      priority: "routine",
-      tier: plan.gate?.tier ?? "mode2",
-      tags: ["workflow", plan.gate ? "gate" : "handoff", `workflow:${spec.id}`, `instance:${instance.instanceId}`, `step:${plan.step.id}`],
-      summary: plan.gate?.summary ?? undefined,
-      evidenceRef: plan.gate?.evidenceRef ?? undefined,
-      chainOfRecord: [input.currentPacketId],
-      identityProvenance: input.identityProvenance ?? null,
-      ...(plan.gate?.parkOn
+      const closureOwner = ownerPlans.length === 1 ? ownerPlans[0]!.owner : null;
+      const closure = effectiveExit === "handoff" && ownerPlans.length !== 1
         ? {
-            gatePark: {
-              blockedOn: plan.gate.parkOn,
-              transitionNote: `workflow gate: parked on ${plan.gate.parkOn} pending sign-off`,
-            },
+            state: "done" as const,
+            closureReason: "no-follow-on",
+            closureTarget: null,
+            transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${ownerPlans.length} successors projected transactionally`,
           }
-        : {}),
-      frontierBinding: {
-        stepId: plan.step.id,
-        branchDrive: packetBinding.branchDrive + (ownerPlans.length > 1 ? 1 : 0),
-        hopCount: packetBinding.hopCount + 1,
-        hopsBaseline: packetBinding.hopsBaseline,
-      },
-      armPacketKeepalive: true,
-      projectedEvent: {
-        type: "workflow.next_qitem_projected",
-        instanceId: instance.instanceId,
-        nextQitemId: plan.packetId,
-        nextOwner: plan.owner,
-        nextStepId: plan.step.id,
-      },
-    }));
+        : workflowExitToQueueClosure(
+            { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
+            closureOwner,
+          );
 
-    const failureException = isFailureOccurrence
-      ? this.planFailureException(input, instance, spec, currentStep, effectiveResultNote ?? null, input.currentPacketId)
-      : undefined;
-
-    const remainingFrontier = instance.currentFrontier.filter((packetId) => packetId !== input.currentPacketId);
-    const nextFrontier = effectiveExit === "waiting"
-      ? [...remainingFrontier, input.currentPacketId]
-      : [...remainingFrontier, ...ownerPlans.map((plan) => plan.packetId)];
-    const unresolvedCount =
-      this.instanceStore.listFailureOccurrences(instance.instanceId, "unresolved").length
-      + (isFailureOccurrence ? 1 : 0);
-    const remainingAllBlocked = remainingFrontier.every((packetId) => this.queueRepo.getById(packetId)?.state === "blocked");
-    const allFrontierBlocked = remainingAllBlocked && (
-      effectiveExit === "waiting"
-        ? closure.state === "blocked"
-        : ownerPlans.every((plan) => Boolean(plan.gate?.parkOn))
-    );
-    const nextStatus: WorkflowInstance["status"] = nextFrontier.length > 0
-      ? allFrontierBlocked ? "waiting" : "active"
-      : unresolvedCount > 0 ? "failed" : "completed";
-    const remainingBindings = this.instanceStore
-      .listFrontierBindings(instance.instanceId)
-      .filter((binding) => effectiveExit === "waiting" || binding.packetId !== input.currentPacketId);
-    const nextBindingStepIds = [
-      ...remainingBindings.map((binding) => binding.stepId),
-      ...ownerPlans.map((plan) => plan.step.id),
-    ];
-    const singletonStep = nextBindingStepIds.length === 1 ? nextBindingStepIds[0]! : null;
-
-    const events: RigEvent[] = [
-      {
-        type: "workflow.step_closed",
-        instanceId: instance.instanceId,
-        stepId: currentStep.id,
-        closureReason: effectiveExit,
-        actorSession: input.actorSession,
-        priorQitemId: input.currentPacketId,
-      },
-    ];
-    if (nextStatus === "completed") {
-      events.push({ type: "workflow.completed", instanceId: instance.instanceId, workflowName: instance.workflowName });
-    } else if (nextStatus === "failed") {
-      events.push({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: effectiveResultNote ?? "workflow_step_failed" });
-    }
-
-    const committed = this.projectionCommitter.commitStepProjection({
-      instanceId: instance.instanceId,
-      currentPacketId: input.currentPacketId,
-      actorSession: input.actorSession,
-      identityProvenance: input.identityProvenance ?? null,
-      closePacket: {
-        state: closure.state,
-        closureReason: closure.closureReason,
-        closureTarget: closure.closureTarget ?? undefined,
-        handedOffTo: closure.handedOffTo,
-        blockedOn: closure.blockedOn,
-        transitionNote: closure.transitionNote,
-        wakeMaxSeconds: effectiveExit === "waiting" && ownerPlans.length === 0 ? currentStep.re_present_max_seconds : undefined,
-        wakeProgressEvidence: input.closureEvidence,
-        wakeAfterSeconds:
-          effectiveExit === "waiting" && ownerPlans.length === 0
-            ? currentStep.re_present_after_seconds
-            : undefined,
-        wakeMessage:
-          effectiveExit === "waiting" && ownerPlans.length === 0 && currentStep.re_present_after_seconds !== undefined
-            ? workflowWaitWakeMessage({
-                spec,
-                instance,
-                step: currentStep,
-                packetId: input.currentPacketId,
-                ownerSession: currentOwnerSession,
-                files: this.guidanceFiles,
-              })
-            : undefined,
-      },
-      removeCurrentFrontierBinding: effectiveExit !== "waiting",
-      disarmPacketKeepaliveReason: effectiveExit !== "waiting" ? `workflow_packet_${effectiveExit}` : undefined,
-      nextPackets,
-      failureOccurrence: isFailureOccurrence
-        ? {
-            stepId: currentStep.id,
-            branchDrive: packetBinding.branchDrive,
-            hopCount: packetBinding.hopCount,
-            hopsBaseline: packetBinding.hopsBaseline,
-            failureReason: effectiveResultNote ?? null,
-          }
-        : undefined,
-      failureException,
-      trailEntry: {
-        stepId: currentStep.id,
-        stepRole: currentStep.actor_role,
-        closedAt: evaluatedAt,
-        closureReason: effectiveExit,
-        closureEvidence: { ...(effectiveClosureEvidence ?? {}), next_qitem_ids: ownerPlans.map((plan) => plan.packetId) },
-        nextQitemId: ownerPlans[0]?.packetId ?? null,
-      },
-      frontierUpdate: {
-        nextFrontier,
-        nextStatus,
-        bumpHopCount: ownerPlans.length > 0,
-        currentStepId: singletonStep ?? "clear",
-        expectedVersion: instance.version,
-        completedAt: nextStatus === "completed" || nextStatus === "failed" ? evaluatedAt : null,
-        lastContinuationDecision: {
-          exit: effectiveExit,
+      const nextPackets: ProjectedPacketCreate[] = ownerPlans.map((plan) => ({
+        qitemId: plan.packetId,
+        sourceSession: input.actorSession,
+        destinationSession: plan.owner,
+        body: workflowHandoffBody({
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
+          spec,
+          instance,
+          currentStep,
+          nextStep: plan.step,
           actorSession: input.actorSession,
-          closedPacket: input.currentPacketId,
-          currentStep: currentStep.id,
-          nextPackets: ownerPlans.map((plan) => plan.packetId),
+          resultNote: effectiveResultNote,
+          gate: plan.gate,
+          packetId: plan.packetId,
+          ownerSession: plan.owner,
+        }),
+        priority: "routine",
+        tier: plan.gate?.tier ?? "mode2",
+        tags: ["workflow", plan.gate ? "gate" : "handoff", `workflow:${spec.id}`, `instance:${instance.instanceId}`, `step:${plan.step.id}`],
+        summary: plan.gate?.summary ?? undefined,
+        evidenceRef: plan.gate?.evidenceRef ?? undefined,
+        chainOfRecord: [input.currentPacketId],
+        identityProvenance: input.identityProvenance ?? null,
+        ...(plan.gate?.parkOn
+          ? {
+              gatePark: {
+                blockedOn: plan.gate.parkOn,
+                transitionNote: `workflow gate: parked on ${plan.gate.parkOn} pending sign-off`,
+              },
+            }
+          : {}),
+        frontierBinding: {
+          stepId: plan.step.id,
+          branchDrive: packetBinding.branchDrive + (ownerPlans.length > 1 ? 1 : 0),
+          hopCount: packetBinding.hopCount + 1,
+          hopsBaseline: packetBinding.hopsBaseline,
         },
-      },
-      events,
-      assertWakeIntent: failureException ? "failure_exception" : "none",
+        armPacketKeepalive: true,
+        projectedEvent: {
+          type: "workflow.next_qitem_projected",
+          instanceId: instance.instanceId,
+          nextQitemId: plan.packetId,
+          nextOwner: plan.owner,
+          nextStepId: plan.step.id,
+        },
+      }));
+
+      const failureException = isFailureOccurrence
+        ? this.planFailureException(input, instance, spec, currentStep, effectiveResultNote ?? null, input.currentPacketId)
+        : undefined;
+
+      const remainingFrontier = instance.currentFrontier.filter((packetId) => packetId !== input.currentPacketId);
+      const nextFrontier = effectiveExit === "waiting"
+        ? [...remainingFrontier, input.currentPacketId]
+        : [...remainingFrontier, ...ownerPlans.map((plan) => plan.packetId)];
+
+      return {
+        instanceId: instance.instanceId,
+        currentPacketId: input.currentPacketId,
+        actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
+        closePacket: {
+          state: closure.state,
+          closureReason: closure.closureReason,
+          closureTarget: closure.closureTarget ?? undefined,
+          handedOffTo: closure.handedOffTo,
+          blockedOn: closure.blockedOn,
+          transitionNote: closure.transitionNote,
+          wakeMaxSeconds: effectiveExit === "waiting" && ownerPlans.length === 0 ? currentStep.re_present_max_seconds : undefined,
+          wakeProgressEvidence: input.closureEvidence,
+          wakeAfterSeconds:
+            effectiveExit === "waiting" && ownerPlans.length === 0
+              ? currentStep.re_present_after_seconds
+              : undefined,
+          wakeMessage:
+            effectiveExit === "waiting" && ownerPlans.length === 0 && currentStep.re_present_after_seconds !== undefined
+              ? workflowWaitWakeMessage({
+                  spec,
+                  instance,
+                  step: currentStep,
+                  packetId: input.currentPacketId,
+                  ownerSession: currentOwnerSession,
+                  files: this.guidanceFiles,
+                })
+              : undefined,
+        },
+        removeCurrentFrontierBinding: effectiveExit !== "waiting",
+        disarmPacketKeepaliveReason: effectiveExit !== "waiting" ? `workflow_packet_${effectiveExit}` : undefined,
+        nextPackets,
+        failureOccurrence: isFailureOccurrence
+          ? {
+              stepId: currentStep.id,
+              branchDrive: packetBinding.branchDrive,
+              hopCount: packetBinding.hopCount,
+              hopsBaseline: packetBinding.hopsBaseline,
+              failureReason: effectiveResultNote ?? null,
+            }
+          : undefined,
+        failureException,
+        nextFrontier,
+        decidePostWrite: ({ unresolvedFailureCount, frontierPacketStates, nextBindings }): DependencyGraphPostWriteDecision => {
+          const nextStatus: WorkflowInstance["status"] = nextFrontier.length > 0
+            ? frontierPacketStates.every((state) => state === "blocked") ? "waiting" : "active"
+            : unresolvedFailureCount > 0 ? "failed" : "completed";
+          const singletonStep = nextBindings.length === 1 ? nextBindings[0]!.stepId : null;
+          const terminalEvent: DependencyGraphPostWriteDecision["terminalEvent"] =
+            nextStatus === "completed"
+              ? { type: "workflow.completed", instanceId: instance.instanceId, workflowName: instance.workflowName }
+              : nextStatus === "failed"
+                ? { type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: effectiveResultNote ?? "workflow_step_failed" }
+                : null;
+          return {
+            nextStatus,
+            currentStepId: singletonStep ?? "clear",
+            completedAt: nextStatus === "completed" || nextStatus === "failed" ? evaluatedAt : null,
+            terminalEvent,
+          };
+        },
+        frontierMeta: {
+          bumpHopCount: ownerPlans.length > 0,
+          expectedVersion: instance.version,
+          lastContinuationDecision: {
+            exit: effectiveExit,
+            actorSession: input.actorSession,
+            closedPacket: input.currentPacketId,
+            currentStep: currentStep.id,
+            nextPackets: ownerPlans.map((plan) => plan.packetId),
+          },
+        },
+        trailEntry: {
+          stepId: currentStep.id,
+          stepRole: currentStep.actor_role,
+          closedAt: evaluatedAt,
+          closureReason: effectiveExit,
+          closureEvidence: { ...(effectiveClosureEvidence ?? {}), next_qitem_ids: ownerPlans.map((plan) => plan.packetId) },
+          nextQitemId: ownerPlans[0]?.packetId ?? null,
+        },
+        stepClosedEvent: {
+          type: "workflow.step_closed",
+          instanceId: instance.instanceId,
+          stepId: currentStep.id,
+          closureReason: effectiveExit,
+          actorSession: input.actorSession,
+          priorQitemId: input.currentPacketId,
+        },
+      };
     });
 
     const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
@@ -1248,11 +1299,11 @@ export class WorkflowProjector {
       instance: this.instanceStore.getByIdOrThrow(instance.instanceId),
       closurePriorPacketId: input.currentPacketId,
       closureReason: effectiveExit,
-      nextQitemId: ownerPlans[0]?.packetId ?? null,
-      nextOwnerSession: ownerPlans[0]?.owner ?? null,
-      nextStepId: ownerPlans[0]?.step.id ?? null,
-      nextQitemIds: ownerPlans.map((plan) => plan.packetId),
-      nextStepIds: ownerPlans.map((plan) => plan.step.id),
+      nextQitemId: resolvedOwnerPlans[0]?.packetId ?? null,
+      nextOwnerSession: resolvedOwnerPlans[0]?.owner ?? null,
+      nextStepId: resolvedOwnerPlans[0]?.step.id ?? null,
+      nextQitemIds: resolvedOwnerPlans.map((plan) => plan.packetId),
+      nextStepIds: resolvedOwnerPlans.map((plan) => plan.step.id),
       emittedEventTypes: committed.persistedEvents.map((event) => event.type),
     };
   }

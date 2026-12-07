@@ -5,7 +5,10 @@
 import type Database from "better-sqlite3";
 import {
   WorkflowProjector,
-  type WorkflowProjectionCommit,
+  type DependencyGraphProjectionPlan,
+  type LinearProjectionPlan,
+  type ProjectedFailureException,
+  type ProjectedPacketClose,
   type WorkflowProjectionCommitResult,
   type WorkflowProjectionCommitter,
 } from "../domain/workflow-projector.js";
@@ -24,9 +27,9 @@ import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
 
 /**
  * Production SQLite adapter for `WorkflowProjectionCommitter` (workspaces-pocg.9.65, S19 / U9 Slice 2).
- * Owns the single SQLite transaction pairing queue close/create/wake-intent, frontier/trail/failure updates,
- * keepalive arm/disarm, and `appendEventInTransaction` so `domain/workflow-projector.ts` holds zero
- * transaction seams or `EventBus.persistWithinTransaction` calls.
+ * Owns the single SQLite transaction pairing transactional planning (`prepare()`), queue close/create/wake-intent,
+ * frontier/trail/failure updates, keepalive arm/disarm, and `appendEventInTransaction` so `domain/workflow-projector.ts`
+ * holds zero transaction seams or `EventBus.persistWithinTransaction` calls while preserving exact linear and DAG order.
  */
 export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionCommitter {
   constructor(
@@ -37,46 +40,244 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
     private readonly watchdogJobsRepo?: WatchdogJobsRepository,
   ) {}
 
-  commitStepProjection(commit: WorkflowProjectionCommit): WorkflowProjectionCommitResult {
+  private closePacket(plan: {
+    readonly currentPacketId: QitemId;
+    readonly actorSession: string;
+    readonly identityProvenance: string | null;
+    readonly closePacket: ProjectedPacketClose;
+  }) {
+    return this.queueRepo.updateWithinTransaction({
+      qitemId: plan.currentPacketId,
+      actorSession: plan.actorSession,
+      identityProvenance: plan.identityProvenance,
+      viaWorkflowVerb: true,
+      state: plan.closePacket.state,
+      closureReason: plan.closePacket.closureReason,
+      closureTarget: plan.closePacket.closureTarget,
+      handedOffTo: plan.closePacket.handedOffTo,
+      blockedOn: plan.closePacket.blockedOn,
+      transitionNote: plan.closePacket.transitionNote,
+      wakeMaxSeconds: plan.closePacket.wakeMaxSeconds,
+      wakeProgressEvidence: plan.closePacket.wakeProgressEvidence,
+      wakeAfterSeconds: plan.closePacket.wakeAfterSeconds,
+      wakeMessage: plan.closePacket.wakeMessage,
+    });
+  }
+
+  private parkGatePacket(
+    actorSession: string,
+    identityProvenance: string | null,
+    qitemId: QitemId,
+    gatePark: { readonly blockedOn: string; readonly transitionNote: string },
+  ) {
+    return this.queueRepo.updateWithinTransaction({
+      qitemId,
+      actorSession,
+      identityProvenance,
+      state: "blocked",
+      closureReason: "blocked_on",
+      closureTarget: gatePark.blockedOn,
+      blockedOn: gatePark.blockedOn,
+      transitionNote: gatePark.transitionNote,
+    });
+  }
+
+  private admitFailureException(
+    exc: ProjectedFailureException,
+    persistedEvents: PersistedEvent[],
+  ): { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } {
+    const createExceptionItem = (destination: string, tier: string) =>
+      this.queueRepo.createWithinTransaction({
+        sourceSession: exc.sourceSession,
+        destinationSession: destination,
+        body: exc.body,
+        priority: "urgent",
+        tier,
+        tags: exc.tags,
+        summary: exc.summary,
+        evidenceRef: exc.evidenceRef,
+        chainOfRecord: exc.chainOfRecord,
+      });
+    let createdException;
+    try {
+      createdException = createExceptionItem(exc.primaryDestination, exc.primaryTier);
+    } catch (error) {
+      if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || !exc.resolveFallbackDestination) {
+        throw error;
+      }
+      createdException = createExceptionItem(exc.resolveFallbackDestination(), "human-gate");
+    }
+    persistedEvents.push(createdException.persistedEvent);
+    this.queueRepo.stageWakeIntent(
+      createdException.qitemId,
+      exc.sourceSession,
+      createdException.destinationSession,
+      null,
+      createdException.nudge,
+    );
+    return {
+      qitemId: createdException.qitemId,
+      destinationSession: createdException.destinationSession,
+      nudge: createdException.nudge,
+    };
+  }
+
+  commitLinearProjection(prepare: () => LinearProjectionPlan): WorkflowProjectionCommitResult {
     return this.db.transaction((): WorkflowProjectionCommitResult => {
+      const plan = prepare();
       const persistedEvents: PersistedEvent[] = [];
       const createdPackets: Array<{ qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }> = [];
       let failureExceptionWake: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } | null = null;
 
       // 1. Close/update the current frontier packet.
-      const queueUpdate = this.queueRepo.updateWithinTransaction({
-        qitemId: commit.currentPacketId,
-        actorSession: commit.actorSession,
-        identityProvenance: commit.identityProvenance,
-        viaWorkflowVerb: true,
-        state: commit.closePacket.state,
-        closureReason: commit.closePacket.closureReason,
-        closureTarget: commit.closePacket.closureTarget,
-        handedOffTo: commit.closePacket.handedOffTo,
-        blockedOn: commit.closePacket.blockedOn,
-        transitionNote: commit.closePacket.transitionNote,
-        wakeMaxSeconds: commit.closePacket.wakeMaxSeconds,
-        wakeProgressEvidence: commit.closePacket.wakeProgressEvidence,
-        wakeAfterSeconds: commit.closePacket.wakeAfterSeconds,
-        wakeMessage: commit.closePacket.wakeMessage,
-      });
+      const queueUpdate = this.closePacket(plan);
       persistedEvents.push(queueUpdate.persistedEvent);
 
-      // 2. Optional DAG binding removal + per-packet keepalive disarm.
-      if (commit.removeCurrentFrontierBinding) {
-        this.instanceStore.removeFrontierBinding(commit.instanceId, commit.currentPacketId);
+      // 2. Optionally create the next-step packet, stage wake intent, and park human gates.
+      // Note: createdNext.persistedEvent is added to persistedEvents after workflow.step_closed
+      // below to preserve the exact linear emittedEventTypes order while keeping DB seq order identical.
+      let createdNext: ReturnType<QueueRepository["createWithinTransaction"]> | null = null;
+      if (plan.nextPacket) {
+        const pkt = plan.nextPacket;
+        createdNext = this.queueRepo.createWithinTransaction({
+          qitemId: pkt.qitemId,
+          sourceSession: pkt.sourceSession,
+          destinationSession: pkt.destinationSession,
+          body: pkt.body,
+          priority: pkt.priority,
+          tier: pkt.tier,
+          tags: pkt.tags,
+          summary: pkt.summary,
+          evidenceRef: pkt.evidenceRef,
+          chainOfRecord: pkt.chainOfRecord,
+          identityProvenance: pkt.identityProvenance,
+        });
+        this.queueRepo.stageWakeIntent(
+          createdNext.qitemId,
+          plan.actorSession,
+          createdNext.destinationSession,
+          plan.identityProvenance,
+          createdNext.nudge,
+        );
+        if (pkt.gatePark) {
+          const parked = this.parkGatePacket(plan.actorSession, plan.identityProvenance, createdNext.qitemId, pkt.gatePark);
+          persistedEvents.push(parked.persistedEvent);
+        }
+        createdPackets.push({
+          qitemId: createdNext.qitemId,
+          destinationSession: createdNext.destinationSession,
+          nudge: createdNext.nudge,
+        });
       }
-      if (commit.disarmPacketKeepaliveReason && this.watchdogJobsRepo) {
-        disarmWorkflowKeepalive(
-          this.watchdogJobsRepo,
-          commit.instanceId,
-          commit.disarmPacketKeepaliveReason,
-          commit.currentPacketId,
+
+      // OPR.0.4.6.WF1 FR-1 proof seam: optional test-only mid-txn hold between queue writes and trail/frontier writes.
+      const holdMs = plan.txnHoldMs ?? 0;
+      if (holdMs > 0) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+      }
+
+      // 3. Append step trail entry BEFORE updating instance frontier/status (exact linear order).
+      this.trailLog.record({
+        instanceId: plan.instanceId,
+        stepId: plan.trailEntry.stepId,
+        stepRole: plan.trailEntry.stepRole,
+        closedAt: plan.trailEntry.closedAt,
+        closureReason: plan.trailEntry.closureReason,
+        closureEvidence: plan.trailEntry.closureEvidence,
+        actorSession: plan.actorSession,
+        nextQitemId: plan.trailEntry.nextQitemId,
+        priorQitemId: plan.currentPacketId,
+      });
+
+      // 4. Update instance frontier + status (guarded by expectedVersion).
+      this.instanceStore.updateFrontier(
+        plan.instanceId,
+        plan.frontierUpdate.nextFrontier,
+        plan.frontierUpdate.nextStatus,
+        {
+          bumpHopCount: plan.frontierUpdate.bumpHopCount,
+          lastContinuationDecision: plan.frontierUpdate.lastContinuationDecision,
+          completedAt: plan.frontierUpdate.completedAt,
+          currentStepId: plan.frontierUpdate.currentStepId,
+          expectedVersion: plan.frontierUpdate.expectedVersion,
+        },
+      );
+
+      // 5. Optional instance-level keepalive arm/disarm.
+      if (this.watchdogJobsRepo && plan.instanceKeepalive) {
+        if (plan.instanceKeepalive.action === "arm") {
+          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
+            instanceId: plan.instanceId,
+            targetSession: plan.instanceKeepalive.targetSession,
+            registeredBySession: plan.actorSession,
+          });
+        } else {
+          disarmWorkflowKeepalive(
+            this.watchdogJobsRepo,
+            plan.instanceId,
+            plan.instanceKeepalive.reason,
+          );
+        }
+      }
+
+      // 6. Persist workflow domain events in exact linear order: step_closed -> next_qitem_projected / terminal -> failureException.
+      persistedEvents.push(appendEventInTransaction(this.db, plan.stepClosedEvent));
+      if (createdNext && plan.nextPacket) {
+        persistedEvents.push(createdNext.persistedEvent);
+        persistedEvents.push(appendEventInTransaction(this.db, plan.nextPacket.projectedEvent));
+      }
+      if (plan.terminalEvent) {
+        persistedEvents.push(appendEventInTransaction(this.db, plan.terminalEvent));
+      }
+      if (plan.failureException) {
+        failureExceptionWake = this.admitFailureException(plan.failureException, persistedEvents);
+      }
+
+      // 7. P34 wake-intent invariant assertion (last statement of the transaction).
+      if (createdNext) {
+        this.queueRepo.assertTerminalClosureHasIntent(
+          plan.currentPacketId,
+          createdNext.qitemId,
+          createdNext.nudge,
+        );
+      } else if (failureExceptionWake) {
+        this.queueRepo.assertTerminalClosureHasIntent(
+          plan.currentPacketId,
+          failureExceptionWake.qitemId,
+          failureExceptionWake.nudge,
         );
       }
 
+      return { persistedEvents, createdPackets, failureExceptionWake };
+    })();
+  }
+
+  commitDependencyGraphProjection(prepare: () => DependencyGraphProjectionPlan): WorkflowProjectionCommitResult {
+    return this.db.transaction((): WorkflowProjectionCommitResult => {
+      const plan = prepare();
+      const persistedEvents: PersistedEvent[] = [];
+      const createdPackets: Array<{ qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }> = [];
+      let failureExceptionWake: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } | null = null;
+
+      // 1. Close/update the current frontier packet.
+      const updated = this.closePacket(plan);
+      persistedEvents.push(updated.persistedEvent);
+
+      // 2. Optional DAG binding removal + per-packet keepalive disarm.
+      if (plan.removeCurrentFrontierBinding) {
+        this.instanceStore.removeFrontierBinding(plan.instanceId, plan.currentPacketId);
+        if (plan.disarmPacketKeepaliveReason && this.watchdogJobsRepo) {
+          disarmWorkflowKeepalive(
+            this.watchdogJobsRepo,
+            plan.instanceId,
+            plan.disarmPacketKeepaliveReason,
+            plan.currentPacketId,
+          );
+        }
+      }
+
       // 3. Create successor packet(s), stage wake intent(s), optional gate park, binding, keepalive, and projected event.
-      for (const pkt of commit.nextPackets) {
+      for (const pkt of plan.nextPackets) {
         const created = this.queueRepo.createWithinTransaction({
           qitemId: pkt.qitemId,
           sourceSession: pkt.sourceSession,
@@ -93,27 +294,18 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         persistedEvents.push(created.persistedEvent);
         this.queueRepo.stageWakeIntent(
           created.qitemId,
-          commit.actorSession,
+          plan.actorSession,
           created.destinationSession,
-          commit.identityProvenance,
+          plan.identityProvenance,
           created.nudge,
         );
         if (pkt.gatePark) {
-          const parked = this.queueRepo.updateWithinTransaction({
-            qitemId: created.qitemId,
-            actorSession: commit.actorSession,
-            identityProvenance: commit.identityProvenance,
-            state: "blocked",
-            closureReason: "blocked_on",
-            closureTarget: pkt.gatePark.blockedOn,
-            blockedOn: pkt.gatePark.blockedOn,
-            transitionNote: pkt.gatePark.transitionNote,
-          });
+          const parked = this.parkGatePacket(plan.actorSession, plan.identityProvenance, created.qitemId, pkt.gatePark);
           persistedEvents.push(parked.persistedEvent);
         }
         if (pkt.frontierBinding) {
           this.instanceStore.bindFrontierPacket({
-            instanceId: commit.instanceId,
+            instanceId: plan.instanceId,
             packetId: created.qitemId,
             stepId: pkt.frontierBinding.stepId,
             branchDrive: pkt.frontierBinding.branchDrive,
@@ -123,10 +315,10 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         }
         if (pkt.armPacketKeepalive && this.watchdogJobsRepo) {
           ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-            instanceId: commit.instanceId,
+            instanceId: plan.instanceId,
             packetId: created.qitemId,
             targetSession: pkt.destinationSession,
-            registeredBySession: commit.actorSession,
+            registeredBySession: plan.actorSession,
           });
         }
         createdPackets.push({
@@ -137,122 +329,67 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         persistedEvents.push(appendEventInTransaction(this.db, pkt.projectedEvent));
       }
 
-      // OPR.0.4.6.WF1 FR-1 proof seam: optional test-only mid-txn hold between queue writes and trail/frontier writes.
-      const holdMs = commit.txnHoldMs ?? 0;
-      if (holdMs > 0) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
-      }
-
-      // 4. Optional failure occurrence record (DAG unhandled failure).
-      if (commit.failureOccurrence) {
+      // 4. Optional failure occurrence + failure attention item (BEFORE updateFrontier, trailLog.record, and workflow events).
+      if (plan.failureOccurrence) {
         this.instanceStore.recordFailureOccurrence({
-          instanceId: commit.instanceId,
-          failedPacketId: commit.currentPacketId,
-          stepId: commit.failureOccurrence.stepId,
-          branchDrive: commit.failureOccurrence.branchDrive,
-          hopCount: commit.failureOccurrence.hopCount,
-          hopsBaseline: commit.failureOccurrence.hopsBaseline,
-          failureReason: commit.failureOccurrence.failureReason,
+          instanceId: plan.instanceId,
+          failedPacketId: plan.currentPacketId,
+          stepId: plan.failureOccurrence.stepId,
+          branchDrive: plan.failureOccurrence.branchDrive,
+          hopCount: plan.failureOccurrence.hopCount,
+          hopsBaseline: plan.failureOccurrence.hopsBaseline,
+          failureReason: plan.failureOccurrence.failureReason,
         });
+        if (plan.failureException) {
+          failureExceptionWake = this.admitFailureException(plan.failureException, persistedEvents);
+        }
       }
 
-      // 5. Append step trail entry and update instance frontier/status (guarded by expectedVersion).
-      this.trailLog.record({
-        instanceId: commit.instanceId,
-        stepId: commit.trailEntry.stepId,
-        stepRole: commit.trailEntry.stepRole,
-        closedAt: commit.trailEntry.closedAt,
-        closureReason: commit.trailEntry.closureReason,
-        closureEvidence: commit.trailEntry.closureEvidence,
-        actorSession: commit.actorSession,
-        nextQitemId: commit.trailEntry.nextQitemId,
-        priorQitemId: commit.currentPacketId,
+      // 5. Post-write in-transaction reads for DAG frontier status and singleton step resolution.
+      const unresolvedFailureCount = this.instanceStore.listFailureOccurrences(plan.instanceId, "unresolved").length;
+      const frontierPacketStates = plan.nextFrontier.map((packetId) => this.queueRepo.getById(packetId)?.state ?? null);
+      const nextBindings = this.instanceStore.listFrontierBindings(plan.instanceId);
+      const postWrite = plan.decidePostWrite({
+        unresolvedFailureCount,
+        frontierPacketStates,
+        nextBindings,
       });
 
+      // 6. Update instance frontier/status BEFORE recording trail (exact DAG order).
       this.instanceStore.updateFrontier(
-        commit.instanceId,
-        commit.frontierUpdate.nextFrontier,
-        commit.frontierUpdate.nextStatus,
+        plan.instanceId,
+        plan.nextFrontier,
+        postWrite.nextStatus,
         {
-          bumpHopCount: commit.frontierUpdate.bumpHopCount,
-          lastContinuationDecision: commit.frontierUpdate.lastContinuationDecision,
-          completedAt: commit.frontierUpdate.completedAt,
-          currentStepId: commit.frontierUpdate.currentStepId,
-          expectedVersion: commit.frontierUpdate.expectedVersion,
+          bumpHopCount: plan.frontierMeta.bumpHopCount,
+          currentStepId: postWrite.currentStepId,
+          expectedVersion: plan.frontierMeta.expectedVersion,
+          completedAt: postWrite.completedAt,
+          lastContinuationDecision: plan.frontierMeta.lastContinuationDecision,
         },
       );
+      this.trailLog.record({
+        instanceId: plan.instanceId,
+        stepId: plan.trailEntry.stepId,
+        stepRole: plan.trailEntry.stepRole,
+        closedAt: plan.trailEntry.closedAt,
+        closureReason: plan.trailEntry.closureReason,
+        closureEvidence: plan.trailEntry.closureEvidence,
+        actorSession: plan.actorSession,
+        nextQitemId: plan.trailEntry.nextQitemId,
+        priorQitemId: plan.currentPacketId,
+      });
 
-      // 6. Optional instance-level keepalive arm/disarm (linear path).
-      if (this.watchdogJobsRepo && commit.instanceKeepalive) {
-        if (commit.instanceKeepalive.action === "arm") {
-          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-            instanceId: commit.instanceId,
-            targetSession: commit.instanceKeepalive.targetSession,
-            registeredBySession: commit.actorSession,
-          });
-        } else {
-          disarmWorkflowKeepalive(
-            this.watchdogJobsRepo,
-            commit.instanceId,
-            commit.instanceKeepalive.reason,
-          );
-        }
+      // 7. Persist workflow domain events (step_closed, optional terminal).
+      persistedEvents.push(appendEventInTransaction(this.db, plan.stepClosedEvent));
+      if (postWrite.terminalEvent) {
+        persistedEvents.push(appendEventInTransaction(this.db, postWrite.terminalEvent));
       }
 
-      // 7. Persist workflow domain events inside this SQLite transaction.
-      for (const ev of commit.events) {
-        persistedEvents.push(appendEventInTransaction(this.db, ev));
-      }
-
-      // 8. Optional failure attention item (with lazy human fallback on unknown_destination_rig).
-      if (commit.failureException) {
-        const exc = commit.failureException;
-        const createExceptionItem = (destination: string, tier: string) =>
-          this.queueRepo.createWithinTransaction({
-            sourceSession: exc.sourceSession,
-            destinationSession: destination,
-            body: exc.body,
-            priority: "urgent",
-            tier,
-            tags: exc.tags,
-            summary: exc.summary,
-            evidenceRef: exc.evidenceRef,
-            chainOfRecord: exc.chainOfRecord,
-          });
-        let createdException;
-        try {
-          createdException = createExceptionItem(exc.primaryDestination, exc.primaryTier);
-        } catch (error) {
-          if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || !exc.resolveFallbackDestination) {
-            throw error;
-          }
-          createdException = createExceptionItem(exc.resolveFallbackDestination(), "human-gate");
-        }
-        persistedEvents.push(createdException.persistedEvent);
-        this.queueRepo.stageWakeIntent(
-          createdException.qitemId,
-          exc.sourceSession,
-          createdException.destinationSession,
-          null,
-          createdException.nudge,
-        );
-        failureExceptionWake = {
-          qitemId: createdException.qitemId,
-          destinationSession: createdException.destinationSession,
-          nudge: createdException.nudge,
-        };
-      }
-
-      // 9. P34 wake-intent invariant assertion (last statement of the transaction).
-      if (commit.assertWakeIntent === "first_next_packet" && createdPackets[0]) {
+      // 8. P34 wake-intent invariant assertion (last statement of the transaction).
+      if (failureExceptionWake) {
         this.queueRepo.assertTerminalClosureHasIntent(
-          commit.currentPacketId,
-          createdPackets[0].qitemId,
-          createdPackets[0].nudge,
-        );
-      } else if (commit.assertWakeIntent === "failure_exception" && failureExceptionWake) {
-        this.queueRepo.assertTerminalClosureHasIntent(
-          commit.currentPacketId,
+          plan.currentPacketId,
           failureExceptionWake.qitemId,
           failureExceptionWake.nudge,
         );
@@ -271,9 +408,9 @@ export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" |
 };
 
 /**
- * workspaces-fs3h: the projector composed over one connection. The projector runs role resolution and the keepalive arming inside the
- * transaction on db (eventBus.withNotifyEnvelope), so its session names, watchdog jobs and inventory must read that connection. These are
- * the projector constructor's own checks before workspaces-pocg.9.52, moved here with their texts unchanged; the runtime composition below
+ * workspaces-fs3h: the projector composed over one connection. The projector runs role resolution (`prepare()`) and keepalive arming inside
+ * the transaction on db (`SqliteWorkflowProjectionCommitter`), so its session names, watchdog jobs and inventory must read that connection. These
+ * are the projector constructor's own checks before workspaces-pocg.9.52, moved here with their texts unchanged; the runtime composition below
  * builds its projector through this function.
  */
 export function composeWorkflowProjector(db: Database.Database, ...parts: ConstructorParameters<typeof WorkflowProjector>): WorkflowProjector {
