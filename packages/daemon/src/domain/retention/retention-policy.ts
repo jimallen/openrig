@@ -1,6 +1,6 @@
 import { ACTIVITY_SCAN_ROWS } from "../agent-activity-store.js";
 import { TERMINAL_QUEUE_STATES } from "../queue-states.js";
-import { instantOf, type Instant } from "../time-values.js";
+import { instantOf, timeTextOf, type Instant, type TimeText } from "../time-values.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "./retention-constants.js";
 
 export { MIN_USAGE_SAMPLES_RETENTION_DAYS };
@@ -261,11 +261,13 @@ export class RetentionPolicy {
 
 /** Format an Instant as SQLite's `datetime('now')` UTC text (`YYYY-MM-DD HH:MM:SS`).
  * Pure: avoids the ISO `'T'` vs SQLite `' '` text-comparison over-delete hazard on `events.created_at`. */
-export function toSqliteUtcDatetime(iso: Instant): string {
+export function toSqliteUtcDatetime(iso: Instant): TimeText {
   const d = new Date(iso);
   const pad = (n: number): string => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
-    `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+  return timeTextOf(
+    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
+      `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`,
+  );
 }
 
 export interface RetentionCutoffPlan {
@@ -278,7 +280,7 @@ export interface RetentionCutoffPlan {
   readonly usageSamplesCutoffIso: Instant;
   readonly ephemeralEventsCutoffIso: Instant;
   /** SQLite UTC datetime text (`YYYY-MM-DD HH:MM:SS`) for comparing against `events.created_at`. */
-  readonly ephemeralEventsCutoffSqlite: string;
+  readonly ephemeralEventsCutoffSqlite: TimeText;
 }
 
 export type DaemonRetentionNumericKey =

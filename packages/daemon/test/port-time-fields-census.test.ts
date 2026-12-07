@@ -58,6 +58,11 @@ import ts from "typescript";
 // SqliteRigEventLog (matching latestSeatSkillsDriftObservation on the same port). Display readers keep .text verbatim; decision readers
 // (post-restart-wiring, seat-restart-in-place) read .at without ad-hoc string surgery. AgentActivity.eventAt/sampledAt stay for workspaces-pocg.27.
 // PENDING_LENGTH 3 -> 2.
+// workspaces-pocg.27 Slice 9 (2026-12-07): all 70 bare-string time/epoch items from pocg.27 (Slices 1..8d) plus
+// RetentionCutoffPlan.ephemeralEventsCutoffSqlite are retired. The AST census now permanently enforces snake_case
+// (*_at, *_time, *_timestamp, *_iso, *_epoch, *_cutoff*), camelCase (*At, *Time, *Timestamp, *Iso, *Epoch, *Heartbeat, *Cutoff*),
+// short names (at, since, until, mtime, timestamp), and implemented-port method parameters & return types (unwrapping Promise<T>).
+// PENDING stays at 2 (AgentActivity.eventAt, AgentActivity.sampledAt); zero new entries added.
 const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
@@ -72,7 +77,7 @@ type Sources = { adapters: Record<string, string>; domain: Record<string, string
 type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement>; bases: string[] };
 type Measure = { ports: string[]; reach: string[]; offenders: string[] };
 
-const TIME_NAME = /(At|Time|Timestamp)$/;
+const TIME_NAME = /((At|Time|Timestamp|Iso|Epoch|Heartbeat)|(_at|_time|_timestamp|_iso|_epoch)|Cutoff[A-Za-z0-9]*|_cutoff[a-z0-9_]*)$|^(at|since|until|mtime|timestamp|lastHeartbeat|evidenceEpoch)$/;
 
 function parse(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
@@ -87,6 +92,21 @@ function isBareString(t: ts.TypeNode): boolean {
     return rest.length > 0 && rest.every(isBareString);
   }
   return false;
+}
+
+/** Unwrap Promise<T> on async port method return types so `modifiedAt(): Promise<string | undefined>` is caught too. */
+function unwrapPromiseReturn(t: ts.TypeNode): ts.TypeNode {
+  if (ts.isParenthesizedTypeNode(t)) return unwrapPromiseReturn(t.type);
+  if (
+    ts.isTypeReferenceNode(t)
+    && ts.isIdentifier(t.typeName)
+    && t.typeName.text === "Promise"
+    && t.typeArguments?.length === 1
+  ) {
+    const inner = t.typeArguments[0];
+    if (inner) return unwrapPromiseReturn(inner);
+  }
+  return t;
 }
 
 function referencedNames(node: ts.Node): string[] {
@@ -150,6 +170,19 @@ function measure(sources: Sources): Measure {
     visit(source);
   }
   const ports = [...implemented].filter((n) => decls.has(n)).sort();
+  // Port interfaces AND every base interface they extend carry port method contracts (params + returns).
+  const portHierarchy = new Set<string>(ports);
+  const portQueue = [...ports];
+  for (let name = portQueue.pop(); name !== undefined; name = portQueue.pop()) {
+    for (const d of decls.get(name) ?? []) {
+      for (const base of d.bases) {
+        if (decls.has(base) && !portHierarchy.has(base)) {
+          portHierarchy.add(base);
+          portQueue.push(base);
+        }
+      }
+    }
+  }
   const reach = new Set(ports);
   const queue = [...ports];
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
@@ -170,8 +203,9 @@ function measure(sources: Sources): Measure {
       }
     }
   }
-  const offenders: string[] = [];
+  const offenders = new Set<string>();
   for (const name of [...reach].sort()) {
+    const isPortContract = portHierarchy.has(name);
     for (const d of decls.get(name) ?? []) {
       for (const m of d.members) {
         // The member itself, and every anonymous type literal inside it (a method's option bag, a nested object type): a time field typed
@@ -186,13 +220,27 @@ function measure(sources: Sources): Measure {
           for (const p of group) {
             if (!ts.isPropertySignature(p) || !p.type) continue;
             if (!ts.isIdentifier(p.name) && !ts.isStringLiteral(p.name)) continue;
-            if (TIME_NAME.test(p.name.text) && isBareString(p.type)) offenders.push(`${d.file}#${name}.${p.name.text}`);
+            if (TIME_NAME.test(p.name.text) && isBareString(p.type)) offenders.add(`${d.file}#${name}.${p.name.text}`);
+          }
+        }
+        // workspaces-pocg.27 Slice 9: enforce bare-string time/epoch method parameters & return types on implemented ports
+        // (and their inherited base port interfaces).
+        if (isPortContract && ts.isMethodSignature(m) && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))) {
+          const methodName = m.name.text;
+          for (const param of m.parameters) {
+            if (!ts.isIdentifier(param.name) || !param.type) continue;
+            if (TIME_NAME.test(param.name.text) && isBareString(param.type)) {
+              offenders.add(`${d.file}#${name}.${methodName}(${param.name.text})`);
+            }
+          }
+          if (m.type && TIME_NAME.test(methodName) && isBareString(unwrapPromiseReturn(m.type))) {
+            offenders.add(`${d.file}#${name}.${methodName}()`);
           }
         }
       }
     }
   }
-  return { ports, reach: [...reach].sort(), offenders: offenders.sort() };
+  return { ports, reach: [...reach].sort(), offenders: [...offenders].sort() };
 }
 
 function readTree(dir: string): Record<string, string> {
@@ -277,6 +325,87 @@ describe("port time-field census (pocg.9.9)", () => {
       expect(m.ports).toEqual([]);
       expect(m.offenders).toEqual([]);
     });
+
+    it("pocg.27 Slice 9: flags snake_case, short at/since/until/mtime/timestamp, epoch/iso/cutoff/heartbeat properties and ignores non-time names", () => {
+      const row = [
+        "created_at: string;",
+        "archived_at: string | null;",
+        "recorded_time?: string;",
+        "event_timestamp: string;",
+        "at: string;",
+        "since: string;",
+        "until: string | null;",
+        "mtime: string;",
+        "timestamp: string;",
+        "lastHeartbeat: string;",
+        "evidenceEpoch: string;",
+        "nowIso: string;",
+        "ephemeralEventsCutoffSqlite: string;",
+        "runtime: string;",
+        "seat: string;",
+        "format: string;",
+      ].join(" ");
+      expect(measure(fixture(row)).offenders).toEqual([
+        "things.ts#Row.archived_at",
+        "things.ts#Row.at",
+        "things.ts#Row.created_at",
+        "things.ts#Row.ephemeralEventsCutoffSqlite",
+        "things.ts#Row.event_timestamp",
+        "things.ts#Row.evidenceEpoch",
+        "things.ts#Row.lastHeartbeat",
+        "things.ts#Row.mtime",
+        "things.ts#Row.nowIso",
+        "things.ts#Row.recorded_time",
+        "things.ts#Row.since",
+        "things.ts#Row.timestamp",
+        "things.ts#Row.until",
+      ]);
+    });
+
+    it("pocg.27 Slice 9: flags bare-string time/epoch port method parameters and return types (including inherited bases and Promise<T>), and accepts branded types", () => {
+      const bare: Sources = {
+        adapters: { "a.ts": "class A implements Port {}" },
+        domain: {
+          "port.ts": [
+            "export interface BasePort {",
+            "  sinceBase(since: string): void;",
+            "  baseModifiedAt(): Promise<string | undefined>;",
+            "}",
+            "export interface Port extends BasePort {",
+            "  extend(id: string, expiresAt: string, lastHeartbeat: string | null): void;",
+            "  nodeHandoverAt(id: string): string | null;",
+            "  readSeat(seat: string, runtime: string): string;",
+            "}",
+          ].join("\n"),
+        },
+      };
+      expect(measure(bare).offenders).toEqual([
+        "port.ts#BasePort.baseModifiedAt()",
+        "port.ts#BasePort.sinceBase(since)",
+        "port.ts#Port.extend(expiresAt)",
+        "port.ts#Port.extend(lastHeartbeat)",
+        "port.ts#Port.nodeHandoverAt()",
+      ]);
+
+      const branded: Sources = {
+        adapters: bare.adapters,
+        domain: {
+          "port.ts": [
+            "export type Instant = string & { readonly __instant: unique symbol };",
+            "export type TimeText = string & { readonly __timeText: unique symbol };",
+            "export type EvidenceEpoch = string & { readonly __epoch: unique symbol };",
+            "export interface StoredTime { readonly at: Instant | null; readonly text: string; }",
+            "export interface Port {",
+            "  extend(id: string, expiresAt: Instant, lastHeartbeat: Instant | null, epoch: EvidenceEpoch): void;",
+            "  nodeHandoverAt(id: string): StoredTime | null;",
+            "  modifiedAt(id: string): Promise<Instant | undefined>;",
+            "  cutoffText(nowIso: Instant): TimeText;",
+            "}",
+          ].join("\n"),
+        },
+      };
+      expect(measure(branded).offenders).toEqual([]);
+    });
   });
 
   describe("the domain at this commit", () => {
@@ -295,7 +424,7 @@ describe("port time-field census (pocg.9.9)", () => {
     it("no port type adds a bare-string time field: every offender is on the pending list", () => {
       const pending = new Set(PENDING);
       const added = found.offenders.filter((o) => !pending.has(o));
-      expect(added, `a port type declares a time field as a bare string (retype it as Instant or BootEpoch, domain/time-values.ts): ${added.join(", ")}`).toEqual([]);
+      expect(added, `a port type declares a time field as a bare string (retype it as Instant, StoredTime, TimeText, BootEpoch, or EvidenceEpoch, domain/time-values.ts): ${added.join(", ")}`).toEqual([]);
     });
 
     it(`the pending list only falls: every entry is still an offender (${PENDING_OWNER} retires them as they are retyped)`, () => {
