@@ -6,6 +6,7 @@ import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
@@ -358,16 +359,23 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
     const unnamed = rigSend(near, s.name, "from a shell", "", ["--id", "o9o16-shell-1"]);
     expect(unnamed.status).toBe(0);
+    const osUser = userInfo().username;
     const id = nearId(near);
     await state(far, crossHostMessageId(id, "o9o16-shell-1"), "received");
     const before = String(far.read(crossHostMessageId(id, "o9o16-shell-1"))?.body).split("\n");
-    expect([before[0], before[before.length - 1]]).toEqual([`From: a shell on ${id}`, `↩ No reply path: a shell on ${id} is not a seat; no rig address answers it`]);
+    expect([before[0], before[before.length - 1]]).toEqual([
+      `From: ${osUser} (a shell on ${id})`,
+      `↩ No reply path: ${osUser} is a shell on ${id}, not a seat; no rig address answers it`,
+    ]);
     // The far host learns the near host's id; the next arrival names it, read from the registry as it is now, with no restart.
     writeFileSync(join(far.home, "hosts.yaml"), `hosts:\n  - id: laptop\n    transport: http\n    url: http://127.0.0.1:${near.qport}\n    hostId: ${id}\n`);
     expect(rigSend(near, s.name, "from a shell again", "", ["--id", "o9o16-shell-2"]).status).toBe(0);
     await state(far, crossHostMessageId(id, "o9o16-shell-2"), "received");
     const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.body).split("\n");
-    expect([after[0], after[after.length - 1]]).toEqual(["From: a shell on laptop", "↩ No reply path: a shell on laptop is not a seat; no rig address answers it"]);
+    expect([after[0], after[after.length - 1]]).toEqual([
+      `From: ${osUser} (a shell on laptop)`,
+      `↩ No reply path: ${osUser} is a shell on laptop, not a seat; no rig address answers it`,
+    ]);
     expect(after.join("\n")).not.toContain("<unknown sender>");
   }, 120_000 * MAX_LOAD_SCALE);
 
