@@ -1,4 +1,6 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
@@ -31,7 +33,6 @@ import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
-import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -49,8 +50,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -183,7 +182,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
 
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: h.sessionRegistry.sessionRecords, eventBus, tmuxAdapter: h.tmux });
-    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(h.db), seatHistory: testSeatHistory(h.db), seatInventoryFacts: testSeatInventoryFacts(h.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(h.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(h.db)), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(h.db), sessionRecords: h.sessionRegistry.sessionRecords, eventBus, tmuxAdapter: h.tmux, sleep: () => Promise.resolve(undefined) });
+    const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(h.db), { db: h.db, launchObservations: new SqliteAppliedLaunchObservations(h.db), seatHistory: testSeatHistory(h.db), seatInventoryFacts: testSeatInventoryFacts(h.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(h.db)), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(h.db), sessionRecords: h.sessionRegistry.sessionRecords, eventBus, tmuxAdapter: h.tmux, sleep: () => Promise.resolve(undefined) });
     const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(h.db), ...testSeatStartupPorts(h.db), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db),
       inventory: inventoryOver(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": h.adapter }, listProcesses: () => Promise.resolve([]), seatStartupSource: h.inst, host: fixedHostEnvironment(),

@@ -57,7 +57,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
   try {
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));

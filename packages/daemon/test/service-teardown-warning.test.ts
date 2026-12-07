@@ -43,7 +43,7 @@ describe("service teardown receipts", () => {
       if (failure) return Promise.reject(new Error("fixture Docker engine unavailable"));
       return Promise.resolve("");
     });
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
     const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture,
       tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")),

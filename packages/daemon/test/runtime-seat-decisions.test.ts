@@ -1,4 +1,6 @@
 import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
@@ -32,7 +34,6 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { resolveFreshSeatStartup } from "../src/domain/seat-startup-source.js";
 import { decideListedFreshSeat, predictListedSeatRefusals } from "../src/domain/fresh-seat-restore-decision.js";
@@ -84,7 +85,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       sendText, sendKeys, hasSession: vi.fn(() => Promise.resolve(true)),
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")), listPanes: vi.fn(() => Promise.resolve([])),
     });
-    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: async () => {},
     });
     const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };

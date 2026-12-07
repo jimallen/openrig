@@ -47,29 +47,6 @@ export class SnapshotCapture {
   private podRepo: PodRepository;
 
   constructor(deps: SnapshotCaptureDeps) {
-    if (!deps.store.isConnectionSharedBy(deps.rigRepo)) {
-      throw new Error("SnapshotCapture: rigRepo must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.sessionRegistry.sessionRecords)) {
-      throw new Error("SnapshotCapture: sessionRegistry must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.eventBus.eventLog)) {
-      throw new Error("SnapshotCapture: eventBus must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.snapshotRepo)) {
-      throw new Error("SnapshotCapture: snapshotRepo must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.checkpointStore)) {
-      throw new Error("SnapshotCapture: checkpointStore must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.continuityStates)) {
-      throw new Error("SnapshotCapture: continuityStates must share the same db handle");
-    }
-    if (!deps.store.isConnectionSharedBy(deps.podRepo)) {
-      throw new Error("SnapshotCapture: podRepo must share the same db handle");
-    }
-    // snapshotRepo and checkpointStore are ports (workspaces-pocg.9 U4a): the domain no longer reads their handle; startup.ts builds them on this db.
-
     this.store = deps.store;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;

@@ -255,7 +255,7 @@ import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js"
 import { findUnmatchedDestination } from "./domain/seat-destination.js";
 import { enumerateSeatNameCandidates } from "./domain/seat-name-resolution.js";
 import { SqliteLocalSeatDirectory } from "./adapters/sqlite-local-seat-directory.js";
-import { SessionTransport } from "./domain/session-transport.js";
+import { composeSessionTransport } from "./adapters/sqlite-session-transport-composition.js";
 import { AgentActivityStore } from "./domain/agent-activity-store.js";
 import { HistoryQuery } from "./domain/history-query.js";
 import { AskService } from "./domain/ask-service.js";
@@ -1010,7 +1010,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const podRepo = new SqlitePodRepository(db);
-  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db), podRepo });
+  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, composedRigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db), podRepo });
   const claudeManagedLaunch = composeClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
   }, () => seatLaunchEnvironment.pathHead(), cliProbe);
@@ -2289,9 +2289,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runtimeAdapters: runtimeAdapterMap,
     transcriptStore,
     sessionTransport: (() => {
-      const t = new SessionTransport({ seatInventoryFacts, seatWriter, listProcesses: nativeListProcesses,
+      const t = composeSessionTransport(composedRigRepo, { seatInventoryFacts, seatWriter, listProcesses: nativeListProcesses,
         outboxPorts,
-        rigRepo,
         sessionRecords,
         tmuxAdapter,
         host: hostEnvironment,

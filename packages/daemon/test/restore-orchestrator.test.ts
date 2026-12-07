@@ -201,7 +201,7 @@ describe("RestoreOrchestrator", () => {
     eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {
@@ -674,13 +674,13 @@ describe("RestoreOrchestrator", () => {
 
   it("constructor throws on mismatched snapshotCapture handle", () => {
     const otherDb = setupDb();
-    const otherRigRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
+    const otherComposedRigRepo = composeRigRepository(otherDb);
     const otherSessionRegistry = new SessionRegistry(new SqliteSessionRecords(otherDb));
     const otherEventBus = new EventBus(new SqliteRigEventLog(otherDb));
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
-      db: otherDb, podRepo: new SqlitePodRepository(otherDb), rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: otherSessionRegistry.sessionRecords,
+      db: otherDb, podRepo: new SqlitePodRepository(otherDb), composedRigRepo: otherComposedRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: otherSessionRegistry.sessionRecords,
       eventBus: otherEventBus, snapshotRepo: otherSnapshotRepo2, checkpointStore: otherCheckpointStore,
       continuityStates: new SqliteContinuityStates(otherDb),
     });
@@ -3095,7 +3095,7 @@ describe("RestoreOrchestrator", () => {
       eventBus = new EventBus(new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
       checkpointStore = new SqliteCheckpointStore(db);
-      snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+      snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     });
     function guardedTmux(heldAtKill: boolean[], nodeId: () => string) {
       const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));

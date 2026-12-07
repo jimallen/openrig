@@ -382,17 +382,24 @@ describe("every production construction of an ownership reader hands it the sess
     expect(factBuilds.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
     for (const site of factBuilds) expect(site.node.getText(site.source)).toBe("new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db))");
     const transports = constructionsOf("SessionTransport");
-    expect(transports.map((site) => site.rel).sort()).toEqual(["domain/startup-orchestrator.ts", "startup.ts"]);
+    expect(transports.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-session-transport-composition.ts"]);
     for (const site of transports) {
       const opts = optionsOf(site);
       expect(opts, `${site.rel}:${site.line} options`).not.toBeNull();
-      expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe(site.rel === "startup.ts" ? "seatInventoryFacts" : "deps.seatInventoryFacts");
+      expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe("deps.seatInventoryFacts");
+    }
+    const transportComposers = callsOf("composeSessionTransport");
+    expect(transportComposers.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-lifecycle-a-composition.ts", "startup.ts"]);
+    for (const site of transportComposers) {
+      const opts = site.node.arguments?.[1];
+      expect(opts && ts.isObjectLiteralExpression(opts) && propertyValue(opts, "seatInventoryFacts")?.getText(site.source))
+        .toBe(site.rel === "startup.ts" ? "seatInventoryFacts" : "deps.seatInventoryFacts");
     }
     const orchestrators = constructionsOf("StartupOrchestrator");
     expect(orchestrators.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-lifecycle-a-composition.ts"]);
     for (const site of orchestrators) {
       const opts = optionsOf(site);
-      expect(opts && propertyValue(opts, "seatInventoryFacts")?.getText(site.source)).toBe("deps.seatInventoryFacts");
+      expect(opts && propertyValue(opts, "sessionTransport")?.getText(site.source)).toBe("resolvedSessionTransport");
     }
     const startupComposers = callsOf("composeStartupOrchestrator");
     expect(startupComposers.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);

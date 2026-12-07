@@ -1,4 +1,5 @@
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // workspaces-dnec (CoS rulings 2026-11-21): a session row never records a resume token that a session row of ANOTHER node holds,
 // while that other node's rig is not archived. Two seats resuming one conversation would both write to it. The rule lives in
@@ -307,7 +308,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   function captured(seed: (w: ReturnType<typeof world>) => void) {
     const w = world();
     seed(w);
-    const capture = new SnapshotCapture({ db: w.db, podRepo: new SqlitePodRepository(w.db), rigRepo: w.rigs, sessionRegistry: w.reg, sessionRecords: w.reg.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(w.db)),
+    const capture = new SnapshotCapture({ db: w.db, podRepo: new SqlitePodRepository(w.db), composedRigRepo: composeRigRepository(w.db), sessionRegistry: w.reg, sessionRecords: w.reg.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(w.db)),
       snapshotRepo: new SqliteSnapshotRepository(w.db), checkpointStore: new SqliteCheckpointStore(w.db), continuityStates: new SqliteContinuityStates(w.db) });
     return { w, data: capture.captureSnapshot(w.one.id, "manual").data };
   }

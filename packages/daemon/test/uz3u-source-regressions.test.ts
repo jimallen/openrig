@@ -276,7 +276,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
       const snapshotCapture = new SqliteSnapshotCapture({
         db,
         podRepo: new SqlitePodRepository(db),
-        rigRepo,
+        composedRigRepo: composeRigRepository(db),
         sessionRegistry,
         sessionRecords,
         eventBus,

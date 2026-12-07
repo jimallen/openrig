@@ -117,7 +117,7 @@ describe("contained Claude restore activity resources", () => {
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
     composedRigRepo = composeRigRepository(db); rigs = composedRigRepo.repository; registry = new SessionRegistry(new SqliteSessionRecords(db)); events = new EventBus(new SqliteRigEventLog(db));
     snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
-    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events,
+    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), composedRigRepo: composeRigRepository(db), sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints, continuityStates: new SqliteContinuityStates(db) });
   });
 

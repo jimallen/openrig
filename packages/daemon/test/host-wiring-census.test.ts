@@ -12,7 +12,8 @@ const SRC = join(import.meta.dirname, "..", "src");
 /** `arg`: which argument carries the host; `how`: `key` = a `host` property at the top level of that object literal, `positional` = that argument is a host expression (not absent, not `undefined`). */
 type Site = { symbol: string; kind: "new" | "call"; minSites: number; arg: number; how: "key" | "positional" };
 const SITES: Site[] = [
-  { symbol: "SessionTransport", kind: "new", minSites: 2, arg: 0, how: "key" },
+  { symbol: "composeSessionTransport", kind: "call", minSites: 2, arg: 1, how: "key" },
+  { symbol: "SessionTransport", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "StartupOrchestrator", kind: "new", minSites: 1, arg: 0, how: "key" },
   { symbol: "composeStartupOrchestrator", kind: "call", minSites: 2, arg: 1, how: "key" },
   { symbol: "composeNodeLauncher", kind: "call", minSites: 1, arg: 1, how: "key" },

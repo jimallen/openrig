@@ -1,4 +1,6 @@
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
+import { composeStartupOrchestrator } from "../../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
 import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./seat-history.js";
 import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
@@ -18,7 +20,6 @@ import { StubRuntimeAdapter, type StubAdapterFsOps } from "../../src/adapters/st
 import type { TmuxAdapter } from "../../src/adapters/tmux.js";
 import type { NodeBinding, ResolvedStartupFile } from "../../src/domain/runtime-adapter.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
-import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
 import { createDaemon } from "../../src/startup.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
@@ -28,8 +29,6 @@ import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace
 import { testOutboxPorts } from "./outbox-ports.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./gate-record.js";
-import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
-import { RigRepository } from "../../src/domain/rig-repository.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -90,7 +89,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(daemon.db), sessionRecords: sessions.sessionRecords, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = composeStartupOrchestrator(composeRigRepository(daemon.db), { db: daemon.db, launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(daemon.db), sessionRecords: sessions.sessionRecords, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

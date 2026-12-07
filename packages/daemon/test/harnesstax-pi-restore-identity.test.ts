@@ -71,7 +71,7 @@ function buildPiRestoreOrchestrator(opts: {
   const continuityStates = new SqliteContinuityStates(db);
   const snapshotCapture = new SqliteSnapshotCapture({
     db,
-    rigRepo,
+    composedRigRepo: composeRigRepository(db),
     sessionRegistry,
     sessionRecords,
     eventBus,

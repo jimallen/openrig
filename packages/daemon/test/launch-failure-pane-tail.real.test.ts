@@ -1,4 +1,6 @@
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -22,7 +24,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { paneTailQuote } from "../src/domain/launch-failure-report.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -95,7 +96,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return Promise.resolve({ ok: true as const }); },
       checkReady: () => Promise.resolve({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(database), seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(database)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+    const orch = composeStartupOrchestrator(composeRigRepository(database), { db: database, launchObservations: new SqliteAppliedLaunchObservations(database), seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       startupContext: new SqliteStartupContextWriter(database), sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: () => Promise.resolve(), listProcesses: () => Promise.resolve([]),
     });

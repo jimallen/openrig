@@ -1,4 +1,6 @@
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import ts from "typescript";
 import { readSeatMcpServers } from "../src/adapters/sqlite-seat-mcp-servers.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -24,7 +26,6 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { validateNativePermissionSelection } from "../src/domain/native-permission-selection.js";
-import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeCodexSandbox, observeClaudePermission, diagnoseRuntimePosture, parseClaudePermissionModes } from "../src/domain/permission-drift.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
@@ -230,7 +231,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop before native launch" }));
     const adapter = stubOf<RuntimeAdapter>({ runtime: "claude-code", project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
       deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
+    const orchestrator = composeStartupOrchestrator(composeRigRepository(f.db), { db: f.db, launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
     await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
       binding: { ...binding(f.node.id), launchPosture: "full_bypass" }, adapter, plan: stubOf<ProjectionPlan>({ entries: [] }),
       resolvedStartupFiles: [], startupActions: [], isRestore: path === "resume",

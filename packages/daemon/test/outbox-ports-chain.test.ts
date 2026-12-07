@@ -17,10 +17,10 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SessionTransport } from "../src/domain/session-transport.js";
-import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
 import { assertOutboxPortsShare, type OutboxPorts } from "../src/domain/outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
@@ -30,7 +30,6 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 const open: Database.Database[] = [];
@@ -39,7 +38,7 @@ afterEach(() => { for (const db of open.splice(0)) if (db.open) db.close(); });
 function world() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db);
   const other = createDb(); migrate(other, ALL_MIGRATIONS); open.push(other);
-  return { db, other, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
+  return { db, other, composedRigRepo: composeRigRepository(db), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
 }
 
 describe("assertOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
@@ -64,22 +63,22 @@ describe("assertOutboxPortsShare: the bundle's halves write on the connection of
 describe("the chain's classes refuse a split bundle at construction", () => {
   it("SessionTransport: control (own db) is built, a split bundle is refused", () => {
     const w = world();
-    const deps = { seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), db: w.db, rigRepo: w.rigRepo, sessionRecords: new SqliteSessionRecords(w.db), tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
-    expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
-    expect(() => new SessionTransport({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
+    const deps = { seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), sessionRecords: new SqliteSessionRecords(w.db), tmuxAdapter: w.tmux, host: fixedHostEnvironment(), eventBus: w.eventBus };
+    expect(() => composeSessionTransport(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => composeSessionTransport(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SessionTransport requires outboxPorts bound to the SAME database connection/);
   });
 
-  it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it builds)", () => {
+  it("StartupOrchestrator: control is built, a split bundle is refused (by the SessionTransport it composes)", () => {
     const w = world();
-    const deps = { launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRegistry: w.sessionRegistry, sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
-    expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
-    expect(() => new StartupOrchestrator({ ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
+    const deps = { db: w.db, launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.sessionRegistry), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), sessionRecords: new SqliteSessionRecords(w.db), eventBus: w.eventBus, tmuxAdapter: w.tmux };
+    expect(() => composeStartupOrchestrator(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.db) })).not.toThrow();
+    expect(() => composeStartupOrchestrator(w.composedRigRepo, { ...deps, outboxPorts: testOutboxPorts(w.other) })).toThrow(/SAME database connection/);
   });
 
-  it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator builds records through the writer it was handed", () => {
+  it("workspaces-pocg.10.5.4: the SessionTransport a StartupOrchestrator composes records through the writer it was handed", () => {
     const w = world();
     const seatWriter = new SqliteSeatWriter(w.db, w.sessionRegistry);
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(w.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), sessionRecords: w.sessionRegistry.sessionRecords, eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
+    const orchestrator = composeStartupOrchestrator(w.composedRigRepo, { db: w.db, launchObservations: new SqliteAppliedLaunchObservations(w.db), seatHistory: testSeatHistory(w.db), seatInventoryFacts: testSeatInventoryFacts(w.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(w.db)), seatWriter, host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(w.db), sessionRecords: w.sessionRegistry.sessionRecords, eventBus: w.eventBus, tmuxAdapter: w.tmux, outboxPorts: testOutboxPorts(w.db) });
     expect(Reflect.get(Reflect.get(orchestrator, "sessionTransport") as object, "seatWriter")).toBe(seatWriter);
   });
 });
@@ -108,7 +107,8 @@ describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
     expect(call).toContain("outboxPorts: deps.outboxPorts");
     expect(call).toMatch(/deps\.startupSleep \? \{ sleep: deps\.startupSleep \} : \{\}/);
     const composer = codeOf("adapters/sqlite-lifecycle-a-composition.ts");
-    expect(composer).toMatch(/new StartupOrchestrator\(\{[^\n]*outboxPorts: deps\.outboxPorts, sleep: deps\.sleep/);
+    expect(composer).toMatch(/composeSessionTransport\(rig,[\s\S]*outboxPorts: deps\.outboxPorts/);
+    expect(composer).toMatch(/new StartupOrchestrator\(\{[^\n]*sessionTransport: resolvedSessionTransport[^\n]*sleep: deps\.sleep/);
   });
 
   it("the pin reader finds the construction and not a comment (negative control)", () => {

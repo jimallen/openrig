@@ -162,7 +162,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composeRigRepository(db2), sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
@@ -311,7 +311,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composeRigRepository(db2), sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id" || t === "claude_name"),
@@ -458,7 +458,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
-    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
+    const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composeRigRepository(db2), sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((t: string | null) => t === "claude_id"),
@@ -534,7 +534,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);
-      const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
+      const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composeRigRepository(db2), sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
       const tmux = mockTmux();
       const createSessionSpy = vi.spyOn(tmux, "createSession");
       // The old seat is gone; the newly created seat must be live for real readiness.
@@ -700,7 +700,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
       const checkpointStore2 = new SqliteCheckpointStore(db2);
-      const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
+      const snapshotCapture2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composeRigRepository(db2), sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) });
       const tmux = mockTmux();
       const claudeResume = stubOf<ClaudeResumeAdapter>({
         canResume: vi.fn((t: string | null) => t === "claude_id"),

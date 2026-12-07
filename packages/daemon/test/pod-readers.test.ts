@@ -2,6 +2,7 @@
 // createdAt is the stored text, minted as TimeText by the adapter. A snapshot keeps the pods in the order the store recorded them
 // (SQLite rowid), which is the order the domain's own SQL read them in before this unit; it is neither createdAt order nor id order.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -81,7 +82,7 @@ describe("SnapshotCapture reads pods through the port (workspaces-4p5j)", () => 
   function captureWith(podRepo: PodRepository): SnapshotCapture {
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     return new SnapshotCapture({
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
+      db, composedRigRepo: composeRigRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
       continuityStates: new SqliteContinuityStates(db), podRepo,
     });

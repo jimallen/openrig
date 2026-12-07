@@ -69,7 +69,7 @@ const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]>
   ["SeatAttentionReconciler", 1, ["listProcesses"]],
   ["SeatLifecycleService", 1, ["listProcesses", "resolveHomeDirByPid"]],
   ["StartupOrchestrator", 1, ["listProcesses"]],
-  ["SessionTransport", 2, ["listProcesses"]],
+  ["SessionTransport", 1, ["listProcesses"]],
   ["ResumeMetadataRefresher", 1, ["listProcesses", "listClaudeProcesses", "resolveHomeDirByPid"]],
   ["CodexThreadIdResolver", 4, ["resolveHomeDirByPid"]],
   ["ProcessCensus", 3, ["list"]],
@@ -80,6 +80,11 @@ describe("every production construction of a process-table reader names its depe
   it("both startup composers carry the process lister", () => {
     const sites = sitesOf("composeStartupOrchestrator", "call");
     expect(sites.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
+    for (const site of sites) expect(site.args).toContain("listProcesses");
+  });
+  it("both session-transport composers carry the process lister", () => {
+    const sites = sitesOf("composeSessionTransport", "call");
+    expect(sites.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-lifecycle-a-composition.ts", "startup.ts"]);
     for (const site of sites) expect(site.args).toContain("listProcesses");
   });
   it.each(TABLE_TAKERS)("%s: %i construction(s) in src, each naming its dependency", (name, constructions, deps) => {

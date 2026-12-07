@@ -1,5 +1,4 @@
 import { deliverStartupWithRoleEvidence, partitionStartupFiles } from "./startup-role-delivery.js";
-import type { SeatHistory } from "./seat-messaging/seat-history-port.js";
 import { withCodeMode } from "./provider/claude/claude-code-mode.js";
 import { nonInterruptiveNotice } from "./non-interruptive.js";
 import { readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -27,8 +26,7 @@ import type { AppliedLaunchObservationWriter } from "./applied-launch-observatio
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { RigRepository } from "./rig-repository.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
-import { SessionTransport, inspectStartupStagedText, type SendOpts } from "./session-transport.js";
-import type { OutboxPorts } from "./outbox-ports.js";
+import { inspectStartupStagedText, type SendOpts, type SessionTransport } from "./session-transport.js";
 import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
@@ -49,7 +47,6 @@ import { messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
 import { instantOf } from "./time-values.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
@@ -225,8 +222,6 @@ export type StartupTerminal = SessionTransportTerminal & Pick<SessionLifecycle, 
 interface StartupOrchestratorDeps {
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
-  seatHistory: SeatHistory;
-  seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
   startupContext: StartupContextWriter;
   /** Generation-scoped launch evidence, on this orchestrator's connection. */
   launchObservations: AppliedLaunchObservationWriter;
@@ -234,10 +229,8 @@ interface StartupOrchestratorDeps {
   nativePermissions: NativePermissionStore;
   /** The rig repository (workspaces-yn3o.2): handed in on the same connection, never built from a database handle in the domain. */
   rigRepo: RigRepository;
-  /** Handed on to the SessionTransport this builds (workspaces-pocg.10.5.4). */
-  seatWriter: SeatWriter;
-  /** The outbox row's two lifecycles (workspaces-pocg.9 U11a-3), handed on to the SessionTransport this builds; both must write on `db` (that transport checks it). */
-  outboxPorts: OutboxPorts;
+  /** Composed transport handed in from the edge (workspaces-985z slice G2), never constructed inside the domain. */
+  sessionTransport: SessionTransport;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
@@ -259,8 +252,6 @@ interface StartupOrchestratorDeps {
   launchLines?: LaunchLineObservation;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
   startupTextWaitMs?: number;
-  /** Runtime-dispatched framed composer parser port wired by composition root. */
-  paneComposerParsers?: RuntimePaneComposerParsers;
 }
 
 /**
@@ -320,21 +311,8 @@ export class StartupOrchestrator {
     this.now = deps.now ?? Date.now;
     this.launchLines = deps.launchLines;
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
-    if (!deps.startupContext.isConnectionSharedBy(deps.launchObservations)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
     this.appliedLaunchStore = deps.launchObservations;
-    this.sessionTransport = new SessionTransport({
-      seatInventoryFacts: deps.seatInventoryFacts,
-      seatWriter: deps.seatWriter,
-      outboxPorts: deps.outboxPorts,
-      rigRepo: deps.rigRepo,
-      sessionRecords: deps.sessionRecords,
-      tmuxAdapter: deps.tmuxAdapter,
-      host: deps.host,
-      eventBus: deps.eventBus,
-      ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
-      ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
-      seatHistory: deps.seatHistory,
-    });
+    this.sessionTransport = deps.sessionTransport;
   }
 
   /** Attach runtime-dispatched pane composer parsers to the orchestrator's internal transport after adapter assembly. */

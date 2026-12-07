@@ -113,6 +113,22 @@ describe("rig repository construction census", () => {
     expect(result.paths).toEqual(expectedPaths);
   });
 
+  it("constructs SessionTransport only in its slice G2 edge composition", () => {
+    const result = constructionSites("SessionTransport", "/domain/session-transport.ts");
+    expect(result.population).toBeGreaterThanOrEqual(1354);
+    expect(result.paths).toEqual(["adapters/sqlite-session-transport-composition.ts"]);
+  });
+
+  it("never constructs SnapshotCapture directly in src (only via SqliteSnapshotCapture)", () => {
+    const direct = constructionSites("SnapshotCapture", "/domain/snapshot-capture.ts");
+    expect(direct.population).toBeGreaterThanOrEqual(1354);
+    expect(direct.paths).toEqual([]);
+    const sqlite = constructionSites("SqliteSnapshotCapture", "/adapters/sqlite-snapshot-capture.ts");
+    expect(sqlite.paths).toEqual([]);
+    const rehydrate = constructionSites("SqliteSeatRehydrateCapture", "/adapters/sqlite-seat-rehydrate-capture.ts");
+    expect(rehydrate.paths).toEqual(["startup.ts"]);
+  });
+
   it("finds the composition and the existing SQLite records constructors", () => {
     const result = constructionSites("SqliteRigRepositoryRecords", "/adapters/sqlite-rig-repository-records.ts");
     expect(result.paths).toEqual([

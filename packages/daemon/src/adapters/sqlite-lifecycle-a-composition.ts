@@ -1,11 +1,18 @@
 import type Database from "better-sqlite3";
 import { NodeLauncher } from "../domain/node-launcher.js";
+import type { OutboxPorts } from "../domain/outbox-ports.js";
+import type { RuntimePaneComposerParsers } from "../domain/runtime-adapter.js";
+import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
+import type { SeatInventoryFacts } from "../domain/seat/seat-inventory-facts.js";
+import type { SeatWriter } from "../domain/seat/seat-writer.js";
+import type { SessionTransport } from "../domain/session-transport.js";
 import { StartupOrchestrator } from "../domain/startup-orchestrator.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { nodeCodexSeatHomeFs } from "./node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
 import { nodeProjectRigFiles } from "./node-project-rig-files.js";
 import { SqliteNodeLauncherStorage } from "./sqlite-node-launcher-storage.js";
+import { composeSessionTransport } from "./sqlite-session-transport-composition.js";
 import { SqliteStartupContextWriter } from "./sqlite-startup-context.js";
 
 type NodeLauncherDomainDeps = ConstructorParameters<typeof NodeLauncher>[0];
@@ -18,10 +25,16 @@ type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "co
   cwdFs?: NodeLauncherDomainDeps["cwdFs"];
   projectRigFiles?: NodeLauncherDomainDeps["projectRigFiles"];
 };
-type StartupOrchestratorDeps = Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext"> & {
+export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainDeps, "rigRepo" | "startupContext" | "sessionTransport"> {
   db: Database.Database;
   startupContext?: StartupOrchestratorDomainDeps["startupContext"];
-};
+  seatHistory: SeatHistory;
+  seatInventoryFacts: SeatInventoryFacts;
+  seatWriter: SeatWriter;
+  outboxPorts: OutboxPorts;
+  paneComposerParsers?: RuntimePaneComposerParsers;
+  sessionTransport?: SessionTransport;
+}
 
 /** Bind a launcher to the repository used by its SQLite transaction. */
 export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): NodeLauncher {
@@ -33,11 +46,25 @@ export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLaunch
 
 /** Bind a startup to the repository used by its SQLite transaction. */
 export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: StartupOrchestratorDeps): StartupOrchestrator {
-  const { db, startupContext, ...domainDeps } = deps;
+  const { db, startupContext, sessionTransport, ...domainDeps } = deps;
   if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
   if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: rigRepo must share the same db handle");
-  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: startupContext ?? new SqliteStartupContextWriter(db), host: deps.host, listProcesses: deps.listProcesses, seatHistory: deps.seatHistory, seatInventoryFacts: deps.seatInventoryFacts, nativePermissions: deps.nativePermissions, outboxPorts: deps.outboxPorts, sleep: deps.sleep });
+  const resolvedStartupContext = startupContext ?? new SqliteStartupContextWriter(db);
+  if (!resolvedStartupContext.isConnectionSharedBy(deps.launchObservations)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
+  const resolvedSessionTransport = sessionTransport ?? composeSessionTransport(rig, {
+    seatInventoryFacts: deps.seatInventoryFacts,
+    seatWriter: deps.seatWriter,
+    outboxPorts: deps.outboxPorts,
+    sessionRecords: deps.sessionRecords,
+    tmuxAdapter: deps.tmuxAdapter,
+    host: deps.host,
+    eventBus: deps.eventBus,
+    ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
+    ...(deps.paneComposerParsers ? { paneComposerParsers: deps.paneComposerParsers } : {}),
+    seatHistory: deps.seatHistory,
+  });
+  return new StartupOrchestrator({ ...domainDeps, rigRepo: rig.repository, startupContext: resolvedStartupContext, sessionTransport: resolvedSessionTransport, host: deps.host, listProcesses: deps.listProcesses, nativePermissions: deps.nativePermissions, sleep: deps.sleep });
 }
