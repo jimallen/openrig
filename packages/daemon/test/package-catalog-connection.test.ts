@@ -54,11 +54,14 @@ it("retains the package install service's same-connection refusal at composePack
       listPackages: () => same.listPackages(),
       listPackageSummaries: () => same.listPackageSummaries(),
     };
-    expect(() => composePackageInstallService({ packageRepo: port, installRepo, installEngine, installVerifier })).not.toThrow();
+    const composed = composePackageInstallService({ packageRepo: port, installRepo, installEngine, installVerifier });
+    expect(composed).toBeInstanceOf(PackageInstallService);
+    expect(composed.sharesConnectionWith(one)).toBe(true);
+    expect(composed.sharesConnectionWith(two)).toBe(false);
   } finally { one.close(); two.close(); }
 });
 
-it("S16 AST census & pure domain construction: PackageInstallService constructor performs no isConnectionSharedBy check and src/ constructs it only in adapters/sqlite-install-repository.ts", () => {
+it("S16/9.61 AST census & pure domain construction: PackageInstallService holds zero connection-sharing checks or methods and src/ constructs it only in adapters/sqlite-install-repository.ts", () => {
   const one = createDb();
   const two = createDb();
   try {
@@ -70,8 +73,11 @@ it("S16 AST census & pure domain construction: PackageInstallService constructor
     expect(() => new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier })).not.toThrow();
   } finally { one.close(); two.close(); }
 
+  expect("sharesConnectionWith" in PackageInstallService.prototype).toBe(false);
+
   const domainSrc = inspectPackageInstall(join(SRC_ROOT, "domain/package-install-service.ts"));
   expect(domainSrc.identifiers.has("isConnectionSharedBy")).toBe(false);
+  expect(domainSrc.identifiers.has("sharesConnectionWith")).toBe(false);
 
   const callers = walkTsFiles(SRC_ROOT)
     .filter((file) => inspectPackageInstall(file).newCount > 0)

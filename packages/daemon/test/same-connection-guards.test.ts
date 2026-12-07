@@ -15,7 +15,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHandoverPlanner, composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
-import { composePackageInstallService } from "../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, type ComposedPackageInstallService } from "../src/adapters/sqlite-install-repository.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
@@ -441,19 +441,19 @@ const ROWS: Row[] = [
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === other }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: installExecutor must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === other }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === other }), packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: packageInstallService must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db,
       bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       composedRigRepo: on(other).composedRigRepo })) },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
     act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
@@ -995,7 +995,7 @@ describe("lifecycle A edge rejects foreign direct database handles", () => {
     expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
       db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).toThrow("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
   });
 
@@ -1005,7 +1005,7 @@ describe("lifecycle A edge rejects foreign direct database handles", () => {
       db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
-      packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).toThrow("BootstrapOrchestrator: installExecutor must share the same db handle");
   });
 });
@@ -1015,7 +1015,7 @@ describe("lifecycle A reports the first foreign collaborator", () => {
     bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.bootstrapRepo ?? db) }),
     runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.runtimeVerifier ?? db) }),
     installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.installExecutor ?? db) }),
-    packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.packageInstallService ?? db) }),
+    packageInstallService: partial<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.packageInstallService ?? db) }),
   });
 
   it("accepts all three composers when every collaborator shares db", () => {

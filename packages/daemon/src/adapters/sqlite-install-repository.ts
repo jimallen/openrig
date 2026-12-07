@@ -182,8 +182,18 @@ export class SqliteInstallRepository implements InstallRepository {
   }
 }
 
+/** Adapter-composed PackageInstallService carrying its connection-identity check at the edge (workspaces-pocg.9.61). */
+export type ComposedPackageInstallService = PackageInstallService & {
+  sharesConnectionWith(handle: unknown): boolean;
+};
+
 /** Composes PackageInstallService over one SQLite connection so the domain constructor holds no handle check. */
-export function composePackageInstallService(deps: PackageInstallServiceDeps): PackageInstallService {
+export function composePackageInstallService(deps: PackageInstallServiceDeps): ComposedPackageInstallService {
   if (!deps.installRepo.isConnectionSharedBy(deps.packageRepo)) throw new Error("PackageInstallService: installRepo must share the same db handle");
-  return new PackageInstallService(deps);
+  const { installRepo } = deps;
+  return Object.assign(new PackageInstallService(deps), {
+    sharesConnectionWith(handle: unknown): boolean {
+      return typeof handle === "object" && handle !== null && installRepo.sharesConnectionWith(handle);
+    },
+  });
 }

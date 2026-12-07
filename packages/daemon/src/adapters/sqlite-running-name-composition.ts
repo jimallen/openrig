@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { ComposedNodeLauncher } from "./sqlite-lifecycle-a-composition.js";
+import type { ComposedPackageInstallService } from "./sqlite-install-repository.js";
 import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
@@ -117,7 +118,7 @@ export function composePodRigInstantiator(
 }
 
 export function composeBootstrapOrchestrator(
-  deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository },
+  deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo" | "packageInstallService"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; packageInstallService: ComposedPackageInstallService },
 ): BootstrapOrchestrator {
   if (!deps.bootstrapRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
   if (!deps.runtimeVerifier.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");

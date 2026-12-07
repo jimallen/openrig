@@ -50,8 +50,6 @@ export class PackageInstallService {
     this.installVerifier = deps.installVerifier;
   }
 
-  sharesConnectionWith(handle: object): boolean { return this.installRepo.sharesConnectionWith(handle); }
-
   /**
    * Run the full install pipeline for a single resolved package.
    */

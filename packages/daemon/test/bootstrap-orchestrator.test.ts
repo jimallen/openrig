@@ -29,7 +29,7 @@ import { ExternalInstallPlanner } from "../src/domain/external-install-planner.j
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
 import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
-import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
+import { composePackageInstallService, type ComposedPackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
@@ -964,7 +964,7 @@ edges: []
         probeRegistry: new RequirementsProbeRegistry(vi.fn<ExecFn>()),
         installPlanner: new ExternalInstallPlanner(),
         installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db) }),
-        packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+        packageInstallService: stubOf<ComposedPackageInstallService>({ sharesConnectionWith: (handle: unknown) => handle === db }),
         rigInstantiator: stubOf<BootstrapDeps["rigInstantiator"]>({}),
         fsOps: realFsOps(), bundleSourceResolver: null,
       });
