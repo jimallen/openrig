@@ -10,7 +10,7 @@ import type {
   NewClassifierLease, ProjectClassifications, RecordDecision, RecordFacts, RecordOutcome, RecordRequest,
 } from "../src/domain/classification-ports.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { mintEvidenceEpoch, storedTimeOf } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -150,7 +150,7 @@ function world(opts: { ttlMs?: number; retryBudget?: number } = {}) {
   return { tick, notified, leasesStore, attemptsStore, classificationsStore, manager, ledger, classifier, alive };
 }
 
-const ID: AttemptIdentity = { streamItemId: "item-1", classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" };
+const ID: AttemptIdentity = { streamItemId: "item-1", classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: mintEvidenceEpoch("0") };
 const code = (fn: () => unknown): string => {
   try { fn(); } catch (e) { return (e as { code?: string }).code ?? `non-coded:${String(e)}`; }
   return "no-throw";

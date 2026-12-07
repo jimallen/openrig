@@ -10,13 +10,17 @@
 
 export type Instant = string & { readonly __instant: unique symbol };
 export type BootEpoch = string & { readonly __bootEpoch: unique symbol };
+export type EvidenceEpoch = string & { readonly __evidenceEpoch: unique symbol };
 
 /** The most bytes a boot epoch may take: the bound the telemetry source already applies to the epoch it carries (finite-telemetry.ts). */
 export const MAX_BOOT_EPOCH_BYTES = 128;
 
+/** The most bytes an evidence epoch may take (classification attempts; same bound as BootEpoch). */
+export const MAX_EVIDENCE_EPOCH_BYTES = 128;
+
 export class InvalidTimeValueError extends Error {
   readonly code = "invalid_time_value";
-  constructor(readonly kind: "instant" | "boot-epoch", readonly value: unknown, readonly reason: string, readonly where?: string) {
+  constructor(readonly kind: "instant" | "boot-epoch" | "evidence-epoch", readonly value: unknown, readonly reason: string, readonly where?: string) {
     super(`${where ? `${where}: ` : ""}${kind} ${JSON.stringify(typeof value === "string" ? value.slice(0, 80) : String(value))} is invalid: ${reason}`);
   }
 }
@@ -58,6 +62,14 @@ export function mintBootEpoch(text: string, where?: string): BootEpoch {
   if (text !== text.trim()) throw new InvalidTimeValueError("boot-epoch", text, "surrounded by whitespace", where);
   if (new TextEncoder().encode(text).length > MAX_BOOT_EPOCH_BYTES) throw new InvalidTimeValueError("boot-epoch", text, `longer than ${MAX_BOOT_EPOCH_BYTES} bytes`, where);
   return text as BootEpoch;
+}
+
+/** A string that is to become an EvidenceEpoch: non-blank, no surrounding space, within MAX_EVIDENCE_EPOCH_BYTES. */
+export function mintEvidenceEpoch(text: string, where?: string): EvidenceEpoch {
+  if (typeof text !== "string" || text.trim() === "") throw new InvalidTimeValueError("evidence-epoch", text, "blank", where);
+  if (text !== text.trim()) throw new InvalidTimeValueError("evidence-epoch", text, "surrounded by whitespace", where);
+  if (new TextEncoder().encode(text).length > MAX_EVIDENCE_EPOCH_BYTES) throw new InvalidTimeValueError("evidence-epoch", text, `longer than ${MAX_EVIDENCE_EPOCH_BYTES} bytes`, where);
+  return text as EvidenceEpoch;
 }
 
 /**

@@ -5,6 +5,7 @@ import type { EventNotifier } from "./classifier-lease-manager.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { ClassificationAttempt } from "./classification-attempts.js";
 import type { ProjectClassifications, RecordDecision, RecordFacts } from "./classification-ports.js";
+import { instantOf, type Instant } from "./time-values.js";
 
 /**
  * Project classifier (PL-004 Phase B; L2 Project / Classifier — write path).
@@ -193,11 +194,11 @@ export class ProjectClassifier {
       };
     }
 
-    let settleAttempt: { attemptId: string; at: string } | null = null;
+    let settleAttempt: { attemptId: string; at: Instant } | null = null;
     if (input.attemptId !== undefined) {
       const refusal = this.attemptBindingRefusal(input, facts.attempt);
       if (refusal) return { kind: "refuse", error: refusal };
-      settleAttempt = { attemptId: input.attemptId, at: this.now().toISOString() };
+      settleAttempt = { attemptId: input.attemptId, at: instantOf(this.now()) };
     }
 
     return {

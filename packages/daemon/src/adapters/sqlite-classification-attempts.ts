@@ -3,7 +3,7 @@ import type {
   BeginDecision, BeginFacts, BeginOutcome, ClassificationAttempts, ClassifierLeases, EligibleQuery, FinishDecision, FinishFacts, FinishOutcome,
 } from "../domain/classification-ports.js";
 import type { AttemptIdentity, AttemptStatus, ClassificationAttempt, EligiblePage } from "../domain/classification-attempts.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { mintEvidenceEpoch, storedTimeOf, type Instant } from "../domain/time-values.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the ClassificationAttempts port, the classification_attempts table. begin and finish are DECIDER methods: this
 // adapter opens the write transaction, reads every fact the decision needs inside it (the active lease through the lease port on the same connection, the
@@ -152,7 +152,7 @@ export class SqliteClassificationAttempts implements ClassificationAttempts {
    * Mark an attempt `written` (a classification was stored for it). NOT a domain port method: ProjectClassifications' adapter calls it inside its own
    * transaction on this same connection (build-arch rule 1: the owning adapter composes the other aggregate's persistence, whose SQL stays in its adapter).
    */
-  markWritten(attemptId: string, at: string): void {
+  markWritten(attemptId: string, at: Instant): void {
     this.db
       .prepare(`UPDATE classification_attempts SET status = 'written', retry_after = NULL, updated_at = ? WHERE attempt_id = ?`)
       .run(at, attemptId);
@@ -175,7 +175,7 @@ function toAttempt(row: AttemptRow): ClassificationAttempt {
     streamItemId: row.stream_item_id,
     classifierVersion: row.classifier_version,
     taxonomyVersion: row.taxonomy_version,
-    evidenceEpoch: row.evidence_epoch,
+    evidenceEpoch: mintEvidenceEpoch(row.evidence_epoch, "classification_attempts.evidence_epoch"),
     status: row.status as AttemptStatus,
     attemptCount: row.attempt_count,
     executionId: row.execution_id,

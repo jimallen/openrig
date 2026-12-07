@@ -1,5 +1,5 @@
 import { ulid } from "ulid";
-import type { StoredTime } from "./time-values.js";
+import { InvalidTimeValueError, instantOf, mintEvidenceEpoch, type EvidenceEpoch, type StoredTime } from "./time-values.js";
 import type { ClassifierLeaseManager } from "./classifier-lease-manager.js";
 import type { BeginDecision, BeginFacts, ClassificationAttempts, FinishDecision, FinishFacts } from "./classification-ports.js";
 
@@ -59,8 +59,11 @@ export interface AttemptIdentity {
   classifierVersion: string;
   taxonomyVersion: string;
   /** Owner-authorized retry epoch bound to changed evidence; "0" when unused. */
-  evidenceEpoch: string;
+  evidenceEpoch: EvidenceEpoch;
 }
+
+/** Unvalidated attempt identity accepted at domain service entry points before minting EvidenceEpoch. */
+export type AttemptIdentityInput = Omit<AttemptIdentity, "evidenceEpoch"> & { evidenceEpoch: string };
 
 export interface ClassificationAttempt extends AttemptIdentity {
   attemptId: string;
@@ -141,10 +144,11 @@ export class ClassificationAttemptLedger {
    * errors that are not yet due. An in-flight attempt older than the in-flight
    * timeout, or owned by a replaced lease, counts as an abandoned crash.
    */
-  begin(input: AttemptIdentity & { leaseId: string; classifierSession: string }): ClassificationAttempt {
-    requireIdentity(input);
+  begin(input: AttemptIdentityInput & { leaseId: string; classifierSession: string }): ClassificationAttempt {
+    const identity = requireIdentity(input);
     requireStringFields(input, ["leaseId", "classifierSession"]);
-    const outcome = this.attempts.begin(input, (facts) => this.decideBegin(input, facts));
+    const resolved = { ...input, ...identity };
+    const outcome = this.attempts.begin(identity, (facts) => this.decideBegin(resolved, facts));
     if (outcome.kind === "refused") throw outcome.error;
     if (outcome.kind === "exhausted") {
       throw new ClassificationAttemptError("attempt_exhausted", `retry budget of ${this.retryBudget} is spent`, {
@@ -181,7 +185,7 @@ export class ClassificationAttemptLedger {
       };
     }
 
-    const nowIso = this.now().toISOString();
+    const nowIso = instantOf(this.now());
     const existing = facts.existing;
     if (!existing) {
       return {
@@ -249,14 +253,14 @@ export class ClassificationAttemptLedger {
   /** Terminal abstention for this identity (below threshold / INDETERMINATE). */
   abstain(input: FinishInput): ClassificationAttempt {
     return this.finish(input, () => ({
-      kind: "set", status: "abstained", reason: input.reason, retryAfter: null, at: this.now().toISOString(),
+      kind: "set", status: "abstained", reason: input.reason, retryAfter: null, at: instantOf(this.now()),
     }));
   }
 
   /** Transient failure: schedule a bounded retry, or exhaust the budget. */
   fail(input: FinishInput): ClassificationAttempt {
     return this.finish(input, (attempt) => {
-      const at = this.now().toISOString();
+      const at = instantOf(this.now());
       if (attempt.attemptCount >= this.retryBudget) {
         return { kind: "set", status: "exhausted", reason: input.reason, retryAfter: null, at };
       }
@@ -278,14 +282,15 @@ export class ClassificationAttemptLedger {
     limit?: number;
     afterSortKey?: string;
   }): EligiblePage {
-    requireIdentity({ streamItemId: "-", ...opts });
+    const identity = requireIdentity({ streamItemId: "-", ...opts });
     const limit = Math.max(1, Math.min(opts.limit ?? MAX_ELIGIBLE_PAGE, MAX_ELIGIBLE_PAGE));
-    const nowIso = this.now().toISOString();
-    const inFlightCutoffIso = new Date(this.now().getTime() - this.inFlightTimeoutMs).toISOString();
+    const now = this.now();
+    const nowIso = instantOf(now);
+    const inFlightCutoffIso = instantOf(new Date(now.getTime() - this.inFlightTimeoutMs));
     const page = this.attempts.eligible({
       classifierVersion: opts.classifierVersion,
       taxonomyVersion: opts.taxonomyVersion,
-      evidenceEpoch: opts.evidenceEpoch,
+      evidenceEpoch: identity.evidenceEpoch,
       nowIso,
       inFlightCutoffIso,
       limit,
@@ -365,10 +370,23 @@ function requireStringFields(input: object, fields: readonly string[]): void {
   }
 }
 
-function requireIdentity(id: AttemptIdentity): void {
+function requireIdentity(id: AttemptIdentityInput): AttemptIdentity {
   for (const key of ["streamItemId", "classifierVersion", "taxonomyVersion", "evidenceEpoch"] as const) {
     if (typeof id[key] !== "string" || id[key].trim() === "") {
       throw new ClassificationAttemptError("invalid_attempt_identity", `${key} is required`, { field: key });
     }
+  }
+  try {
+    return {
+      streamItemId: id.streamItemId,
+      classifierVersion: id.classifierVersion,
+      taxonomyVersion: id.taxonomyVersion,
+      evidenceEpoch: mintEvidenceEpoch(id.evidenceEpoch, "AttemptIdentity.evidenceEpoch"),
+    };
+  } catch (err) {
+    if (err instanceof InvalidTimeValueError) {
+      throw new ClassificationAttemptError("invalid_attempt_identity", err.message, { field: "evidenceEpoch" });
+    }
+    throw err;
   }
 }

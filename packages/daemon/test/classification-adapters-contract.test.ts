@@ -16,14 +16,14 @@ import { SqliteClassifierOccupants } from "../src/adapters/sqlite-classifier-occ
 import type { BeginFacts, FinishFacts, NewClassificationAttempt, RecordFacts } from "../src/domain/classification-ports.js";
 import type { ProjectClassification } from "../src/domain/project-classifier.js";
 import type { RigEvent } from "../src/domain/types.js";
-import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
+import { mintEvidenceEpoch, parseInstant, storedTimeOf, type Instant } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-const AT = "2026-11-23T10:00:00.000Z";
-const ID = { streamItemId: "item-1", classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" };
+const AT = parseInstant("2026-11-23T10:00:00.000Z");
+const ID = { streamItemId: "item-1", classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: mintEvidenceEpoch("0") };
 
 const acquired = (leaseId: string, session: string): RigEvent => ({ type: "classifier.lease_acquired", leaseId, classifierSession: session, acquiredAt: AT, expiresAt: "2026-11-23T10:15:00.000Z" });
-const lease = (leaseId: string, session: string, acquiredAt = AT) => ({ leaseId, classifierSession: session, acquiredAt: parseInstant(acquiredAt), expiresAt: parseInstant("2026-11-23T10:15:00.000Z") });
+const lease = (leaseId: string, session: string, acquiredAt: Instant = AT) => ({ leaseId, classifierSession: session, acquiredAt, expiresAt: parseInstant("2026-11-23T10:15:00.000Z") });
 
 const classification = (over: Partial<ProjectClassification> = {}): ProjectClassification => ({
   projectId: "proj-1", streamItemId: "item-1", classificationType: "idea", classificationUrgency: null, classificationMaturity: null, classificationConfidence: null,
@@ -87,11 +87,11 @@ describe("classification adapters (real SQLite)", () => {
     });
 
     it("extend slides the heartbeat and expiry; list is newest-acquired first, filtered by session and limited", () => {
-      leases.issue(lease("L1", "a@rig", "2026-11-23T09:00:00.000Z"), acquired("L1", "a@rig"));
+      leases.issue(lease("L1", "a@rig", parseInstant("2026-11-23T09:00:00.000Z")), acquired("L1", "a@rig"));
       leases.expire("L1", []);
-      leases.issue(lease("L2", "b@rig", "2026-11-23T09:30:00.000Z"), acquired("L2", "b@rig"));
+      leases.issue(lease("L2", "b@rig", parseInstant("2026-11-23T09:30:00.000Z")), acquired("L2", "b@rig"));
       leases.expire("L2", []);
-      leases.issue(lease("L3", "a@rig", "2026-11-23T10:00:00.000Z"), acquired("L3", "a@rig"));
+      leases.issue(lease("L3", "a@rig", parseInstant("2026-11-23T10:00:00.000Z")), acquired("L3", "a@rig"));
       leases.extend("L3", "2026-11-23T10:05:00.000Z", "2026-11-23T10:20:00.000Z");
       expect(leases.findById("L3")).toMatchObject({ lastHeartbeat: "2026-11-23T10:05:00.000Z", expiresAt: storedTimeOf("2026-11-23T10:20:00.000Z") });
       expect(leases.list({ limit: 10 }).map((l) => l.leaseId)).toEqual(["L3", "L2", "L1"]);
@@ -126,7 +126,7 @@ describe("classification adapters (real SQLite)", () => {
       expect(first).toMatchObject({ kind: "started", attempt: { attemptId: "A1", status: "in_flight", attemptCount: 1, executionId: "E1", leaseId: "L1", retryAfter: null, reason: null, createdAt: storedTimeOf(AT), updatedAt: storedTimeOf(AT) } });
       const again = attempts.begin(ID, (facts) => {
         expect(facts.existing).toMatchObject({ attemptId: "A1", attemptCount: 1 });
-        return { kind: "reissue", attemptId: "A1", executionId: "E2", leaseId: "L2", classifierSession: "d@rig", at: "2026-11-23T10:30:00.000Z" };
+        return { kind: "reissue", attemptId: "A1", executionId: "E2", leaseId: "L2", classifierSession: "d@rig", at: parseInstant("2026-11-23T10:30:00.000Z") };
       });
       expect(again).toMatchObject({ kind: "started", attempt: { attemptCount: 2, executionId: "E2", leaseId: "L2", classifierSession: "d@rig", updatedAt: storedTimeOf("2026-11-23T10:30:00.000Z"), status: "in_flight" } });
     });
@@ -137,7 +137,7 @@ describe("classification adapters (real SQLite)", () => {
       beginInsert();
       beginInsert({ streamItemId: "item-2", attemptId: "A2", executionId: "E9" });
       attempts.finish("A1", () => ({ kind: "set", status: "error", reason: "kept", retryAfter: "2099-01-01T00:00:00.000Z", at: AT }));
-      expect(attempts.begin(ID, () => ({ kind: "exhaust", attemptId: "A1", at: "2026-11-23T11:00:00.000Z", reasonIfNone: "fallback" }))).toEqual({ kind: "exhausted", attemptId: "A1" });
+      expect(attempts.begin(ID, () => ({ kind: "exhaust", attemptId: "A1", at: parseInstant("2026-11-23T11:00:00.000Z"), reasonIfNone: "fallback" }))).toEqual({ kind: "exhausted", attemptId: "A1" });
       expect(attempts.getById("A1")).toMatchObject({ status: "exhausted", retryAfter: null, reason: "kept", updatedAt: storedTimeOf("2026-11-23T11:00:00.000Z") });
       attempts.begin({ ...ID, streamItemId: "item-2" }, () => ({ kind: "exhaust", attemptId: "A2", at: AT, reasonIfNone: "fallback" }));
       expect(attempts.getById("A2")).toMatchObject({ status: "exhausted", reason: "fallback" });
@@ -152,15 +152,15 @@ describe("classification adapters (real SQLite)", () => {
       expect(refused.kind).toBe("refused");
       expect(seen).toMatchObject({ activeLease: { leaseId: "L1" }, attempt: { attemptId: "A1", status: "in_flight" } });
       expect(attempts.getById("A1")?.status).toBe("in_flight");
-      const done = attempts.finish("A1", () => ({ kind: "set", status: "abstained", reason: "below threshold", retryAfter: null, at: "2026-11-23T10:45:00.000Z" }));
+      const done = attempts.finish("A1", () => ({ kind: "set", status: "abstained", reason: "below threshold", retryAfter: null, at: parseInstant("2026-11-23T10:45:00.000Z") }));
       expect(done).toMatchObject({ kind: "finished", attempt: { status: "abstained", reason: "below threshold", retryAfter: null, updatedAt: storedTimeOf("2026-11-23T10:45:00.000Z") } });
       attempts.finish("missing", (facts) => { expect(facts.attempt).toBeNull(); return { kind: "refuse", error: new Error("x") }; });
     });
 
     it("eligible: stream order, excluding classified, archived, fresh in-flight and not-yet-due errors; paged within one pass; an unknown cursor is reported", () => {
       for (const [id, at] of [["i1", "2026-11-23T08:00:00.000Z"], ["i2", "2026-11-23T08:01:00.000Z"], ["i3", "2026-11-23T08:02:00.000Z"], ["i4", "2026-11-23T08:03:00.000Z"], ["i5", "2026-11-23T08:04:00.000Z"], ["i6", "2026-11-23T08:05:00.000Z"]] as const) seedItem(id, at);
-      const q = { classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0", nowIso: "2026-11-23T12:00:00.000Z", inFlightCutoffIso: "2026-11-23T11:45:00.000Z", limit: 10 };
-      const attemptFor = (item: string, n: number) => attempts.begin({ ...ID, streamItemId: item }, () => ({ kind: "insert", attempt: { attemptId: `A${n}`, ...ID, streamItemId: item, executionId: `E${n}`, leaseId: "L1", classifierSession: "c@rig", at: n === 4 ? "2026-11-23T11:00:00.000Z" : "2026-11-23T11:55:00.000Z" } }));
+      const q = { classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: mintEvidenceEpoch("0"), nowIso: parseInstant("2026-11-23T12:00:00.000Z"), inFlightCutoffIso: parseInstant("2026-11-23T11:45:00.000Z"), limit: 10 };
+      const attemptFor = (item: string, n: number) => attempts.begin({ ...ID, streamItemId: item }, () => ({ kind: "insert", attempt: { attemptId: `A${n}`, ...ID, streamItemId: item, executionId: `E${n}`, leaseId: "L1", classifierSession: "c@rig", at: parseInstant(n === 4 ? "2026-11-23T11:00:00.000Z" : "2026-11-23T11:55:00.000Z") } }));
       attemptFor("i2", 2);                                   // in flight, fresh: not eligible
       attemptFor("i3", 3);                                   // error, not due: not eligible
       attempts.finish("A3", () => ({ kind: "set", status: "error", reason: "r", retryAfter: "2026-11-23T13:00:00.000Z", at: AT }));
@@ -180,7 +180,7 @@ describe("classification adapters (real SQLite)", () => {
         expect("kind" in next ? [] : next.items.map((i) => i.streamItemId)).toEqual(["i5"]);
       }
       expect(attempts.eligible({ ...q, afterSortKey: "no-such-key" })).toEqual({ kind: "unknown_cursor" });
-      const otherEpoch = attempts.eligible({ ...q, evidenceEpoch: "1" });
+      const otherEpoch = attempts.eligible({ ...q, evidenceEpoch: mintEvidenceEpoch("1") });
       expect("kind" in otherEpoch ? [] : otherEpoch.items.map((i) => i.streamItemId)).toContain("i2");
     });
   });
@@ -211,7 +211,7 @@ describe("classification adapters (real SQLite)", () => {
       seedItem("item-1");
       beginInsert();
       const row = classification({ needsHuman: true, area: "a1", scopeRef: "s1", candidateSetVersion: "cs1", identityProvenance: "transport:v1" });
-      const out = classifications.record({ streamItemId: "item-1", attemptId: "A1" }, () => ({ kind: "insert", classification: row, settleAttempt: { attemptId: "A1", at: "2026-11-23T10:50:00.000Z" }, event: projectEvent("proj-1", "item-1") }));
+      const out = classifications.record({ streamItemId: "item-1", attemptId: "A1" }, () => ({ kind: "insert", classification: row, settleAttempt: { attemptId: "A1", at: parseInstant("2026-11-23T10:50:00.000Z") }, event: projectEvent("proj-1", "item-1") }));
       expect(out).toMatchObject({ kind: "recorded", classification: row, event: { type: "project.classified" } });
       expect(attempts.getById("A1")).toMatchObject({ status: "written", retryAfter: null, updatedAt: storedTimeOf("2026-11-23T10:50:00.000Z") });
       expect(eventTypes()).toContain("project.classified");

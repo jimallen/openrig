@@ -1,5 +1,5 @@
 import type { PersistedEvent, RigEvent } from "./types.js";
-import type { Instant } from "./time-values.js";
+import type { EvidenceEpoch, Instant } from "./time-values.js";
 import type { ClassifierLease } from "./classifier-lease-manager.js";
 import type { AttemptIdentity, ClassificationAttempt, EligiblePage } from "./classification-attempts.js";
 import type { ClassifierOccupant } from "./classification-sources.js";
@@ -46,7 +46,7 @@ export interface NewClassificationAttempt extends AttemptIdentity {
   executionId: string;
   leaseId: string;
   classifierSession: string;
-  at: string;
+  at: Instant;
 }
 
 /** Everything `begin` decides over, read inside the write transaction. */
@@ -62,9 +62,9 @@ export type BeginDecision =
   | { kind: "refuse"; error: Error }
   | { kind: "insert"; attempt: NewClassificationAttempt }
   /** A new execution of the existing attempt under this lease: count + 1, a new execution id, retry cleared. */
-  | { kind: "reissue"; attemptId: string; executionId: string; leaseId: string; classifierSession: string; at: string }
+  | { kind: "reissue"; attemptId: string; executionId: string; leaseId: string; classifierSession: string; at: Instant }
   /** The retry budget is spent: terminal, committed, refused by the domain after the commit. */
-  | { kind: "exhaust"; attemptId: string; at: string; reasonIfNone: string };
+  | { kind: "exhaust"; attemptId: string; at: Instant; reasonIfNone: string };
 
 export type BeginOutcome =
   | { kind: "refused"; error: Error }
@@ -79,7 +79,7 @@ export interface FinishFacts {
 export type FinishDecision =
   | { kind: "refuse"; error: Error }
   /** abstained / exhausted end the identity (no retry); error schedules `retryAfter`. */
-  | { kind: "set"; status: "abstained" | "exhausted" | "error"; reason: string; retryAfter: string | null; at: string };
+  | { kind: "set"; status: "abstained" | "exhausted" | "error"; reason: string; retryAfter: string | null; at: Instant };
 
 export type FinishOutcome =
   | { kind: "refused"; error: Error }
@@ -89,9 +89,9 @@ export type FinishOutcome =
 export interface EligibleQuery {
   classifierVersion: string;
   taxonomyVersion: string;
-  evidenceEpoch: string;
-  nowIso: string;
-  inFlightCutoffIso: string;
+  evidenceEpoch: EvidenceEpoch;
+  nowIso: Instant;
+  inFlightCutoffIso: Instant;
   limit: number;
   afterSortKey?: string;
 }
@@ -124,7 +124,7 @@ export type RecordDecision =
       kind: "insert";
       classification: ProjectClassification;
       /** The attempt to mark `written` in the same transaction, when the result is ledger-bound. */
-      settleAttempt: { attemptId: string; at: string } | null;
+      settleAttempt: { attemptId: string; at: Instant } | null;
       event: RigEvent;
     };
 
