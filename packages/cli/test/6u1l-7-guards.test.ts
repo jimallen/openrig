@@ -212,34 +212,47 @@ describe("workspaces-6u1l.7: seat.ts runtime response guards", () => {
     expect(res.stderr.join("\n")).toMatch(/unexpected|invalid/i);
   });
 
-  it("refuses malformed seat queued 200 payload instead of printing undefined", async () => {
-    const empty = await runSeat(["queued", "dev@r1"], {});
-    expect(empty.exitCode).toBe(2);
-    expect(empty.stdout).toEqual([]);
-    expect(empty.stderr.join("\n")).toMatch(/unexpected|invalid/i);
-
-    const badItems = await runSeat(["queued", "dev@r1"], {
-      seat: "dev@r1",
-      knownSeat: true,
-      total: 1,
-      items: [{ id: 123 }],
-    });
-    expect(badItems.exitCode).toBe(2);
-    expect(badItems.stdout).toEqual([]);
+  it("refuses malformed seat queued 200 payload instead of printing undefined (N1 + empty + null fields)", async () => {
+    for (const badBody of [
+      "not-a-record",
+      {},
+      { seat: null, knownSeat: true, total: 0, items: [] },
+      { seat: "dev@r1", knownSeat: true, total: 0, items: null },
+      { seat: "dev@r1", knownSeat: true, total: 1, items: [{ id: 123 }] },
+    ]) {
+      const res = await runSeat(["queued", "dev@r1"], badBody);
+      expect(res.exitCode).toBe(2);
+      expect(res.stdout).toEqual([]);
+      expect(res.stderr).toEqual(["Unexpected seat queued response from daemon."]);
+    }
   });
 
-  it("refuses malformed seat unrepresented 200 payload instead of throwing", async () => {
-    const res = await runSeat(["unrepresented"], { seats: [{ rigName: 42 }] });
-    expect(res.exitCode).toBe(2);
-    expect(res.stdout).toEqual([]);
-    expect(res.stderr.join("\n")).toMatch(/unexpected|invalid/i);
+  it("refuses malformed seat unrepresented 200 payload instead of throwing (N2 + string + empty + null seats)", async () => {
+    for (const badBody of [
+      "not-a-record",
+      {},
+      { seats: null },
+      { seats: [{ rigName: 42 }] },
+    ]) {
+      const res = await runSeat(["unrepresented"], badBody);
+      expect(res.exitCode).toBe(2);
+      expect(res.stdout).toEqual([]);
+      expect(res.stderr).toEqual(["Unexpected seat representation response from daemon."]);
+    }
   });
 
-  it("refuses malformed seat unplaced 200 payload instead of throwing", async () => {
-    const res = await runSeat(["unplaced"], { seats: [{ rigName: "r1", logicalId: "a.b", sessionName: "a@r1", state: "bogus" }] });
-    expect(res.exitCode).toBe(2);
-    expect(res.stdout).toEqual([]);
-    expect(res.stderr.join("\n")).toMatch(/unexpected|invalid/i);
+  it("refuses malformed seat unplaced 200 payload instead of throwing (N3 + string + empty + null seats)", async () => {
+    for (const badBody of [
+      "not-a-record",
+      {},
+      { seats: null },
+      { seats: [{ rigName: "r1", logicalId: "a.b", sessionName: "a@r1", state: "bogus" }] },
+    ]) {
+      const res = await runSeat(["unplaced"], badBody);
+      expect(res.exitCode).toBe(2);
+      expect(res.stdout).toEqual([]);
+      expect(res.stderr).toEqual(["Unexpected seat placement response from daemon."]);
+    }
   });
 });
 
@@ -375,7 +388,7 @@ describe("workspaces-6u1l.7: ps.ts G1, G5, element narrowing, and rigName ?? nam
     }
   });
 
-  it("restores ps -A --nodes --rig fallback to row.name when rigName and parent rig name are absent", async () => {
+  it("N7 pin: ps -A --nodes --rig uses rigName ?? name (empty string rigName does not fall back to row.name, matching base)", async () => {
     const cap = captureConsole();
     const deps: PsDeps = {
       lifecycleDeps: runningLifecycleDeps(),
@@ -427,7 +440,7 @@ describe("workspaces-6u1l.7: ps.ts G1, G5, element narrowing, and rigName ?? nam
       expect(process.exitCode).toBeUndefined();
       const parsed: unknown = JSON.parse(cap.stdout.join("\n"));
       expect(parsed).toMatchObject({
-        items: [{ rigId: "r1", name: "alpha", logicalId: "dev.impl", hostId: "h1" }],
+        items: [],
       });
     } finally {
       cap.restore();
@@ -493,6 +506,26 @@ describe("workspaces-6u1l.7: start.ts G4 plan-preview guard", () => {
     expect(parsed).toMatchObject({
       status: "started_with_errors",
       candidates: [],
+    });
+  });
+
+  it("G4c pin: rejects HTTP 200 plan preview when snapshot.createdAt is missing or non-string", async () => {
+    const res = await runStartWithPlanResponse({
+      status: "plan",
+      mode: "restore",
+      rigId: "r1",
+      rigName: "alpha",
+      snapshot: { id: "snap-1", kind: "manual", createdAt: 12345 },
+      wouldCaptureCurrentState: false,
+      nodes: [],
+      mutated: false,
+    });
+    expect(res.exitCode).toBe(1);
+    const parsed: unknown = JSON.parse(res.stdout.join("\n"));
+    expect(parsed).toMatchObject({
+      status: "started_with_errors",
+      candidates: [],
+      previewErrors: [{ rigId: "r1", rigName: "alpha" }],
     });
   });
 });

@@ -1800,7 +1800,7 @@ async function runFanOutPs(
       if (opts.rig) {
         narrowed = narrowed.filter((e) => {
           const rowName = Object.entries(e).find(([k]) => k === "name")?.[1];
-          return (e.rigName || (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
+          return (e.rigName ?? (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
         });
       }
       if (opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);
