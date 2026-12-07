@@ -307,7 +307,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
       actorSession: r.actor_session, transitionNote: r.transition_note, destinationSession: r.destination_session, sourceSession: r.source_session }));
   }
 
-  hasLegacyClosureOverdue(qitemId: QitemId, since: string): boolean {
+  hasLegacyClosureOverdue(qitemId: QitemId, since: Instant): boolean {
     return this.db.prepare(`SELECT 1 FROM events WHERE type = 'qitem.closure_overdue'
       AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.qitemId') = ? ELSE instr(payload, ?) > 0 END
       AND julianday(created_at) >= julianday(?) LIMIT 1`).get(qitemId, qitemId, since) !== undefined;
@@ -499,13 +499,13 @@ export class SqliteQueueTransitions implements QueueTransitions {
   // is the newest isMeaningfulStep, lastReturnToPendingOf the newest isReturnToPending (the creation row, whose previous_state is
   // NULL, is matched and then refused). queue-transition-rules-parity.test.ts binds each query to its rule. The bookkeeping actors
   // stay the domain's one list, bound as parameters (workspaces-yill).
-  lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null {
+  lastMeaningfulOf(qitemId: QitemId): { id: number; at: StoredTime } | null {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'queue_transitions'").get()) return null;
     const row = this.db.prepare(`SELECT t.transition_id, t.ts FROM (
         SELECT *, LAG(state) OVER (ORDER BY transition_id) AS previous_state FROM queue_transitions WHERE qitem_id = ?
       ) t WHERE (t.actor_session NOT IN (${BOOKKEEPING_ACTORS.map(() => "?").join(", ")}) OR t.state IS NOT t.previous_state)
       ORDER BY t.transition_id DESC LIMIT 1`).get(qitemId, ...BOOKKEEPING_ACTORS) as { transition_id: number; ts: string } | undefined;
-    return row ? { id: row.transition_id, at: row.ts } : null;
+    return row ? { id: row.transition_id, at: storedTimeOf(row.ts) } : null;
   }
 
   lastReturnToPendingOf(qitemId: QitemId): StoredTime | null {
@@ -521,11 +521,9 @@ export class SqliteQueueTransitions implements QueueTransitions {
   // workspaces-8vpk S6: "after the claim" compares the Instants of the stored times, read through the one mint, never their text (a
   // SQLite-text time sorts before every ISO time on its day). A time the mint cannot read cannot prove motion after the claim: it is not
   // counted, and a claim it cannot read has no motion after it.
-  motionAfterClaim(qitemId: QitemId, claimedAt: string): number {
+  motionAfterClaim(qitemId: QitemId, claimedAt: Instant): number {
     if (!this.logStored()) return 0;
-    const claim = storedTimeOf(claimedAt).at;
-    if (claim === null) return 0;
-    const claimMs = Date.parse(claim);
+    const claimMs = Date.parse(claimedAt);
     const rows = this.db.prepare(
       "SELECT ts FROM queue_transitions WHERE qitem_id = ? AND transition_note IS NOT 'claimed'",
     ).all(qitemId) as Array<{ ts: string }>;

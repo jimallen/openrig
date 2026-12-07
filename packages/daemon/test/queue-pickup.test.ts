@@ -20,6 +20,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import type { StoredTime } from "../src/domain/time-values.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
@@ -278,7 +279,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     let calls = 0;
     class FailingTransitions extends SqliteQueueTransitions {
       override motionAfterClaim(): number { calls++; throw new Error("log unreadable"); }
-      override lastMeaningfulOf(): { id: number; at: string } | null { calls++; throw new Error("log unreadable"); }
+      override lastMeaningfulOf(): { id: number; at: StoredTime } | null { calls++; throw new Error("log unreadable"); }
     }
     const failing = new FailingTransitions(db);
     const projector = composeViewProjector(db, failing, sqliteQueuePorts(db).items, { settings: openSettingsStore() });

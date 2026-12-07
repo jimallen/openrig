@@ -1,4 +1,5 @@
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 // S27 (OPR.0.5.6.27) — execution-view proof fixtures, RED-first.
@@ -1230,7 +1231,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     let calls = 0;
     class FailingTransitions extends SqliteQueueTransitions {
       override motionAfterClaim(): number { calls++; throw new Error("log unreadable"); }
-      override lastMeaningfulOf(): { id: number; at: string } | null { calls++; throw new Error("log unreadable"); }
+      override lastMeaningfulOf(): { id: number; at: StoredTime } | null { calls++; throw new Error("log unreadable"); }
     }
     const failing = new FailingTransitions(db);
     projector.setExecutionDeps({
@@ -1250,7 +1251,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const pickupOfLane31 = async (meaningfulAt: string | null): Promise<{ lane: unknown; park: unknown }> => {
       class Scripted extends SqliteQueueTransitions {
         override motionAfterClaim(): number { return 0; } // no counted motion: only lastMeaningfulOf can keep the row working
-        override lastMeaningfulOf(): { id: number; at: string } | null { return meaningfulAt === null ? null : { id: 1, at: meaningfulAt }; }
+        override lastMeaningfulOf(): { id: number; at: StoredTime } | null { return meaningfulAt === null ? null : { id: 1, at: storedTimeOf(meaningfulAt) }; }
       }
       projector.setExecutionDeps({
         repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: new Scripted(db), workflowInstances: new SqliteWorkflowInstances(db),

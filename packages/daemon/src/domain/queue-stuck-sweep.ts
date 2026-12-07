@@ -397,7 +397,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         row,
         route: row.destinationSession,
         ageMinutes: minutesSince(row.closureRequiredAt ?? row.claimedAt, now),
-        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.closureRequiredAt, row.claimedAt),
+        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at.text, row.closureRequiredAt, row.claimedAt),
         why: "claimed and past closure_required_at with no closure",
       });
       try {
@@ -422,7 +422,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         ageMinutes: minutesSince(row.claimedAt, now),
         // Keep this null arm for the 0.5.7 mechanized-pull turn-end hook that knows the in-flight row;
         // it is the first honest row-scoped writer, and wiring reopens only in that slice.
-        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at, row.lastHeartbeat, row.claimedAt),
+        evidenceMs: latestStoredMs(deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId)?.at.text, row.lastHeartbeat, row.claimedAt),
         why: stalled.evidence,
       });
     }
@@ -440,7 +440,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       const response = deps.queueRepo.transitionLog.lastMeaningfulOf(row.qitemId);
       // workspaces-hxz2 S22: the response is a stored transition time, read through the mint. A response the mint cannot read is never
       // "after" the notice, so it does not consume it; the finding still surfaces.
-      const responseMs = response ? storedInstantMs(response.at) : null;
+      const responseMs = response ? storedInstantMs(response.at.text) : null;
       if (responseMs !== null && responseMs > Date.parse(notice.at)) continue;
       const ownerActivity = deps.queueRepo.ownerActivity(row.destinationSession);
       if (ownerActivity?.activity === "working" && !ownerActivity.needsInput.count && notice.deliveryStatus === "ok") continue;

@@ -750,13 +750,16 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     if (transitionsUnreadable !== null) return empty;
     try { return read(); } catch { transitionsUnreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
   };
-  const candidateRows: QueueRowLite[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => ({
-    qitem_id: row.qitemId, source_session: row.sourceSession, destination_session: row.destinationSession, state: row.state,
-    tags: row.tags, body: row.body, summary: row.summary, claimed_at: row.claimedAt?.text ?? null,
-    last_heartbeat: row.lastHeartbeat?.text ?? null, blocked_on: row.blockedOn, ts_created: row.tsCreated.text, ts_updated: row.tsUpdated.text,
-    post_claim_motion: row.claimedAt?.text ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, row.claimedAt!.text)) : 0,
-  }));
-  const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at);
+  const candidateRows: QueueRowLite[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => {
+    const claimedAtInstant = row.claimedAt?.at ?? null;
+    return {
+      qitem_id: row.qitemId, source_session: row.sourceSession, destination_session: row.destinationSession, state: row.state,
+      tags: row.tags, body: row.body, summary: row.summary, claimed_at: row.claimedAt?.text ?? null,
+      last_heartbeat: row.lastHeartbeat?.text ?? null, blocked_on: row.blockedOn, ts_created: row.tsCreated.text, ts_updated: row.tsUpdated.text,
+      post_claim_motion: claimedAtInstant ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, claimedAtInstant)) : 0,
+    };
+  });
+  const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at.text);
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
 

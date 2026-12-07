@@ -3561,7 +3561,8 @@ export class QueueRepository {
     } else {
       // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
       if (!this.isConnectionSharedBy(this.transitionLog)) throw new Error("legacy closure overdue history must use the same database connection");
-      if (this.transitionLog.hasLegacyClosureOverdue(qitemId, claimSince)) return null;
+      const sinceInstant = storedInstantOf(claimSince);
+      if (sinceInstant !== null && this.transitionLog.hasLegacyClosureOverdue(qitemId, sinceInstant)) return null;
     }
     const txn = this.transaction(() => {
       if (this.hasQueueTransitionsTable) {
@@ -3971,7 +3972,7 @@ export class QueueRepository {
     const activity = this.ownerActivity(row.destinationSession);
     const pickup = derivePickup({
       state: row.state,
-      lastMeaningfulAt: meaningful?.at,
+      lastMeaningfulAt: meaningful?.at.text,
       activity: activity?.activity,
       needsInput: activity?.needsInput.count,
       claimedAt: row.claimedAt?.at ?? null,

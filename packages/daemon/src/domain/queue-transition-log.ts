@@ -330,7 +330,7 @@ export interface QueueTransitions {
    * The newest change of a qitem that is progress rather than bookkeeping (a state change, or any actor but the daemon's own), or null when it has none
    * or the log does not exist. A log that exists but cannot be read throws, so a reader can name the failure (workspaces-b5qy).
    */
-  lastMeaningfulOf(qitemId: QitemId): { id: number; at: string } | null;
+  lastMeaningfulOf(qitemId: QitemId): { id: number; at: StoredTime } | null;
   /**
    * When a qitem last came back to pending from another state (its newest transition to pending whose previous logged state is not
    * pending), as the store holds that time; null when it never left pending since it was created (the first transition is the creation),
@@ -339,7 +339,7 @@ export interface QueueTransitions {
    */
   lastReturnToPendingOf(qitemId: QitemId): StoredTime | null;
   /** How many transitions a qitem logged after `claimedAt`, not counting the claim itself, compared as Instants (a transition whose time cannot be read is not counted); 0 when the log does not exist. A log that cannot be read throws. */
-  motionAfterClaim(qitemId: QitemId, claimedAt: string): number;
+  motionAfterClaim(qitemId: QitemId, claimedAt: Instant): number;
   /** Every transition of the named qitems in time then id order (a slice's story); empty when the log does not exist. A log that cannot be read throws. */
   listForStory(qitemIds: readonly QitemId[]): StoryTransition[];
   /** The oldest live-log transition of a qitem (lowest transition id), or null when it has none. */
@@ -347,7 +347,7 @@ export interface QueueTransitions {
   latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null;
   hasOwnerNotificationReceipt(qitemId: QitemId, notificationKey: string): boolean;
   /** Whether the legacy event history already recorded this item as overdue since the claim. */
-  hasLegacyClosureOverdue(qitemId: QitemId, since: string): boolean;
+  hasLegacyClosureOverdue(qitemId: QitemId, since: Instant): boolean;
   /** The one connection every call runs on is `handle` (the transitional same-connection guard; deleted at U12d). */
   sharesConnectionWith(handle: unknown): boolean;
 }

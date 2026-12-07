@@ -7,7 +7,7 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import type { QueueItems } from "./queue-items.js";
-import { storedInstantOf, type Instant, type StoredTime } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
@@ -124,14 +124,14 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
   const view: WaitingView = {
     obligation: id, owner: row.destinationSession, state: row.state, actionableSince: actionable?.text ?? null,
     blocker: row.blockedOn ? { ref: row.blockedOn, owner: blocker?.destinationSession ?? null, state: blocker?.state ?? null } : null,
-    lastMeaningfulChange: meaningful,
+    lastMeaningfulChange: meaningful ? { id: meaningful.id, at: meaningful.at.text } : null,
     liveness: { subject, activity: observed?.activity ?? "unknown", needsInput: observed?.needsInput ?? { count: 0, reason: null }, confidence: observed && observed.activity !== "unknown" ? "oracle" : "unknown" },
     nextBackstop: { owner: row.destinationSession, mechanism: "queue-stuck-sweep", dueAt: row.closureRequiredAt?.text ?? null, intervalSeconds: sweepInterval },
     deadlineAt: row.closureRequiredAt?.text ?? null,
   };
   if (row.state === "pending" || row.state === "in-progress") {
     // The grace starts at the Instant of the stored time (workspaces-j4r2): SQLite's UTC text is read as UTC, never as local time.
-    const base = row.state === "pending" ? actionable?.at ?? null : meaningful ? storedInstantOf(meaningful.at) : null;
+    const base = row.state === "pending" ? actionable?.at ?? null : meaningful?.at.at ?? null;
     const delay = row.state === "pending" ? unclaimedSeconds(settings) : resolvePickupThresholdMinutes(settings) * 60;
     view.nextBackstop.owner = recoveryOwner ?? row.destinationSession;
     view.nextBackstop.dueAt = dueAfter(base, delay);

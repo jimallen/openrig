@@ -169,7 +169,9 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note IS 'claimed'").run(claimedAt, row.qitemId);
       const others = db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND transition_note IS NOT 'claimed'").run(motionTs, row.qitemId);
       expect(others.changes).toBe(1);
-      return sqliteQueuePorts(db).transitions.motionAfterClaim(row.qitemId, claimedAt);
+      const ports = sqliteQueuePorts(db);
+      const claimedInstant = ports.items.pickupQueueItemsForView({ includeFixtures: true, limit: 10 }).find((r) => r.qitemId === row.qitemId)?.claimedAt.at ?? null;
+      return claimedInstant === null ? 0 : ports.transitions.motionAfterClaim(row.qitemId, claimedInstant);
     }
 
     it("S6: a transition half an hour after the claim, stored as SQLite text, is motion after it", async () => {

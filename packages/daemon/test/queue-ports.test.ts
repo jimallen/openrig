@@ -17,7 +17,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { projectRecentTransitions, storedTransitionInstant, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
 import { projectParkWakeStatus, timerExpiresAt, type ParkWakeFacts } from "../src/domain/queue-wake-repository.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
@@ -807,7 +807,7 @@ describe("Q2c-1: the transition-log readers answer through QueueTransitions, not
 // table answers empty (an ordinary empty); a table that exists but cannot be read throws, so the caller can name the failure.
 describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
   const Q2 = mintQitemId("qi-ports-2");
-  const EPOCH = "1970-01-01T00:00:00.000Z";
+  const EPOCH = parseInstant("1970-01-01T00:00:00.000Z");
 
   it("lastMeaningfulOf is the newest change a person or a state change made, not daemon bookkeeping in the same state", () => {
     const db = database();
@@ -816,7 +816,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
     const moved = log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a" });
     log.append({ qitemId: Q, state: "in-progress", actorSession: "watchdog@system", transitionNote: "tick" });
-    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: moved.tsText });
+    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: storedTimeOf(moved.tsText) });
   });
 
   // workspaces-yill: a fired wake receipt is known by its reserved actor, not by a join through queue_transition_wakes, so the read holds with that table broken.
@@ -828,7 +828,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     log.append({ qitemId: Q, state: "pending", actorSession: "a@rig-a" });
     const moved = log.append({ qitemId: Q, state: "blocked", actorSession: "owner@rig-a" });
     log.append({ qitemId: Q, state: "blocked", actorSession: "queue@system", transitionNote: "blocker qi-x wake attempted; delivery=delivered" });
-    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: moved.tsText });
+    expect(log.lastMeaningfulOf(Q)).toEqual({ id: moved.transitionId, at: storedTimeOf(moved.tsText) });
   });
 
   it("motionAfterClaim counts the transitions after the claim, never the claim note itself", () => {
@@ -839,10 +839,10 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
     log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "progress" });
     log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "more" });
     expect(log.motionAfterClaim(Q, EPOCH)).toBe(2);
-    expect(log.motionAfterClaim(Q, "2999-01-01T00:00:00.000Z")).toBe(0);
+    expect(log.motionAfterClaim(Q, parseInstant("2999-01-01T00:00:00.000Z"))).toBe(0);
     expect(log.motionAfterClaim(Q2, EPOCH)).toBe(0);
     const later = log.append({ qitemId: Q, state: "in-progress", actorSession: "owner@rig-a", transitionNote: "after" });
-    expect(log.motionAfterClaim(Q, later.tsText), "a transition AT the claim time is not after it").toBe(0);
+    expect(log.motionAfterClaim(Q, parseInstant(later.tsText)), "a transition AT the claim time is not after it").toBe(0);
   });
 
   it("listForStory is every named qitem's transitions in time then id order, with the note and the closure reason", () => {

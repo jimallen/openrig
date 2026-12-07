@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readWaitingView, type WaitingSources, type WaitTimerJob } from "../src/domain/queue-waiting.js";
 import type { WaitingItem } from "../src/domain/queue-items.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
-import { parseInstant, type StoredTime } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 
 const ID = qitemId("qitem-20261126-aaaa");
@@ -23,7 +23,7 @@ function job(over: Partial<WaitTimerJob> = {}): WaitTimerJob {
 
 interface Fakes {
   items?: WaitingItem[];
-  meaningful?: Record<string, { id: number; at: string }>;
+  meaningful?: Record<string, { id: number; at: StoredTime }>;
   returnedToPending?: Record<string, StoredTime>;
   armed?: Record<string, string[]>;
   jobs?: WaitTimerJob[];
@@ -69,7 +69,7 @@ describe("workspaces-m0u9: readWaitingView reads the queue's ports, not a databa
   it("a blocked item's last meaningful change is its blocker's, and the blocker's owner and state are shown", () => {
     const view = readWaitingView(sources({
       items: [item({ state: "blocked", blockedOn: BLOCKER }), item({ qitemId: BLOCKER, destinationSession: "qa@rig", state: "in-progress" })],
-      meaningful: { [ID]: { id: 1, at: "2026-11-26T01:00:00.000Z" }, [BLOCKER]: { id: 7, at: "2026-11-26T04:00:00.000Z" } },
+      meaningful: { [ID]: { id: 1, at: storedTimeOf("2026-11-26T01:00:00.000Z") }, [BLOCKER]: { id: 7, at: storedTimeOf("2026-11-26T04:00:00.000Z") } },
     }), ID, undefined, DEFAULT_SETTINGS);
     expect(view?.lastMeaningfulChange).toEqual({ id: 7, at: "2026-11-26T04:00:00.000Z" });
     expect(view?.blocker).toEqual({ ref: BLOCKER, owner: "qa@rig", state: "in-progress" });
