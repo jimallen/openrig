@@ -69,7 +69,7 @@ describe("bootstrap error statuses cannot certify readiness", () => {
     process.exitCode = undefined;
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     await new Command().addCommand(bootstrapCommand(deps)).parseAsync(["node", "rig", "bootstrap", "/missing/spec.yaml", "--json", ...(plan ? ["--plan"] : [])]);
-    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(body);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({ ...body, ok: false });
     expect(process.exitCode).toBe(2);
   });
   it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {

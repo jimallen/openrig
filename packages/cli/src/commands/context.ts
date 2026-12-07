@@ -29,7 +29,7 @@ import { assertSafeInstallRef, assertTreeHasNoSymlinks, assertDestinationNamespa
 import { addGitContext, inspectGitContext, updateGitContext } from "../lib/context-git.js";
 import { ConfigStore } from "../config-store.js";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
@@ -214,6 +214,43 @@ async function installPackFromUrl(
   }
 }
 
+class GuidedDaemonRefusalError extends Error {
+  constructor(readonly response: { status: number; data: unknown }) {
+    const hint = refusalHintLine(response.data);
+    const msg = formatHumanRefusal(response.data, response.status);
+    super(hint ? `${msg}\n${hint}` : msg);
+    this.name = "GuidedDaemonRefusalError";
+  }
+}
+
+function throwIfGuidedRefusal(response: { status: number; data: unknown }): void {
+  if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+    throw new GuidedDaemonRefusalError(response);
+  }
+}
+
+function handleContextGuidedError(err: unknown, json?: boolean): boolean {
+  if (reportGuidedHealthRefusalError(err, json)) return true;
+  if (err instanceof GuidedDaemonRefusalError) {
+    if (json && printJsonRefusal(err.response.data)) {
+      const code = daemonResponseExitCode(err.response);
+      process.exitCode = code === 0 ? 1 : code;
+      return true;
+    }
+    console.error(err.message);
+    const code = daemonResponseExitCode(err.response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  return false;
+}
+
+function handleContextError(err: unknown, json?: boolean): void {
+  if (handleContextGuidedError(err, json)) return;
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exitCode = 1;
+}
+
 async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<ContextPackEntryWire> {
   if (nameOrRef.startsWith("context-pack:")) {
     throw new Error(
@@ -225,20 +262,14 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
     const res = await client.get<ContextPackEntryWire & { error?: string; message?: string }>(
       `/api/context-packs/library/by-ref?ref=${encodeURIComponent(nameOrRef)}`,
     );
-    if (isGuidedRedirect(res)) {
-      const hint = refusalHintLine(res.data);
-      throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
-    }
+    throwIfGuidedRefusal(res);
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Context pack '${nameOrRef}' not found in library. Run 'rig context list' to see what's available.`);
     if (res.status === 400) throw new Error(res.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
     throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library/by-ref`);
   }
   const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
-  if (isGuidedRedirect(res)) {
-    const hint = refusalHintLine(res.data);
-    throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
-  }
+  throwIfGuidedRefusal(res);
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/context-packs/library`);
   const entries = res.data ?? [];
   const exactRef = entries.find((entry) => entry.relativePath === nameOrRef);
@@ -532,6 +563,7 @@ Examples:
           outRef: opts.out,
           sources: opts.from.map((path) => ({ path: resolve(path), label: path })),
         });
+        throwIfGuidedRefusal(res);
         if (res.status !== 201) {
           throw new Error(res.data.message ?? res.data.error ?? `Daemon returned HTTP ${res.status}`);
         }
@@ -540,8 +572,7 @@ Examples:
           `(${res.data.bytes ?? 0} bytes, ~${res.data.estimatedTokens ?? 0} tokens).`,
         );
       } catch (err) {
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, false);
       }
     });
 
@@ -552,7 +583,7 @@ Examples:
       try {
         const client = await getClient();
         const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const entries = res.data ?? [];
         if (opts.json) {
@@ -567,9 +598,7 @@ Examples:
           console.log(`${e.relativePath.padEnd(36)} ${e.name.padEnd(24)} v${String(e.version).padEnd(6)} ${(e.taxonomy ?? "—").padEnd(8)} ${String(e.files.length).padStart(2)} files  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}  ${e.sourcePath}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -604,9 +633,7 @@ Examples:
           if (f.summary) console.log(`    ${f.summary}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -619,6 +646,7 @@ Examples:
         const client = await getClient();
         const entry = await resolvePack(client, nameOrRef);
         const res = await client.get<PreviewWire>(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(entry.relativePath)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const preview = res.data;
         if (opts.json) {
@@ -635,9 +663,7 @@ Examples:
         console.log("# ---");
         console.log(preview.bundleText);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -662,6 +688,7 @@ Examples:
           const res = await client.get<{ text?: string; message?: string; error?: string }>(
             `/api/context-packs/library/resolve-address?address=${encodeURIComponent(nameOrRef)}`,
           );
+          throwIfGuidedRefusal(res);
           if (res.status !== 200) {
             throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for resolve-address`);
           }
@@ -674,10 +701,12 @@ Examples:
           const exact = await client.get<ContextPackEntryWire & { error?: string; message?: string }>(
             `/api/context-packs/library/by-ref?ref=${encodeURIComponent(nameOrRef)}`,
           );
+          throwIfGuidedRefusal(exact);
           if (exact.status === 404) {
             const res = await client.get<{ text?: string; message?: string; error?: string }>(
               `/api/context-packs/library/resolve-address?address=${encodeURIComponent(nameOrRef)}`,
             );
+            throwIfGuidedRefusal(res);
             if (res.status !== 200) {
               throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for resolve-address`);
             }
@@ -692,6 +721,7 @@ Examples:
           entry = await resolvePack(client, nameOrRef);
         }
         const res = await client.get<PreviewWire>(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(entry.relativePath)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const bundle = res.data;
         if (opts.json) {
@@ -705,9 +735,7 @@ Examples:
         }
         console.log(bundle.bundleText);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -771,6 +799,7 @@ Examples:
           message?: string;
           error?: string;
         }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status} for by-ref/profile`);
         }
@@ -808,9 +837,7 @@ Examples:
           console.log("");
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -863,6 +890,7 @@ Examples:
         const res = await client.post<{ count: number; errors: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>(
           "/api/context-packs/library/sync",
         );
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const data = res.data;
         if (opts.json) {
@@ -875,9 +903,7 @@ Examples:
           for (const e of data.errors) console.log(`  - ${e.source}: ${e.error}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -946,6 +972,20 @@ Examples:
         // Sync the daemon library so the new pack appears immediately.
         const client = await getClient(true);
         const syncRes = await client.post<{ count: number; errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
+        if (isGuidedRedirect(syncRes) || refusalHintLine(syncRes.data) !== null) {
+          const partial: Record<string, unknown> = { installedAt: targetDir, ...(gitSelection ? { gitSource: gitSelection } : {}) };
+          if (opts.json && printJsonRefusal(syncRes.data, partial)) {
+            const code = daemonResponseExitCode(syncRes);
+            process.exitCode = code === 0 ? 1 : code;
+            return;
+          }
+          console.log(`Installed at ${targetDir}; daemon sync refused (HTTP ${syncRes.status}).`);
+          console.error(formatHumanRefusal(syncRes.data, syncRes.status));
+          printRefusalHint(syncRes.data);
+          const code = daemonResponseExitCode(syncRes);
+          process.exitCode = code === 0 ? 1 : code;
+          return;
+        }
         if (syncRes.status !== 200) {
           // Install succeeded; sync failed → still surface install path.
           if (opts.json) console.log(JSON.stringify({ installedAt: targetDir, syncError: `HTTP ${syncRes.status}` }, null, 2));
@@ -966,9 +1006,7 @@ Examples:
           if (gitSelection) console.log(`Git ${gitSelection.revision} from ${gitSelection.checkout}; inspect/update with rig context source.`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 
@@ -993,6 +1031,18 @@ Examples:
           const result = operation === "inspect" ? inspectGitContext(entry.sourcePath) : updateGitContext(entry.sourcePath);
           if (operation === "update") {
             const sync = await client.post<{ errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
+            if (isGuidedRedirect(sync) || refusalHintLine(sync.data) !== null) {
+              if (opts.json && printJsonRefusal(sync.data, { updated: true, sourcePath: entry.sourcePath, result })) {
+                const code = daemonResponseExitCode(sync);
+                process.exitCode = code === 0 ? 1 : code;
+                return;
+              }
+              console.error(formatHumanRefusal(sync.data, sync.status));
+              printRefusalHint(sync.data);
+              const code = daemonResponseExitCode(sync);
+              process.exitCode = code === 0 ? 1 : code;
+              return;
+            }
             if (sync.status !== 200) throw new Error(`Selection updated, but library sync failed (HTTP ${sync.status}); run rig context sync.`);
             if (!sync.data.entries.some((candidate) => resolve(candidate.sourcePath) === resolve(entry.sourcePath))) throw new Error(`Selection retained, but the daemon cannot serve it: ${sync.data.errors?.map((error) => error.error).join("; ") || "check context root and ref precedence"}`);
           }
@@ -1000,7 +1050,7 @@ Examples:
           // in both terminal and machine use, without a second status renderer.
           console.log(JSON.stringify(result, null, 2));
         } catch (err) {
-          if (reportGuidedHealthRefusalError(err, opts.json)) return;
+          if (handleContextGuidedError(err, opts.json)) return;
           const message = (err as Error).message;
           console.error(opts.json ? JSON.stringify({ error: message }) : message);
           process.exitCode = 1;
@@ -1023,6 +1073,7 @@ Examples:
           error?: string;
           message?: string;
         }>(`/api/context-packs/library/by-ref?ref=${encodeURIComponent(ref)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${res.status}`);
         }
@@ -1032,9 +1083,7 @@ Examples:
         }
         console.log(`Removed context pack '${res.data.ref}'.${typeof res.data.count === "number" ? ` Library now has ${res.data.count} context pack(s).` : ""}`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleContextError(err, opts.json);
       }
     });
 

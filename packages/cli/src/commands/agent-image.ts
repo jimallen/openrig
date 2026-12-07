@@ -15,7 +15,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -77,6 +77,38 @@ interface PruneWire {
   errors?: Array<{ imageId: string; error: string; message?: string }>;
 }
 
+class GuidedDaemonRefusalError extends Error {
+  constructor(readonly response: { status: number; data: unknown }) {
+    const hint = refusalHintLine(response.data);
+    const msg = formatHumanRefusal(response.data, response.status);
+    super(hint ? `${msg}\n${hint}` : msg);
+    this.name = "GuidedDaemonRefusalError";
+  }
+}
+
+function throwIfGuidedRefusal(response: { status: number; data: unknown }): void {
+  if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+    throw new GuidedDaemonRefusalError(response);
+  }
+}
+
+function handleAgentImageError(err: unknown, json?: boolean): void {
+  if (reportGuidedHealthRefusalError(err, json)) return;
+  if (err instanceof GuidedDaemonRefusalError) {
+    if (json && printJsonRefusal(err.response.data)) {
+      const code = daemonResponseExitCode(err.response);
+      process.exitCode = code === 0 ? 1 : code;
+      return;
+    }
+    console.error(err.message);
+    const code = daemonResponseExitCode(err.response);
+    process.exitCode = code === 0 ? 1 : code;
+    return;
+  }
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exitCode = 1;
+}
+
 /** workspaces-p646: the `?root=` query naming which library root's copy an id means, or "" when none was given. */
 function rootQuery(root: string | undefined): string {
   return root === undefined ? "" : `?root=${encodeURIComponent(root)}`;
@@ -89,10 +121,7 @@ function rootQuery(root: string | undefined): string {
 async function resolveImage(client: DaemonClient, nameOrId: string, root?: string): Promise<AgentImageEntryWire> {
   if (nameOrId.startsWith("agent-image:")) {
     const res = await client.get<AgentImageEntryWire>(`/api/agent-images/library/${encodeURIComponent(nameOrId)}${rootQuery(root)}`);
-    if (isGuidedRedirect(res)) {
-      const hint = refusalHintLine(res.data);
-      throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
-    }
+    throwIfGuidedRefusal(res);
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
     const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
@@ -100,10 +129,7 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
     throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library/${nameOrId}`);
   }
   const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
-  if (isGuidedRedirect(res)) {
-    const hint = refusalHintLine(res.data);
-    throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
-  }
+  throwIfGuidedRefusal(res);
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status} for /api/agent-images/library`);
   const matches = (res.data ?? []).filter((e) => e.name === nameOrId && (root === undefined || e.libraryRoot === root));
   if (matches.length === 0) {
@@ -161,7 +187,7 @@ Examples:
       try {
         const client = await getClient();
         const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         let entries = res.data ?? [];
         if (opts.runtime) entries = entries.filter((e) => e.runtime === opts.runtime);
@@ -178,9 +204,7 @@ Examples:
           console.log(`${e.name.padEnd(28)} v${String(e.version).padEnd(6)} ${e.runtime.padEnd(12)} forks: ${String(e.stats.forkCount).padStart(3)}  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}${pinned}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -218,9 +242,7 @@ Examples:
           console.log(`  ${entry.notes.replaceAll("\n", "\n  ")}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -234,6 +256,7 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId, opts.root);
         const res = await client.get<PreviewWire>(`/api/agent-images/library/${encodeURIComponent(entry.id)}/preview${rootQuery(opts.root)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           // workspaces-jxz7: the id may have become shared since the lookup; the daemon's refusal names the roots.
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
@@ -252,9 +275,7 @@ Examples:
         console.log("# Starter snippet (paste into agent.yaml):");
         console.log(preview.starterSnippet);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -296,6 +317,7 @@ Examples:
           "/api/agent-images/snapshot",
           body,
         );
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = res.data as Partial<{ error: string; message: string; details: unknown }>;
           throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
@@ -307,9 +329,7 @@ Examples:
         }
         console.log(`Captured ${r.manifest.name} v${r.manifest.version} (${r.manifest.runtime}) at ${r.imagePath}`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -329,6 +349,7 @@ Examples:
         const qs = query.toString();
         const url = `/api/agent-images/library/${encodeURIComponent(entry.id)}${qs === "" ? "" : `?${qs}`}`;
         const res = await client.delete<{ ok: boolean; forced: boolean; error?: string; message?: string; reasons?: string[] }>(url);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = res.data as Partial<{ error: string; message: string; reasons: string[] }>;
           throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
@@ -339,9 +360,7 @@ Examples:
         }
         console.log(`Deleted ${entry.id}${opts.force ? " (forced)" : ""}.`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -355,6 +374,7 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId, opts.root);
         const res = await client.post(`/api/agent-images/library/${encodeURIComponent(entry.id)}/pin${rootQuery(opts.root)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
           throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
@@ -362,9 +382,7 @@ Examples:
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Pinned ${entry.id}.`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -378,6 +396,7 @@ Examples:
         const client = await getClient();
         const entry = await resolveImage(client, nameOrId, opts.root);
         const res = await client.post(`/api/agent-images/library/${encodeURIComponent(entry.id)}/unpin${rootQuery(opts.root)}`);
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
           throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${res.status}`);
@@ -385,9 +404,7 @@ Examples:
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Unpinned ${entry.id}.`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -404,6 +421,7 @@ Examples:
           dryRun,
           force: !!opts.force,
         });
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
@@ -432,9 +450,7 @@ Examples:
           for (const err of r.errors ?? []) console.log(`  error: ${err.imageId}: ${err.message ?? err.error}`);
         }
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 
@@ -447,6 +463,7 @@ Examples:
         const res = await client.post<{ count: number; errors: Array<{ source: string; error: string }>; entries: AgentImageEntryWire[] }>(
           "/api/agent-images/library/sync",
         );
+        throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
@@ -455,9 +472,7 @@ Examples:
         console.log(`Indexed ${res.data.count} agent image(s).`);
         for (const e of res.data.errors) console.log(`  error: ${e.source}: ${e.error}`);
       } catch (err) {
-        if (reportGuidedHealthRefusalError(err, opts.json)) return;
-        console.error((err as Error).message);
-        process.exitCode = 1;
+        handleAgentImageError(err, opts.json);
       }
     });
 

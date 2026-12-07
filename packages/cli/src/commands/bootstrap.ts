@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { Command } from "commander";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -8,6 +8,21 @@ import type { StatusDeps } from "./status.js";
 import { bundleRoutingSummary, getCliVersion } from "./bundle.js";
 
 const LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS = 120_000;
+
+function handleBootstrapGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
+  if (reportGuidedRedirect(response, json)) return true;
+  if (json && printJsonRefusal(response.data)) {
+    process.exitCode = response.status === 409 ? 1 : (isDaemonResponseError(response) && !isGuidedRedirect(response) ? 2 : 1);
+    return true;
+  }
+  if (!json && !isDaemonResponseError(response) && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    process.exitCode = 1;
+    return true;
+  }
+  return false;
+}
 
 function logStageDetailErrors(data: Record<string, unknown>) {
   const stages = (data["stages"] as Array<{ stage: string; status: string; detail?: unknown }>) ?? [];
@@ -90,6 +105,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
           sourceRef,
           cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
         }, bundleRequest ? { timeoutMs: LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS } : undefined);
+        if (handleBootstrapGuidedRefusal(res, Boolean(opts.json))) return;
 
         if (opts.json) {
           console.log(JSON.stringify(res.data));
@@ -130,7 +146,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
         autoApprove: opts.yes ?? false,
       }, { timeoutMs: LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS });
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleBootstrapGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

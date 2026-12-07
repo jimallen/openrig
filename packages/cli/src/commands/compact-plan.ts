@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -392,6 +392,27 @@ function printHuman(plan: CompactPlanResult): void {
   console.log("Next action: verify checkpoint/restore evidence, get explicit authorization, compact one Claude seat only, then audit restore with claude-compaction-restore.");
 }
 
+function handleCompactPlanGuidedRefusal(
+  response: { status: number; data: unknown },
+  json: boolean,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (reportGuidedRedirect(response, json, partial)) return true;
+  if (json && printJsonRefusal(response.data, partial)) {
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  if (!json && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    const code = daemonResponseExitCode(response);
+    process.exitCode = code === 0 ? 1 : code;
+    return true;
+  }
+  return false;
+}
+
 export function compactPlanCommand(depsOverride?: CompactPlanDeps): Command {
   const cmd = new Command("compact-plan")
     .description("Plan Claude compact-in-place candidates without compacting anything")
@@ -432,6 +453,7 @@ Examples:
 
       try {
         const psResult = await client.get<RigEntry[]>("/api/ps");
+        if (handleCompactPlanGuidedRefusal(psResult, Boolean(opts.json))) return;
         if (psResult.status !== 200) {
           throw new Error(`Rig inventory returned HTTP ${psResult.status}`);
         }
@@ -451,7 +473,7 @@ Examples:
           const firstRig = targetRigs[0]!;
           try {
             const refreshResult = await client.get(`/api/rigs/${firstRig.rigId}/nodes?refresh=true`);
-            if (reportGuidedRedirect(refreshResult, Boolean(opts.json))) return;
+            if (handleCompactPlanGuidedRefusal(refreshResult, Boolean(opts.json))) return;
             if (isDaemonResponseError(refreshResult)) {
               console.error("Compact-plan refresh failed. Data may be stale.");
               console.error(`Detail: ${JSON.stringify(refreshResult.data)}`);
@@ -474,6 +496,10 @@ Examples:
           let failureStatus: IncompleteRig["status"] = "request_failed";
           try {
             const nodesResult = await client.get<NodeEntry[]>(`/api/rigs/${rig.rigId}/nodes`);
+            const partial: Record<string, unknown> | undefined = allNodes.length > 0 || incompleteRigs.length > 0
+              ? { ...buildPlan(allNodes, thresholds.value, [...incompleteRigs, { rig: rig.name, status: nodesResult.status }]) }
+              : undefined;
+            if (handleCompactPlanGuidedRefusal(nodesResult, Boolean(opts.json), partial)) return;
             failureStatus = nodesResult.status;
             if (nodesResult.status !== 200) {
               throw new Error(`Node inventory for rig "${rig.name}" returned HTTP ${nodesResult.status}`);
