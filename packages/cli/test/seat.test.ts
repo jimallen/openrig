@@ -227,12 +227,13 @@ describe("peer-trust refusal guidance on seat errors", () => {
     const output = await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", "seat", "status", "dev-impl@seat-rig"]); });
     expect(output.errors).toEqual(["outside_tailnet"]);
   });
-  it("keeps JSON refusal output as the daemon body", async () => {
+  it("follows the ob79 JSON refusal document contract: ok: false + daemon body on stdout, and one hint line on stderr", async () => {
     const body = { error: "outside_tailnet", what_to_do: "Connect to the same tailnet." };
     const deps = makeDeps({ status: 403, data: body }, []);
     const output = await captureLogs(async () => { await makeCommand(deps).parseAsync(["node", "rig", "seat", "status", "dev-impl@seat-rig", "--json"]); });
-    expect(JSON.parse(output.logs.join("\n"))).toEqual(body);
-    expect(output.errors).toEqual([]);
+    expect(JSON.parse(output.logs.join("\n"))).toEqual({ ...body, ok: false });
+    expect(output.errors).toEqual([`what to do: ${body.what_to_do}`]);
+    expect(output.exitCode).toBe(1);
   });
 });
 
