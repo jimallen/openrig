@@ -676,10 +676,10 @@ describe("the queue ports' same-connection guard", () => {
     const a = database();
     const b = database();
     const ports = sqliteQueuePorts(a);
-    expect(ports.transitions.sharesConnectionWith(a)).toBe(true);
-    expect(ports.transitions.sharesConnectionWith(b)).toBe(false);
-    expect(ports.wakes.sharesConnectionWith(a)).toBe(true);
-    expect(ports.wakes.sharesConnectionWith(b)).toBe(false);
+    expect(sqliteConnectionOf(ports.transitions).sharesConnectionWith(a)).toBe(true);
+    expect(sqliteConnectionOf(ports.transitions).sharesConnectionWith(b)).toBe(false);
+    expect(sqliteConnectionOf(ports.wakes).sharesConnectionWith(a)).toBe(true);
+    expect(sqliteConnectionOf(ports.wakes).sharesConnectionWith(b)).toBe(false);
   });
 
   it("assertSqliteQueuePortsShare and composeQueueRepositoryFromPorts refuse a port built over another handle, naming which", () => {

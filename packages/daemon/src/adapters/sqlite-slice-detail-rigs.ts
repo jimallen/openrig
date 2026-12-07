@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { SliceDetailRigs } from "../domain/slices/slice-detail-projector.js";
+import type { QueueItems } from "../domain/queue-items.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
 import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
@@ -10,7 +11,7 @@ export class SqliteSliceDetailRigs implements SliceDetailRigs {
     collaborators?: {
       workflowInstances?: WorkflowInstances;
       workflowStepTrails?: WorkflowStepTrails;
-      items: { sharesConnectionWith(handle: unknown): boolean };
+      items: QueueItems;
     },
   ) {
     if (collaborators) {
@@ -20,7 +21,7 @@ export class SqliteSliceDetailRigs implements SliceDetailRigs {
       if (collaborators.workflowStepTrails && !sqliteConnectionOf(collaborators.workflowStepTrails).sharesConnectionWith(db)) {
         throw new Error("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
       }
-      if (!collaborators.items.sharesConnectionWith(db)) {
+      if (!sqliteConnectionOf(collaborators.items).sharesConnectionWith(db)) {
         throw new Error("SliceDetailProjector: items must read the same database connection as db");
       }
     }

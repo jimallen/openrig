@@ -3,7 +3,6 @@ import type { EnsureAutoRegistrationInput, RegisterWatchdogJobInput, WatchdogJob
 
 /** Questions and transitions owned by the watchdog job aggregate. */
 export interface WatchdogJobs {
-  sharesConnectionWith(handle: unknown): boolean;
   register(input: RegisterWatchdogJobInput): WatchdogJob;
   ensureAutoRegistration(input: EnsureAutoRegistrationInput, historicalTargetSessions?: string[]): WatchdogJob;
   findAutoRegistration(policy: string, targetSession: string, targetGenerationUuid: string | null, historicalTargetSessions?: string[]): WatchdogJob | null;

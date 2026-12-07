@@ -348,6 +348,4 @@ export interface QueueTransitions {
   hasOwnerNotificationReceipt(qitemId: QitemId, notificationKey: string): boolean;
   /** Whether the legacy event history already recorded this item as overdue since the claim. */
   hasLegacyClosureOverdue(qitemId: QitemId, since: Instant): boolean;
-  /** The one connection every call runs on is `handle` (the transitional same-connection guard; deleted at U12d). */
-  sharesConnectionWith(handle: unknown): boolean;
 }

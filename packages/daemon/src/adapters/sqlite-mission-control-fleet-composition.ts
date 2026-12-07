@@ -4,10 +4,11 @@ import {
   type CliCapabilityDeps,
 } from "../domain/mission-control/mission-control-fleet-cli-capability.js";
 import type { QueueItems } from "../domain/queue-items.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export interface MissionControlFleetCompositionDeps extends Omit<CliCapabilityDeps, "queueItems"> {
   db: Database.Database;
-  queueItems: Pick<QueueItems, "fleetRigQueueRows" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "fleetRigQueueRows">;
 }
 
 /**
@@ -17,7 +18,7 @@ export interface MissionControlFleetCompositionDeps extends Omit<CliCapabilityDe
 export function composeMissionControlFleetCliCapability(
   deps: MissionControlFleetCompositionDeps,
 ): MissionControlFleetCliCapability {
-  if (!deps.queueItems.sharesConnectionWith(deps.db)) {
+  if (!sqliteConnectionOf(deps.queueItems).sharesConnectionWith(deps.db)) {
     throw new Error("MissionControlFleetCliCapability: Queue items must share the same db handle");
   }
   return new MissionControlFleetCliCapability({

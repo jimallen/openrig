@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { SqliteQueueTransitions } from "./sqlite-queue-transitions.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import {
   archivableQitems, countArchivableTransitionRows, cutoffIso, DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, runQueueRetentionSweepWithBatches,
   type ArchivableTransitionCount, type ArchiveBatchResult, type PruneBatchResult, type RetentionOptions,
@@ -20,11 +21,11 @@ import type {
 } from "../domain/retention/storage-retention-port.js";
 
 
-type RetentionTransitions = DomainRetentionTransitions & Pick<QueueTransitions, "sharesConnectionWith">;
+type RetentionTransitions = DomainRetentionTransitions;
 type ArchiveTransitions = RetentionTransitions & Pick<QueueTransitions, "archiveSelected">;
 
 function assertRetentionConnection(db: Database.Database, transitions: RetentionTransitions): void {
-  if (!transitions.sharesConnectionWith(db)) throw new Error("queue-retention: transition reader uses a different connection");
+  if (!sqliteConnectionOf(transitions).sharesConnectionWith(db)) throw new Error("queue-retention: transition reader uses a different connection");
 }
 
 /** Count using a transition reader on the same connection as the archive writer. */

@@ -12,6 +12,7 @@ import type {
   StoredMissionControlAction,
 } from "../domain/mission-control/mission-control-action-log.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** One row of mission_control_actions, as stored. Shared with the audit-browse adapter, which reads the same table. */
 export interface ActionRow {
@@ -63,6 +64,7 @@ function hasIdentityProvenanceColumn(db: Database.Database): boolean {
 export class SqliteMissionControlActionStore implements MissionControlActionStore {
   private readonly hasProvenanceCol: boolean;
   constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
     this.hasProvenanceCol = hasIdentityProvenanceColumn(db);
   }
 
@@ -132,11 +134,6 @@ export class SqliteMissionControlActionStore implements MissionControlActionStor
       )
       .all(actorSession, limit) as ActionRow[];
     return rows.map(actionRowToEntry);
-  }
-
-  /** TRANSITIONAL (pocg.9, deleted with pocg.18): the write contract's same-connection guard. */
-  sharesConnectionWith(handle: object): boolean {
-    return handle === this.db;
   }
 
   countAll(): number {

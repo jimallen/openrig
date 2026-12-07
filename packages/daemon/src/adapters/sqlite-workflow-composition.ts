@@ -423,7 +423,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
   if (!sessionNames.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: session names must read the same database connection as db");
   }
-  if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
+  if (watchdogJobsRepo && !sqliteConnectionOf(watchdogJobsRepo).sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
   }
   // Role resolution reads the inventory's assigned work inside this projector's own transaction: an inventory on another connection would choose the next owner from pre-transaction counts.
@@ -440,10 +440,10 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   if (!deps.sessionNames.sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: session names must read the same database connection as db");
   }
-  if (!deps.queueRepo.itemReads.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: Queue items must share the runtime database connection");
   }
-  if (deps.watchdogJobsRepo && !deps.watchdogJobsRepo.sharesConnectionWith(db)) {
+  if (deps.watchdogJobsRepo && !sqliteConnectionOf(deps.watchdogJobsRepo).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: watchdog jobs must use the same database connection as db");
   }
   // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.

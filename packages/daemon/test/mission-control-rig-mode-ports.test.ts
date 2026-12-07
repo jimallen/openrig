@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { identityProvenanceSchema } from "../src/db/migrations/065_identity_provenance.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
@@ -265,9 +266,9 @@ describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () 
   it("the store answers by identity: its own handle yes, another connection no", () => {
     const db = handle(); const other = handle();
     const store = new SqliteMissionControlActionStore(db);
-    expect(store.sharesConnectionWith(db)).toBe(true);
-    expect(store.sharesConnectionWith(other)).toBe(false);
-    expect(new MissionControlActionLog(store).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(store).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(store).sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(new MissionControlActionLog(store).actionStore).sharesConnectionWith(db)).toBe(true);
     db.close(); other.close();
   });
 });

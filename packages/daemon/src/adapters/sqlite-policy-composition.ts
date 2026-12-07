@@ -10,9 +10,9 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export interface IdleGateQitemCompositionDeps extends Omit<IdleGateQitemDeps, "queueItems" | "queueTransitions" | "watchdogJobs"> {
   db: Database.Database;
-  queueItems: Pick<QueueItems, "idleGateCandidates" | "idleGateItemFacts" | "sharesConnectionWith">;
-  queueTransitions: Pick<QueueTransitions, "idleGateSubstantiveMarker" | "sharesConnectionWith">;
-  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "idleGateCandidates" | "idleGateItemFacts">;
+  queueTransitions: Pick<QueueTransitions, "idleGateSubstantiveMarker">;
+  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf">;
 }
 
 /**
@@ -21,9 +21,9 @@ export interface IdleGateQitemCompositionDeps extends Omit<IdleGateQitemDeps, "q
  */
 export function composeIdleGateQitemPolicy(deps: IdleGateQitemCompositionDeps): Policy {
   const { db } = deps;
-  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
-  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue items must use the same database connection as db");
-  if (!deps.queueTransitions.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db");
+  if (!sqliteConnectionOf(deps.watchdogJobs).sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
+  if (!sqliteConnectionOf(deps.queueItems).sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue items must use the same database connection as db");
+  if (!sqliteConnectionOf(deps.queueTransitions).sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db");
   return makeIdleGateQitemPolicy({
     queueItems: deps.queueItems,
     queueTransitions: deps.queueTransitions,
@@ -34,8 +34,8 @@ export function composeIdleGateQitemPolicy(deps: IdleGateQitemCompositionDeps): 
 
 export interface WorkflowKeepaliveCompositionDeps extends Omit<WorkflowKeepaliveDeps, "queueItems" | "watchdogJobs" | "workflowInstances"> {
   db: Database.Database;
-  queueItems: Pick<QueueItems, "keepaliveFrontierOf" | "sharesConnectionWith">;
-  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "keepaliveFrontierOf">;
+  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts">;
   workflowInstances: WorkflowInstances;
 }
 
@@ -48,8 +48,8 @@ export function composeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveCompositio
   if (!sqliteConnectionOf(workflowInstances).sharesConnectionWith(db)) {
     throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
   }
-  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");
-  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
+  if (!sqliteConnectionOf(deps.queueItems).sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");
+  if (!sqliteConnectionOf(deps.watchdogJobs).sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   return makeWorkflowKeepalivePolicy({
     queueItems: deps.queueItems,
     watchdogJobs: deps.watchdogJobs,

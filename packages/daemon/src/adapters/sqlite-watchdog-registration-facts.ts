@@ -3,6 +3,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { WatchdogAutoRegistration, type WatchdogAutoRegistrationDeps } from "../domain/watchdog-auto-registration.js";
 import type { WatchdogCoverageCandidate, WatchdogRegistrationFacts } from "../domain/watchdog-registration-facts.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** Reads registration facts on the same connection as the job writer. */
 export class SqliteWatchdogRegistrationFacts implements WatchdogRegistrationFacts {
@@ -35,7 +36,7 @@ export function composeWatchdogAutoRegistration(
   db: Database.Database,
   deps: Omit<WatchdogAutoRegistrationDeps, "facts">,
 ): WatchdogAutoRegistration {
-  if (!deps.jobsRepo.sharesConnectionWith(db)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
+  if (!sqliteConnectionOf(deps.jobsRepo).sharesConnectionWith(db)) throw new Error("WatchdogAutoRegistration: watchdog jobs must use the same database connection as db");
   return new WatchdogAutoRegistration({
     ...deps,
     facts: new SqliteWatchdogRegistrationFacts(db),

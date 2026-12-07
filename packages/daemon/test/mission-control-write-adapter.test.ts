@@ -31,6 +31,7 @@ import { MissionControlWriteContract, MissionControlWriteContractError, type Mis
 import { decideAnnotation, decideClosure, decideResolution } from "../src/domain/mission-control/mission-control-write-decisions.js";
 import type { QitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -252,14 +253,17 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
   });
 
   describe("atomicity, in both directions, for each plan kind", () => {
-    const failingStore = (): MissionControlActionStore => ({
-      append: () => { throw new Error("audit append failed"); },
-      listRecent: (limit) => actionStore.listRecent(limit),
-      listForQitem: (id: QitemId, limit) => actionStore.listForQitem(id, limit),
-      listForActor: (actor, limit) => actionStore.listForActor(actor, limit),
-      countAll: () => actionStore.countAll(),
-      sharesConnectionWith: (handle) => actionStore.sharesConnectionWith(handle),
-    });
+    const failingStore = (): MissionControlActionStore => {
+      const store: MissionControlActionStore = {
+        append: () => { throw new Error("audit append failed"); },
+        listRecent: (limit) => actionStore.listRecent(limit),
+        listForQitem: (id: QitemId, limit) => actionStore.listForQitem(id, limit),
+        listForActor: (actor, limit) => actionStore.listForActor(actor, limit),
+        countAll: () => actionStore.countAll(),
+      };
+      bindSqliteConnection(store, db);
+      return store;
+    };
     const snapshot = () => ({ queue: count("queue_items"), transitions: count("queue_transitions"), events: count("events"), actions: count("mission_control_actions") });
 
     it("a failure AFTER the queue write (the audit append) leaves the qitem, its transitions, the successor and the events untouched", async () => {
@@ -488,8 +492,8 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
         listForQitem: (id: QitemId, limit) => actionStore.listForQitem(id, limit),
         listForActor: (actor, limit) => actionStore.listForActor(actor, limit),
         countAll: () => actionStore.countAll(),
-        sharesConnectionWith: (handle) => actionStore.sharesConnectionWith(handle),
       };
+      bindSqliteConnection(refusing, db);
       const item = await pending();
       const closing = await contractWith({ store: refusing }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }).catch((e: unknown) => e);
       expect(closing).toBeInstanceOf(MissionControlWriteContractError);

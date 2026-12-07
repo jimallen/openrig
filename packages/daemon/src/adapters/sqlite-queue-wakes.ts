@@ -15,6 +15,7 @@ import {
 } from "../domain/queue-wake-repository.js";
 import { storedTransitionInstant } from "../domain/queue-transition-log.js";
 import type { Instant } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface WakeRow {
   transition_id: number;
@@ -30,13 +31,10 @@ export class SqliteQueueWakes implements QueueWakes {
   private readonly available: boolean;
 
   constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
     this.available = this.db.prepare(
       "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_transition_wakes'",
     ).get() !== undefined;
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 
   newestArmedQitemForRef(ref: string): QitemId | null {

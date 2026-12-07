@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 
@@ -40,8 +41,8 @@ describe("legacy closure overdue history", () => {
     const a = fixture(); const b = fixture();
     const since = parseInstant("2026-01-01T09:00:00.000Z");
     a.db.prepare("INSERT INTO events VALUES (?, ?, ?)").run("qitem.closure_overdue", '{"qitemId":"one"}', "2026-01-01 10:00:00");
-    expect(a.transitions.sharesConnectionWith(a.db)).toBe(true);
-    expect(a.transitions.sharesConnectionWith(b.db)).toBe(false);
+    expect(sqliteConnectionOf(a.transitions).sharesConnectionWith(a.db)).toBe(true);
+    expect(sqliteConnectionOf(a.transitions).sharesConnectionWith(b.db)).toBe(false);
     expect(a.transitions.hasLegacyClosureOverdue(qitemId("one"), since)).toBe(true);
     expect(b.transitions.hasLegacyClosureOverdue(qitemId("one"), since)).toBe(false);
   });

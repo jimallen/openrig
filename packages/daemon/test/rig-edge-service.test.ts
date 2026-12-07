@@ -43,6 +43,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -214,7 +215,7 @@ describe("rig edge add / list", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-lead", lead, "advisor-lead@kernel");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')").run("tx-worker", worker, "queue-worker@kernel");
       const owner = sqliteQueuePorts(db).recoveryOwner;
-      expect(owner.sharesConnectionWith(db)).toBe(true);
+      expect(sqliteConnectionOf(owner).sharesConnectionWith(db)).toBe(true);
       expect(() => db.transaction(() => {
         db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, 'delegates_to')").run("tx-edge", rigId, lead, worker);
         expect(owner.resolve("queue-worker@kernel")).toBe("advisor-lead@kernel");

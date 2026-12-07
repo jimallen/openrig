@@ -184,7 +184,7 @@ import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { composeQueueRepositoryFromPorts, sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
-import { occupantInvalidatorQueue } from "./adapters/occupant-invalidator-ports.js";
+import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "./adapters/occupant-invalidator-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
@@ -3707,7 +3707,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     enforcer: compactionEnforcer ?? { invalidateOccupant: () => {} },
     contextUsage: contextUsageStore,
     // (e/Class-B) watchdog store — armed jobs registered by the retiring generation stop at swap.
-    watchdog: watchdogJobsRepoInstance,
+    watchdog: occupantInvalidatorWatchdog(watchdogJobsRepoInstance),
     // (e/Class-B) queue store — in-progress items claimed by the retiring generation release to pending.
     queue: occupantInvalidatorQueue(queueRepoInstance),
     log: (msg) => console.warn(msg),

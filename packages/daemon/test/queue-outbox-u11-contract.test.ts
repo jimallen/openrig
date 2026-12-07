@@ -420,7 +420,6 @@ function makeInMemoryQueueRig() {
     openDependentsOf: () => [],
     waitingItemOf: () => null,
     nodeHandoverAt: () => null,
-    sharesConnectionWith: () => false,
   };
 
   const transitionLog: QueueTransitions = {
@@ -479,7 +478,6 @@ function makeInMemoryQueueRig() {
     latestOwnerNotificationForQitem: () => null,
     hasOwnerNotificationReceipt: () => false,
     hasLegacyClosureOverdue: () => false,
-    sharesConnectionWith: () => false,
   };
 
   const wakes: QueueWakes = {
@@ -495,11 +493,9 @@ function makeInMemoryQueueRig() {
     findLiveQitemsByAttachedWatchdog: () => [],
     findCurrentQitemsByGeneratedTimer: () => [],
     currentParkTimerIds: () => [],
-    sharesConnectionWith: () => false,
   };
 
   const watchdogJobs: WatchdogJobs = {
-    sharesConnectionWith: () => false,
     register: () => unexpected("watchdog.register"),
     ensureAutoRegistration: () => unexpected("watchdog.ensureAutoRegistration"),
     findAutoRegistration: () => null,
@@ -549,7 +545,6 @@ function makeInMemoryQueueRig() {
   };
 
   const recoveryOwner: WaitingRecoveryOwner = {
-    sharesConnectionWith: () => false,
     resolve: () => null,
   };
 

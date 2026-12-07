@@ -2,12 +2,15 @@ import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type Database from "better-sqlite3";
 import { recoveryOwnerFromFacts, resolveSessionNodeId } from "../domain/queue-owner.js";
 import type { WaitingRecoveryOwner } from "../domain/queue-waiting.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** Adapter for the existing topology-based recovery-owner lookup. */
 export class SqliteWaitingRecoveryOwner implements WaitingRecoveryOwner {
   private readonly sessionNames: SqliteSessionNameLookup;
-  constructor(private readonly db: Database.Database) { this.sessionNames = new SqliteSessionNameLookup(db); }
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+    this.sessionNames = new SqliteSessionNameLookup(db);
+  }
   resolve(destinationSession: string): string | null {
     const nodeId = resolveSessionNodeId(this.sessionNames, destinationSession);
     if (!nodeId) return recoveryOwnerFromFacts(null, null);

@@ -5,6 +5,7 @@ import type { NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface QueueItemRow {
   qitem_id: string;
@@ -84,6 +85,7 @@ export class SqliteQueueItems implements QueueItems {
   private readonly ownerNotificationEpisodes: boolean;
 
   constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
     this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
     try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map(row => row.name)); }
     catch { this.columns = new Set(); }
@@ -259,10 +261,6 @@ export class SqliteQueueItems implements QueueItems {
       }
       throw err;
     }
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 
   withReadSnapshot<T>(read: () => T): T {

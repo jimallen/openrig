@@ -85,8 +85,6 @@ export interface QueueWakes {
   findCurrentQitemsByGeneratedTimer(jobId: string): WakeBoundQitemState[];
   /** Active park-generated timers that are still their blocked row's current wake and still target the row's owner. */
   currentParkTimerIds(): string[];
-  /** The one connection every call runs on is `handle` (the transitional same-connection guard; deleted at U12d). */
-  sharesConnectionWith(handle: unknown): boolean;
 }
 
 /** The facts a wake's projected status is decided from, all read in one coherent snapshot by the adapter. */

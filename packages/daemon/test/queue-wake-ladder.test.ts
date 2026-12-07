@@ -26,6 +26,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
@@ -178,11 +179,17 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       .filter((i) => (i.tags ?? []).includes(mod.escalationDedupTag(dest)));
   }
 
+  const overrideItemReads = (overrides: Partial<typeof repo.itemReads>): void => {
+    const wrapped = Object.assign(Object.create(repo.itemReads) as typeof repo.itemReads, overrides);
+    bindSqliteConnection(wrapped, db);
+    Reflect.set(repo, "itemReads", wrapped);
+  };
+
   it("uses injected wake aggregate facts and propagates an aggregate read failure", async () => {
     const baton = await mkBaton(); repo.recordNudgeAttempt(baton.qitemId, "verified");
     const aggregate = await repo.create({ sourceSession: "sender@r", destinationSession: "orch@r", body: "aggregate", tags: ["wake-escalation", `recovery-for:${baton.qitemId}`], nudge: false });
     const read = vi.fn(() => []);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openWakeEscalationAggregates: read }));
+    overrideItemReads({ openWakeEscalationAggregates: read });
     expect((await tick()).outcome).not.toBe("failed");
     expect(repo.getById(aggregate.qitemId)?.state).toBe("pending");
     expect(read).toHaveBeenCalledWith("wake-escalation");
@@ -193,7 +200,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("uses the injected open escalation count and propagates its read failure", async () => {
     const status = (await ladderMod()).createWakeLadderStatus();
     const count = vi.fn(() => 37);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openWakeEscalationCount: count }));
+    overrideItemReads({ openWakeEscalationCount: count });
     expect((await tick({ status })).outcome).not.toBe("failed");
     expect(status.snapshot().escalationsOpen).toBe(37);
     expect(count).toHaveBeenCalledWith("wake-escalation");
@@ -206,7 +213,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     const baton = await mkBaton("dev-a@r"); setNudgeResult(baton.qitemId, "failed:provider usage limit", 10);
     const lookup = vi.fn((): ReturnType<typeof mintQitemId> | null => { throw new Error("blocker read failed"); });
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { usageLimitBlockerId: lookup }));
+    overrideItemReads({ usageLimitBlockerId: lookup });
     const getProviderReadModel = () => Promise.resolve({ bindings: [], signals: [{ provider: "claude", seatSession: "dev-a@r", sourceClass: "provider_statusline", authority: "account_cross_device", window: "five_hour", usedPercent: 100, resetsAt: reset, asOf: now.toISOString(), staleAfter, supportsNotification: false, automationUse: "allow_switch_decision" }] });
     const result = await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel });
     expect(result).toMatchObject({ outcome: "failed", error: "blocker read failed" });
@@ -220,7 +227,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   it("uses the injected dedup lookup for both refresh and ensure and propagates either failure", async () => {
     const baton = await mkBaton(); setNudgeResult(baton.qitemId, "failed:fixture", 10);
     const lookup = vi.fn((): null => null);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openWakeEscalationId: lookup }));
+    overrideItemReads({ openWakeEscalationId: lookup });
     lookup.mockImplementationOnce(() => { throw new Error("refresh lookup failed"); });
     expect(await tick({ retryCap: 0 })).toMatchObject({ outcome: "failed", error: "refresh lookup failed" });
     lookup.mockReturnValueOnce(null).mockImplementationOnce(() => { throw new Error("ensure lookup failed"); });
@@ -238,7 +245,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES ('', ?, ?, 'sender@r', 'orch@r', 'pending', ?, 'existing')`)
       .run(ts, ts, JSON.stringify(["wake-escalation:worker@r"]));
     const lookup = vi.fn(() => mintQitemId(""));
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openWakeEscalationId: lookup }));
+    overrideItemReads({ openWakeEscalationId: lookup });
     const result = await tick({ retryCap: 0 });
     expect(result.actions).toContainEqual({ qitemId: baton.qitemId, action: "escalate-orchestrator", target: "orch@r" });
     expect(calls).toContainEqual({ qitemId: "", target: "orch@r" });
@@ -380,7 +387,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton();
     setNudgeResult(baton.qitemId, "failed:tmux", 10);
     const candidates = vi.fn((): Array<typeof baton.qitemId> => []);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { pendingHandedOffWakeCandidates: candidates }));
+    overrideItemReads({ pendingHandedOffWakeCandidates: candidates });
     expect((await tick()).actions).toEqual([]);
     expect(candidates).toHaveBeenCalled();
     candidates.mockReturnValue([baton.qitemId]);
@@ -394,7 +401,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     setNudgeResult(row.qitemId, "failed:tmux", 10);
     const candidates = vi.fn(() => [row.qitemId]);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { parkedOwnerWakeFailureCandidates: candidates }));
+    overrideItemReads({ parkedOwnerWakeFailureCandidates: candidates });
     const result = await tick();
     expect(candidates).toHaveBeenCalled();
     expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@r" });

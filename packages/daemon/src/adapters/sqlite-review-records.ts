@@ -1,18 +1,21 @@
 import type Database from "better-sqlite3";
 import type { ReviewRecords, ReviewWorkflowInstanceRow } from "../domain/review/review-records.js";
+import type { QueueItems } from "../domain/queue-items.js";
+import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import type { SessionName } from "../domain/session-name.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteReviewRecords implements ReviewRecords {
   constructor(
     private readonly db: Database.Database,
     collaborators?: {
-      queueItems: { sharesConnectionWith(handle: unknown): boolean };
-      queueTransitions: { sharesConnectionWith(handle: unknown): boolean };
+      queueItems: QueueItems;
+      queueTransitions: QueueTransitions;
     },
   ) {
     if (collaborators) {
-      if (!collaborators.queueItems.sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
-      if (!collaborators.queueTransitions.sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");
+      if (!sqliteConnectionOf(collaborators.queueItems).sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
+      if (!sqliteConnectionOf(collaborators.queueTransitions).sharesConnectionWith(db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");
     }
   }
 

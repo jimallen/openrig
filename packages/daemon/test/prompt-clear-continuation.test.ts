@@ -20,6 +20,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 
 const seat = "worker@fixture";
 const epoch = Date.parse("2026-01-01T00:00:00.000Z");
@@ -167,10 +168,16 @@ describe("original wake continuation after prompt clearing", () => {
       : [60, 120, 180].map(second => ({ via: "ladder", qitemId, second })));
   });
 
+  const overrideItemReads = (overrides: Partial<typeof repo.itemReads>): void => {
+    const wrapped = Object.assign(Object.create(repo.itemReads) as typeof repo.itemReads, overrides);
+    bindSqliteConnection(wrapped, db);
+    Reflect.set(repo, "itemReads", wrapped);
+  };
+
   it("uses injected damaged closed prompt facts and keeps the prompt-pass failure boundary", async () => {
     const f = await fixture("pending-failed");
     const read = vi.fn((query: { tags: readonly string[]; states?: readonly string[] }) => query.states ? [] : [{ qitemId: mintQitemId("injected-closed"), state: "done", tsCreated: { text: "bad", at: null } }]);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { damagedTaggedItems: read }));
+    overrideItemReads({ damagedTaggedItems: read });
     read.mockImplementation(() => { throw new Error("closed damaged lookup failed"); });
     const logs: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(19), log: line => logs.push(line) });
@@ -185,7 +192,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("uses injected damaged open prompt facts and keeps the prompt-pass failure boundary", async () => {
     await fixture("pending-failed");
     const read = vi.fn((query: { tags: readonly string[]; states?: readonly string[] }) => query.states ? [{ qitemId: mintQitemId("injected-open"), state: "pending", tsCreated: { text: "bad", at: null } }] : []);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { damagedTaggedItems: read }));
+    overrideItemReads({ damagedTaggedItems: read });
     const logs: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "unknown", log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
@@ -217,7 +224,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("uses injected prompt candidates and preserves the caught prompt-pass failure", async () => {
     const f = await fixture("pending-failed");
     const read = vi.fn(() => []);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { promptRefusalCandidates: read }));
+    overrideItemReads({ promptRefusalCandidates: read });
     f.observe("unknown", 20); await f.tick(20);
     expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
     expect(read).toHaveBeenCalled();
@@ -231,7 +238,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("uses injected closed-episode facts and preserves the caught prompt-pass failure", async () => {
     const f = await fixture("pending-failed");
     const read = vi.fn(() => true);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { hasClosedPromptDisposition: read }));
+    overrideItemReads({ hasClosedPromptDisposition: read });
     f.observe("unknown", 20); await f.tick(20);
     expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
     expect(read).toHaveBeenCalled();
@@ -245,7 +252,7 @@ describe("original wake continuation after prompt clearing", () => {
   it("uses injected open prompt aggregate IDs and preserves the caught prompt-pass failure", async () => {
     const f = await fixture("pending-failed");
     const read = vi.fn(() => []);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { openPromptAggregateIds: read }));
+    overrideItemReads({ openPromptAggregateIds: read });
     f.observe("clear", 20); await f.tick(20);
     expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
     expect(read).toHaveBeenCalledWith("wake-prompt-refusal");
@@ -259,9 +266,10 @@ describe("original wake continuation after prompt clearing", () => {
   it("uses the injected retired-prompt answer across ownership, waiting and execution", async () => {
     const f = await fixture("pending-failed");
     const retired = vi.fn(() => false);
-    Reflect.set(repo, "itemReads", Object.assign(Object.create(repo.itemReads), { isRetiredPromptRecovery: retired }));
+    overrideItemReads({ isRetiredPromptRecovery: retired });
     const verifiedRow = { ...repo.getById(f.id)!, lastNudgeResult: "verified" };
     const noRecovery: typeof repo.itemReads = Object.assign(Object.create(repo.itemReads) as typeof repo.itemReads, { recoveryCandidatesOf: () => [] });
+    bindSqliteConnection(noRecovery, db);
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, noRecovery, verifiedRow)).toBe(false);
     expect(retired).not.toHaveBeenCalled();
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);

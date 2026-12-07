@@ -3,7 +3,6 @@ import type { ArbitratedSeatState } from "../domain/activity-taxonomy.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
-import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueItem } from "../domain/queue-repository.js";
 import type { WaitingRecoveryOwner, WaitingView } from "../domain/queue-waiting.js";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../domain/queue-wake-ladder.js";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../domain/user-settings/settings-store.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export function sqliteNodeHandoverAt(db: Database.Database): (nodeId: NodeId) => string | null {
   return (nodeId) => {
@@ -64,26 +64,26 @@ export function createSqliteWakeLadderStorage(db: Database.Database): WakeLadder
 export function composeQueueRecoveryOwnsWake(
   db: Database.Database,
   transitions: WakeLadderTransitionHistory,
-  items: WakeLadderRecoveryItems & Pick<QueueItems, "sharesConnectionWith">,
+  items: WakeLadderRecoveryItems,
   row: QueueItem | null,
 ): boolean {
-  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
+  if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   return queueRecoveryOwnsWake(transitions, items, row);
 }
 
 export function composeReadWakeLadderBackstop(
   db: Database.Database,
   transitions: WakeLadderHistory,
-  items: WakeLadderBackstopItems & Pick<QueueItems, "sharesConnectionWith">,
+  items: WakeLadderBackstopItems,
   recoveryOwner: WaitingRecoveryOwner,
   sessionNames: SessionNameLookup,
   qitemId: QitemId,
   settings: SettingsReader = DEFAULT_SETTINGS,
   wakeSuspendOverride?: string,
 ): WaitingView["nextBackstop"] | null {
-  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
+  if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   if (!sessionNames.sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
-  if (!recoveryOwner.sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
+  if (!sqliteConnectionOf(recoveryOwner).sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
   return readWakeLadderBackstop(
     sqliteNodeHandoverAt(db),
     transitions,
@@ -103,7 +103,7 @@ export type SqliteWakeLadderDeps = Omit<WakeLadderDeps, "storage"> & {
 export async function composeRunWakeLadderTick(deps: SqliteWakeLadderDeps): Promise<WakeLadderTickResult> {
   const log = deps.log ?? ((line: string) => console.error(line));
   try {
-    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
+    if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(deps.db)) {
       throw new Error("Wake ladder: Queue items must share the ladder database connection");
     }
   } catch (err) {

@@ -481,5 +481,4 @@ export interface QueueItems {
   waitingItemOf(qitemId: QitemId): WaitingItem | null;
   /** Handover timestamp for a node (used for wake-ladder post-swap grace); null when absent. */
   nodeHandoverAt(nodeId: NodeId): StoredTime | null;
-  sharesConnectionWith(handle: unknown): boolean;
 }

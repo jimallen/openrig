@@ -16,14 +16,12 @@ import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteWatchdogJobs } from "./sqlite-watchdog-jobs.js";
 import { nodeProofFs } from "./node-proof-fs.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
 import { SqliteWaitingRecoveryOwner } from "./sqlite-waiting-recovery-owner.js";
-
-const QUEUE_ITEMS_DB = new WeakMap<object, Database.Database>();
 
 /** Adapter-side lookup for composition helpers that need the backing handle of a SQLite-backed QueueRepository. */
 export function sqliteDbForQueueRepo(repo: { itemReads: object }): Database.Database {
-  const db = QUEUE_ITEMS_DB.get(repo.itemReads);
+  const db = sqliteDbFor(repo.itemReads);
   if (!db) throw new Error("sqliteDbForQueueRepo: queue repository is not backed by sqliteQueuePorts");
   return db;
 }
@@ -76,19 +74,19 @@ export function assertSqliteQueuePortsShare(db: Database.Database, ports: QueueP
   if (!ports.sessionNames.sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.sessionNames must share the repository's database connection");
   }
-  if (!ports.recoveryOwner.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.recoveryOwner).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.recoveryOwner must share the repository's database connection");
   }
-  if (!ports.watchdogJobs.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.watchdogJobs).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
   }
-  if (!ports.transitions.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.transitions).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.transitions must share the repository's database connection");
   }
-  if (!ports.items.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.items).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.items must share the repository's database connection");
   }
-  if (!ports.wakes.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.wakes).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.wakes must share the repository's database connection");
   }
   if (ports.telemetry && !sqliteConnectionOf(ports.telemetry).sharesConnectionWith(db)) {
@@ -113,7 +111,6 @@ export function sqliteQueuePorts(db: Database.Database): QueuePorts {
     typeof value === "string" && isHumanSeatSessionRef(value) ? 1 : 0
   );
   const items = new SqliteQueueItems(db);
-  QUEUE_ITEMS_DB.set(items, db);
   return {
     sessionNames: new SqliteSessionNameLookup(db),
     items,
@@ -150,7 +147,7 @@ export function composeQueueRepositoryFromPorts(
       return collaborator.sharesConnectionWith(db);
     },
     attachWatchdogJobsRepository(watchdogRepo: WatchdogJobsRepository): void {
-      if (!watchdogRepo.sharesConnectionWith(db)) {
+      if (!sqliteConnectionOf(watchdogRepo).sharesConnectionWith(db)) {
         throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
       }
       baseAttachWatchdog(watchdogRepo);

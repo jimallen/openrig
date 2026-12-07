@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import { WatchdogJobsError, type WatchdogJob, type WatchdogPolicyName, type WatchdogJobState, type RegisterWatchdogJobInput, type EnsureAutoRegistrationInput } from "../domain/watchdog-jobs-repository.js";
 import { storedInstantOf, storedTimeOf } from "../domain/time-values.js";
 import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { assertKnownWatchdogPolicy, assertWatchdogInterval, assertWatchdogTarget, assertWatchdogContextRegistration, assertWatchdogRequirement, selectAutoRegistration, watchdogStopDecision, watchdogBindingState } from "../domain/watchdog-registration.js";
 
 interface JobRow {
@@ -96,14 +97,13 @@ export class SqliteWatchdogJobs implements WatchdogJobs {
     // gen predicate never matches it (never dropped on unknown). Injected in startup (SessionRegistry).
     private readonly resolveOccupantGeneration?: (sessionName: string) => string | null,
   ) {
+    bindSqliteConnection(this, db);
     this.hasGenColumn = detectWatchdogColumn(db, "registered_by_generation_uuid");
     this.hasTargetGenColumn = detectWatchdogColumn(db, "target_generation_uuid");
     this.hasContextUsageColumns = detectWatchdogColumn(db, "last_fired_generation_uuid");
     this.hasWatchedFileGenerationColumn = detectWatchdogColumn(db, "watched_file_generation_uuid");
     this.hasDeliveryRetryColumns = detectWatchdogColumn(db, "delivery_retry_due_at") && detectWatchdogColumn(db, "delivery_retry_count") && detectWatchdogColumn(db, "delivery_retry_anchor");
   }
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 
   scheduleOf(jobId: string): ReturnType<WatchdogJobs["scheduleOf"]> {
     return this.db.transaction(() => {

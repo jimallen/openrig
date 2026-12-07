@@ -18,6 +18,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepositoryError, classifyNudgeFailure } from "../src/domain/queue-repository.js";
 import { assertSqliteQueuePortsShare, sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -90,10 +92,15 @@ describe("QueueRepository", () => {
     expect(reader).not.toHaveBeenCalled();
     await expect(subject.create({ sourceSession: "alice@rig", destinationSession: "human-founder@external", body: "work", humanIntent: "decision", nudge: false })).rejects.toMatchObject({ code: "invalid_human_notification" });
     expect(reader).toHaveBeenCalledWith("notification");
-    vi.spyOn(ports.items, "sharesConnectionWith").mockReturnValue(false);
-    reader.mockClear();
-    expect(() => composeQueueRepositoryFromPorts(db, bus, ports)).toThrow();
-    expect(reader).not.toHaveBeenCalled();
+    const otherDb = createDb();
+    try {
+      const foreignItems = new SqliteQueueItems(otherDb);
+      const foreignReader = vi.spyOn(foreignItems, "offers");
+      expect(() => composeQueueRepositoryFromPorts(db, bus, { ...ports, items: foreignItems })).toThrow();
+      expect(foreignReader).not.toHaveBeenCalled();
+    } finally {
+      otherDb.close();
+    }
   });
 
   it("does not read an item before refusing unavailable human answers", () => {
@@ -114,8 +121,15 @@ describe("QueueRepository", () => {
       expect(read).toHaveBeenCalledOnce();
       expect([subject["hasQueueTransitionsTable"], subject["hasTransitionProvenanceColumn"], subject["hasOwnerNotificationColumns"]]).toEqual([present, provenance, ownerNotification]);
     }
-    vi.spyOn(ports.transitions, "sharesConnectionWith").mockReturnValue(false);
-    expect(() => composeQueueRepositoryFromPorts(db, bus, ports)).toThrow();
+    const otherDb = createDb();
+    try {
+      const foreignTransitions = new SqliteQueueTransitions(otherDb);
+      const foreignRead = vi.spyOn(foreignTransitions, "constructionCapabilities");
+      expect(() => composeQueueRepositoryFromPorts(db, bus, { ...ports, transitions: foreignTransitions })).toThrow();
+      expect(foreignRead).not.toHaveBeenCalled();
+    } finally {
+      otherDb.close();
+    }
   });
 
   it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
@@ -1849,9 +1863,12 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
 
     // A foreign transitions port is refused at SQLite adapter composition before construction (transitionLog is readonly).
     const overdueAt = new Date(realNow).toISOString();
-    const differentConnection = vi.spyOn(minPorts.transitions, "sharesConnectionWith").mockReturnValue(false);
-    expect(() => assertSqliteQueuePortsShare(minDb, minPorts)).toThrow("queuePorts.transitions must share the repository's database connection");
-    differentConnection.mockRestore();
+    const otherDb = createDb();
+    try {
+      expect(() => assertSqliteQueuePortsShare(minDb, { ...minPorts, transitions: new SqliteQueueTransitions(otherDb) })).toThrow("queuePorts.transitions must share the repository's database connection");
+    } finally {
+      otherDb.close();
+    }
 
     // First call emits qitem.closure_overdue
     const ev1 = minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt });

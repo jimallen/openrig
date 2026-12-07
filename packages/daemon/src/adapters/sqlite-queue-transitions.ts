@@ -5,6 +5,7 @@ import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import {
   CONTINUATION_MARKER,
   inTransitionWindow,
@@ -93,6 +94,7 @@ export class SqliteQueueTransitions implements QueueTransitions {
 
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
     this.hasIdentityProvenanceColumn = (
       this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>
     ).some((c) => c.name === "identity_provenance");
@@ -171,10 +173,6 @@ export class SqliteQueueTransitions implements QueueTransitions {
       ? new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(column => column.name))
       : new Set<string>();
     return { present, provenance: columns.has("identity_provenance"), ownerNotification: columns.has("owner_notification_kind") && columns.has("owner_notification_level") };
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null> {

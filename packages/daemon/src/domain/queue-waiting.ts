@@ -41,7 +41,6 @@ export type WaitTimerJob = Pick<WatchdogJob, "jobId" | "state" | "policy" | "spe
 
 /** Routing's answer to who recovers a destination's obligation, on the Queue transaction's connection. */
 export interface WaitingRecoveryOwner {
-  sharesConnectionWith(handle: unknown): boolean;
   resolve(destinationSession: string): string | null;
 }
 

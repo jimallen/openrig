@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -63,8 +64,8 @@ describe("review settled Queue transition port", () => {
   it("keeps raw database access out of the review gatherer and distinguishes connections on the Queue transition adapter", () => {
     const { db, transitions } = fixture();
     const { db: otherDb } = fixture();
-    expect(transitions.sharesConnectionWith(db)).toBe(true);
-    expect(transitions.sharesConnectionWith(otherDb)).toBe(false);
+    expect(sqliteConnectionOf(transitions).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(transitions).sharesConnectionWith(otherDb)).toBe(false);
     const source = readFileSync(new URL("../src/domain/review/gather.ts", import.meta.url), "utf8");
     expect(source).not.toContain("better-sqlite3");
   });

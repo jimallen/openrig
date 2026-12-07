@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import { readFileSync } from "node:fs";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { archiveAgedTerminalTransitions, countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 
 function fixture(): Database.Database {
@@ -33,12 +34,17 @@ describe("Queue retention reads", () => {
   it("uses supplied Queue facts for would-archive totals and rejects a different connection", () => {
     const db = fixture();
     const reader = {
-      sharesConnectionWith: (handle: unknown) => handle === db,
       retentionTransitionCount: () => 7,
       retentionCandidates: function* () { yield { qitemId: qitemId("q"), trail: [[1, "2020-01-01T00:00:00.000Z"], [2, "broken"]] as Array<[number, string]> }; },
     };
+    bindSqliteConnection(reader, db);
     expect(countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, reader)).toMatchObject({ total: 7, stale: 0 });
-    expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, { ...reader, sharesConnectionWith: () => false })).toThrow();
+    expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, { ...reader })).toThrow();
+    const other = fixture();
+    const foreign = { ...reader };
+    bindSqliteConnection(foreign, other);
+    expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, foreign)).toThrow();
+    other.close();
     db.close();
   });
 
@@ -56,13 +62,18 @@ describe("Queue retention reads", () => {
     const store = new SqliteQueueTransitions(db);
     const writer = vi.spyOn(store, "archiveSelected");
     const reader = {
-      sharesConnectionWith: (handle: unknown) => handle === db,
       retentionTransitionCount: () => 2,
       retentionCandidates: function* () { yield { qitemId: qitemId("b"), trail: [[2, "2020-01-01T00:00:00.000Z"]] as Array<[number, string]> }; },
       archiveSelected: (...args: Parameters<SqliteQueueTransitions["archiveSelected"]>) => store.archiveSelected(...args),
     };
+    bindSqliteConnection(reader, db);
     const options = { nowIso: "2026-07-08T00:00:00.000Z" };
-    expect(() => archiveAgedTerminalTransitions(db, options, { ...reader, sharesConnectionWith: () => false })).toThrow();
+    expect(() => archiveAgedTerminalTransitions(db, options, { ...reader })).toThrow();
+    const other = fixture();
+    const foreign = { ...reader };
+    bindSqliteConnection(foreign, other);
+    expect(() => archiveAgedTerminalTransitions(db, options, foreign)).toThrow();
+    other.close();
     expect(writer).not.toHaveBeenCalled();
     expect(archiveAgedTerminalTransitions(db, options, reader)).toEqual({ archivedQitems: 1, archivedRows: 1 });
     expect(writer).toHaveBeenCalledWith([qitemId("b")], options.nowIso);

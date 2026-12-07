@@ -38,7 +38,7 @@ import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
-import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
+import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "../src/adapters/occupant-invalidator-ports.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -1915,7 +1915,7 @@ describe("SeatHandoverService", () => {
     queue.update(stubOf<Parameters<QueueRepository["update"]>[0]>({ qitemId: row.qitemId, actorSession: mintSessionName("dev-impl@seat-rig"), state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 }));
     const timer = (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref;
     const handover = newService(tmux(), new DefaultOccupantInvalidator({
-      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue: occupantInvalidatorQueue(queue),
+      enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: occupantInvalidatorWatchdog(jobs), queue: occupantInvalidatorQueue(queue),
     }));
 
     const result = await handover.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });

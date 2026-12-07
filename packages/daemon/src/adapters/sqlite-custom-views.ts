@@ -1,7 +1,7 @@
 import { timeTextOf, type Instant } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import type { CustomView, CustomViewSaveMode, CustomViewWrite, CustomViews } from "../domain/custom-views.js";
-import type { QueueItems } from "../domain/queue-items.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import { ViewProjector, type ViewChangeEventSink, type ViewProjectorOptions, type ViewProjectorQueueItems } from "../domain/view-projector.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
@@ -71,10 +71,10 @@ export class SqliteViewChangeEventSink implements ViewChangeEventSink {
 export function composeViewProjector(
   db: Database.Database,
   transitions: QueueTransitions,
-  items: ViewProjectorQueueItems & Pick<QueueItems, "sharesConnectionWith">,
+  items: ViewProjectorQueueItems,
   opts?: ViewProjectorOptions,
 ): ViewProjector {
-  if (!items.sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
+  if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
   return new ViewProjector(
     new SqliteCustomViews(db),
     transitions,

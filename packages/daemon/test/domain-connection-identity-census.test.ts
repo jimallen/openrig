@@ -26,15 +26,36 @@ import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
+import { SqliteQueueWakes } from "../src/adapters/sqlite-queue-wakes.js";
+import { SqliteWaitingRecoveryOwner } from "../src/adapters/sqlite-waiting-recovery-owner.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
+import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
+import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
+import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
+import { composeWatchdogAutoRegistration } from "../src/adapters/sqlite-watchdog-registration-facts.js";
+import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
+import { composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composeRunWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
+import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import type { QueueTransitionTelemetry } from "../src/domain/finite-telemetry.js";
+import type { QueueItems } from "../src/domain/queue-items.js";
+import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
+import type { QueueWakes } from "../src/domain/queue-wake-repository.js";
+import type { WaitingRecoveryOwner } from "../src/domain/queue-waiting.js";
+import type { WatchdogJobs } from "../src/domain/watchdog-jobs.js";
 import type { WorkflowInstances } from "../src/domain/workflow-instances.js";
 import type { WorkflowSpecs } from "../src/domain/workflow-specs.js";
 import type { WorkflowStepTrails } from "../src/domain/workflow-step-trails.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
+import { MissionControlActionLog, type MissionControlActionStore } from "../src/domain/mission-control/mission-control-action-log.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -47,58 +68,53 @@ const FORBIDDEN_PREDICATE_NAME =
   /^(sharesConnection|isConnectionShared|serves(?:Outbox|Store|Repository|Db|Database)|readsSame|sameConnection)/;
 
 /**
- * Remaining domain/ files still carrying transitional connection/store-identity predicates (workspaces-pocg.30).
- * This list may ONLY shrink as slices P2a..P5 land; it reaches [] in P5.
+ * Remaining domain/ files and exact predicate hit counts still carrying transitional
+ * connection/store-identity predicates (workspaces-pocg.30).
+ * Both the file set AND each file's hit count may ONLY shrink as slices P2a..P5 land;
+ * this table reaches {} (0 files, 0 hits) in P5.
  */
-const DOMAIN_CONNECTION_IDENTITY_RATCHET: readonly string[] = [
-  "agent-images/resume-token-facts.ts",
-  "applied-launch-observation-reads.ts",
-  "applied-launch-observation-store.ts",
-  "bootstrap-repository.ts",
-  "checkpoint-store.ts",
-  "continuity-states.ts",
-  "discovery-repository.ts",
-  "external-install-executor.ts",
-  "install-repository.ts",
-  "launch-ledger.ts",
-  "mission-control/mission-control-action-log.ts",
-  "native-permission-records.ts",
-  "native-permission-store.ts",
-  "node-inventory.ts",
-  "occupant-invalidator.ts",
-  "outbox-handler.ts",
-  "package-repository.ts",
-  "persona-release-drift.ts",
-  "pod-repository.ts",
-  "projection-manifest-store.ts",
-  "ps-projection.ts",
-  "queue-items.ts",
-  "queue-repository.ts",
-  "queue-transition-log.ts",
-  "queue-waiting.ts",
-  "queue-wake-repository.ts",
-  "rig-teardown.ts",
-  "runtime-verifications.ts",
-  "runtime-verifier.ts",
-  "seat-attention-reconciler.ts",
-  "seat-delivery-guard.ts",
-  "seat-identity-store.ts",
-  "seat-messaging/message-store.ts",
-  "seat-pending-renewal.ts",
-  "seat/seat-inventory-facts.ts",
-  "seat/seat-reader.ts",
-  "seat/seat-writer.ts",
-  "session-name-lookup.ts",
-  "session-reconciler.ts",
-  "session-records.ts",
-  "session-registry.ts",
-  "session-transport.ts",
-  "snapshot-capture-store.ts",
-  "snapshot-capture.ts",
-  "snapshot-repository.ts",
-  "startup-orchestrator.ts",
-  "watchdog-jobs.ts",
-];
+const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
+  "agent-images/resume-token-facts.ts": 1,
+  "applied-launch-observation-reads.ts": 1,
+  "applied-launch-observation-store.ts": 1,
+  "bootstrap-repository.ts": 6,
+  "checkpoint-store.ts": 1,
+  "continuity-states.ts": 1,
+  "discovery-repository.ts": 1,
+  "external-install-executor.ts": 2,
+  "install-repository.ts": 3,
+  "launch-ledger.ts": 1,
+  "native-permission-records.ts": 1,
+  "native-permission-store.ts": 1,
+  "node-inventory.ts": 2,
+  "occupant-invalidator.ts": 4,
+  "outbox-handler.ts": 3,
+  "package-repository.ts": 1,
+  "persona-release-drift.ts": 1,
+  "pod-repository.ts": 1,
+  "projection-manifest-store.ts": 1,
+  "ps-projection.ts": 2,
+  "rig-teardown.ts": 4,
+  "runtime-verifications.ts": 1,
+  "runtime-verifier.ts": 1,
+  "seat-attention-reconciler.ts": 3,
+  "seat-delivery-guard.ts": 4,
+  "seat-identity-store.ts": 1,
+  "seat-messaging/message-store.ts": 1,
+  "seat-pending-renewal.ts": 1,
+  "seat/seat-inventory-facts.ts": 1,
+  "seat/seat-reader.ts": 1,
+  "seat/seat-writer.ts": 1,
+  "session-name-lookup.ts": 1,
+  "session-reconciler.ts": 2,
+  "session-records.ts": 6,
+  "session-registry.ts": 3,
+  "session-transport.ts": 2,
+  "snapshot-capture-store.ts": 3,
+  "snapshot-capture.ts": 1,
+  "snapshot-repository.ts": 1,
+  "startup-orchestrator.ts": 3,
+};
 
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -183,32 +199,43 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking ratchet exactly (47 remaining after P1)", () => {
+  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (40 files, 76 hits after P2a)", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
-    const filesWithPredicates: string[] = [];
+    const observedCounts: Record<string, number> = {};
     for (const full of domainFiles) {
       const rel = relative(DOMAIN_DIR, full).replace(/\\/g, "/");
       const hits = findConnectionIdentityDeclarations(readFileSync(full, "utf8"), rel);
-      if (hits.length > 0) filesWithPredicates.push(rel);
+      if (hits.length > 0) observedCounts[rel] = hits.length;
     }
 
-    const unexpected = filesWithPredicates.filter((f) => !DOMAIN_CONNECTION_IDENTITY_RATCHET.includes(f));
-    const stale = DOMAIN_CONNECTION_IDENTITY_RATCHET.filter((f) => !filesWithPredicates.includes(f));
+    const unexpected = Object.keys(observedCounts).filter((f) => !(f in DOMAIN_CONNECTION_IDENTITY_RATCHET));
+    const stale = Object.keys(DOMAIN_CONNECTION_IDENTITY_RATCHET).filter((f) => !(f in observedCounts));
+    const increased = Object.entries(observedCounts)
+      .filter(([f, count]) => f in DOMAIN_CONNECTION_IDENTITY_RATCHET && count > DOMAIN_CONNECTION_IDENTITY_RATCHET[f]!)
+      .map(([f, count]) => `${f}: ${count} > ${DOMAIN_CONNECTION_IDENTITY_RATCHET[f]}`);
+    const decreased = Object.entries(observedCounts)
+      .filter(([f, count]) => f in DOMAIN_CONNECTION_IDENTITY_RATCHET && count < DOMAIN_CONNECTION_IDENTITY_RATCHET[f]!)
+      .map(([f, count]) => `${f}: ${count} < ${DOMAIN_CONNECTION_IDENTITY_RATCHET[f]}`);
+
     expect(unexpected, "unexpected domain/ files declaring connection/store-identity predicates").toEqual([]);
     expect(stale, "stale ratchet entries (shrink DOMAIN_CONNECTION_IDENTITY_RATCHET when a slice retires them)").toEqual([]);
-    expect(filesWithPredicates).toEqual([...DOMAIN_CONNECTION_IDENTITY_RATCHET]);
+    expect(increased, "additional connection/store-identity predicates planted inside already-listed domain/ files").toEqual([]);
+    expect(decreased, "lowered hit counts (tighten DOMAIN_CONNECTION_IDENTITY_RATCHET when predicates are removed)").toEqual([]);
+    expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
   });
 
-  it("P1 workflow and telemetry domain classes carry no connection-identity methods on their prototypes", () => {
+  it("P1+P2a retired domain classes carry no connection-identity methods on their prototypes", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowStepTrailLog.prototype).toBe(false);
+    expect("sharesConnectionWith" in MissionControlActionLog.prototype).toBe(false);
+    expect("isConnectionSharedBy" in MissionControlActionLog.prototype).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown instances and unifies S32 + P1 SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown instances and unifies S32 + P1 + P2a SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     try {
@@ -230,7 +257,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(false);
       expect(sqliteConnectionOf(bound).isConnectionSharedBy(unknownConn)).toBe(false);
 
-      // One identity mechanism covers both S32 adapters and all P1 adapters.
+      // One identity mechanism covers S32, P1, and P2a SQLite adapters.
       const onA = [
         new SqliteRigEventLog(dbA),
         new SqliteSeatStartupFacts(dbA),
@@ -238,6 +265,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteWorkflowInstances(dbA),
         new SqliteWorkflowStepTrails(dbA),
         new SqliteQueueTransitionTelemetry(dbA),
+        new SqliteQueueItems(dbA),
+        new SqliteQueueTransitions(dbA),
+        new SqliteQueueWakes(dbA),
+        new SqliteWaitingRecoveryOwner(dbA),
+        new SqliteWatchdogJobs(dbA),
+        new SqliteMissionControlActionStore(dbA),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -246,6 +279,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteWorkflowInstances(dbB),
         new SqliteWorkflowStepTrails(dbB),
         new SqliteQueueTransitionTelemetry(dbB),
+        new SqliteQueueItems(dbB),
+        new SqliteQueueTransitions(dbB),
+        new SqliteQueueWakes(dbB),
+        new SqliteWaitingRecoveryOwner(dbB),
+        new SqliteWatchdogJobs(dbB),
+        new SqliteMissionControlActionStore(dbB),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -319,6 +358,125 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeWorkflowRuntime({ ...baseRuntime, workflowStepTrails: unknownTrails })).toThrow(
         "WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)",
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P2a guards refuse unregistered/unknown instances with verbatim error text", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownItems = stubOf<QueueItems>({});
+      const unknownTransitions = stubOf<QueueTransitions>({});
+      const unknownWakes = stubOf<QueueWakes>({});
+      const unknownRecovery = stubOf<WaitingRecoveryOwner>({});
+      const unknownWatchdog = stubOf<WatchdogJobs>({});
+      const unknownActionStore = stubOf<MissionControlActionStore>({});
+
+      const sessionNames = new SqliteSessionNameLookup(db);
+      const validItems = new SqliteQueueItems(db);
+      const validTransitions = new SqliteQueueTransitions(db);
+      const validWatchdog = new SqliteWatchdogJobs(db);
+      const validInstances = new SqliteWorkflowInstances(db);
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
+      const queueRepo = composeQueueRepository(db, eventBus);
+      const validPorts = sqliteQueuePorts(db);
+
+      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, items: unknownItems })).toThrow(
+        "QueueRepository: queuePorts.items must share the repository's database connection",
+      );
+      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, transitions: unknownTransitions })).toThrow(
+        "QueueRepository: queuePorts.transitions must share the repository's database connection",
+      );
+      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, wakes: unknownWakes })).toThrow(
+        "QueueRepository: queuePorts.wakes must share the repository's database connection",
+      );
+      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, recoveryOwner: unknownRecovery })).toThrow(
+        "QueueRepository: queuePorts.recoveryOwner must share the repository's database connection",
+      );
+      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, watchdogJobs: unknownWatchdog })).toThrow(
+        "QueueRepository: watchdog jobs must use the same database connection as db",
+      );
+      expect(() => queueRepo.attachWatchdogJobsRepository(unknownWatchdog)).toThrow(
+        "QueueRepository: watchdog jobs must use the same database connection as db",
+      );
+
+      expect(() => new SqliteMissionControlWriteStore({
+        db,
+        eventBus,
+        queueRepo,
+        actionLog: new MissionControlActionLog(unknownActionStore),
+      })).toThrow(
+        "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
+      );
+
+      expect(() => composeViewProjector(db, validTransitions, unknownItems)).toThrow(
+        "ViewProjector: Queue items must use the same database connection as db",
+      );
+      expect(() => composeIdleGateQitemPolicy(stubOf<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: unknownWatchdog, queueItems: validItems, queueTransitions: validTransitions }))).toThrow(
+        "makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db",
+      );
+      expect(() => composeIdleGateQitemPolicy(stubOf<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: validWatchdog, queueItems: unknownItems, queueTransitions: validTransitions }))).toThrow(
+        "makeIdleGateQitemPolicy: Queue items must use the same database connection as db",
+      );
+      expect(() => composeIdleGateQitemPolicy(stubOf<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: validWatchdog, queueItems: validItems, queueTransitions: unknownTransitions }))).toThrow(
+        "makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db",
+      );
+      expect(() => composeWorkflowKeepalivePolicy({ db, queueItems: unknownItems, watchdogJobs: validWatchdog, workflowInstances: validInstances })).toThrow(
+        "makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db",
+      );
+      expect(() => composeWorkflowKeepalivePolicy({ db, queueItems: validItems, watchdogJobs: unknownWatchdog, workflowInstances: validInstances })).toThrow(
+        "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
+      );
+      expect(() => composeWatchdogAutoRegistration(db, stubOf<Parameters<typeof composeWatchdogAutoRegistration>[1]>({ jobsRepo: unknownWatchdog }))).toThrow(
+        "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
+      );
+      expect(() => new SqliteOperatingPostureRecords(db, { sessionNames, items: unknownItems, workflowInstances: validInstances })).toThrow(
+        "OperatingPostureService: items must read the same database connection as db",
+      );
+      expect(() => new SqliteSliceDetailRigs(db, { items: unknownItems, workflowInstances: validInstances })).toThrow(
+        "SliceDetailProjector: items must read the same database connection as db",
+      );
+      expect(() => new SqliteReviewRecords(db, { queueItems: unknownItems, queueTransitions: validTransitions })).toThrow(
+        "ReviewGatherer: Queue items must share the same db handle",
+      );
+      expect(() => new SqliteReviewRecords(db, { queueItems: validItems, queueTransitions: unknownTransitions })).toThrow(
+        "ReviewGatherer: Queue transitions must share the same db handle",
+      );
+      expect(() => new SqliteSliceIndexes(db, { queueItems: unknownItems })).toThrow(
+        "SliceIndexer: Queue items must use the same database connection as db",
+      );
+      expect(() => countArchivableTransitions(db, { nowIso: "2026-07-08T00:00:00.000Z" }, unknownTransitions)).toThrow(
+        "queue-retention: transition reader uses a different connection",
+      );
+      expect(() => composeQueueRecoveryOwnsWake(db, validTransitions, unknownItems, null)).toThrow(
+        "Queue recovery items must share the wake ladder database connection",
+      );
+      expect(() => composeReadWakeLadderBackstop(db, validTransitions, unknownItems, validPorts.recoveryOwner, sessionNames, mintQitemId("q"))).toThrow(
+        "Queue recovery items must share the wake ladder database connection",
+      );
+      expect(() => composeReadWakeLadderBackstop(db, validTransitions, validItems, unknownRecovery, sessionNames, mintQitemId("q"))).toThrow(
+        "Queue recovery owner must share the wake ladder database connection",
+      );
+      const tickResult = await composeRunWakeLadderTick(stubOf<Parameters<typeof composeRunWakeLadderTick>[0]>({
+        db,
+        queueRepo: stubOf<Parameters<typeof composeRunWakeLadderTick>[0]["queueRepo"]>({ itemReads: unknownItems }),
+        log: () => undefined,
+      }));
+      expect(tickResult).toEqual({
+        outcome: "failed",
+        actions: [],
+        error: "Wake ladder: Queue items must share the ladder database connection",
+      });
+      expect(() => composeEnsureStuckExceptionItem(stubOf<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({
+        db,
+        queueRepo: stubOf<Parameters<typeof composeEnsureStuckExceptionItem>[0]["queueRepo"]>({ itemReads: unknownItems }),
+      }))).toThrow("Stuck exception: Queue items must share the exception database connection");
+      expect(() => composeMissionControlFleetCliCapability(stubOf<Parameters<typeof composeMissionControlFleetCliCapability>[0]>({
+        db,
+        queueItems: unknownItems,
+      }))).toThrow("MissionControlFleetCliCapability: Queue items must share the same db handle");
     } finally {
       db.close();
     }

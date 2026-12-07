@@ -12,6 +12,7 @@ import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import {
   MissionControlWriteContractError,
   type AnnotationApplied,
@@ -51,7 +52,7 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
     // Same-connection guard (kept from the contract, same code and text; deleted with sharesConnectionWith at U12d): the action is appended inside the
     // transaction this adapter opens on its own connection, so an action log whose store writes through another one would append outside it (a verb
     // could commit with no audit row, or the reverse). Refuse that here.
-    if (!this.actionLog.sharesConnectionWith(this.db)) {
+    if (!sqliteConnectionOf(this.actionLog.actionStore).sharesConnectionWith(this.db)) {
       throw new MissionControlWriteContractError(
         "action_log_other_connection",
         "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",

@@ -14,6 +14,7 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "./sqlite-rig-teardown.js";
 
 type CheckedRigRecords = RigRecords & { sharesConnectionWith(handle: unknown): boolean };
@@ -79,7 +80,7 @@ export function composeRigLifecycleService(rig: ComposedRigRepository, deps: Lif
   if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: eventBus must share the same db handle");
   if (!deps.queueRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
-  if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
+  if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
   if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRecords must share the same db handle");
   const { db, discoveryRepo, ...rest } = deps;
   const storage = new SqliteRigLifecycleStorage(db, deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, discoveryRepo);

@@ -3,13 +3,15 @@ import { nodeSliceIndexerFiles } from "./node-slice-indexer-files.js";
 import { SqliteQueueItems } from "./sqlite-queue-items.js";
 import { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { SliceIndexes } from "../domain/slices/slice-indexes.js";
+import type { QueueItems } from "../domain/queue-items.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSliceIndexes implements SliceIndexes {
   constructor(
     private readonly db: Database.Database,
-    collaborators?: { queueItems: { sharesConnectionWith(handle: unknown): boolean } },
+    collaborators?: { queueItems: QueueItems },
   ) {
-    if (collaborators && !collaborators.queueItems.sharesConnectionWith(db)) {
+    if (collaborators && !sqliteConnectionOf(collaborators.queueItems).sharesConnectionWith(db)) {
       throw new Error("SliceIndexer: Queue items must use the same database connection as db");
     }
   }

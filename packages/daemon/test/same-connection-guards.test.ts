@@ -85,6 +85,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { occupantInvalidatorWatchdog } from "../src/adapters/occupant-invalidator-ports.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { composeRunWakeLadderTick, composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composePromptStateReader } from "../src/adapters/sqlite-wake-ladder-composition.js";
@@ -277,7 +278,7 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-seat-handover-persistence.ts", text: "SeatHandoverService: occupantInvalidator must share the same db handle",
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({
-      ...on(db), occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: on(other).watchdogJobs }),
+      ...on(db), occupantInvalidator: new DefaultOccupantInvalidator({ enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: occupantInvalidatorWatchdog(on(other).watchdogJobs) }),
     })) },
   { site: "adapters/sqlite-seat-reader.ts", text: "SqliteSeatReader: session records must share the database connection",
     act: (db, other) => new SqliteSeatReader(db, on(other).sessionRecords) },

@@ -12,7 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
+import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "../src/adapters/occupant-invalidator-ports.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeSeatHandoverService } from "../src/adapters/sqlite-seat-services-composition.js";
@@ -40,7 +40,7 @@ describe("handover persistence connection", () => {
       const invalidate = vi.fn();
       const invalidator = (watchdogDb: typeof db, queueDb: typeof db) => new DefaultOccupantInvalidator({
         enforcer: { invalidateOccupant: invalidate }, contextUsage: { invalidateOccupantSidecar: invalidate },
-        watchdog: new SqliteWatchdogJobs(watchdogDb), queue: queueOn(queueDb),
+        watchdog: occupantInvalidatorWatchdog(new SqliteWatchdogJobs(watchdogDb)), queue: queueOn(queueDb),
       });
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make({ ...deps, occupantInvalidator: invalidator(db, db) })).not.toThrow();
