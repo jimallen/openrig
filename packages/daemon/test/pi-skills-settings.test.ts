@@ -763,4 +763,69 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
     const result = await detachedProject(emptyPlan, binding);
     expect(result).toEqual({ projected: [], skipped: [], failed: [] });
   });
+
+  it("B1 (fix2): PiRuntimeAdapter.launchHarness succeeds without piSkillsFor (both omitted dep and detached receiver)", async () => {
+    await withTempDir("sgwi-launch-no-skills-", async (dir) => {
+      const stateRoot = nodePath.join(dir, "state/pi");
+      const cwd = nodePath.join(dir, "workspace");
+      const sessionName = "build-impl@demo";
+      const paths = piSeatPaths(stateRoot, mintSessionName(sessionName));
+      fs.mkdirSync(paths.sessionsDir, { recursive: true });
+      fs.mkdirSync(cwd, { recursive: true });
+
+      const sent: string[] = [];
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+      vi.spyOn(tmux, "sendShellCommand").mockImplementation((_session, text) => {
+        sent.push(text);
+        const readySessionFile = nodePath.join(paths.sessionsDir, "ready.jsonl");
+        fs.writeFileSync(readySessionFile, "{}\n", "utf8");
+        fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+          launchId: "launch-no-skills",
+          ready: true,
+          sessionFile: readySessionFile,
+          pid: process.pid,
+          updatedAt: new Date().toISOString(),
+        }), "utf8");
+        return Promise.resolve({ ok: true });
+      });
+
+      const binding: NodeBinding = {
+        id: "bind-no-skills",
+        nodeId: nodeId("node-no-skills"),
+        attachmentType: "tmux",
+        tmuxSession: mintSessionName(sessionName),
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: null,
+        updatedAt: timeTextOf(new Date().toISOString()),
+        cwd,
+      };
+
+      // 1. Real PiRuntimeAdapter with piSkillsFor omitted (this.piSkillsFor === undefined)
+      const adapter = new PiRuntimeAdapter({
+        tmux,
+        fsOps: realFsOps(),
+        stateRoot,
+        runnerEntryPath: "/opt/pi-runner.js",
+        newLaunchId: () => "launch-no-skills",
+        sleep: () => Promise.resolve(),
+      });
+      const res1 = await adapter.launchHarness(binding, { name: mintSessionName(sessionName) });
+      expect(res1.ok).toBe(true);
+      expect(sent[0]).not.toContain("--skills");
+      expect(fs.existsSync(nodePath.join(paths.agentDir, "settings.json"))).toBe(false);
+      expect(fs.existsSync(nodePath.join(cwd, ".pi", "settings.json"))).toBe(false);
+
+      // 2. Detached receiver without piSkillsFor (also kills constructor-default + unguarded call mutants)
+      const detachedFields = Object.fromEntries(
+        Object.entries(adapter).filter(([key]) => key !== "piSkillsFor"),
+      );
+      const detachedLaunch = PiRuntimeAdapter.prototype.launchHarness.bind(
+        Object.assign(Object.create(PiRuntimeAdapter.prototype), detachedFields),
+      );
+      const res2 = await detachedLaunch(binding, { name: mintSessionName(sessionName) });
+      expect(res2.ok).toBe(true);
+      expect(sent[1]).not.toContain("--skills");
+    });
+  });
 });
