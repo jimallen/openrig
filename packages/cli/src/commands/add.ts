@@ -63,7 +63,7 @@ Examples:
     .action(async (rigHandle: string, podNamespace: string, fragmentPath: string, opts: { json?: boolean; rigRoot?: string; culture?: string; task?: string }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
       let fileContent: string;
       try {

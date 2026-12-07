@@ -67,9 +67,9 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("launch").description("Launch or relaunch a node in a running rig");
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
-  async function getClient(deps: StatusDeps): Promise<DaemonClient | null> {
+  async function getClient(deps: StatusDeps, json?: boolean): Promise<DaemonClient | null> {
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     return deps.clientFactory(getDaemonUrl(status));
   }
 
@@ -227,7 +227,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      const client = await getClient(deps);
+      const client = await getClient(deps, opts.json);
       if (!client) {
         process.exitCode = 1;
         return;

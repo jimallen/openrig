@@ -26,10 +26,11 @@ export interface ProjectDeps extends StatusDeps {
 
 async function withClient<T>(
   deps: ProjectDeps,
-  fn: (client: DaemonClient) => Promise<T>
+  fn: (client: DaemonClient) => Promise<T>,
+  json?: boolean,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -134,7 +135,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             if (error instanceof ProjectWorkerRefusal && reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;
             printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409);
           }
-        });
+        }, opts.json);
         } catch (error) { printResult(true, {error: "experiment_unavailable", message: error instanceof Error ? error.message : "unavailable"}, 409); }
         finally { if (run) { process.removeListener("SIGINT", run.stop); process.removeListener("SIGTERM", run.stop); } }
       });
@@ -145,7 +146,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     sub.action(async (opts: { actor?: string }) => withClient(getDeps(), async client => {
       const result = verb === "shadow-status" ? await client.get("/api/projects/shadow") : await client.post(`/api/projects/shadow/${verb === "shadow-stop" ? "stop" : "drain"}`, opts.actor === undefined ? undefined : { actor: opts.actor });
       printResult(true, result.data, result.status);
-    }));
+    }, true));
   }
 
   // ---- Lease lifecycle ----
@@ -167,7 +168,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
           evaluateDeadnessFirst: opts.evaluateDeadnessFirst,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -184,7 +185,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
           classifierSession: opts.session,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -196,7 +197,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>("/api/projects/lease");
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   // ---- Operator-verb reclaim ----
@@ -219,7 +220,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
           reason: opts.reason,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   // ---- Project a stream item ----
@@ -295,7 +296,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
           action: opts.action,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   // ---- List + show ----
@@ -322,7 +323,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/projects/list?${params.toString()}`);
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -334,7 +335,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/projects/${encodeURIComponent(projectId)}`);
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   return cmd;

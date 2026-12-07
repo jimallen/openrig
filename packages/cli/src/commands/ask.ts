@@ -147,8 +147,10 @@ Exit codes:
         const status = await getDaemonStatus(deps.lifecycleDeps);
         // B8-1b chokepoint (missed-site fix): the shared guard renders the epistemic
         // 3-part; the wake-specific escape hatch rides as a supplementary tip.
-        if (!daemonStatusGuard(status)) {
-          console.error("  tip: seat resolution needs the daemon — or pass a raw session token to --wake.");
+        if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) {
+          if (!opts.json || !status.healthRefusal) {
+            console.error("  tip: seat resolution needs the daemon — or pass a raw session token to --wake.");
+          }
           return;
         }
         const client = deps.clientFactory(getDaemonUrl(status));
@@ -199,7 +201,7 @@ Exit codes:
     }
 
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return;
+    if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
     const client = deps.clientFactory(getDaemonUrl(status));
     const identity = (deps.identityResolver ?? resolveIdentitySource)({});

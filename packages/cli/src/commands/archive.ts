@@ -37,7 +37,7 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
     .action(async (rigId: string, opts: { force?: boolean; json?: boolean }) => {
       const deps = getDepsF();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.post<ArchiveResult | ThreePartErrorBody>(
         `/api/rigs/${encodeURIComponent(rigId)}/archive`,

@@ -110,10 +110,10 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
     clientFactory: (url: string) => new DaemonClient(url),
   };
 
-  async function getClient(): Promise<DaemonClient | null> {
+  async function getClient(json?: boolean): Promise<DaemonClient | null> {
     const deps = getDeps();
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     return deps.clientFactory(getDaemonUrl(status));
   }
 
@@ -168,7 +168,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
     .option("--limit <n>", "Limit results", "50")
     .option("--json", "JSON output")
     .action(async (rig: string, opts: { topic?: string; after?: string; since?: string; sender?: string; limit?: string; json?: boolean }) => {
-      const client = await getClient();
+      const client = await getClient(opts.json);
       if (!client) return;
 
       let rigId: string | null;
@@ -382,7 +382,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         return;
       }
 
-      const client = await getClient();
+      const client = await getClient(opts.json);
       if (!client) return;
 
       let rigId: string | null;

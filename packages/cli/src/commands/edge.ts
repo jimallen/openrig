@@ -21,7 +21,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
   async function connect(rigHandle: string, json?: boolean): Promise<{ client: DaemonClient; rigId: string } | null> {
     const deps = getDeps();
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     const client = deps.clientFactory(getDaemonUrl(status));
     const resolution = await resolveRigHandle(client, rigHandle);
     if (resolution.kind === "refused") {

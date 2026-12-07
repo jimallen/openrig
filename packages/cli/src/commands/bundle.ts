@@ -70,9 +70,9 @@ export function bundleCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("bundle").description("Manage rig bundles");
   const getDepsF = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
-  async function getClient(deps: StatusDeps): Promise<DaemonClient | null> {
+  async function getClient(deps: StatusDeps, json?: boolean): Promise<DaemonClient | null> {
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     return deps.clientFactory(getDaemonUrl(status));
   }
 
@@ -115,7 +115,7 @@ release rather than from the repository.
         } catch (err) { printBundleLinkError(err, opts.json); }
         return;
       }
-      const client = await getClient(deps);
+      const client = await getClient(deps, opts.json);
       if (!client) { process.exitCode = 1; return; }
 
       // Item 2 / slice-05: build compatibility from operator flags. Only included
@@ -247,7 +247,7 @@ release rather than from the repository.
         }
         bundlePath = imported.bundlePath;
       }
-      const client = imported?.client ?? await getClient(deps);
+      const client = imported?.client ?? await getClient(deps, opts.json);
       if (!client) { process.exitCode = 1; return; }
 
       const res = await client.post<Record<string, unknown>>("/api/bundles/inspect", { bundlePath: nodePath.resolve(bundlePath) });
@@ -313,7 +313,7 @@ release rather than from the repository.
         }
         bundlePath = imported.bundlePath;
       }
-      const client = imported?.client ?? await getClient(deps);
+      const client = imported?.client ?? await getClient(deps, opts.json);
       if (!client) { process.exitCode = 1; return; }
 
       const behaviour = await showBundleBehaviourBeforeAction(() => client.post<Record<string, unknown>>(
@@ -397,7 +397,7 @@ release rather than from the repository.
     .option("--json", "JSON output")
     .action(async (opts: { rig?: string; since?: string; json?: boolean }) => {
       const deps = getDepsF();
-      const client = await getClient(deps);
+      const client = await getClient(deps, opts.json);
       if (!client) { process.exitCode = 1; return; }
 
       const qs = new URLSearchParams();

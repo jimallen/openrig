@@ -193,7 +193,7 @@ Supported notes:
 
       const status = await getDaemonStatus(deps.lifecycleDeps);
 
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
       const client = deps.clientFactory(getDaemonUrl(status));
       const lines = parseInt(opts.lines ?? "20", 10);
