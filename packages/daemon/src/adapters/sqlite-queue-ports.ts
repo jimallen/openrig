@@ -15,6 +15,7 @@ import { SqliteQueueWakes } from "./sqlite-queue-wakes.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteWatchdogJobs } from "./sqlite-watchdog-jobs.js";
 import { nodeProofFs } from "./node-proof-fs.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteWaitingRecoveryOwner } from "./sqlite-waiting-recovery-owner.js";
 
 const QUEUE_ITEMS_DB = new WeakMap<object, Database.Database>();
@@ -26,33 +27,38 @@ export function sqliteDbForQueueRepo(repo: { itemReads: object }): Database.Data
   return db;
 }
 
+type QueueJournalEventBus = Pick<EventBus, "notifySubscribers" | "subscribe">;
+
 /**
- * Production SQLite/EventBus adapter for `QueueEventJournal` (workspaces-pocg.9 U11 Slice 2).
- * Keeps `EventBus.persistWithinTransaction`, `withNotifyEnvelope`, and `registerPersistedWithinActiveEnvelope`
- * at the adapter edge to preserve W2b notify-envelope parity for outer U9/U13 callers until the planned final
- * pocg.9 slice retires the transitional EventBus seam.
+ * Production SQLite/EventBus adapter for `QueueEventJournal` (workspaces-pocg.9 U11 Slice 2 + S30).
+ * Persists Queue domain events directly inside the active SQLite transaction via `appendEventInTransaction`
+ * and drains committed rows to subscribers after commit via `eventBus.notifySubscribers`.
  */
 export class SqliteQueueEventJournal implements QueueEventJournal {
-  constructor(private readonly eventBus: EventBus) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly eventBus: QueueJournalEventBus,
+  ) {}
 
   recordInTransaction(event: RigEvent): PersistedEvent {
-    return this.eventBus.persistWithinTransaction(event);
+    return appendEventInTransaction(this.db, event);
   }
 
   recordAutoRegisteredInTransaction(event: RigEvent): PersistedEvent {
-    const persisted = this.eventBus.persistWithinTransaction(event);
-    this.eventBus.registerPersistedWithinActiveEnvelope(persisted);
-    return persisted;
+    return appendEventInTransaction(this.db, event);
   }
 
   runWithEventEnvelope<T>(work: (record: (event: RigEvent) => PersistedEvent) => T): T {
-    return this.eventBus.withNotifyEnvelope((register) =>
+    const persistedEvents: PersistedEvent[] = [];
+    const result = this.db.transaction(() =>
       work((event) => {
-        const persisted = this.eventBus.persistWithinTransaction(event);
-        register(persisted);
+        const persisted = appendEventInTransaction(this.db, event);
+        persistedEvents.push(persisted);
         return persisted;
       }),
-    );
+    )();
+    for (const e of persistedEvents) this.eventBus.notifySubscribers(e);
+    return result;
   }
 
   publishCommitted(event: PersistedEvent): void {
@@ -132,7 +138,7 @@ export function composeQueueRepositoryFromPorts(
   opts?: QueueRepositoryOptions,
 ): ComposedQueueRepository {
   assertSqliteQueuePortsShare(db, queuePorts);
-  const repo = new QueueRepository(new SqliteQueueEventJournal(eventBus), queuePorts, opts);
+  const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, opts);
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
   return Object.assign(repo, {

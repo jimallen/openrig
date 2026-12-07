@@ -735,7 +735,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     expect(rig.publishedEvents.map((e) => e.type)).toEqual(["queue.created", "queue.updated", "queue.updated"]);
   });
 
-  it("Adapter composition guards preserve all verbatim refusal messages, exact error order, W2b notify-envelope parity, savepoint rollback, event order, and legacy closure unreachability", async () => {
+  it("Adapter composition guards preserve all verbatim refusal messages, exact error order, committed-before-heard & rollback invariants, savepoint rollback, event order, and legacy closure unreachability", async () => {
     const db = openDb();
     const other = openDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
@@ -817,27 +817,34 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       createApp({ ...createTestApp(db).appDependencies, attentionBoard: new SqliteAttentionBoard(other) }),
     ).toThrow("createApp: attentionBoard and queueRepo must share the same db handle");
 
-    // 5. W2b notify-envelope parity:
-    //    (a) omitted registration rolls back updateWithinTransaction.
+    // 5. S30 INVARIANT (committed-before-heard, atomic rollback with 0 notifications, & seq order):
+    //    (a) outer rollback of updateWithinTransaction leaves item pending and delivers 0 notifications.
     const itemA = await composed.create({
       sourceSession: "exec-cos@u11",
       destinationSession: "build-impl2@u11",
-      body: "envelope rollback check",
+      body: "rollback check",
       nudge: false,
     });
+    const rollbackHeard: PersistedEvent[] = [];
+    const unsubRollback = bus.subscribe((ev) => rollbackHeard.push(ev));
     expect(() =>
-      bus.withNotifyEnvelope(() => {
-        composed.updateWithinTransaction({
+      db.transaction(() => {
+        const res = composed.updateWithinTransaction({
           qitemId: itemA.qitemId,
           actorSession: "build-impl2@u11",
           state: "in-progress",
-          transitionNote: "omit register",
+          transitionNote: "outer rollback",
         });
-      }),
-    ).toThrow(/notify envelope.*persisted.*registered/i);
+        bus.notifySubscribers(res.persistedEvent);
+        throw new Error("forced-outer-rollback");
+      })(),
+    ).toThrow("forced-outer-rollback");
+    await Promise.resolve();
+    unsubRollback();
+    expect(rollbackHeard).toEqual([]);
     expect(composed.getById(itemA.qitemId)?.state).toBe("pending");
 
-    //    (b) nested dependent auto-unpark inside withNotifyEnvelope auto-registers cleanly + preserves event order.
+    //    (b) nested dependent auto-unpark inside db.transaction delivers after commit in strict ascending seq order.
     const blocker = await composed.create({
       sourceSession: "exec-cos@u11",
       destinationSession: "build-impl2@u11",
@@ -857,40 +864,57 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       blockedOn: blocker.qitemId,
       transitionNote: "waiting on blocker",
     });
-    const receivedDuringClose: PersistedEvent[] = [];
-    const unsubscribeClose = bus.subscribe((ev) => receivedDuringClose.push(ev));
-    bus.withNotifyEnvelope((register) => {
-      const closed = composed.updateWithinTransaction({
+    const receivedDuringClose: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    const unsubscribeClose = bus.subscribe((ev) => {
+      const row = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(ev.seq);
+      receivedDuringClose.push({ event: ev, inTransaction: db.inTransaction, visible: row?.n ?? 0 });
+    });
+    const closedInTxn = db.transaction(() =>
+      composed.updateWithinTransaction({
         qitemId: blocker.qitemId,
         actorSession: "build-impl2@u11",
         state: "done",
         closureReason: "no-follow-on",
-        transitionNote: "done inside envelope",
-      });
-      register(closed.persistedEvent);
-    });
+        transitionNote: "done inside db.transaction",
+      }),
+    )();
+    bus.notifySubscribers(closedInTxn.persistedEvent);
     unsubscribeClose();
     expect(composed.getById(waiter.qitemId)?.state).toBe("pending");
-    expect(receivedDuringClose.map((e) => [e.type, "qitemId" in e ? e.qitemId : null])).toEqual([
+    expect(receivedDuringClose.map((r) => [r.event.type, "qitemId" in r.event ? r.event.qitemId : null])).toEqual([
       ["queue.updated", waiter.qitemId],
       ["queue.updated", blocker.qitemId],
     ]);
+    expect(receivedDuringClose.every((r) => !r.inTransaction && r.visible === 1)).toBe(true);
+    expect(receivedDuringClose[0]!.event.seq).toBeLessThan(receivedDuringClose[1]!.event.seq);
 
-    //    (c) recordForeignWakeReturn & recordNativeTargetReplaced exercise withNotifyEnvelope.
+    //    (c) recordForeignWakeReturn & recordNativeTargetReplaced deliver after commit in ascending seq order and emit 0 on outer rollback.
     const freshBus = new EventBus(new SqliteRigEventLog(other));
     const freshRepo = composeQueueRepository(other, freshBus, { validateRig: () => true });
     const wakeItem = await freshRepo.create({
       sourceSession: "exec-cos@u11",
       destinationSession: "build-impl2@u11",
-      body: "envelope wake return",
+      body: "committed wake return",
       nudge: false,
     });
-    const heardWake: PersistedEvent[] = [];
-    freshBus.subscribe((ev) => heardWake.push(ev));
+    const heardWake: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    freshBus.subscribe((ev) => {
+      const row = other.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(ev.seq);
+      heardWake.push({ event: ev, inTransaction: other.inTransaction, visible: row?.n ?? 0 });
+    });
+    expect(() =>
+      other.transaction(() => {
+        freshRepo.recordForeignWakeReturn(wakeItem.qitemId, "wake-rb", "replaced");
+        throw new Error("wake-outer-rollback");
+      })(),
+    ).toThrow("wake-outer-rollback");
+    await Promise.resolve();
+    expect(heardWake).toEqual([]);
     freshRepo.recordForeignWakeReturn(wakeItem.qitemId, "wake-1", "replaced");
     freshRepo.recordNativeTargetReplaced(wakeItem.qitemId);
-    expect(() => freshBus.assertNotifyEnvelopeExercised()).not.toThrow();
-    expect(heardWake.map((e) => e.type)).toEqual(["queue.updated", "queue.updated"]);
+    expect(heardWake.map((h) => h.event.type)).toEqual(["queue.updated", "queue.updated"]);
+    expect(heardWake.every((h) => !h.inTransaction && h.visible === 1)).toBe(true);
+    expect(heardWake[0]!.event.seq).toBeLessThan(heardWake[1]!.event.seq);
 
     // 6. Event order parity in handoff(): queue.handed_off -> dependent queue.updated -> successor queue.created.
     const handoffSource = await composed.create({
@@ -1009,5 +1033,215 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
 
     // Mint check to ensure mintQitemId stays exercised cleanly without unused import warnings.
     expect(mintQitemId(savepointItem.qitemId)).toBe(savepointItem.qitemId);
+  });
+
+  it("S30 (workspaces-pocg.9 Path A) AST boundary: adapters/sqlite-queue-ports.ts invokes zero transitional EventBus seams and persists via appendEventInTransaction", () => {
+    const adapterPath = nodePath.join(SRC, "adapters/sqlite-queue-ports.ts");
+    const sf = ts.createSourceFile(adapterPath, readFileSync(adapterPath, "utf8"), ts.ScriptTarget.Latest, true);
+    const identifiers = new Set<string>();
+    const calls = new Map<string, number>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) identifiers.add(node.text);
+      if (ts.isCallExpression(node)) {
+        const expr = node.expression;
+        const name = ts.isIdentifier(expr)
+          ? expr.text
+          : ts.isPropertyAccessExpression(expr)
+            ? expr.name.text
+            : null;
+        if (name) calls.set(name, (calls.get(name) ?? 0) + 1);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    for (const forbidden of ["withNotifyEnvelope", "persistWithinTransaction", "registerPersistedWithinActiveEnvelope"]) {
+      expect(identifiers.has(forbidden), `forbidden seam token ${forbidden}`).toBe(false);
+    }
+    expect(calls.get("appendEventInTransaction") ?? 0).toBeGreaterThanOrEqual(3);
+  });
+
+  it("S30 (workspaces-pocg.9 Path A) INVARIANT (committed-before-heard, seq order, & zero-notification rollback) across recordInTransaction, recordAutoRegisteredInTransaction, and runWithEventEnvelope", async () => {
+    const db = openDb();
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
+    interface Seen {
+      type: string;
+      qitemId: string | null;
+      seq: number;
+      inTransaction: boolean;
+      visible: number;
+    }
+    const seen: Seen[] = [];
+    bus.subscribe((ev) => {
+      const row = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(ev.seq);
+      seen.push({
+        type: ev.type,
+        qitemId: "qitemId" in ev && typeof ev.qitemId === "string" ? ev.qitemId : null,
+        seq: ev.seq,
+        inTransaction: db.inTransaction,
+        visible: row?.n ?? 0,
+      });
+    });
+    const eventCount = (): number => (db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM events").get()?.n ?? 0);
+
+    // 1. recordInTransaction (updateWithinTransaction): outer rollback delivers 0 notifications and leaves DB byte-identical.
+    const itemA = await repo.create({
+      sourceSession: "exec-cos@u11",
+      destinationSession: "build-impl3@u11",
+      body: "s30 recordInTransaction",
+      nudge: false,
+    });
+    seen.length = 0;
+    const eventsBeforeA = eventCount();
+    expect(() =>
+      db.transaction(() => {
+        const res = repo.updateWithinTransaction({
+          qitemId: itemA.qitemId,
+          actorSession: "build-impl3@u11",
+          state: "in-progress",
+          transitionNote: "rolled back",
+        });
+        bus.notifySubscribers(res.persistedEvent);
+        throw new Error("outer-rollback-a");
+      })(),
+    ).toThrow("outer-rollback-a");
+    await Promise.resolve();
+    expect(seen).toEqual([]);
+    expect(repo.getById(itemA.qitemId)?.state).toBe("pending");
+    expect(eventCount()).toBe(eventsBeforeA);
+
+    // 2. recordAutoRegisteredInTransaction (dependent auto-unpark): outer rollback -> 0 notifications; commit -> waiter then blocker after commit in ascending seq order.
+    const blocker = await repo.create({
+      sourceSession: "exec-cos@u11",
+      destinationSession: "build-impl2@u11",
+      body: "s30 blocker",
+      nudge: false,
+    });
+    const waiter = await repo.create({
+      sourceSession: "exec-cos@u11",
+      destinationSession: "build-impl3@u11",
+      body: "s30 waiter",
+      nudge: false,
+    });
+    repo.update({
+      qitemId: waiter.qitemId,
+      actorSession: "build-impl3@u11",
+      state: "blocked",
+      blockedOn: blocker.qitemId,
+      transitionNote: "waiting on blocker",
+    });
+    seen.length = 0;
+    const eventsBeforeAuto = eventCount();
+    expect(() =>
+      db.transaction(() => {
+        const res = repo.updateWithinTransaction({
+          qitemId: blocker.qitemId,
+          actorSession: "build-impl2@u11",
+          state: "done",
+          closureReason: "no-follow-on",
+          transitionNote: "rolled back auto-unpark",
+        });
+        bus.notifySubscribers(res.persistedEvent);
+        throw new Error("outer-rollback-auto");
+      })(),
+    ).toThrow("outer-rollback-auto");
+    await Promise.resolve();
+    expect(seen).toEqual([]);
+    expect(repo.getById(blocker.qitemId)?.state).toBe("pending");
+    expect(repo.getById(waiter.qitemId)?.state).toBe("blocked");
+    expect(eventCount()).toBe(eventsBeforeAuto);
+
+    seen.length = 0;
+    const committedClose = db.transaction(() =>
+      repo.updateWithinTransaction({
+        qitemId: blocker.qitemId,
+        actorSession: "build-impl2@u11",
+        state: "done",
+        closureReason: "no-follow-on",
+        transitionNote: "committed auto-unpark",
+      }),
+    )();
+    bus.notifySubscribers(committedClose.persistedEvent);
+    expect(repo.getById(waiter.qitemId)?.state).toBe("pending");
+    expect(seen.map((s) => [s.type, s.qitemId])).toEqual([
+      ["queue.updated", waiter.qitemId],
+      ["queue.updated", blocker.qitemId],
+    ]);
+    expect(seen.every((s) => !s.inTransaction && s.visible === 1)).toBe(true);
+    expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+
+    // 3. runWithEventEnvelope (recordForeignWakeReturn & recordNativeTargetReplaced): outer rollback -> 0 notifications; commit -> after commit in ascending seq order.
+    const wakeItem = await repo.create({
+      sourceSession: "exec-cos@u11",
+      destinationSession: "build-impl3@u11",
+      body: "s30 wake return",
+      nudge: false,
+    });
+    seen.length = 0;
+    const eventsBeforeWake = eventCount();
+    expect(() =>
+      db.transaction(() => {
+        repo.recordForeignWakeReturn(wakeItem.qitemId, "wake-s30-rb", "replaced");
+        repo.recordNativeTargetReplaced(wakeItem.qitemId);
+        throw new Error("outer-rollback-wake");
+      })(),
+    ).toThrow("outer-rollback-wake");
+    await Promise.resolve();
+    expect(seen).toEqual([]);
+    expect(eventCount()).toBe(eventsBeforeWake);
+
+    seen.length = 0;
+    repo.recordForeignWakeReturn(wakeItem.qitemId, "wake-s30-ok", "replaced");
+    repo.recordNativeTargetReplaced(wakeItem.qitemId);
+    expect(seen.map((s) => [s.type, s.qitemId])).toEqual([
+      ["queue.updated", wakeItem.qitemId],
+      ["queue.updated", wakeItem.qitemId],
+    ]);
+    expect(seen.every((s) => !s.inTransaction && s.visible === 1)).toBe(true);
+    expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+
+    // 4. Inner SQLite trigger abort on events propagates and rolls back atomically with 0 notifications (recordInTransaction & runWithEventEnvelope).
+    const abortItem = await repo.create({
+      sourceSession: "exec-cos@u11",
+      destinationSession: "build-impl3@u11",
+      body: "s30 trigger abort",
+      nudge: false,
+    });
+    const transitionsBeforeAbort = repo.listTransitions(abortItem.qitemId).length;
+    const eventsBeforeAbort = eventCount();
+    seen.length = 0;
+    db.exec(`
+      CREATE TEMP TRIGGER fail_queue_updated_event
+      BEFORE INSERT ON events
+      WHEN NEW.type = 'queue.updated'
+      BEGIN
+        SELECT RAISE(ABORT, 's30 events insert aborted');
+      END;
+    `);
+    try {
+      expect(() =>
+        db.transaction(() =>
+          repo.updateWithinTransaction({
+            qitemId: abortItem.qitemId,
+            actorSession: "build-impl3@u11",
+            state: "in-progress",
+            transitionNote: "must abort on events insert",
+          }),
+        )(),
+      ).toThrow("s30 events insert aborted");
+      expect(repo.getById(abortItem.qitemId)?.state).toBe("pending");
+      expect(repo.listTransitions(abortItem.qitemId)).toHaveLength(transitionsBeforeAbort);
+      expect(eventCount()).toBe(eventsBeforeAbort);
+
+      expect(() => repo.recordForeignWakeReturn(abortItem.qitemId, "wake-abort", "replaced")).toThrow(
+        "s30 events insert aborted",
+      );
+      expect(repo.listTransitions(abortItem.qitemId)).toHaveLength(transitionsBeforeAbort);
+      expect(eventCount()).toBe(eventsBeforeAbort);
+    } finally {
+      db.exec(`DROP TRIGGER IF EXISTS temp.fail_queue_updated_event;`);
+    }
+    await Promise.resolve();
+    expect(seen).toEqual([]);
   });
 });

@@ -40,7 +40,7 @@ const DAEMON = resolve(import.meta.dirname, "..");
 class StagingSpyQueue extends QueueRepository {
   readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
   constructor(private readonly backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
-    super(new SqliteQueueEventJournal(eventBus), sqliteQueuePorts(backingDb), opts);
+    super(new SqliteQueueEventJournal(backingDb, eventBus), sqliteQueuePorts(backingDb), opts);
   }
   sharesConnectionWith(handle: unknown): boolean {
     return handle === this.backingDb;

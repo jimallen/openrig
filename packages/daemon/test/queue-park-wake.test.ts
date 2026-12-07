@@ -1199,7 +1199,44 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(intent.n).toBe(2);
   });
 
-  it("outer transactions publish every auto-unpark event through the exact notify envelope", async () => {
+  it("INVARIANT (committed-before-heard & seq order): outer db.transaction publishes every auto-unpark event after commit in ascending seq order", async () => {
+    const blocker = await item("gate@rig");
+    const row = await item();
+    repo.update({
+      qitemId: row.qitemId,
+      actorSession: "worker@rig",
+      state: "blocked",
+      blockedOn: blocker.qitemId,
+      transitionNote: "continuation: resume after gate closes",
+    });
+    const received: Array<{ event: PersistedEvent; inTransaction: boolean; visible: number }> = [];
+    bus.subscribe((event) => {
+      const found = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(event.seq);
+      received.push({ event, inTransaction: db.inTransaction, visible: found?.n ?? 0 });
+    });
+
+    const result = db.transaction(() =>
+      repo.updateWithinTransaction({
+        qitemId: blocker.qitemId,
+        actorSession: "gate@rig",
+        state: "done",
+        closureReason: "no-follow-on",
+        transitionNote: "gate cleared transactionally",
+      }),
+    )();
+    bus.notifySubscribers(result.persistedEvent);
+
+    const queueEvents = received.filter((r) => r.event.type === "queue.updated");
+    expect(queueEvents.map((r) => (r.event.type === "queue.updated" ? r.event.qitemId : null))).toEqual([
+      row.qitemId,
+      blocker.qitemId,
+    ]);
+    expect(queueEvents.every((r) => !r.inTransaction && r.visible === 1)).toBe(true);
+    expect(queueEvents[0]!.event.seq).toBeLessThan(queueEvents[1]!.event.seq);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+  });
+
+  it("INVARIANT (atomic rollback with 0 notifications): a rolled-back blocker completion leaves no intent, performs no wake effect, and notifies 0 subscribers", async () => {
     const blocker = await item("gate@rig");
     const row = await item();
     repo.update({
@@ -1212,48 +1249,22 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.withNotifyEnvelope((register) => {
-      const result = repo.updateWithinTransaction({
-        qitemId: blocker.qitemId,
-        actorSession: "gate@rig",
-        state: "done",
-        closureReason: "no-follow-on",
-        transitionNote: "gate cleared transactionally",
-      });
-      register(result.persistedEvent);
-    });
-
-    expect(received.filter((event) => event.type === "queue.updated").map((event) => event.qitemId)).toEqual([
-      row.qitemId,
-      blocker.qitemId,
-    ]);
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
-  });
-
-  it("a rolled-back blocker completion leaves no intent and performs no wake effect", async () => {
-    const blocker = await item("gate@rig");
-    const row = await item();
-    repo.update({
-      qitemId: row.qitemId,
-      actorSession: "worker@rig",
-      state: "blocked",
-      blockedOn: blocker.qitemId,
-      transitionNote: "continuation: resume after gate closes",
-    });
-
-    expect(() => bus.withNotifyEnvelope((register) => {
-      const result = repo.updateWithinTransaction({
-        qitemId: blocker.qitemId,
-        actorSession: "gate@rig",
-        state: "done",
-        closureReason: "no-follow-on",
-        transitionNote: "this whole transaction will abort",
-      });
-      register(result.persistedEvent);
-      throw new Error("forced outer rollback");
-    })).toThrow(/forced outer rollback/);
+    expect(() =>
+      db.transaction(() => {
+        const result = repo.updateWithinTransaction({
+          qitemId: blocker.qitemId,
+          actorSession: "gate@rig",
+          state: "done",
+          closureReason: "no-follow-on",
+          transitionNote: "this whole transaction will abort",
+        });
+        bus.notifySubscribers(result.persistedEvent);
+        throw new Error("forced outer rollback");
+      })(),
+    ).toThrow(/forced outer rollback/);
 
     await new Promise<void>((resolveDone) => setImmediate(resolveDone));
+    expect(received).toEqual([]);
     expect(sent).toEqual([]);
     expect(repo.getById(blocker.qitemId)?.state).toBe("pending");
     expect(repo.getById(row.qitemId)?.state).toBe("blocked");

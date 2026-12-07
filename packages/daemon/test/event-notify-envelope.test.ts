@@ -118,27 +118,57 @@ describe("W2b exact-set notify envelope", () => {
     expect(db.prepare("SELECT COUNT(*) AS count FROM events").get()).toEqual({ count: 0 });
   });
 
-  it("preserves the current miss as a rollback-producing validation failure", async () => {
+  it("preserves the current miss as a rollback-producing validation failure (and pins QueueRepository committed-before-heard & rollback)", async () => {
+    // EventBus.withNotifyEnvelope unit invariant (kept until S31 retires the transitional API):
+    db.exec("CREATE TEMP TABLE envelope_miss_probe (label TEXT NOT NULL)");
+    expect(() =>
+      bus.withNotifyEnvelope(() => {
+        db.prepare("INSERT INTO envelope_miss_probe (label) VALUES (?)").run("rolled-back");
+        persisted("intentionally-omitted-registration");
+      }),
+    ).toThrow(/notify envelope.*persisted.*registered/i);
+    expect(db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM envelope_miss_probe").get()?.n).toBe(0);
+
+    // S30 replacement INVARIANT (committed-before-heard & atomic rollback with 0 notifications) for QueueRepository.updateWithinTransaction:
     const queueRepo = composeQueueRepository(db, bus);
     const item = await queueRepo.create({
       sourceSession: "source@w2b-rig",
       destinationSession: "owner@w2b-rig",
-      body: "current miss",
+      body: "committed-before-heard rollback pin",
       nudge: false,
+    });
+    const seen: Array<{ type: string; inTransaction: boolean; visible: number }> = [];
+    bus.subscribe((event) => {
+      const found = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(event.seq);
+      seen.push({ type: event.type, inTransaction: db.inTransaction, visible: found?.n ?? 0 });
     });
 
     expect(() =>
-      bus.withNotifyEnvelope(() => {
-        queueRepo.updateWithinTransaction({
+      db.transaction(() => {
+        const res = queueRepo.updateWithinTransaction({
           qitemId: item.qitemId,
           actorSession: "owner@w2b-rig",
           state: "in-progress",
-          transitionNote: "intentionally omitted registration",
+          transitionNote: "rolled-back outer transaction",
         });
-      }),
-    ).toThrow(/notify envelope.*persisted.*registered/i);
-
+        bus.notifySubscribers(res.persistedEvent);
+        throw new Error("forced-rollback");
+      })(),
+    ).toThrow("forced-rollback");
+    await Promise.resolve();
+    expect(seen).toEqual([]);
     expect(queueRepo.getById(item.qitemId)?.state).toBe("pending");
+
+    const committed = db.transaction(() =>
+      queueRepo.updateWithinTransaction({
+        qitemId: item.qitemId,
+        actorSession: "owner@w2b-rig",
+        state: "in-progress",
+        transitionNote: "committed outer transaction",
+      }),
+    )();
+    bus.notifySubscribers(committed.persistedEvent);
+    expect(seen).toEqual([{ type: "queue.updated", inTransaction: false, visible: 1 }]);
   });
 
   it("accepts a canonical registration loop and a zero-event transaction", () => {
