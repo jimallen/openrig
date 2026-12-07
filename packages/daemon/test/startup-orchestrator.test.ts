@@ -53,6 +53,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -228,7 +229,7 @@ describe("StartupOrchestrator", () => {
     const records = Reflect.get(orch, "sessionRecords") as SqliteSessionRecords;
     const transport = Reflect.get(orch, "sessionTransport") as object;
     expect(Reflect.get(transport, "sessionNames")).toBe(records.sessionNameLookup);
-    expect(records.sessionNameLookup.sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(records.sessionNameLookup).sharesConnectionWith(db)).toBe(true);
   });
 
   function makeInput(seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {

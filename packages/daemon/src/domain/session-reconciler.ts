@@ -99,7 +99,6 @@ export interface SessionReconcilerStorage {
     commit: ReconcileSeatCommitInput,
     collaborators: ReconcileSeatCommitCollaborators,
   ): ReconcileSeatCommitResult;
-  sharesConnectionWith(handle: unknown): boolean;
 }
 
 interface SessionReconcilerDeps {
@@ -175,8 +174,9 @@ export class SessionReconciler {
     this.agyStateStore = deps.agyStateStore ?? null;
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.storage.sharesConnectionWith(handle);
+  /** The storage port this reconciler commits through, exposed for adapter-edge composition (workspaces-pocg.30 P3a). */
+  get reconcilerStorage(): SessionReconcilerStorage {
+    return this.storage;
   }
 
   private async observeBindingPane(

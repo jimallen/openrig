@@ -7,6 +7,7 @@ import type { NodeId } from "../domain/node-id.js";
 import { rigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface SessionDeliveryRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface MatchRow { id: string; node_id: NodeId; session_name: SessionName; rig_id: string }
@@ -14,8 +15,9 @@ const candidate = (row: MatchRow): SessionNameCandidate => ({ id: row.id, nodeId
 
 /** SQLite facts for the session-name rules. Reads use the supplied connection, including its caller's transaction. */
 export class SqliteSessionNameLookup implements SessionNameLookup {
-  constructor(private readonly db: Database.Database) {}
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   private hasArchive(): boolean {
     return (this.db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");

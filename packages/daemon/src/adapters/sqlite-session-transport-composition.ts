@@ -6,15 +6,15 @@ type SessionTransportEdgeDeps = Omit<ConstructorParameters<typeof SessionTranspo
 
 /** Guard each transport collaborator in its original refusal order at the SQLite composition edge. */
 export function composeSessionTransport(rig: ComposedRigRepository, deps: SessionTransportEdgeDeps): SessionTransport {
-  const sessionNames = deps.sessionRecords.sessionNameLookup;
+  const sessionNamesConn = sqliteConnectionOf(deps.sessionRecords.sessionNameLookup);
   const outboxConn = sqliteConnectionOf(deps.outboxPorts.outbox);
   if (!outboxConn.isConnectionSharedBy(rig.connection)) {
-    if (rig.connection.isConnectionSharedBy(sessionNames)) throw new Error("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
+    if (rig.connection.isConnectionSharedBy(sessionNamesConn)) throw new Error("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
     throw new Error("SessionTransport: rigRepo must share the same db handle");
   }
-  if (!outboxConn.isConnectionSharedBy(sessionNames)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
+  if (!outboxConn.isConnectionSharedBy(sessionNamesConn)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
   if (!outboxConn.isConnectionSharedBy(sqliteConnectionOf(deps.outboxPorts.seatMessages))) throw new Error("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
-  if (!outboxConn.isConnectionSharedBy(deps.sessionRecords)) throw new Error("SessionTransport: sessionRecords must share the same db handle");
+  if (!outboxConn.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRecords))) throw new Error("SessionTransport: sessionRecords must share the same db handle");
   if (!outboxConn.isConnectionSharedBy(deps.seatInventoryFacts)) throw new Error("SessionTransport: seatInventoryFacts must share the same db handle");
   return new SessionTransport({
     ...deps,

@@ -159,13 +159,6 @@ export class SessionRegistry {
   /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. */
   constructor(readonly sessionRecords: SessionRecords) {}
 
-  /** Connection identity for collaborators that share this registry's database. */
-  sharesConnectionWith(handle: unknown): boolean { return this.sessionRecords.sharesConnectionWith(handle); }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return this.sessionRecords.isConnectionSharedBy(peer);
-  }
-
   registerSession(
     nodeId: NodeId,
     sessionName: SessionName,

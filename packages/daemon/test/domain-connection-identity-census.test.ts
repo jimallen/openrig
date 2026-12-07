@@ -50,12 +50,34 @@ import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js"
 import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
+import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeSnapshotCapturer } from "../src/adapters/sqlite-snapshot-capturer-composition.js";
+import { composeSessionReconciler } from "../src/adapters/sqlite-session-reconciler-composition.js";
+import { sqliteSeatHandoverPersistence } from "../src/adapters/sqlite-seat-handover-persistence.js";
+import { listWakeSessionsBySeat } from "../src/adapters/sqlite-wake-resolve-composition.js";
+import { composePromptStateReader } from "../src/adapters/sqlite-wake-ladder-composition.js";
+import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory-capture-guard.js";
+import { checkedGenerationIdentity } from "../src/adapters/sqlite-seat-identity-guard.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createApp } from "../src/server.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionReconciler, type SessionReconcilerStorage } from "../src/domain/session-reconciler.js";
+import { InMemoryLaunchLedger, LaunchGenerations } from "../src/domain/launch-ledger.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
+import type { SessionNameLookup } from "../src/domain/session-name-lookup.js";
+import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import type { ResumeTokenFacts } from "../src/domain/agent-images/resume-token-facts.js";
+import type { ShadowCapture } from "../src/domain/shadow-capture.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { OutboxCustody } from "../src/domain/outbox-handler.js";
 import type { SeatMessages } from "../src/domain/seat-messaging/message-store.js";
 import type { QueuedMessageReader } from "../src/domain/seat-messaging/queued-messages.js";
@@ -97,16 +119,13 @@ const FORBIDDEN_PREDICATE_NAME =
  * this table reaches {} (0 files, 0 hits) in P5.
  */
 const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
-  "agent-images/resume-token-facts.ts": 1,
   "applied-launch-observation-reads.ts": 1,
   "applied-launch-observation-store.ts": 1,
   "bootstrap-repository.ts": 6,
   "checkpoint-store.ts": 1,
   "continuity-states.ts": 1,
-  "discovery-repository.ts": 1,
   "external-install-executor.ts": 2,
   "install-repository.ts": 3,
-  "launch-ledger.ts": 1,
   "native-permission-records.ts": 1,
   "native-permission-store.ts": 1,
   "node-inventory.ts": 2,
@@ -125,10 +144,6 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "seat/seat-inventory-facts.ts": 1,
   "seat/seat-reader.ts": 1,
   "seat/seat-writer.ts": 1,
-  "session-name-lookup.ts": 1,
-  "session-reconciler.ts": 2,
-  "session-records.ts": 6,
-  "session-registry.ts": 3,
   "snapshot-capture-store.ts": 3,
   "snapshot-capture.ts": 1,
   "snapshot-repository.ts": 1,
@@ -218,7 +233,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (36 files, 66 hits after P2b)", () => {
+  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (29 files, 51 hits after P3a)", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
@@ -245,7 +260,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
   });
 
-  it("P1+P2a+P2b retired domain classes carry no connection-identity methods on their prototypes", () => {
+  it("P1+P2a+P2b+P3a retired domain classes and sentinels carry no connection-identity methods", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
@@ -258,9 +273,18 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect("servesOutbox" in SessionTransport.prototype).toBe(false);
     expect("sharesConnectionWith" in SessionTransport.prototype).toBe(false);
     expect("isConnectionSharedBy" in SessionTransport.prototype).toBe(false);
+    expect("sharesConnectionWith" in SessionRegistry.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SessionRegistry.prototype).toBe(false);
+    expect("sharesConnectionWith" in SessionReconciler.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SessionReconciler.prototype).toBe(false);
+    expect("sharesConnectionWith" in LaunchGenerations.prototype).toBe(false);
+    expect("isConnectionSharedBy" in LaunchGenerations.prototype).toBe(false);
+    expect("sharesConnectionWith" in UNAVAILABLE_SESSION_RECORDS).toBe(false);
+    expect("isConnectionSharedBy" in UNAVAILABLE_SESSION_RECORDS).toBe(false);
+    expect("sharesConnectionWith" in UNAVAILABLE_SESSION_RECORDS.sessionNameLookup).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     try {
@@ -271,7 +295,9 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(unknownConn.sharesConnectionWith(undefined)).toBe(false);
       expect(unknownConn.sharesConnectionWith(null)).toBe(false);
       expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf({}))).toBe(false);
-      expect(unknownConn.isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
+      expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS))).toBe(false);
+      expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS).isConnectionSharedBy(unknownConn)).toBe(false);
+      expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS.sessionNameLookup).isConnectionSharedBy(unknownConn)).toBe(false);
       expect(unknownConn.isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
       for (const nonObj of [undefined, null, "db", 42]) {
         expect(sqliteConnectionOf(nonObj).sharesConnectionWith(dbA)).toBe(false);
@@ -286,7 +312,25 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(false);
       expect(sqliteConnectionOf(bound).isConnectionSharedBy(unknownConn)).toBe(false);
 
-      // One identity mechanism covers S32, P1, P2a, and P2b SQLite adapters.
+      // Exact UNAVAILABLE_SESSION_RECORDS sentinels share with real adapters, while clones and unknown peers fail closed.
+      expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS).sharesConnectionWith(dbA)).toBe(true);
+      expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS.sessionNameLookup).sharesConnectionWith(dbA)).toBe(true);
+      expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS).isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(true);
+      expect(sqliteConnectionOf(bound).isConnectionSharedBy(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS))).toBe(true);
+      const unavailableClone = { ...UNAVAILABLE_SESSION_RECORDS };
+      const unavailableLookupClone = { ...UNAVAILABLE_SESSION_RECORDS.sessionNameLookup };
+      expect(sqliteConnectionOf(unavailableClone).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionOf(unavailableLookupClone).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionOf(bound).isConnectionSharedBy(sqliteConnectionOf(unavailableClone))).toBe(false);
+      expect(sqliteConnectionOf(unavailableClone).isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(false);
+
+      // SqliteResumeTokenFacts bound with a split-connection lookup must remain unbound (fail closed).
+      const splitResumeFacts = new SqliteResumeTokenFacts(dbA, new SqliteSessionNameLookup(dbB));
+      expect(sqliteConnectionOf(splitResumeFacts).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionOf(splitResumeFacts).sharesConnectionWith(dbB)).toBe(false);
+      expect(sqliteConnectionOf(bound).isConnectionSharedBy(sqliteConnectionOf(splitResumeFacts))).toBe(false);
+
+      // One identity mechanism covers S32, P1, P2a, P2b, and P3a SQLite adapters.
       const onA = [
         new SqliteRigEventLog(dbA),
         new SqliteSeatStartupFacts(dbA),
@@ -304,6 +348,11 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new MessageStore(dbA),
         new SqliteSeatDeliveryGuardStorage(dbA),
         new SqliteQueuedMessages(dbA),
+        new SqliteSessionRecords(dbA),
+        new SqliteSessionNameLookup(dbA),
+        new SqliteSessionReconcilerStorage(dbA),
+        new SqliteDiscoveryRepository(dbA),
+        new SqliteResumeTokenFacts(dbA, new SqliteSessionNameLookup(dbA)),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -322,6 +371,11 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new MessageStore(dbB),
         new SqliteSeatDeliveryGuardStorage(dbB),
         new SqliteQueuedMessages(dbB),
+        new SqliteSessionRecords(dbB),
+        new SqliteSessionNameLookup(dbB),
+        new SqliteSessionReconcilerStorage(dbB),
+        new SqliteDiscoveryRepository(dbB),
+        new SqliteResumeTokenFacts(dbB, new SqliteSessionNameLookup(dbB)),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -622,6 +676,160 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       );
       expect(() => createApp({ ...setup.appDependencies, outboxHandler: unknownOutbox, queuedMessages: unknownQueuedMessages })).toThrow(
         "createApp: queuedMessages and outboxHandler must share the same db handle",
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P3a guards refuse unregistered/unknown instances with verbatim error text", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownSessionNames = stubOf<SessionNameLookup>({});
+      const unknownSessionRecords = stubOf<SessionRecords>({ sessionNameLookup: unknownSessionNames });
+      const unknownSessionRegistry = new SessionRegistry(unknownSessionRecords);
+      const unknownDiscoveryRepo = stubOf<DiscoveryRepository>({});
+      const unknownResumeFacts = stubOf<ResumeTokenFacts>({});
+      const unknownReconcilerStorage = stubOf<SessionReconcilerStorage>({});
+      const unknownLaunchGenerations = new LaunchGenerations({
+        records: unknownSessionRecords,
+        ledger: new InMemoryLaunchLedger(),
+        ids: { next: () => "gen-1" },
+      });
+
+      const validEventLog = new SqliteRigEventLog(db);
+      const eventBus = new EventBus(validEventLog);
+      const composedRig = composeRigRepository(db);
+      const sessionRecords = new SqliteSessionRecords(db);
+      const sessionRegistry = new SessionRegistry(sessionRecords);
+      const validSessionNames = new SqliteSessionNameLookup(db);
+      const validDiscoveryRepo = new SqliteDiscoveryRepository(db);
+      const validSeatWriter = new SqliteSeatWriter(db, sessionRegistry);
+      const validOutboxPorts = testOutboxPorts(db);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+
+      expect(() => new SqliteAgentActivitySessions(db, unknownSessionNames)).toThrow(
+        "AgentActivityStore: session names must share the same database connection",
+      );
+      expect(() => new SqliteGuardNodeTargets(db, unknownSessionRecords)).toThrow(
+        "SqliteGuardNodeTargets: session records must share the same database connection",
+      );
+      expect(() => new SqliteLaunchedPersona(db, unknownSessionRecords)).toThrow(
+        "SqliteLaunchedPersona: sessionRecords must share the same db handle",
+      );
+      expect(() => new SqliteSeatReader(db, unknownSessionRecords)).toThrow(
+        "SqliteSeatReader: session records must share the database connection",
+      );
+      expect(() => new SqliteSeatWriter(db, unknownSessionRegistry)).toThrow(
+        "SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction",
+      );
+      expect(() => new SqliteReconcilerRecords(db, unknownSessionRecords)).toThrow(
+        "Reconciler: sessionRecords must share the same db handle",
+      );
+      expect(() => new SqliteResumeTokenFacts(db, unknownSessionNames).session("seat@rig")).toThrow(
+        "resume-token discovery: session names must share the same database connection",
+      );
+      const stubImageLibrary = stubOf<Parameters<typeof composeSnapshotCapturer>[0]["agentImageLibrary"]>({});
+      expect(() => composeSnapshotCapturer({
+        db, sessionNames: unknownSessionNames, resumeFacts: new SqliteResumeTokenFacts(db, validSessionNames),
+        agentImageLibrary: stubImageLibrary, targetRoot: "/tmp",
+      })).toThrow("SnapshotCapturer: session names must share the same database connection");
+      expect(() => composeSnapshotCapturer({
+        db, sessionNames: validSessionNames, resumeFacts: unknownResumeFacts,
+        agentImageLibrary: stubImageLibrary, targetRoot: "/tmp",
+      })).toThrow("SnapshotCapturer: resume facts must share the same database connection");
+
+      expect(() => assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), sessionNames: unknownSessionNames })).toThrow(
+        "QueueRepository: queuePorts.sessionNames must share the repository's database connection",
+      );
+      expect(() => assertNativeInboxConnections(db, {
+        sessionNames: unknownSessionNames, eventLog: validEventLog, outbox: validOutboxPorts.outbox,
+      })).toThrow("ClaudeNativeInbox: session names must read the same database connection as db");
+      expect(() => listWakeSessionsBySeat(db, unknownSessionNames, "seat@rig")).toThrow(
+        "Wake session names must share the database connection",
+      );
+      expect(() => composePromptStateReader({ db, sessionNames: unknownSessionNames })).toThrow(
+        "Prompt state session names must share the database connection",
+      );
+
+      const reconcilerDeps = stubOf<Parameters<typeof composeSessionReconciler>[1]>({
+        storage: new SqliteSessionReconcilerStorage(db),
+        sessionNames: validSessionNames,
+        sessionRecords,
+        eventBus,
+        seatWriter: validSeatWriter,
+      });
+      expect(() => composeSessionReconciler(composedRig, { ...reconcilerDeps, sessionNames: unknownSessionNames })).toThrow(
+        "SessionReconciler: sessionNames must share the same db handle",
+      );
+      expect(() => composeSessionReconciler(composedRig, { ...reconcilerDeps, sessionRecords: unknownSessionRecords })).toThrow(
+        "SessionReconciler: sessionRecords must share the same db handle",
+      );
+
+      const handoverFactory = sqliteSeatHandoverPersistence(db);
+      const validHandoverDeps = stubOf<Parameters<typeof handoverFactory>[0]>({
+        sessionRegistry,
+        sessionRecords,
+        discoveryRepo: validDiscoveryRepo,
+        eventBus,
+        launchGenerations: new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => "g" } }),
+      });
+      expect(() => handoverFactory({ ...validHandoverDeps, sessionRegistry: unknownSessionRegistry })).toThrow(
+        "SeatHandoverService: sessionRegistry must share the same db handle",
+      );
+      expect(() => handoverFactory({ ...validHandoverDeps, sessionRecords: unknownSessionRecords })).toThrow(
+        "SeatHandoverService: sessionRecords must share the same db handle",
+      );
+      expect(() => handoverFactory({ ...validHandoverDeps, discoveryRepo: unknownDiscoveryRepo })).toThrow(
+        "SeatHandoverService: discoveryRepo must share the same db handle",
+      );
+      expect(() => handoverFactory({ ...validHandoverDeps, launchGenerations: unknownLaunchGenerations })).toThrow(
+        "SeatHandoverService: launchGenerations must share the same db handle",
+      );
+
+      const baseTransportDeps = {
+        seatHistory: testSeatHistory(db),
+        seatInventoryFacts: testSeatInventoryFacts(db),
+        seatWriter: validSeatWriter,
+        host: fixedHostEnvironment(),
+        tmuxAdapter: tmux,
+        sessionRecords,
+        outboxPorts: validOutboxPorts,
+        sleep: async () => {},
+      };
+      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, sessionRecords: unknownSessionRecords })).toThrow(
+        "SessionTransport: sessionNameLookup must share the same db handle",
+      );
+      expect(() => composeSessionTransport(composedRig, {
+        ...baseTransportDeps,
+        sessionRecords: stubOf<SessionRecords>({ sessionNameLookup: validSessionNames }),
+      })).toThrow("SessionTransport: sessionRecords must share the same db handle");
+
+      expect(() => checkedInventoryCaptureOptions(unknownSessionRecords, stubOf<ShadowCapture>({}), composedRig)).toThrow(
+        "inventory capture: sessionRecords must share the rig repository database connection",
+      );
+      expect(() => checkedGenerationIdentity(refusingSeatInventory(), unknownSessionRegistry, mintNodeId("node-1"))).toThrow(
+        "generation record: seatInventory must share the session registry database connection",
+      );
+
+      const setup = createTestApp(db, { tmux });
+      expect(() => createApp({ ...setup.appDependencies, sessionRegistry: unknownSessionRegistry })).toThrow(
+        "createApp: rigRepo and sessionRegistry must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, discoveryRepo: unknownDiscoveryRepo })).toThrow(
+        "createApp: discoveryRepo must share the same db handle",
+      );
+      const unknownReconciler = new SessionReconciler(stubOf<ConstructorParameters<typeof SessionReconciler>[0]>({
+        storage: unknownReconcilerStorage,
+        rigRepo: composedRig.repository,
+        sessionNames: validSessionNames,
+        sessionRecords,
+        eventBus,
+        seatWriter: validSeatWriter,
+      }));
+      expect(() => createApp({ ...setup.appDependencies, sessionReconciler: unknownReconciler })).toThrow(
+        "createApp: sessionReconciler must share the same db handle",
       );
     } finally {
       db.close();

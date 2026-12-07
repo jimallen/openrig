@@ -4,11 +4,12 @@ import type { NodeId } from "../domain/node-id.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import { composeSeatNameSql } from "./sqlite-seat-name-sql.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** Facts about one recorded node and its HC address, read on the guard's connection. */
 export class SqliteGuardNodeTargets {
-  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf" | "sharesConnectionWith">) {
-    if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SqliteGuardNodeTargets: session records must share the same database connection");
+  constructor(private readonly db: Database.Database, private readonly sessionRecords: Pick<SessionRecords, "currentTenureOf">) {
+    if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteGuardNodeTargets: session records must share the same database connection");
   }
 
   targetOfNode(id: NodeId): GuardTarget | null {

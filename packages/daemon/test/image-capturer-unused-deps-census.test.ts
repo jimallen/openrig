@@ -41,7 +41,7 @@ describe("image capturer unused repository dependencies", () => {
     const source = readFileSync(join(daemon, "src/domain/agent-images/snapshot-capturer.ts"), "utf8");
     expect(source).not.toMatch(/\brigRepo\b|\bsessionRegistry\b|RigRepository|SessionRegistry/);
     const compositionSource = readFileSync(join(daemon, "src/adapters/sqlite-snapshot-capturer-composition.ts"), "utf8");
-    expect(compositionSource).toContain("sessionNames.sharesConnectionWith");
+    expect(compositionSource).toContain("sqliteConnectionOf(deps.sessionNames).sharesConnectionWith");
   });
   it("keeps unused repositories out of direct construction sites", () => {
     let count = 0;

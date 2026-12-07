@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
@@ -44,9 +45,9 @@ describe("sessionByName", () => {
   it("carries one lookup on its own connection", () => {
     const w = world();
     expect(w.records.sessionNameLookup).toBe(w.records.sessionNameLookup);
-    expect(w.records.sessionNameLookup.sharesConnectionWith(w.db)).toBe(true);
+    expect(sqliteConnectionOf(w.records.sessionNameLookup).sharesConnectionWith(w.db)).toBe(true);
     const other = world();
-    expect(w.records.sessionNameLookup.sharesConnectionWith(other.db)).toBe(false);
+    expect(sqliteConnectionOf(w.records.sessionNameLookup).sharesConnectionWith(other.db)).toBe(false);
   });
 
   it("reuses the carried lookup for all three existing name reads", () => {

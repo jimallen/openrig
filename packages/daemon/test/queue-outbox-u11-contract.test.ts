@@ -524,7 +524,6 @@ function makeInMemoryQueueRig() {
   };
 
   const sessionNames: SessionNameLookup = {
-    sharesConnectionWith: () => false,
     matches: () => [],
     wakeSessionsBySeat: () => [],
     latest: () => null,

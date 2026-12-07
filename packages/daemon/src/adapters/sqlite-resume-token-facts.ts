@@ -2,12 +2,14 @@ import type Database from "better-sqlite3";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { ResumeTokenFacts } from "../domain/agent-images/resume-token-facts.js";
+import { bindSqliteConnectionWhenShared, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteResumeTokenFacts implements ResumeTokenFacts {
-  constructor(private readonly db: Database.Database, private readonly sessionNames: SessionNameLookup) {}
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db && this.sessionNames.sharesConnectionWith(handle); }
+  constructor(private readonly db: Database.Database, private readonly sessionNames: SessionNameLookup) {
+    bindSqliteConnectionWhenShared(this, db, sessionNames);
+  }
   session(source: string) {
-    if (!this.sessionNames.sharesConnectionWith(this.db)) throw new Error("resume-token discovery: session names must share the same database connection");
+    if (!sqliteConnectionOf(this.sessionNames).sharesConnectionWith(this.db)) throw new Error("resume-token discovery: session names must share the same database connection");
     const latest = this.sessionNames.latest(source);
     const row = latest ? this.db.prepare("SELECT id, node_id, resume_token FROM sessions WHERE id = ?").get(latest.id) as { node_id: NodeId; resume_token: string | null } | undefined : undefined;
     return row ? { nodeId: row.node_id, resumeToken: row.resume_token } : null;

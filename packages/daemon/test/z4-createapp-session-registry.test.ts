@@ -8,6 +8,7 @@
 // Deployed entrypoint: startup.ts createDaemon builds every service on one `db` and passes them to createApp (server.ts).
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 describe("OF-158: createApp requires rigRepo and sessionRegistry to share one db handle", () => {
@@ -23,7 +24,7 @@ describe("OF-158: createApp requires rigRepo and sessionRegistry to share one db
     void app;
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     const foreign = createTestApp(createFullTestDb());
-    expect(foreign.sessionRegistry.sharesConnectionWith(services.db)).toBe(false);
+    expect(sqliteConnectionOf(foreign.sessionRegistry.sessionRecords).sharesConnectionWith(services.db)).toBe(false);
     expect(() => createApp({ ...services, sessionRegistry: foreign.sessionRegistry }))
       .toThrow("createApp: rigRepo and sessionRegistry must share the same db handle");
   });

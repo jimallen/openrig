@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
@@ -18,7 +19,7 @@ function common(db: Database.Database) {
   type Rig = Parameters<typeof composeRigInstantiator>[0];
   type Pod = Parameters<typeof composePodRigInstantiator>[0];
   type Bootstrap = Parameters<typeof composeBootstrapOrchestrator>[0];
-  return { db, composedRigRepo: composeRigRepository(db), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sharesConnectionWith: same }),
+  return { db, composedRigRepo: composeRigRepository(db), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sessionRecords: new SqliteSessionRecords(db) }),
     eventBus: stubOf<Rig["eventBus"]>({ eventLog: new SqliteRigEventLog(db) }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ sharesConnectionWith: same }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),

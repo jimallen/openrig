@@ -349,7 +349,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
     act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), outboxPorts: { ...testOutboxPorts(db), seatMessages: testOutboxPorts(other).seatMessages } })) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: sessionRecords must share the same db handle",
-    act: (db) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: partial<Parameters<typeof composeSessionTransport>[1]["sessionRecords"]>({ sessionNameLookup: on(db).sessionNames, sharesConnectionWith: () => false }) })) },
+    act: (db) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), sessionRecords: partial<Parameters<typeof composeSessionTransport>[1]["sessionRecords"]>({ sessionNameLookup: on(db).sessionNames }) })) },
   { site: "adapters/sqlite-session-transport-composition.ts", text: "SessionTransport: seatInventoryFacts must share the same db handle",
     act: (db, other) => composeSessionTransport(on(db).composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({ ...on(db), seatInventoryFacts: testSeatInventoryFacts(other) })) },
   // ---- seat inventory, launch and sessions ----
@@ -1582,7 +1582,6 @@ describe("workspaces-985z slice G2 composer same-db controls, refusal order, and
     const foreign = on(other);
     const foreignSessionRecordsSameNames = partial<Parameters<typeof composeSessionTransport>[1]["sessionRecords"]>({
       sessionNameLookup: base.sessionNames,
-      sharesConnectionWith: () => false,
     });
     // outbox split-DB branch (rigRepo shares sessionNames, outbox differs) wins over seatInventoryFacts
     expect(() => composeSessionTransport(base.composedRigRepo, partial<Parameters<typeof composeSessionTransport>[1]>({

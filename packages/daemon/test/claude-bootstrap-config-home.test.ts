@@ -112,7 +112,7 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
 // Synthetic persistence/readiness boundaries for the orchestrator; orchestration, projection, bootstrap, prepare and the emitted child
 // command are the production path. Shared so the stub casts live in one place (daemon test cast baseline).
 function fakeSessionRegistry(db: Database.Database, statuses: string[]): SessionRegistry {
-  return stubOf<SessionRegistry>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), currentOccupantTenure: () => null,
+  return stubOf<SessionRegistry>({ sessionRecords: new SqliteSessionRecords(db), currentOccupantTenure: () => null,
     transitionStartup: (_id, state) => { statuses.push(state); return { ok: true as const }; } });
 }
 /** The port over the reduced-schema fixture database: the real adapter, except the two reads and the one write the bootstrap path makes of the sessions table the fixture does not have. */

@@ -89,8 +89,10 @@ export function applyHeldLaunchIdentity(records: SessionRecords, ledger: LaunchL
 export class LaunchGenerations {
   constructor(private readonly deps: { records: SessionRecords; ledger: LaunchLedger; ids: LaunchIdSource }) {}
 
-  /** The records must participate in the caller's atomic transition. */
-  sharesConnectionWith(handle: object): boolean { return this.deps.records.sharesConnectionWith(handle); }
+  /** The records port backing this launch ledger's tenure checks. */
+  get records(): SessionRecords {
+    return this.deps.records;
+  }
 
   /** The ledger the hook decision reads (LaunchStanding): the same instance the launch paths reserve into. */
   get ledger(): LaunchLedger {

@@ -43,16 +43,16 @@ describe("index wake ladder delivery config", () => {
     const { EventBus } = await import("../src/domain/event-bus.js");
     const { composeQueueRepository } = await import("../src/adapters/sqlite-queue-ports.js");
     const { SqliteRigEventLog } = await import("../src/adapters/sqlite-rig-event-log.js");
+    const { sqliteConnectionOf } = await import("../src/adapters/sqlite-connection-identity.js");
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
-    const nameConnection = vi.spyOn(queueRepo.sessionNames, "sharesConnectionWith");
     const dispatch = vi.fn(() => ({ ok: true as const, decisionId: "decision" }));
     const scheduler = startWakeLadderScheduler(db, { queueRepo, gatewaySubsystem: { dispatch } });
     try {
       expect(seen.engine).toBeDefined();
+      expect(sqliteConnectionOf(queueRepo.sessionNames).sharesConnectionWith(db)).toBe(true);
       await scheduler!.runTickNow();
-      expect(nameConnection).toHaveBeenCalledWith(db);
       const row = await queueRepo.create({ sourceSession: "seat@rig", destinationSession: "receiver@rig", summary: "seam", body: "test", nudge: false });
       expect(await seen.engine!.dispatchEscalation(row, "fixture")).toMatchObject({ dispatched: true });
       expect(read).toHaveBeenCalledWith(join(home, "slack-connector.json"));

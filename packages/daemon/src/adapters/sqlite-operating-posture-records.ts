@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { OperatingPostureRecords } from "../domain/rig-mode/operating-posture.js";
 import type { QueueItems } from "../domain/queue-items.js";
+import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
@@ -8,13 +9,13 @@ export class SqliteOperatingPostureRecords implements OperatingPostureRecords {
   constructor(
     private readonly db: Database.Database,
     collaborators?: {
-      sessionNames: { sharesConnectionWith(handle: unknown): boolean };
+      sessionNames: SessionNameLookup;
       items: QueueItems;
       workflowInstances: WorkflowInstances;
     },
   ) {
     if (collaborators) {
-      if (!collaborators.sessionNames.sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
+      if (!sqliteConnectionOf(collaborators.sessionNames).sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
       if (!sqliteConnectionOf(collaborators.items).sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");
       if (!sqliteConnectionOf(collaborators.workflowInstances).sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
     }

@@ -1,4 +1,5 @@
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import { inventoryCaptureOptions, type ShadowCapture } from "../domain/shadow-capture.js";
 
@@ -8,7 +9,7 @@ export function checkedInventoryCaptureOptions(
   capture: ShadowCapture | undefined,
   composedRigRepo: ComposedRigRepository | undefined,
 ) {
-  if (capture && (!composedRigRepo || !composedRigRepo.connection.isConnectionSharedBy(records))) {
+  if (capture && (!composedRigRepo || !composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(records)))) {
     throw new Error("inventory capture: sessionRecords must share the rig repository database connection");
   }
   return inventoryCaptureOptions(records, capture);

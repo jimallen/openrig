@@ -10,6 +10,9 @@
 // 16 guards = eventBus + sessionRegistry + teardownOrchestrator (already pinned) + 13 pinned here. One row per guard, each killed by deleting that guard alone.
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
+import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -36,9 +39,15 @@ const MESSAGE: Record<(typeof GUARDED)[number], string> = {
   podInstantiator: "createApp: podInstantiator must share the same db handle",
 };
 
-// workspaces-pocg.9 U5: a service behind a port no longer exposes its handle; it answers sharesConnectionWith (the transitional seam U12d deletes).
-function sharesHandle(service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean }, handle: unknown): boolean {
-  return "sharesConnectionWith" in service ? service.sharesConnectionWith(handle) : service.db === handle;
+// workspaces-pocg.9 U5 / workspaces-pocg.30: services behind ports carry connection identity at the adapter edge.
+function sharesHandle(
+  service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean } | DiscoveryRepository | SessionReconciler,
+  handle: unknown,
+): boolean {
+  if (service instanceof SessionReconciler) return sqliteConnectionOf(service.reconcilerStorage).sharesConnectionWith(handle);
+  if ("sharesConnectionWith" in service) return service.sharesConnectionWith(handle);
+  if ("db" in service) return service.db === handle;
+  return sqliteConnectionOf(service).sharesConnectionWith(handle);
 }
 
 function omitApp<T extends { app: unknown }>({ app, ...rest }: T): Omit<T, "app"> {

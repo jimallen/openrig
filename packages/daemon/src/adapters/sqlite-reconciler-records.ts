@@ -15,6 +15,7 @@ import type { SessionRecords } from "../domain/session-records.js";
 import { INACTIVE_SESSION_STATUSES, sqlStatusList } from "../domain/session-status.js";
 import type { PersistedEvent } from "../domain/types.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 function readArchivedActiveSessionRow(row: unknown): ArchivedActiveSession {
   if (typeof row !== "object" || row === null) {
@@ -50,7 +51,7 @@ export class SqliteReconcilerRecords implements ReconcilerRecords {
     private readonly db: Database.Database,
     private readonly sessionRecords: SessionRecords,
   ) {
-    if (!sessionRecords.sharesConnectionWith(db)) {
+    if (!sqliteConnectionOf(sessionRecords).sharesConnectionWith(db)) {
       throw new Error("Reconciler: sessionRecords must share the same db handle");
     }
   }

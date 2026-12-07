@@ -3,6 +3,7 @@ import { timeTextOf } from "../domain/time-values.js";
 // the binding read and write (U12c-2, over its own connection only) and (U12c-6a) the session status writes, supersede and clear-binding SQL, moved verbatim from the SessionRegistry, whose copies stay until U12c-6b; the registry's remaining
 // methods move behind this adapter in the rest of U12c-6a. The writes carry no
 // transaction of their own, so an adapter composing a cross-aggregate write runs them inside its own `db.transaction`.
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type { SessionNameMatch } from "../domain/session-records.js";
 import type Database from "better-sqlite3";
@@ -190,6 +191,7 @@ export class SqliteSessionRecords implements SessionRecords {
   readonly sessionNameLookup: import("../domain/session-name-lookup.js").SessionNameLookup;
   constructor(private readonly db: Database.Database, private readonly watchdogObserver: () => WatchdogRegistrationObserver | undefined = () => undefined) {
     this.sessionNameLookup = new SqliteSessionNameLookup(db);
+    bindSqliteConnection(this, db);
   }
 
   claimedSessions(ref: string): { exact: boolean; matches: ClaimedSession[] } {
@@ -1138,14 +1140,6 @@ export class SqliteSessionRecords implements SessionRecords {
     })();
   }
 
-  /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return peer.sharesConnectionWith(this.db);
-  }
 }
 
 /** The tenure schema probe is owned by the session-records adapter. */

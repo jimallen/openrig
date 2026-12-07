@@ -56,8 +56,6 @@ export interface WakeSessionFact {
 
 /** Questions anchored on a session name, its binding and the topology needed to interpret it. */
 export interface SessionNameLookup {
-  /** Transitional guard for readers that share a caller-owned SQLite transaction. */
-  sharesConnectionWith(handle: unknown): boolean;
   matches(name: string): SessionNameCandidate[];
   wakeSessionsBySeat(seat: string): WakeSessionFact[];
   latest(name: string): SessionNameCandidate | null;

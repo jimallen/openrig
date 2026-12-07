@@ -124,10 +124,6 @@ class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
     this.persistedEvents.push(persistedEvent);
     return { sessionId, persistedEvent };
   }
-
-  sharesConnectionWith(): boolean {
-    return true;
-  }
 }
 
 class StubSeatWriter implements Pick<SeatWriter, "reconcileClaimedSeat" | "recordIdentityVerdict"> {

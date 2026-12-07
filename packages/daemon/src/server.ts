@@ -680,7 +680,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionForEventBus(deps.eventBus))) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionRegistry)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRegistry.sessionRecords))) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
   if (deps.queueRepo !== undefined && !deps.queueRepo.isConnectionSharedBy(deps.attentionBoard)) {
@@ -713,7 +713,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.bootstrapRepo)) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.discoveryRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.discoveryRepo))) {
     throw new Error("createApp: discoveryRepo must share the same db handle");
   }
   // workspaces-pocg.9 U12a-2 (verify-screen2): the rig routes write through rigRecords and broadcast through eventBus; a rigRecords on another
@@ -747,7 +747,7 @@ export function createApp(deps: CreateAppDeps): Hono {
       !sqliteConnectionOf(deps.outboxHandler).isConnectionSharedBy(sqliteConnectionOf(deps.queuedMessages))) {
     throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionReconciler)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.sessionReconciler.reconcilerStorage))) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.psProjectionService)) {

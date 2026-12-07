@@ -10,6 +10,7 @@ import type {
   SessionReconcilerStorage,
 } from "../domain/session-reconciler.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface SqliteSessionReconcilerNodeRow {
   readonly id: string;
@@ -20,7 +21,9 @@ interface SqliteSessionReconcilerNodeRow {
 }
 
 export class SqliteSessionReconcilerStorage implements SessionReconcilerStorage {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   getNodeSummary(nodeId: string): SessionReconcilerNode | undefined {
     const row = this.db
@@ -68,13 +71,5 @@ export class SqliteSessionReconcilerStorage implements SessionReconcilerStorage 
       });
       return { sessionId, persistedEvent };
     })();
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return collaborator.sharesConnectionWith(this.db);
   }
 }

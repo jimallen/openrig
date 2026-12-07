@@ -316,10 +316,6 @@ export interface SessionRecords {
   restoreStatus(session: string, status: string): StatusTransitionResult;
   /** The ONE write of a session row's startup_status, judged by the StartupStatus table; `onlyFrom` is a precondition on the row's own state and a miss returns {ok:false} quietly. */
   transitionStartup(session: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult;
-  /** TRANSITIONAL: whether `handle` is the connection this port reads and writes on. Deleted at U12d with its census. */
-  sharesConnectionWith(handle: unknown): boolean;
-  /** Whether `peer` shares the same underlying database connection as this port. */
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 /** Thrown by UNAVAILABLE_SESSION_RECORDS on every question and write: a service built without the port fails loudly where it needs it. */
@@ -346,7 +342,6 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   fallbackSession: () => { throw new SessionRecordsUnavailableError("fallbackSession"); },
   statusOfSession: () => { throw new SessionRecordsUnavailableError("statusOfSession"); },
   sessionNameLookup: {
-    sharesConnectionWith: () => true,
     matches: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.matches"); },
     wakeSessionsBySeat: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.wakeSessionsBySeat"); },
     latest: () => { throw new SessionRecordsUnavailableError("sessionNameLookup.latest"); },
@@ -423,6 +418,4 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   markIntentionallyStopped: () => { throw new SessionRecordsUnavailableError("markIntentionallyStopped"); },
   restoreStatus: () => { throw new SessionRecordsUnavailableError("restoreStatus"); },
   transitionStartup: () => { throw new SessionRecordsUnavailableError("transitionStartup"); },
-  sharesConnectionWith: () => true,
-  isConnectionSharedBy: () => true,
 };

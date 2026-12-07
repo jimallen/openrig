@@ -14,6 +14,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { appendEventInTransaction, sqliteConnectionForEventBus, sqliteConnectionForEventLog, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { sqliteConnectionForSeatStartupFacts, SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
@@ -146,8 +147,10 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy(sqliteConnectionForEventLog(fakeLogB))).toBe(false);
     expect(sqliteConnectionForEventLog(fakeLogB).isConnectionSharedBy(sqliteConnectionForEventLog(fakeLogA))).toBe(false);
     expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(sqliteConnectionForEventBus(fakeBusB))).toBe(false);
-    expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
-    expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
+    expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS))).toBe(false);
+    expect(sqliteConnectionForEventBus(fakeBusA).isConnectionSharedBy(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS))).toBe(false);
+    expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS).isConnectionSharedBy(sqliteConnectionForEventLog(fakeLogA))).toBe(false);
+    expect(sqliteConnectionOf(UNAVAILABLE_SESSION_RECORDS).isConnectionSharedBy(sqliteConnectionForEventBus(fakeBusA))).toBe(false);
     expect(sqliteConnectionForEventLog(fakeLogA).isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
     // Same fail-closed rule for SqliteSeatStartupFacts.
     const ownFacts = new SqliteSeatStartupFacts(own);

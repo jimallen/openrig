@@ -6,6 +6,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import type { DiscoveryRepository, UpsertData } from "../src/domain/discovery-repository.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -140,15 +141,15 @@ describe("DiscoveryRepository contract (real SQLite)", () => {
     expect(repo.getDiscoveredSession("missing-id")).toBeNull();
   });
 
-  it("sharesConnectionWith is true for the handle the repository writes through and false for any other", () => {
-    expect(repo.sharesConnectionWith(db)).toBe(true);
+  it("sqliteConnectionOf(repo).sharesConnectionWith is true for the handle the repository writes through and false for any other", () => {
+    expect(sqliteConnectionOf(repo).sharesConnectionWith(db)).toBe(true);
     const other = createDb();
     try {
-      expect(repo.sharesConnectionWith(other)).toBe(false);
+      expect(sqliteConnectionOf(repo).sharesConnectionWith(other)).toBe(false);
     } finally {
       other.close();
     }
-    expect(repo.sharesConnectionWith(undefined)).toBe(false);
-    expect(repo.sharesConnectionWith({})).toBe(false);
+    expect(sqliteConnectionOf(repo).sharesConnectionWith(undefined)).toBe(false);
+    expect(sqliteConnectionOf(repo).sharesConnectionWith({})).toBe(false);
   });
 });

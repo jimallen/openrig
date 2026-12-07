@@ -31,10 +31,4 @@ export interface DiscoveryRepository {
   getDiscoveredSession(id: string): DiscoveredSession | null;
   getActiveIds(): string[];
   getByTmuxIdentity(tmuxSession: string, tmuxPane: string): DiscoveredSession | null;
-  /**
-   * TRANSITIONAL (U12d deletes it with the guards that call it): true when this repository writes through the given storage handle. The rig
-   * lifecycle and the seat handover still open their own transaction and call the writes above inside it, which is atomic only on one
-   * connection; their constructors and createApp refuse a repository for which this is false.
-   */
-  sharesConnectionWith(handle: unknown): boolean;
 }

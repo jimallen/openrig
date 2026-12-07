@@ -16,13 +16,14 @@ import { createSqliteInPlaceRestartStore, defaultInPlaceRestartIo } from "./node
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 import { sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** The adapter owns the one lifecycle store and validates its collaborators before exposing it. */
 export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
   composedRigRepo: ComposedRigRepository; sessionRecords: SessionRecords; eventBus: EventBus; seatWriter: SeatWriter;
 }): SeatLifecycleStore {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
-  if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
+  if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
   class CheckedLifecycleStore extends SeatLifecycleStore {

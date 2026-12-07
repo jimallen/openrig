@@ -5,6 +5,7 @@ import { storedTimeOf } from "../domain/time-values.js";
 import type { DiscoveryRepository, UpsertData } from "../domain/discovery-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the DiscoveryRepository port (domain/discovery-repository.ts), the discovered_sessions table.
 
@@ -31,10 +32,7 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
 
   constructor(db: Database.Database) {
     this.db = db;
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+    bindSqliteConnection(this, db);
   }
 
   /** Upsert: preserve id + first_seen_at on rescan, update mutable fields. OF-154: a claim whose node was deleted

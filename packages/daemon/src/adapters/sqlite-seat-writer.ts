@@ -35,6 +35,7 @@ import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { deleteSeatBindingRow, replaceSeatBindingRow, upsertSeatBindingRow } from "./sqlite-seat-binding.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 const UPSERT_IDENTITY = `
   INSERT INTO seat_identity_verdicts
@@ -62,7 +63,7 @@ export class SqliteSeatWriter implements SeatWriter {
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
   constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
-    if (!sessions.sharesConnectionWith(db)) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
+    if (!sqliteConnectionOf(sessions.sessionRecords).sharesConnectionWith(db)) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
     this.records = sessions.sessionRecords;
     this.rigs = new RigRepository(new SqliteRigRepositoryRecords(db));

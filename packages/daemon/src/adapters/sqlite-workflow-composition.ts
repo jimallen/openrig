@@ -420,7 +420,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
   const [rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository, watchdogJobsRepo,
     exceptionDial, guidanceLibrary, ambient, guidanceFiles = nodeWorkflowGuidanceFiles,
     projectionCommitter = new SqliteWorkflowProjectionCommitter(db, queueRepo, instanceStore, trailLog, watchdogJobsRepo)] = parts;
-  if (!sessionNames.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(sessionNames).sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: session names must read the same database connection as db");
   }
   if (watchdogJobsRepo && !sqliteConnectionOf(watchdogJobsRepo).sharesConnectionWith(db)) {
@@ -437,7 +437,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {
   const { db, ...runtimeDeps } = deps;
-  if (!deps.sessionNames.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(deps.sessionNames).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: session names must read the same database connection as db");
   }
   if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(db)) {

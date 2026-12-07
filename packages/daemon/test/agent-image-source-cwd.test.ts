@@ -1,6 +1,7 @@
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 // PL-016 source-cwd roundtrip tests.
 //
 // Pins:
@@ -91,15 +92,16 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("captures the injected discovery facts", () => {
     const { db } = setupDb();
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
+    const resumeFacts = {
+      session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
+      node: () => ({ runtime: "codex", cwd: "/injected" }),
+      claudeContext: () => null,
+      binding: () => null,
+    };
+    bindSqliteConnection(resumeFacts, db);
     const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
-      resumeFacts: {
-        sharesConnectionWith: (handle) => handle === db,
-        session: () => ({ nodeId: nodeId("injected"), resumeToken: "INJECTED" }),
-        node: () => ({ runtime: "codex", cwd: "/injected" }),
-        claudeContext: () => null,
-        binding: () => null,
-      },
+      resumeFacts,
     });
     const { manifest } = capturer.capture({ sourceSession: "fake@rig", name: "injected-image" });
     expect(manifest.sourceResumeToken).toBe("INJECTED");

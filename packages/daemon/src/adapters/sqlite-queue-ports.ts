@@ -71,7 +71,7 @@ export class SqliteQueueEventJournal implements QueueEventJournal {
 
 /** Refuse a QueuePorts bundle whose SQLite sub-ports do not share `db`, preserving exact refusal order and text. */
 export function assertSqliteQueuePortsShare(db: Database.Database, ports: QueuePorts): void {
-  if (!ports.sessionNames.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(ports.sessionNames).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.sessionNames must share the repository's database connection");
   }
   if (!sqliteConnectionOf(ports.recoveryOwner).sharesConnectionWith(db)) {

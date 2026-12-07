@@ -7,6 +7,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { discoverResumeToken as after } from "../src/domain/agent-images/resume-token-discovery.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -34,7 +35,6 @@ it("the fake and SQLite facts answer the same discovery cases", () => {
    return { sessionId: " native ", sessionName: context === "matching" ? "dev-one@parity" : "other" };
   },
   binding: () => external ? { attachmentType: "external_cli", externalSessionName: "external" } : null,
-  sharesConnectionWith: () => true,
  };
  const rows: unknown[] = [];
  const check = (label: string, value = "dev-one@parity") => { rows.push([label, after(facts, value)]); };
@@ -52,7 +52,6 @@ it("uses injected facts and falls back when Claude context is unavailable", () =
   node: () => ({ runtime: "claude-code", cwd: "/fake" }),
   claudeContext: () => { throw new Error("missing context"); },
   binding: () => null,
-  sharesConnectionWith: () => true,
  };
  expect(after(facts, "missing")).toMatchObject({ ok: false, failure: { code: "session_not_found" } });
  expect(after(facts, "found")).toEqual({ ok: true, result: { runtime: "claude-code", nativeId: "fallback", nodeCwd: "/fake" } });
@@ -105,7 +104,6 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
     node: (id) => { check(); return id === nodeId("fake") ? { runtime: tied ? "codex" : "claude-code", cwd: "/work" } : id === nodeId("old") ? { runtime: "codex", cwd: "/old" } : null; },
     claudeContext: (id) => { check(); if (failedOptional) throw new Error("optional read unavailable"); return id === nodeId("fake") ? { sessionId: "live", sessionName: name } : null; },
     binding: (id) => { check(); return external && id === nodeId("fake") ? { externalSessionName: "external", attachmentType: "external_cli" } : null; },
-    sharesConnectionWith: (handle) => handle === own && !mismatched,
    };
    return { facts, name, own, node: nodeId("fake"), close: () => { closed = true; }, failQuery: () => { failedQuery = true; }, failOptional: () => { failedOptional = true; }, mismatch: () => { mismatched = true; }, loseSelectedRow: () => { missingSelectedRow = true; }, useLegacy: () => { legacy = true; }, useNoArchiveColumn: () => { legacy = true; }, archiveLive: () => { for (const row of sessions) row.archived = true; }, setExternal: () => { external = true; }, addTie: () => { tied = true; sessions.push({ id: "zzzz-resume-tie", name, token: "highest", archived: false, node: nodeId("fake") }); }, addLiveAndArchived: () => { tied = true; sessions.push({ id: "yyyy-live-tie", name, token: "highest-live", archived: false, node: nodeId("fake") }, { id: "zzzz-archived", name, token: "archived", archived: true, node: nodeId("old") }); } };
   }
@@ -193,10 +191,14 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
  it("reports connection identity and refuses a mismatched lookup", () => {
   const h = harness();
   try {
-   expect(h.facts.sharesConnectionWith(h.own)).toBe(true);
-   expect(h.facts.sharesConnectionWith({})).toBe(false);
+   if (kind === "sqlite") {
+    expect(sqliteConnectionOf(h.facts).sharesConnectionWith(h.own)).toBe(true);
+    expect(sqliteConnectionOf(h.facts).sharesConnectionWith({})).toBe(false);
+   }
    h.mismatch();
-   expect(h.facts.sharesConnectionWith(h.own)).toBe(false);
+   if (kind === "sqlite") {
+    expect(sqliteConnectionOf(h.facts).sharesConnectionWith(h.own)).toBe(false);
+   }
    expect(() => after(h.facts, h.name)).toThrow("resume-token discovery: session names must share the same database connection");
   } finally { h.close(); }
  });

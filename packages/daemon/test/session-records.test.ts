@@ -6,6 +6,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SessionRecordsUnavailableError, UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -153,21 +154,21 @@ describe("SessionRecords", () => {
     });
   });
 
-  describe("the connection guard (transitional, until U12d)", () => {
+  describe("the connection guard (adapter-edge identity)", () => {
     it("the adapter shares its own handle and no other", () => {
-      expect(records.sharesConnectionWith(db)).toBe(true);
+      expect(sqliteConnectionOf(records).sharesConnectionWith(db)).toBe(true);
       const other = createFullTestDb();
-      try { expect(records.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
+      try { expect(sqliteConnectionOf(records).sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
     });
 
-    it("the registry delegates connection identity to its session records", () => {
+    it("the registry exposes its session records for adapter-edge connection identity", () => {
       const other = createFullTestDb();
       try {
         const reg = new SessionRegistry(new SqliteSessionRecords(db));
-        expect(reg.sharesConnectionWith(db)).toBe(true);
-        expect(reg.sharesConnectionWith(other)).toBe(false);
-        expect(reg.isConnectionSharedBy(new SqliteSessionRecords(db))).toBe(true);
-        expect(reg.isConnectionSharedBy(new SqliteSessionRecords(other))).toBe(false);
+        expect(sqliteConnectionOf(reg.sessionRecords).sharesConnectionWith(db)).toBe(true);
+        expect(sqliteConnectionOf(reg.sessionRecords).sharesConnectionWith(other)).toBe(false);
+        expect(sqliteConnectionOf(reg.sessionRecords).isConnectionSharedBy(sqliteConnectionOf(new SqliteSessionRecords(db)))).toBe(true);
+        expect(sqliteConnectionOf(reg.sessionRecords).isConnectionSharedBy(sqliteConnectionOf(new SqliteSessionRecords(other)))).toBe(false);
       } finally { other.close(); }
     });
   });

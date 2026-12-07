@@ -82,7 +82,7 @@ export function composeReadWakeLadderBackstop(
   wakeSuspendOverride?: string,
 ): WaitingView["nextBackstop"] | null {
   if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
-  if (!sessionNames.sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
+  if (!sqliteConnectionOf(sessionNames).sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
   if (!sqliteConnectionOf(recoveryOwner).sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
   return readWakeLadderBackstop(
     sqliteNodeHandoverAt(db),
@@ -126,7 +126,7 @@ export function composePromptStateReader(deps: {
   getSeatState?: (nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
   getLatestHook?: (sessionName: string) => AgentActivity | null | undefined;
 }): (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown" {
-  if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("Prompt state session names must share the database connection");
+  if (!sqliteConnectionOf(deps.sessionNames).sharesConnectionWith(deps.db)) throw new Error("Prompt state session names must share the database connection");
   return makePromptStateReader({
     nodeRuntime: sqliteNodeRuntimeOf(deps.db),
     sessionNames: deps.sessionNames,

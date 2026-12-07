@@ -3,7 +3,9 @@ import { hasTerminalAddress } from "./sqlite-binding-pane.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type {
   WhoamiBindingRow,
   WhoamiEdgeRow,
@@ -17,12 +19,12 @@ export class SqliteWhoamiRecords implements WhoamiRecords {
   constructor(
     private readonly db: Database.Database,
     collaborators?: {
-      sessionNames: { sharesConnectionWith(handle: unknown): boolean };
+      sessionNames: SessionNameLookup;
       podRepo: { sharesConnectionWith(handle: unknown): boolean };
     },
   ) {
     if (collaborators) {
-      if (!collaborators.sessionNames.sharesConnectionWith(db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
+      if (!sqliteConnectionOf(collaborators.sessionNames).sharesConnectionWith(db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
       if (!collaborators.podRepo.sharesConnectionWith(db)) throw new Error("WhoamiService: podRepo must share the same db handle");
     }
   }

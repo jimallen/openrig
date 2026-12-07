@@ -4,6 +4,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 interface SessionRow {
   session_id: string;
@@ -20,7 +21,7 @@ function activitySession(row: SessionRow & { session_name: SessionName }): Activ
 
 export class SqliteAgentActivitySessions implements AgentActivitySessions {
   constructor(private readonly db: Database.Database, private readonly sessionNames: SessionNameLookup) {
-    if (!sessionNames.sharesConnectionWith(db)) throw new Error("AgentActivityStore: session names must share the same database connection");
+    if (!sqliteConnectionOf(sessionNames).sharesConnectionWith(db)) throw new Error("AgentActivityStore: session names must share the same database connection");
   }
 
   resolve(input: { sessionName?: string | null; nodeId?: NodeId | null }): ActivitySession | null {

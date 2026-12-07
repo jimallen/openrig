@@ -1,6 +1,7 @@
 import { RigSpecExporter } from "../domain/rigspec-exporter.js";
 import { RigSpecPreflight } from "../domain/rigspec-preflight.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 type ExporterDeps = Omit<ConstructorParameters<typeof RigSpecExporter>[0], "rigRepo">;
 type PreflightDeps = Omit<ConstructorParameters<typeof RigSpecPreflight>[0], "rigRepo">;
@@ -10,7 +11,7 @@ export class ComposedRigSpecExporter {
   readonly service: RigSpecExporter;
   readonly #rig: ComposedRigRepository;
   private constructor(rig: ComposedRigRepository, deps: ExporterDeps) {
-    if (!rig.connection.isConnectionSharedBy(deps.sessionRegistry)) {
+    if (!rig.connection.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRegistry.sessionRecords))) {
       throw new Error("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
     }
     if (deps.podRepo && !rig.connection.isConnectionSharedBy(deps.podRepo)) {

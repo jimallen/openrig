@@ -7,5 +7,4 @@ export interface ResumeTokenFacts {
   node(nodeId: NodeId): { runtime: string | null; cwd: string | null } | null;
   claudeContext(nodeId: NodeId): { sessionId: string | null; sessionName: string | null } | null;
   binding(nodeId: NodeId): { externalSessionName: string | null; attachmentType: string | null } | null;
-  sharesConnectionWith(handle: unknown): boolean;
 }

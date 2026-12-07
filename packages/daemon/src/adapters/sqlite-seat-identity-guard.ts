@@ -1,10 +1,11 @@
 import type { NodeId } from "../domain/node-id.js";
 import type { SeatInventory } from "../domain/node-inventory.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 /** A generation record may use identity evidence only from the registry's database. */
 export function checkedGenerationIdentity(inventory: SeatInventory, registry: SessionRegistry, nodeId: NodeId) {
-  if (!registry.isConnectionSharedBy(inventory)) {
+  if (!sqliteConnectionOf(registry.sessionRecords).isConnectionSharedBy(inventory)) {
     throw new Error("generation record: seatInventory must share the session registry database connection");
   }
   return inventory.identityOfNode(nodeId);

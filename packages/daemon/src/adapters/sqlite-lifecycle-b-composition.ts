@@ -76,8 +76,8 @@ export function composeRigEdgeService(deps: EdgeDeps): RigEdgeService {
 /** Guard each collaborator in its original refusal order. */
 export function composeRigLifecycleService(rig: ComposedRigRepository, deps: LifecycleDeps): RigLifecycleService {
   if (!rig.connection.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRepo must share the same db handle");
-  if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: sessionRecords must share the same db handle");
-  if (!deps.discoveryRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
+  if (deps.sessionRecords && !sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: sessionRecords must share the same db handle");
+  if (!sqliteConnectionOf(deps.discoveryRepo).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: discoveryRepo must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: eventBus must share the same db handle");
   if (!deps.queueRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
@@ -90,7 +90,7 @@ export function composeRigLifecycleService(rig: ComposedRigRepository, deps: Lif
 /** Guard teardown's collaborators before starting the service. */
 export function composeRigTeardownOrchestrator(rig: ComposedRigRepository, deps: TeardownDeps): RigTeardownOrchestrator {
   if (!rig.connection.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRepo must share the same db handle");
-  if (deps.sessionRecords && !deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
+  if (deps.sessionRecords && !sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
   if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
