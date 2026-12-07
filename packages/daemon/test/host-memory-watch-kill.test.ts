@@ -523,6 +523,26 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     });
     expect(sent).toHaveLength(0);
 
+    // 5b. W4 direct grace-probe pin: isStillSameProcess with null or blank target witness returns "unreadable"
+    //     BEFORE touching OS ps, even when the live process has a valid readable executable witness.
+    let gracePsReads = 0;
+    const healthyLiveSignaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
+      probeAlive: () => "alive",
+      readSinglePidPs: () => {
+        gracePsReads += 1;
+        return Promise.resolve(`7777 1 ${SELF_UID} swift-test ${origStart}\n`);
+      },
+      sendSignal: (pid, signal) => { sent.push({ pid, signal }); },
+    });
+    const blankTarget: KillTargetPid = { ...target, executablePath: "   " };
+    expect(await healthyLiveSignaler.isStillSameProcess(nullTarget, SELF_UID)).toBe("unreadable");
+    expect(await healthyLiveSignaler.isStillSameProcess(blankTarget, SELF_UID)).toBe("unreadable");
+    expect(gracePsReads).toBe(0);
+    // Positive control on the same signaler: valid matching witness returns "alive_same".
+    expect(await healthyLiveSignaler.isStillSameProcess(target, SELF_UID)).toBe("alive_same");
+    expect(gracePsReads).toBe(1);
+
     // 6. I3: foreign uid at signal time -> refused_foreign_uid (0 signals!)
     const foreignUidSignaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[7777, "/usr/bin/swift-test"]])),
