@@ -4,7 +4,15 @@
 // per-rig restore (slice-02 /api/up) + reconcile (slice-03). Re-codes nothing.
 
 import { Command } from "commander";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  asPlainRecord,
+  decodeRefusalPayload,
+  isDaemonResponseError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import {
   getDaemonStatus,
@@ -70,6 +78,96 @@ export interface StartCandidate {
   nodeCount: number;
   lastActivity: string | null;
   preview: PlanPreviewResponse | null;
+}
+
+interface PreviewErrorEntry {
+  rigId: string;
+  rigName: string;
+  code: string;
+  message: string;
+  what_to_do?: string;
+}
+
+interface PreviewRefusalRecord {
+  rigId: string;
+  rigName: string;
+  payload: Record<string, unknown>;
+}
+
+type PreviewClassification =
+  | { kind: "candidate"; preview: PlanPreviewResponse }
+  | { kind: "not_a_candidate" }
+  | { kind: "guided_refusal"; error: PreviewErrorEntry; refusal: PreviewRefusalRecord }
+  | { kind: "preview_error"; error: PreviewErrorEntry };
+
+function firstNonEmptyString(record: Record<string, unknown> | null, keys: readonly string[]): string | null {
+  if (record === null) return null;
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim() !== "") return value.trim();
+  }
+  return null;
+}
+
+/**
+ * workspaces-pkrl (Jim 2026-12-07): classify a single rig's candidate preview response.
+ * Any response carrying a non-empty `what_to_do` (any HTTP status, including 200, 3xx, and 404)
+ * is a guided refusal for that rig alone: never admitted as a candidate and never swallowed as 404.
+ */
+function classifyPreviewResponse(
+  rig: { id: string; name: string },
+  response: { status: number; data: unknown },
+): PreviewClassification {
+  const decoded = decodeRefusalPayload(response.data);
+  const record = asPlainRecord(decoded);
+  const hintLine = refusalHintLine(decoded);
+  if (hintLine !== null) {
+    const trimmedHint = hintLine.slice("what to do: ".length);
+    const code = firstNonEmptyString(record, ["code"]) ?? `http_${response.status}`;
+    const errorText = firstNonEmptyString(record, ["error", "what_failed", "message"]) ?? "preview failed";
+    const refusalPayload: Record<string, unknown> = {
+      ...(record ?? {}),
+      error: errorText,
+      what_to_do: trimmedHint,
+    };
+    return {
+      kind: "guided_refusal",
+      error: { rigId: rig.id, rigName: rig.name, code, message: errorText, what_to_do: trimmedHint },
+      refusal: { rigId: rig.id, rigName: rig.name, payload: refusalPayload },
+    };
+  }
+  if (response.status === 200 && record !== null && isPlanPreviewResponse(record)) {
+    return { kind: "candidate", preview: record };
+  }
+  if (response.status === 404) {
+    return { kind: "not_a_candidate" };
+  }
+  const code = firstNonEmptyString(record, ["code"]) ?? `http_${response.status}`;
+  const errorText = firstNonEmptyString(record, ["error", "what_failed", "message"]) ?? "preview failed";
+  return {
+    kind: "preview_error",
+    error: { rigId: rig.id, rigName: rig.name, code, message: errorText },
+  };
+}
+
+/**
+ * Emit `rig start --json` output. When any rig's candidate preview returned a guided refusal,
+ * emit the shared ob79 JSON refusal document additively over the start outcome (preserving
+ * `status`, `restoredRigs`, and `previewErrors`) and print every refusal hint to stderr.
+ */
+function emitStartJson(
+  outcome: Record<string, unknown>,
+  previewRefusals: readonly PreviewRefusalRecord[],
+): void {
+  const first = previewRefusals[0];
+  if (first !== undefined) {
+    const merged: Record<string, unknown> = { ...first.payload, ...outcome };
+    if (printJsonRefusal(merged)) {
+      for (const extra of previewRefusals.slice(1)) printRefusalHint(extra.payload);
+      return;
+    }
+  }
+  console.log(JSON.stringify(outcome));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -344,7 +442,11 @@ Examples:
       const candidates: StartCandidate[] = [];
       // Guard BLOCKING bfed4ce3: track preview errors so they are not collapsed
       // into a clean empty-candidate result.
-      const previewErrors: Array<{ rigId: string; rigName: string; code: string; message: string; what_to_do?: string }> = [];
+      // workspaces-pkrl (Jim 2026-12-07): a guided refusal on one rig's preview
+      // skips only that rig, records its error + what_to_do (and refusal payload
+      // for the ob79 --json document), restores the remaining rigs, and exits 1.
+      const previewErrors: PreviewErrorEntry[] = [];
+      const previewRefusals: PreviewRefusalRecord[] = [];
       for (const rig of allSummaries) {
         if (rig.name === "kernel") continue;
         const lifecycleState = rig.restoreLifecycleState ?? rig.lifecycleState;
@@ -355,9 +457,8 @@ Examples:
             `/api/rigs/${encodeURIComponent(rig.id)}/up`,
             { plan: true },
           );
-          if (planRes.status === 200 && isPlanPreviewResponse(planRes.data)) {
-            const preview: PlanPreviewResponse = planRes.data;
-
+          const classified = classifyPreviewResponse(rig, planRes);
+          if (classified.kind === "candidate") {
             let lastActivity: string | null = null;
             try {
               const rigDetail = await client.get<{ sessions?: Array<{ lastSeenAt?: string | null }> }>(`/api/rigs/${rig.id}`);
@@ -372,18 +473,21 @@ Examples:
               lifecycleState: lifecycleState ?? "unknown",
               nodeCount: rig.nodeCount ?? 0,
               lastActivity,
-              preview,
+              preview: classified.preview,
             });
-          } else if (planRes.status === 404) {
-            // no_snapshot or not found — this rig is not a candidate (expected exclusion).
-          } else {
-            const code = typeof planRes.data["code"] === "string" ? planRes.data["code"] : `http_${planRes.status}`;
-            const errorText = typeof planRes.data["error"] === "string" ? planRes.data["error"] : "preview failed";
-            const hint = planRes.data["what_to_do"];
-            previewErrors.push({ rigId: rig.id, rigName: rig.name, code, message: errorText, ...(typeof hint === "string" ? { what_to_do: hint } : {}) });
+          } else if (classified.kind === "not_a_candidate") {
+            // Unguided 404 (no_snapshot or not found) — this rig is not a candidate (expected exclusion).
+          } else if (classified.kind === "guided_refusal") {
+            previewErrors.push(classified.error);
+            previewRefusals.push(classified.refusal);
             if (!opts.json) {
-              console.error(`  ${rig.name}: candidate preview failed -- ${errorText} (${code})`);
-              printRefusalHint(planRes.data);
+              console.error(`  ${rig.name}: candidate preview failed -- ${classified.error.message} (${classified.error.code})`);
+              printRefusalHint(classified.refusal.payload);
+            }
+          } else {
+            previewErrors.push(classified.error);
+            if (!opts.json) {
+              console.error(`  ${rig.name}: candidate preview failed -- ${classified.error.message} (${classified.error.code})`);
             }
           }
         } catch (err) {
@@ -395,12 +499,12 @@ Examples:
 
       if (candidates.length === 0) {
         if (opts.json) {
-          console.log(JSON.stringify({
+          emitStartJson({
             status: previewErrors.length > 0 ? "started_with_errors" : "started",
             candidates: [],
             restoredRigs: [],
             previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
-          }));
+          }, previewRefusals);
         } else {
           if (previewErrors.length > 0) {
             console.error(`${previewErrors.length} rig(s) failed preview (see errors above). Some candidates may be missing.`);
@@ -420,8 +524,18 @@ Examples:
         selectedCandidates = candidates.filter((c) => opts.rigs!.includes(c.rigName));
         const missing = opts.rigs.filter((n) => !candidates.some((c) => c.rigName === n));
         if (missing.length > 0) {
-          console.error(`Rig(s) not found in candidate set: ${missing.join(", ")}`);
-          console.error(`Available candidates: ${candidates.map((c) => c.rigName).join(", ")}`);
+          if (opts.json) {
+            const matchingRefusals = previewRefusals.filter((r) => missing.includes(r.rigName));
+            emitStartJson({
+              status: previewErrors.length > 0 ? "started_with_errors" : "started",
+              candidates: candidates.map((c) => ({ rigName: c.rigName, lifecycleState: c.lifecycleState })),
+              restoredRigs: [],
+              previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
+            }, matchingRefusals.length > 0 ? matchingRefusals : previewRefusals);
+          } else {
+            console.error(`Rig(s) not found in candidate set: ${missing.join(", ")}`);
+            console.error(`Available candidates: ${candidates.map((c) => c.rigName).join(", ")}`);
+          }
           process.exitCode = 1;
           return;
         }
@@ -431,7 +545,12 @@ Examples:
         if (!interactive) {
           console.error("No TTY available. Use --last, --all, or --rigs <names> for headless mode.");
           if (opts.json) {
-            console.log(JSON.stringify({ status: "started", candidates: candidates.map((c) => ({ rigName: c.rigName, lifecycleState: c.lifecycleState })), restoredRigs: [] }));
+            emitStartJson({
+              status: previewErrors.length > 0 ? "started_with_errors" : "started",
+              candidates: candidates.map((c) => ({ rigName: c.rigName, lifecycleState: c.lifecycleState })),
+              restoredRigs: [],
+              previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
+            }, previewRefusals);
           }
           process.exitCode = 1;
           return;
@@ -463,7 +582,18 @@ Examples:
       }
 
       if (selectedCandidates.length === 0) {
-        if (!opts.json) console.log("No rigs selected for restore.");
+        if (opts.json) {
+          emitStartJson({
+            status: previewErrors.length > 0 ? "started_with_errors" : "started",
+            uiUrl,
+            candidates: candidates.map((c) => ({ rigName: c.rigName, lifecycleState: c.lifecycleState })),
+            restoredRigs: [],
+            previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
+          }, previewRefusals);
+        } else {
+          console.log("No rigs selected for restore.");
+        }
+        if (previewErrors.length > 0) process.exitCode = 1;
         return;
       }
 
@@ -598,13 +728,13 @@ Examples:
       }
 
       if (opts.json) {
-        console.log(JSON.stringify({
+        emitStartJson({
           status: previewErrors.length > 0 ? "started_with_errors" : "started",
           uiUrl,
           candidates: candidates.map((c) => ({ rigName: c.rigName, lifecycleState: c.lifecycleState })),
           restoredRigs: results,
           previewErrors: previewErrors.length > 0 ? previewErrors : undefined,
-        }));
+        }, previewRefusals);
       }
 
       // Exit code: 1 if any rig has non-clean outcome. Include HTTP error codes
