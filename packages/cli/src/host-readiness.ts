@@ -6,6 +6,7 @@
 // template, and the registered remote hosts. Each reads through `LocalHostFacts`, so tests drive them with fakes.
 import path from "node:path";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
+import { asPlainRecord, refusalHintLine } from "./daemon-refusal.js";
 
 export interface HostCheck {
   name: string;
@@ -183,16 +184,26 @@ export async function fetchDaemonHostRows(
   base: string,
   headers: Record<string, string>,
   input: { seatShell: boolean; runtimes: string[] | null },
-): Promise<{ status: number; rows: HostCheck[] | null; whatToDo?: string } | null> {
+): Promise<{ status: number; rows: HostCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null> {
   try {
     const res = await fetchFn(`${base}/api/doctor/host`, {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ seatShell: input.seatShell, ...(input.runtimes ? { runtimes: input.runtimes } : {}) }),
     });
-    const body = (res.ok ? await res.json() : res.status === 403 ? await res.json().catch(() => null) : null) as { rows?: unknown; what_to_do?: unknown } | null;
-    const whatToDo = typeof body?.what_to_do === "string" && body.what_to_do.trim() ? body.what_to_do.trim() : undefined;
-    return { status: res.status, rows: Array.isArray(body?.rows) ? (body.rows as HostCheck[]) : null, ...(whatToDo ? { whatToDo } : {}) };
+    const rawBody = await res.json().catch(() => null);
+    const record = asPlainRecord(rawBody);
+    const hint = refusalHintLine(rawBody);
+    const whatToDo = hint !== null ? hint.slice("what to do: ".length) : undefined;
+    const refusal = hint !== null && record !== null ? record : undefined;
+    const rawRows = record?.["rows"];
+    const rows = refusal === undefined && res.ok && Array.isArray(rawRows) ? (rawRows as HostCheck[]) : null;
+    return {
+      status: res.status,
+      rows,
+      ...(whatToDo ? { whatToDo } : {}),
+      ...(refusal ? { refusal } : {}),
+    };
   } catch (error) {
     if (error instanceof PeerUidUnverifiedError) throw error;
     return null;
@@ -200,16 +211,19 @@ export async function fetchDaemonHostRows(
 }
 
 /** The daemon's rows. Null input means the daemon could not be asked; the rows then say so instead of passing. */
-export function daemonHostRows(response: { status: number; rows: HostCheck[] | null; whatToDo?: string } | null, seatShell: boolean): HostCheck[] {
+export function daemonHostRows(response: { status: number; rows: HostCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null, seatShell: boolean): HostCheck[] {
   const needs = seatShell ? "a seat's login shell, runtime paths, spec folders and the skill catalog root" : "spec folders and the skill catalog root";
   if (response === null) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `The daemon could not be reached, so ${needs} were not checked.`, fix: "rig daemon start, then rig doctor again" }];
   }
-  if (response.status === 404) {
+  if (response.status === 404 && !response.refusal) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `This daemon has no host check (an older version), so ${needs} were not checked.`, fix: "Upgrade OpenRig, then have the operator restart the daemon." }];
   }
   if (response.status === 403) {
     return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check: this connection is not from its tailnet (HTTP 403), so ${needs} were not checked.`, fix: response.whatToDo ?? "Run rig doctor on this host or another host of the same tailnet, against the daemon's tailnet address." }];
+  }
+  if (response.refusal) {
+    return [{ name: "host_daemon_checks", status: "fail", message: `The daemon refused the host check (HTTP ${response.status}), so ${needs} were not checked.`, ...(response.whatToDo ? { fix: response.whatToDo } : {}) }];
   }
   if (response.status >= 400 || response.rows === null) {
     return [{ name: "host_daemon_checks", status: "fail", message: `The daemon's host check failed (HTTP ${response.status}), so ${needs} were not checked.` }];

@@ -1,5 +1,13 @@
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  daemonResponseExitCode,
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isGuidedRedirect,
+  printJsonRefusal,
+  refusalHintLine,
+} from "../daemon-refusal.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 
 /**
@@ -141,6 +149,37 @@ interface SnapshotResult {
   trail: FollowTrailRow[];
 }
 
+function emitFollowGuidedRefusal(
+  status: number,
+  body: unknown,
+  json: boolean,
+  io: FollowIo,
+): boolean {
+  const payload = decodeRefusalPayload(body);
+  if (!isGuidedRedirect({ status, data: payload }) && refusalHintLine(payload) === null) return false;
+  if (json) return printJsonRefusal(payload, {}, io.out);
+  io.err(formatHumanRefusal(payload, status));
+  const hint = refusalHintLine(payload);
+  if (hint !== null) io.err(hint);
+  process.exitCode = 1;
+  return true;
+}
+
+async function readStreamGuidedRefusal(
+  response: Response,
+): Promise<{ status: number; body: unknown } | null> {
+  const status = typeof response.status === "number" ? response.status : (response.ok ? 200 : 500);
+  const contentType = typeof response.headers?.get === "function" ? (response.headers.get("content-type") ?? "") : "";
+  const mayBeJsonRefusal = !response.ok || /\bjson\b/i.test(contentType);
+  if (!mayBeJsonRefusal || typeof response.text !== "function") return null;
+  const text = await response.text().catch(() => "");
+  const payload = decodeRefusalPayload(text);
+  if (isGuidedRedirect({ status, data: payload }) || refusalHintLine(payload) !== null) {
+    return { status, body: payload };
+  }
+  return null;
+}
+
 async function fetchSnapshot(
   client: DaemonClient,
   instanceId: string,
@@ -148,6 +187,10 @@ async function fetchSnapshot(
   const res = await client.get<{ instance?: FollowInstanceView; trail?: FollowTrailRow[] }>(
     `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
   );
+  const payload = decodeRefusalPayload(res.data);
+  if (isGuidedRedirect(res) || refusalHintLine(payload) !== null) {
+    return { ok: false, status: res.status, body: payload };
+  }
   if (isDaemonResponseError(res) || !res.data?.instance) {
     return { ok: false, status: res.status, body: res.data };
   }
@@ -205,6 +248,8 @@ export async function followInstance(
         headers: streamHeaders,
         signal: aborter.signal,
       }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
+      const refusal = await readStreamGuidedRefusal(streamRes);
+      if (refusal && emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io)) return 1;
       if (!streamRes.ok || !streamRes.body) streamRes = null;
     } catch {
       streamRes = null;
@@ -213,7 +258,7 @@ export async function followInstance(
     // 2. Snapshot + render.
     const snap = await fetchSnapshot(client, instanceId);
     if (!snap.ok) {
-      if (reportGuidedRedirect({ status: snap.status, data: snap.body }, opts.json)) return 1;
+      if (emitFollowGuidedRefusal(snap.status, snap.body, opts.json, io)) return 1;
       io.out(JSON.stringify(snap.body ?? { error: "trace_failed" }, null, opts.json ? 0 : 2));
       return daemonResponseExitCode({ status: snap.status, data: snap.body }) || 1;
     }
@@ -243,6 +288,8 @@ export async function followInstance(
             headers: streamHeaders,
             signal: aborter.signal,
           }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
+          const refusal = await readStreamGuidedRefusal(retry);
+          if (refusal && emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io)) return 1;
           if (retry.ok && retry.body) {
             streamRes = retry;
             continue;
@@ -258,7 +305,7 @@ export async function followInstance(
       await io.sleep(pollIntervalMs);
       const poll = await fetchSnapshot(client, instanceId);
       if (!poll.ok) {
-        if (reportGuidedRedirect({ status: poll.status, data: poll.body }, opts.json)) return 1;
+        if (emitFollowGuidedRefusal(poll.status, poll.body, opts.json, io)) return 1;
         io.out(JSON.stringify(poll.body ?? { error: "poll_failed" }, null, opts.json ? 0 : 2));
         return daemonResponseExitCode({ status: poll.status, data: poll.body }) || 1;
       }

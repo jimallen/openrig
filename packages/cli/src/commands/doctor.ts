@@ -14,7 +14,7 @@ import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
-import { refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
 import { notThisInstanceCore, readThisInstanceCore, type ThisInstanceCore } from "@openrig/daemon/hc";
 import { findIgnoredVendoredPlugins } from "@openrig/daemon/vendored-plugin-conflicts";
@@ -69,7 +69,7 @@ export interface DoctorDeps {
   env?: NodeJS.ProcessEnv;
   mkdirp?: (path: string) => void;
   checkWritable?: (path: string) => void;
-  fetch?: (url: string) => Promise<{ ok: boolean; json?: () => Promise<unknown> }>;
+  fetch?: (url: string) => Promise<{ ok: boolean; status?: number; json?: () => Promise<unknown> }>;
   /** workspaces-o9o.181: the endpoint this home's daemon.json records, for the one resolver. Absent: none recorded. */
   recordedDaemonUrl?: () => string | undefined;
   /**
@@ -82,7 +82,7 @@ export interface DoctorDeps {
    */
   specPath?: string;
   /** Live seat ids (`<pod>.<member>`) for the spec's rig; null when the topology cannot be read. */
-  fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | { whatToDo: string } | null>;
+  fetchLiveLogicalIds?: (rigName: string) => Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null>;
   topologyBase?: string;
   /** One `hello` to the hc core's socket (default: the real socket). Never starts a core. */
   readHcHello?: () => Promise<HcHelloOutcome>;
@@ -95,7 +95,9 @@ export interface DoctorDeps {
   /** workspaces-o9o.11: this machine's reads for the host rows (default: the real ones). */
   localHostFacts?: LocalHostFacts;
   /** workspaces-o9o.11: ask the daemon for its host rows; null when it cannot be reached. */
-  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string } | null>;
+  fetchHostRows?: (input: { seatShell: boolean; runtimes: string[] | null }) => Promise<{ status: number; rows: DoctorCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null>;
+  /** Internal callback capturing guided daemon refusals across doctor checks (workspaces-ob79.2). */
+  onGuidedRefusal?: (refusal: Record<string, unknown>) => void;
   /** workspaces-o9o.106: the seat processes on this host with their PATH (rig doctor and rig setup pass the /proc reader; null elsewhere).
    *  Required (workspaces-o9o.185): the real reader reads every live process's environment, so no default can reach it unasked. */
   readSeatProcesses: () => SeatProcess[] | null;
@@ -130,6 +132,7 @@ export async function runHostReadinessChecks(deps: DoctorDeps, options: { seatSh
   ];
   try {
     const response = deps.fetchHostRows ? await deps.fetchHostRows({ seatShell: options.seatShell, runtimes }) : null;
+    if (response?.refusal) deps.onGuidedRefusal?.(response.refusal);
     return [...daemonHostRows(response, options.seatShell), ...local];
   } catch (error) {
     if (!(error instanceof PeerUidUnverifiedError)) throw error;
@@ -276,6 +279,16 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
       ? (async (): Promise<DoctorCheck> => {
           try {
             const res = await fetchFn(`${home.url.replace(/\/+$/, "")}/healthz`);
+            const guided = await readHealthGuidedRefusal(res);
+            if (guided !== null) {
+              deps.onGuidedRefusal?.(guided.refusal);
+              return {
+                name: "port",
+                status: "fail",
+                message: `The daemon this home means (${home.url}) refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
+                fix: guided.whatToDo,
+              };
+            }
             if (res.ok) return { name: "port", status: "pass", message: `The daemon this home means (${home.url}) answers.` };
           } catch { /* no answer */ }
           return {
@@ -298,6 +311,17 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
   return { checks, portCheck, asyncChecks };
 }
 
+async function readHealthGuidedRefusal(
+  res: { ok: boolean; status?: number; json?: () => Promise<unknown> },
+): Promise<{ whatToDo: string; refusal: Record<string, unknown> } | null> {
+  if (typeof res.json !== "function") return null;
+  const body = await res.json().catch(() => null);
+  const hint = refusalHintLine(body);
+  const record = asPlainRecord(body);
+  if (hint === null || record === null) return null;
+  return { whatToDo: hint.slice("what to do: ".length), refusal: record };
+}
+
 /** workspaces-o9o.181: the port check for a configured target (OPR.0.4.7 slice-05 item-4b: the configured host AND port). */
 function configuredPortCheck(deps: DoctorDeps, daemonHost: string, daemonPort: number, fetchFn: NonNullable<DoctorDeps["fetch"]>): Promise<DoctorCheck> {
   const daemonBase = `http://${formatDaemonHostForUrl(daemonHost)}:${daemonPort}`;
@@ -308,6 +332,16 @@ function configuredPortCheck(deps: DoctorDeps, daemonHost: string, daemonPort: n
     // Port in use — check if it's our daemon via healthz
     try {
       const res = await fetchFn(`${daemonBase}/healthz`);
+      const guided = await readHealthGuidedRefusal(res);
+      if (guided !== null) {
+        deps.onGuidedRefusal?.(guided.refusal);
+        return {
+          name: "port",
+          status: "fail",
+          message: `OpenRig daemon on ${daemonHost}:${daemonPort} refused /healthz${typeof res.status === "number" ? ` (HTTP ${res.status})` : ""}.`,
+          fix: guided.whatToDo,
+        };
+      }
       if (res.ok) {
         return { name: "port", status: "pass", message: `Port ${daemonHost}:${daemonPort} in use by OpenRig daemon.` };
       }
@@ -471,6 +505,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   }
 
   if (!Array.isArray(liveIds)) {
+    if (liveIds.refusal) deps.onGuidedRefusal?.(liveIds.refusal);
     return { name, status: "skipped", message: `Live topology for '${rigName}' could not be read; conformance unknown.`,
       reason: "Absence of live data is not evidence of conformance, so this is reported as unknown rather than passing.", fix: liveIds.whatToDo };
   }
@@ -509,24 +544,36 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
     .option("--spec <path>", "Rig spec to check against the running rig of the same name (spec-vs-live topology)")
     .option("--no-seat-shell", "Skip the host check that starts one login shell the way a seat launch does")
     .action(async (opts: { json?: boolean; spec?: string; seatShell?: boolean }) => {
-      const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string } | null> => {
+      const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null> => {
         const base = depsOverride?.topologyBase ?? homeDaemonBase();
         if (base === null) return null;
-        const refusal = async (response: Response) => {
-          const hint = refusalHintLine(await response.json().catch(() => null));
-          return hint ? { whatToDo: hint.slice("what to do: ".length) } : null;
+        const guidedFrom = (body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
+          const hint = refusalHintLine(body);
+          const record = asPlainRecord(body);
+          return hint !== null && record !== null ? { whatToDo: hint.slice("what to do: ".length), refusal: record } : null;
         };
         try {
           const protectedFetch = new DaemonClient(base).homeFetch();
           const rigsRes = await protectedFetch(`${base}/api/rigs`);
-          if (!rigsRes.ok) return rigsRes.status === 403 ? await refusal(rigsRes) : null;
-          const rigs = (await rigsRes.json()) as Array<{ id?: string; name?: string }>;
-          const rig = rigs.find((r) => r.name === rigName);
-          if (!rig?.id) return null;
-          const nodesRes = await protectedFetch(`${base}/api/rigs/${rig.id}/nodes`);
-          if (!nodesRes.ok) return nodesRes.status === 403 ? await refusal(nodesRes) : null;
-          const nodes = (await nodesRes.json()) as Array<{ logicalId?: string | null }>;
-          return nodes.map((n) => n.logicalId ?? "");
+          const rigsBody: unknown = await rigsRes.json().catch(() => null);
+          const rigsGuided = guidedFrom(rigsBody);
+          if (rigsGuided !== null) return rigsGuided;
+          if (!rigsRes.ok || !Array.isArray(rigsBody)) return null;
+          const rig: unknown = rigsBody.find((entry: unknown) => {
+            const rec = asPlainRecord(entry);
+            return rec?.["name"] === rigName && typeof rec["id"] === "string" && rec["id"].length > 0;
+          });
+          const rigId = asPlainRecord(rig)?.["id"];
+          if (typeof rigId !== "string" || !rigId) return null;
+          const nodesRes = await protectedFetch(`${base}/api/rigs/${rigId}/nodes`);
+          const nodesBody: unknown = await nodesRes.json().catch(() => null);
+          const nodesGuided = guidedFrom(nodesBody);
+          if (nodesGuided !== null) return nodesGuided;
+          if (!nodesRes.ok || !Array.isArray(nodesBody)) return null;
+          return nodesBody.map((entry: unknown) => {
+            const logicalId = asPlainRecord(entry)?.["logicalId"];
+            return typeof logicalId === "string" ? logicalId : "";
+          });
         } catch { return null; }
       } };
       const deps: DoctorDeps = depsOverride ?? {
@@ -556,20 +603,31 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       if (depsOverride?.topologyBase) deps.fetchLiveLogicalIds = topology.fetchLiveLogicalIds;
 
       // Only the newly added provider probes inherit setup's timeout.
-      const providerChecks = checkProviderReadiness(depsOverride ?? {
+      const guidedRefusals: Record<string, unknown>[] = [];
+      const trackedDeps: DoctorDeps = {
         ...deps,
+        onGuidedRefusal: (refusal) => {
+          guidedRefusals.push(refusal);
+          deps.onGuidedRefusal?.(refusal);
+        },
+      };
+      const providerChecks = checkProviderReadiness(depsOverride ?? {
+        ...trackedDeps,
         exec: (c: string) => execSync(c, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 30_000 }),
       });
-      const { checks, asyncChecks } = runDoctorChecks(deps, providerChecks);
+      const { checks, asyncChecks } = runDoctorChecks(trackedDeps, providerChecks);
       const resolvedAsync = await Promise.all(asyncChecks);
       const seatShell = opts.seatShell !== false;
-      const hostChecks = await runHostReadinessChecks(deps, { seatShell });
+      const hostChecks = await runHostReadinessChecks(trackedDeps, { seatShell });
       const allChecks = [...checks, ...resolvedAsync, ...hostChecks];
       const seatShellRan = seatShell && hostChecks.some((c) => c.name === "seat_shell" && c.status !== "skipped");
-      const healthy = allChecks.every((c) => c.status !== "fail");
+      const guidedRefusal = guidedRefusals[0];
+      const healthy = guidedRefusal === undefined && allChecks.every((c) => c.status !== "fail");
 
       if (opts.json) {
-        console.log(JSON.stringify({ healthy, checks: allChecks, ...(seatShellRan ? { note: SEAT_SHELL_NOTE } : {}) }, null, 2));
+        const report = { healthy, checks: allChecks, ...(seatShellRan ? { note: SEAT_SHELL_NOTE } : {}) };
+        if (guidedRefusal && printJsonRefusal(guidedRefusal, report)) return;
+        console.log(JSON.stringify(report, null, 2));
         if (!healthy) process.exitCode = 1;
         return;
       }
@@ -588,7 +646,12 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       console.log("A credential variable being set does not prove the provider accepts it or that managed seats receive it.");
       console.log("Inspect your team with `rig ps --nodes --rig <rig>` and `rig capture <seat> --lines 30`.");
       if (seatShellRan) console.log(SEAT_SHELL_NOTE);
-      if (!healthy) process.exitCode = 1;
+      if (guidedRefusal) {
+        printRefusalHint(guidedRefusal);
+        process.exitCode = 1;
+      } else if (!healthy) {
+        process.exitCode = 1;
+      }
     });
 
   return cmd;
