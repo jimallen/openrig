@@ -778,6 +778,53 @@ ${extraHostsYaml}`,
     expect(isRecord(ambigBody) && ambigBody["ok"]).toBe(false);
     expect(JSON.stringify(ambigBody)).toContain("stu");
     expect(JSON.stringify(ambigBody)).toContain("sparky");
+
+    // E1 nit: an overlay that adds mcp_servers to an expansion member must hit the same 400 expansion refusal.
+    const mcpOverlayApp = makeApp(() => ({ hostName: "stu", selfHostId: "host-e7df0828" }));
+    const mcpOverlayRig = mcpOverlayApp.rigRepo.createRig("expand-mcp-overlay");
+    const mcpOverlayRes = await mcpOverlayApp.app.request(`/api/rigs/${encodeURIComponent(mcpOverlayRig.id)}/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rigRoot: specDir,
+        task: "workspaces-j6qm.2",
+        pod: {
+          id: "extra",
+          label: "Extra",
+          members: [
+            {
+              id: "worker",
+              runtime: "codex",
+              agentRef: "local:agents/worker",
+              profile: "default",
+              cwd: seatCwd,
+            },
+          ],
+          edges: [],
+        },
+        hosts: {
+          stu: {
+            members: {
+              "extra.worker": {
+                mcp_servers: {
+                  demo: {
+                    command: "/usr/bin/env",
+                    args: ["echo"],
+                    enabled_tools: ["echo"],
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    });
+    expect(mcpOverlayRes.status).toBe(400);
+    const mcpOverlayBody: unknown = await mcpOverlayRes.json();
+    expect(mcpOverlayBody).toMatchObject({
+      code: "validation_failed",
+      error: "mcp_servers cannot be added by expansion (member worker): declare the server in the rig's spec file, which rig seat set-mcp reads",
+    });
   });
 
   it("H1: startup.ts createDaemon production specHostSelector uses configured host.name + selfHostId, never os.hostname()", async () => {

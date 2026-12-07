@@ -48,9 +48,22 @@ export class RigExpansionService {
 
     // A declared Codex MCP server is read by `rig seat set-mcp` from the rig's recorded spec file, which an
     // expansion fragment never reaches; accepting it here would record a declaration nothing can use.
-    const withMcp = pod.members.filter((m) => "mcpServers" in m && m.mcpServers !== undefined).map((m) => m.id);
-    if (withMcp.length > 0) {
-      return { ok: false, code: "validation_failed", error: `mcp_servers cannot be added by expansion (member ${withMcp.join(", ")}): declare the server in the rig's spec file, which rig seat set-mcp reads` };
+    // Check both raw expansion members and overlay-resolved members (when `hosts:` overlays are supplied).
+    const withMcp = new Set<string>(
+      pod.members.filter((m) => "mcpServers" in m && m.mcpServers !== undefined).map((m) => m.id),
+    );
+    if (request.hosts !== undefined) {
+      const preResolved = resolveRigSpecForHost(specObject, this.deps.podInstantiator.resolveSpecHostSelector?.() ?? {});
+      if (preResolved.ok) {
+        for (const resolvedPod of preResolved.spec.pods) {
+          for (const m of resolvedPod.members) {
+            if (m.mcpServers !== undefined) withMcp.add(m.id);
+          }
+        }
+      }
+    }
+    if (withMcp.size > 0) {
+      return { ok: false, code: "validation_failed", error: `mcp_servers cannot be added by expansion (member ${[...withMcp].join(", ")}): declare the server in the rig's spec file, which rig seat set-mcp reads` };
     }
 
     // 3. Materialize topology (suppress rig.imported event)
