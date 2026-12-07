@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { restoreHeldSeatNotice, restoreHeldSeatNotifier, RESTORE_HELD_SEAT_OPERATOR } from "../src/domain/restore-held-seat-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import type { RestoreNodeResult, RestoreResult } from "../src/domain/restore-result.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -71,7 +72,7 @@ describe("restoreHeldSeatNotifier", () => {
 
   it("files one item to the rig's Chief of Staff and one to the operator, from daemon@kernel", async () => {
     const r = eztrack(); const q = queue();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, held);
+    await restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, held);
     expect([...q.rows.values()].map((i) => [i.destinationSession, i.sourceSession, i.qitemId])).toEqual([
       ["exec-cos@eztrack", "daemon@kernel", "restore-held-snap-1-a41-cos"],
       [RESTORE_HELD_SEAT_OPERATOR, "daemon@kernel", "restore-held-snap-1-a41-operator"],
@@ -80,7 +81,7 @@ describe("restoreHeldSeatNotifier", () => {
   });
 
   it("one restore attempt delivered twice is one item per destination", async () => {
-    const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" });
+    const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, rigNameOf: () => "eztrack" });
     await notify(r.id, "snap-1", 41, held); await notify(r.id, "snap-1", 41, held);
     expect(q.create).toHaveBeenCalledTimes(2);
   });
@@ -88,7 +89,7 @@ describe("restoreHeldSeatNotifier", () => {
   // verify-sec F1 (l6g3 fix 2): a later attempt of the SAME snapshot that holds seats again must tell them again (Jim retried one auto-pre-down snapshot several
   // times; each failure needed telling). The key is the restore.started event seq, not the snapshot.
   it("two attempts of one snapshot are two notices per destination", async () => {
-    const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" });
+    const r = eztrack(); const q = queue(); const notify = restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, rigNameOf: () => "eztrack" });
     await notify(r.id, "snap-1", 41, held); await notify(r.id, "snap-1", 57, held);
     expect(q.create).toHaveBeenCalledTimes(4);
     expect([...q.rows.keys()].sort()).toEqual([
@@ -101,18 +102,18 @@ describe("restoreHeldSeatNotifier", () => {
   it("a rig with no Chief of Staff still tells the operator; a destination that throws does not cost the other", async () => {
     const lone = rigs.createRig("lone"); rigs.addNode(lone.id, mintLogicalId("a.b"), { runtime: "claude-code" }); rigs.addNode(lone.id, mintLogicalId("c.d"), { runtime: "claude-code" });
     const q = queue(); const log = vi.fn();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "lone", log })(lone.id, "snap-1", 41, held);
+    await restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, rigNameOf: () => "lone", log })(lone.id, "snap-1", 41, held);
     expect([...q.rows.values()].map((i) => i.destinationSession)).toEqual([RESTORE_HELD_SEAT_OPERATOR]);
     const r = eztrack(); const failing = queue();
     failing.create.mockImplementationOnce(() => Promise.reject(new Error("queue closed")));
-    await restoreHeldSeatNotifier({ db, queue: failing, rigNameOf: () => "eztrack", log })(r.id, "snap-2", 41, held);
+    await restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: failing, rigNameOf: () => "eztrack", log })(r.id, "snap-2", 41, held);
     expect([...failing.rows.values()].map((i) => i.destinationSession)).toEqual([RESTORE_HELD_SEAT_OPERATOR]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("could not tell exec-cos@eztrack: queue closed"));
   });
 
   it("files nothing for a restore that held no seat", async () => {
     const r = eztrack(); const q = queue();
-    await restoreHeldSeatNotifier({ db, queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, result([node("build.impl", "resumed")], "fully_restored"));
+    await restoreHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, rigNameOf: () => "eztrack" })(r.id, "snap-1", 41, result([node("build.impl", "resumed")], "fully_restored"));
     expect(q.create).not.toHaveBeenCalled();
   });
 });

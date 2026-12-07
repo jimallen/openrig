@@ -17,7 +17,7 @@
 //     still write it; each also closes the row, and it is out of the ruling's scope (a note written by a person or a seat);
 //   - a failed filing is tried again on the next pass and logged once until a pass runs clean; one pass at a time; a pass never throws;
 //   - OpenRig removes nothing.
-import { rigChiefOfStaff, type TopologyDb } from "../domain/rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "../domain/rig-chief-of-staff.js";
 import { ACTIVE_QUEUE_STATES, type QueueCreateInput, type QueueListOptions, type QueueUpdateInput } from "../domain/queue-repository.js";
 import type { NodeInventoryEntry } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
@@ -39,7 +39,7 @@ export const UNREPRESENTED_SEAT_NOTICE_SOURCE = "daemon@kernel";
 export const SPELL_ENDED_NOTE = "unrepresented-spell-ended: a represented reading ended this spell";
 
 export interface UnrepresentedSeatNoticeDeps {
-  db: TopologyDb;
+  topology: RigTopologyFacts;
   /** The repository the prompt is filed through. `getById` answers whether a spell's prompt was ever filed (any state); `list` finds prompts by tag,
    *  newest first; `listTransitions` and a note-only `update` read and record a spell's end on its prompt's row. */
   queue: {
@@ -143,7 +143,7 @@ export class UnrepresentedSeatPromptNotifier {
       },
       sources: () => this.deps.sources(),
       chiefOfStaffOf: (seat) => {
-        const cos = rigChiefOfStaff(this.deps.db, entries.get(seat.sessionName)!.rigId);
+        const cos = rigChiefOfStaff(this.deps.topology, entries.get(seat.sessionName)!.rigId);
         if (!cos.ok) {
           this.once(`no-cos|${seat.sessionName}`, `[unrepresented-seat] no prompt for ${seat.sessionName} yet: no Chief of Staff (${cos.reason})`);
           return { ok: false, reason: cos.reason };

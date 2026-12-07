@@ -18,7 +18,7 @@ import { claudeSeatBackgroundJobs } from "./seat-background-jobs.js";
 import { idleAlertConfigured, sweepIdleSeats, IDLE_SEAT_SWEEP_INTERVAL_MS, type IdleSeat, type IdleSeatAlertConfig, type IdleSeatPorts, type LiveSeatState } from "./idle-seat-alert.js";
 import type { NativeProcessRow } from "./native-process-lineage.js";
 import type { QueueCreateInput } from "./queue-repository.js";
-import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { NodeInventoryEntry } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { NodeId } from "./node-id.js";
@@ -27,7 +27,7 @@ import type { SessionName } from "./session-name.js";
 export const IDLE_SEAT_NOTICE_SOURCE = "daemon@kernel";
 
 export interface IdleSeatNoticeDeps {
-  db: TopologyDb;
+  topology: RigTopologyFacts;
   /** The repository the notice is filed through; `getById` answers whether a spell's alert was ever filed, in any state. */
   queue: { create(input: QueueCreateInput): Promise<unknown>; getById(qitemId: string): unknown };
   /** Every seat of every live rig WITH its activity as `rig ps` reads it (inventoryOfLiveRigsWithActivity): the live-state veto reads `agentActivity`. */
@@ -139,7 +139,7 @@ export class IdleSeatAlertNotifier {
         }
       },
       orchestratorOf: (sessionName) => {
-        const cos = rigChiefOfStaff(this.deps.db, entries.get(sessionName)!.rigId);
+        const cos = rigChiefOfStaff(this.deps.topology, entries.get(sessionName)!.rigId);
         if (!cos.ok) { this.once(`no-cos|${sessionName}`, `[idle-seat-alert] no notice for ${sessionName} yet: no Chief of Staff (${cos.reason})`); return null; }
         if (cos.session === sessionName) { this.once(`is-cos|${sessionName}`, `[idle-seat-alert] no notice for ${sessionName}: it is the Chief of Staff`); return null; }
         return cos.session;

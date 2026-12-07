@@ -39,6 +39,7 @@ import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopHealthSource } from "../src/domain/seat-model-error-loop-health.js";
 import { SeatModelErrorLoopNotifier, modelLoopNoticeId } from "../src/domain/seat-model-error-loop-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { describeModelErrorLoop, type PublishedModelErrorLoop } from "../src/domain/seat-model-error-loop.js";
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS } from "../src/domain/health/health-policy.js";
@@ -688,7 +689,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const reads: Record<string, Read> = {};
     let now = T0 + 120 * MIN;
     const notifier = new SeatModelErrorLoopNotifier({
-      db, queue: { create: async (input) => { created.push(input); if (opts.queueFails && opts.queueFails.n-- > 0) throw new Error("queue down"); return queue.create(input); } },
+      topology: new SqliteRigTopologyFacts(db), queue: { create: async (input) => { created.push(input); if (opts.queueFails && opts.queueFails.n-- > 0) throw new Error("queue down"); return queue.create(input); } },
       inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => reads[s] ?? { observed: true, loop: null }, now: () => new Date(now), log: (l) => log.push(l),
     });
     const flagged = (since = T0 + 100 * MIN): PublishedModelErrorLoop => ({ count: 3, total: 4, since: iso(since), lastAt: iso(since + 4 * MIN), lastError: "terminated" });
@@ -841,7 +842,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
     await w.notifier.tick();
-    const restarted = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
+    const restarted = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(w.db), queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, now: () => new Date(T0 + 130 * MIN), log: () => undefined });
     await restarted.tick();
     expect(rows(w.db)).toHaveLength(1);
   });
@@ -881,7 +882,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("only Pi and OMP seats are read; a failing reader never throws out of a pass", async () => {
     const w = setup();
     const asked: string[] = [];
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)),
+    const n = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(w.db), queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)),
       read: (_rt, s) => { asked.push(s); if (s === "verify-sec@eztrack") throw new Error("boom"); return { observed: true, loop: w.flagged(), launchId: "L1" }; }, now: () => new Date(T0), log: (l) => w.log.push(l) });
     await expect(n.tick()).resolves.toBeUndefined();
     expect(asked.sort()).toEqual(["verify-qa@eztrack", "verify-sec@eztrack"]);
@@ -891,7 +892,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
   it("start() runs passes on its timer and stop() ends them", async () => {
     const w = setup();
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" };
-    const n = new SeatModelErrorLoopNotifier({ db: w.db, queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
+    const n = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(w.db), queue: w.queue, inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(w.db), inventoryOver(w.db)), read: (_rt, s) => w.reads[s] ?? { observed: true, loop: null }, intervalMs: 5, log: () => undefined, now: () => new Date(T0 + 130 * MIN) });
     n.start();
     await new Promise((r) => setTimeout(r, 60));
     n.stop();

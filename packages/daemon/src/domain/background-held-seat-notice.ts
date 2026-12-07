@@ -13,7 +13,7 @@
 import { backgroundHeldSeatNotice, judgeBackgroundHeldSeats, type BackgroundSession, type ClaudeSessionListing, type PaneObservation, type WatchedSeat } from "./background-held-seat.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
-import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { RigId } from "./rig-id.js";
 
 export const BACKGROUND_HELD_SEAT_SOURCE = "daemon@kernel";
@@ -21,7 +21,7 @@ export const BACKGROUND_HELD_SEAT_OPERATOR = "operator-agent@kernel";
 export const BACKGROUND_HELD_SWEEP_INTERVAL_MS = 60_000;
 
 export interface BackgroundHeldSeatNoticeDeps {
-  db: TopologyDb;
+  topology: RigTopologyFacts;
   /** The repository the notice is filed through; `getById` answers whether a hold's notice was ever filed, in any state. */
   queue: { create(input: QueueCreateInput): Promise<unknown>; getById(qitemId: string): unknown };
   /** Every Claude Code seat of the live rigs with its folder, config home and what its pane shows now. Folders and homes may be raw (links not resolved). */
@@ -111,7 +111,7 @@ export class BackgroundHeldSeatNotifier {
     for (const seat of notice.seats) rigs.set(seat.rigId, seat.rigName);
     const destinations = new Set<string>();
     for (const [rigId, rigName] of rigs) {
-      const cos = rigChiefOfStaff(this.deps.db, rigId);
+      const cos = rigChiefOfStaff(this.deps.topology, rigId);
       if (!cos.ok) this.once(`no-cos|${rigId}`, `[background-held-seat] no Chief of Staff for ${rigName} (${cos.reason}); the operator is still told`);
       else if (!named.has(cos.session)) destinations.add(cos.session);
     }

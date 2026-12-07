@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import { shellWord, setOff } from "./active-occupant.js";
 import { MODEL_ERROR_LOOP_RULE_TEXT, PROVIDER_REJECTED_REASON, providerRejectedText } from "./model-error-loop-rule.js";
-import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./types.js";
@@ -28,7 +28,7 @@ export const MODEL_ERROR_LOOP_NOTICE_SOURCE = "daemon@kernel";
 export const MODEL_ERROR_LOOP_NOTICE_INTERVAL_MS = 30_000;
 
 export interface ModelErrorLoopNoticeDeps {
-  db: TopologyDb;
+  topology: RigTopologyFacts;
   queue: { create(input: QueueCreateInput): Promise<unknown> };
   /** Every seat of every live rig (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
@@ -137,7 +137,7 @@ export class SeatModelErrorLoopNotifier {
     const seat = `${entry.logicalId}@${entry.rigName}`;
     const once = (line: string): void => { if (!episode.logged) { episode.logged = true; this.log(line); } };
     try {
-      const cos = rigChiefOfStaff(this.deps.db, entry.rigId);
+      const cos = rigChiefOfStaff(this.deps.topology, entry.rigId);
       if (!cos.ok) { once(`[model-error-loop] no notice for ${session} yet: no Chief of Staff (${cos.reason})`); return; }
       if (cos.session === session) { once(`[model-error-loop] no notice for ${session}: it is the Chief of Staff`); return; }
       await this.deps.queue.create({
@@ -157,7 +157,7 @@ export class SeatModelErrorLoopNotifier {
   private async recovered(entry: NodeInventoryEntry, session: string, since: string): Promise<void> {
     const seat = `${entry.logicalId}@${entry.rigName}`;
     try {
-      const cos = rigChiefOfStaff(this.deps.db, entry.rigId);
+      const cos = rigChiefOfStaff(this.deps.topology, entry.rigId);
       if (!cos.ok || cos.session === session) return;
       await this.deps.queue.create({
         qitemId: modelLoopNoticeId("recovered", session, since),

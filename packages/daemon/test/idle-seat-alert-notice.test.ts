@@ -21,6 +21,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { IDLE_SEAT_NOTICE_SOURCE, IdleSeatAlertNotifier, liveStateOf } from "../src/domain/idle-seat-alert-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { IDLE_SEAT_ALERT_TAG, parseIdleAlertSeats } from "../src/domain/idle-seat-alert.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { SeatActivity } from "../src/domain/types.js";
@@ -121,7 +122,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   // The test schema may predate the summary column, so what the notifier files is captured at its seam.
   const created: QueueCreateInput[] = [];
   const notifier = new IdleSeatAlertNotifier({
-    db,
+    topology: new SqliteRigTopologyFacts(db),
     queue: {
       create: async (input) => { if (failCreate.times > 0) { failCreate.times -= 1; throw new Error("queue unavailable (fixture)"); } created.push(input); return queue.create(input); },
       getById: (id) => queue.getById(mintQitemId(id)),

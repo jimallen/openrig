@@ -4,7 +4,7 @@
 // notice path again (idle-seat-alert-notice.ts), with deterministic ids so a repeat of the same restore files nothing twice.
 import type { RestoreNodeResult, RestoreResult } from "./restore-result.js";
 import { NON_RUNNING_LAUNCH_STATUSES } from "./launch-status.js";
-import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import type { RigId } from "./rig-id.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
@@ -49,7 +49,7 @@ export function restoreHeldSeatNotice(rigName: string, snapshotId: string, attem
 export const RESTORE_HELD_SEAT_OPERATOR = "operator-agent@kernel";
 
 export interface RestoreHeldSeatNotifierDeps {
-  db: TopologyDb;
+  topology: RigTopologyFacts;
   queue: { create(input: QueueCreateInput): Promise<unknown>; getById(qitemId: string): unknown };
   rigNameOf(rigId: RigId): string | null;
   log?: (line: string) => void;
@@ -63,7 +63,7 @@ export function restoreHeldSeatNotifier(deps: RestoreHeldSeatNotifierDeps): (rig
     const rigName = deps.rigNameOf(rigId) ?? String(rigId);
     const notice = restoreHeldSeatNotice(rigName, snapshotId, attemptId, result);
     if (!notice) return;
-    const cos = rigChiefOfStaff(deps.db, rigId);
+    const cos = rigChiefOfStaff(deps.topology, rigId);
     if (!cos.ok) log(`[restore-held-seat] no Chief of Staff for ${rigName} (${cos.reason}); the operator is still told`);
     const destinations: Array<{ role: string; session: string }> = [
       ...(cos.ok ? [{ role: "cos", session: cos.session }] : []),

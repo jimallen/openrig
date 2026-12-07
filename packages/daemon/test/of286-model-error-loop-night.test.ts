@@ -13,6 +13,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopNotifier } from "../src/domain/seat-model-error-loop-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -74,7 +75,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
       return { observed, loop: seg.loop && observed ? { count: 3, total: 3, since: seg.from, lastAt: seg.from, lastError: "terminated" } : null, ...(observed ? { launchId } : {}) };
     };
     const at: Array<{ t: string; id: string }> = [];
-    const n = new SeatModelErrorLoopNotifier({ db, queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
+    const n = new SeatModelErrorLoopNotifier({ topology: new SqliteRigTopologyFacts(db), queue: { create: async (i) => { const r = await queue.create(i); at.push({ t: new Date(now).toISOString().slice(11, 19), id: r.qitemId }); return r; } },
       inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), read: (_rt, s) => read(s), now: () => new Date(now), log: () => undefined });
     for (; now < Date.parse(T("10:00:00")); now += 30_000) await n.tick();
     const rows = db.prepare("SELECT qitem_id, tags, body FROM queue_items WHERE destination_session = 'exec-cos@eztrack'").all() as Array<{ qitem_id: string; tags: string; body: string }>;

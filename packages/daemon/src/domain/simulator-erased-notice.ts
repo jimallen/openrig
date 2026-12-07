@@ -4,7 +4,7 @@
 // is its CoS); no notice when no CoS resolves (the reason is logged and the erase events stay in the log).
 import { createHash } from "node:crypto";
 import { BYTES_PER_GB, type SimulatorEraseReason } from "./simulator-lifecycle.js";
-import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
+import { rigChiefOfStaff, type RigTopologyFacts } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
@@ -52,17 +52,17 @@ export function simulatorNoticeBody(rigName: string, notice: SimulatorErasedNoti
   ].join("\n");
 }
 
-export function makeSimulatorErasedNotifier(deps: { db: TopologyDb; queue: NoticeQueue; log?: (line: string) => void }): SimulatorErasedNotifier {
+export function makeSimulatorErasedNotifier(deps: { topology: RigTopologyFacts; queue: NoticeQueue; log?: (line: string) => void }): SimulatorErasedNotifier {
   const log = deps.log ?? ((line: string) => console.warn(line));
   return async (notice) => {
     try {
       if (notice.reason === "rig_deleted" || notice.devices.length === 0) return;
-      const cos = rigChiefOfStaff(deps.db, notice.rigId);
+      const cos = rigChiefOfStaff(deps.topology, notice.rigId);
       if (!cos.ok) {
         log(`[simulators] no notice for rig ${notice.rigId}: no Chief of Staff (${cos.reason}); erased ${notice.devices.map((d) => d.udid).join(", ")}`);
         return;
       }
-      const rig = deps.db.prepare("SELECT name FROM rigs WHERE id = ?").get(notice.rigId) as { name: string } | undefined;
+      const rig = deps.topology.readRigTopology(notice.rigId);
       const rigName = rig?.name ?? notice.rigId;
       await deps.queue.create({
         qitemId: simulatorNoticeId(notice),

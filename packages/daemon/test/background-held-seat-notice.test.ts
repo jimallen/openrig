@@ -10,6 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { BACKGROUND_HELD_SEAT_OPERATOR, BackgroundHeldSeatNotifier } from "../src/domain/background-held-seat-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import type { BackgroundSession, ClaudeSessionListing, ClaudeSessionListingResult, PaneObservation, WatchedSeat } from "../src/domain/background-held-seat.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -66,7 +67,7 @@ describe("BackgroundHeldSeatNotifier", () => {
     return { port, list };
   }
   function notifier(opts: { seats: () => WatchedSeat[]; listing: ClaudeSessionListing; queue: ReturnType<typeof queue>; log?: (line: string) => void }) {
-    return new BackgroundHeldSeatNotifier({ db, queue: opts.queue, seats: opts.seats, listing: opts.listing, canonicalPath: (p) => p, log: opts.log ?? (() => {}) });
+    return new BackgroundHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: opts.queue, seats: opts.seats, listing: opts.listing, canonicalPath: (p) => p, log: opts.log ?? (() => {}) });
   }
 
   it("a pane gone on two passes with a background session in its folder files one item to the operator (the CoS is the held seat), from daemon@kernel", async () => {
@@ -187,7 +188,7 @@ describe("BackgroundHeldSeatNotifier", () => {
 
   it("links are resolved before folders are compared", async () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", "/link/exec-cos")] });
-    const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats: () => [cosSeat()], listing: l.port, canonicalPath: (p) => (p === "/link/exec-cos" ? COS_DIR : p), log: () => {} });
+    const n = new BackgroundHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, seats: () => [cosSeat()], listing: l.port, canonicalPath: (p) => (p === "/link/exec-cos" ? COS_DIR : p), log: () => {} });
     await n.tick(); await n.tick();
     expect(q.rows.size).toBe(1);
   });
@@ -207,7 +208,7 @@ describe("BackgroundHeldSeatNotifier", () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
     const failing = new TmuxAdapter(() => Promise.reject(new Error("tmux: server exited unexpectedly")));
     const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: failing, listProcesses: () => [] }))];
-    const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
+    const n = new BackgroundHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
     await n.tick(); await n.tick(); await n.tick();
     expect(q.create).not.toHaveBeenCalled();
     expect(l.list).not.toHaveBeenCalled();
@@ -217,7 +218,7 @@ describe("BackgroundHeldSeatNotifier", () => {
     const q = queue(); const l = listing({ status: "ok", sessions: [bg("7bb58631", COS_DIR)] });
     const absent = new TmuxAdapter(() => Promise.reject(new Error("can't find pane: exec-cos@eztrack")));
     const seats = async (): Promise<WatchedSeat[]> => [seatAt("exec.cos", "exec-cos@eztrack", COS_DIR, await classifyClaudePane({ target: "exec-cos@eztrack", tmux: absent, listProcesses: () => [] }))];
-    const n = new BackgroundHeldSeatNotifier({ db, queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
+    const n = new BackgroundHeldSeatNotifier({ topology: new SqliteRigTopologyFacts(db), queue: q, seats, listing: l.port, canonicalPath: (p) => p, log: () => {} });
     await n.tick(); await n.tick();
     expect(q.create).toHaveBeenCalledTimes(1);
   });

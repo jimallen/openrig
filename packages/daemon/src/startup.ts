@@ -53,6 +53,7 @@ import { SEAT_ACTING_ROUTES, parseSeatCredentialEnforce } from "./domain/seat-id
 import { SeatCredentials } from "./domain/seat-identity/seat-credentials.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "./adapters/sqlite-seat-credentials.js";
 import { restoreHeldSeatNotifier } from "./domain/restore-held-seat-notice.js";
+import { SqliteRigTopologyFacts } from "./adapters/sqlite-rig-topology-facts.js";
 import { SqliteSeatReader } from "./adapters/sqlite-seat-reader.js";
 import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
@@ -1148,10 +1149,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         : runtime === "agy"
           ? agySeatPaths(agyStateRoot, sessionName).agentsMdPath
           : null;
+  const rigTopologyFacts = new SqliteRigTopologyFacts(db);
   const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
-    notifyHeldSeats: restoreHeldSeatNotifier({ db, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
+    notifyHeldSeats: restoreHeldSeatNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
     db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, agyResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
@@ -1767,7 +1769,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-286: the rig's Chief of Staff is told once when such a seat starts looping and once when it stops (OF-221's queue notice path; started post-bind by index.ts).
   const { SeatModelErrorLoopNotifier } = await import("./domain/seat-model-error-loop-notice.js");
   const seatModelErrorLoopNotifier = new SeatModelErrorLoopNotifier({
-    db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
+    topology: rigTopologyFacts, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     read: (_runtime, session) => piAdapter.readModelErrorLoop(session),
   });
   const healthProjection = new HealthProjectionService([contextHealthSource, healthCheckpoints, passiveCeremony, humanInboxWaitingHealth, hcUnsettledHealth, hcCoreRefusalHealth, hcLaunchBlockedHealth, hcUntestedVersionHealth, seatLostHealth, seatCredentialHealth, seatModelErrorLoopHealth, new SeatPersonaHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory)), new SeatConversationHealthSource(() => inventoryOfLiveRigs(archivedRigFacts, seatInventory), () => healthSettingsStore.resolveOne("health.conversation_size.large_bytes").value as number), ...seatMessagingHealth, ...gateUnconfirmedHealth, new (await import("./domain/seat-question-health.js")).SeatQuestionHealthSource(seatQuestionStore, (sessionName, now) => describeHeld(seatMessages.openFor(sessionName), now.getTime()))], () => healthPolicy.read(), (record) => operatingPosture.forHealth(record));
@@ -1799,7 +1801,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-208: iOS simulator lifecycle. The cap is read fresh from the settings store on every sweep.
   // OF-221: the rig's Chief of Staff is told, once per rig per erase run, in its queue (no wake; the wake ladder escalates a long-pending item).
   const { makeSimulatorErasedNotifier } = await import("./domain/simulator-erased-notice.js");
-  const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ db, queue: queueRepoInstance }) });
+  const simulatorLifecycle = buildSimulatorLifecycle({ db, eventBus, settings: () => openSettingsStore(), notifyErased: makeSimulatorErasedNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance }) });
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");
@@ -1865,7 +1867,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // is reported once, by a queue item, to its rig's Chief of Staff; OpenRig removes nothing (started post-bind by index.ts; 0 = off, read each pass).
   const { UnrepresentedSeatPromptNotifier } = await import("./adapters/unrepresented-seat-prompt-notice.js");
   const unrepresentedSeatPromptNotifier = new UnrepresentedSeatPromptNotifier({
-    db,
+    topology: rigTopologyFacts,
     queue: queueRepoInstance,
     inventory: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
@@ -1893,7 +1895,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { parseIdleAlertSeats } = await import("./domain/idle-seat-alert.js");
   const { inventoryOfLiveRigsWithActivity } = await import("./domain/seat-lost-health.js");
   const idleSeatAlertNotifier = new IdleSeatAlertNotifier({
-    db, queue: queueRepoInstance,
+    topology: rigTopologyFacts, queue: queueRepoInstance,
     // The live-state veto reads each seat's activity as `rig ps` does (hooks, pane motion, background jobs): the same enrichment, capture-free.
     inventory: () => inventoryOfLiveRigsWithActivity(archivedRigFacts, seatInventory, {
       tmuxAdapter, host: hostEnvironment, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
@@ -1931,7 +1933,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         backgroundEvidence = jobs === null ? "failed" : "observed";
       } catch { backgroundEvidence = "failed"; }
     }
-    const chief = renewalChiefOfStaff(db, e.rigId);
+    const chief = renewalChiefOfStaff(rigTopologyFacts, e.rigId);
     return { facts: {
       seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
       history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName),
@@ -1991,7 +1993,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     processCwds: hostProcessCwds(undefined, { openrigRootPids: openrigSeatRootPids }),
     assessRemoval: assessSweepRemoval,
     recipient: (rigId) => {
-      const cos = rigChiefOfStaff(db, rigId);
+      const cos = rigChiefOfStaff(rigTopologyFacts, rigId);
       return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
     },
     ledger: fileWorktreeSweepLedger(OPENRIG_HOME),
@@ -2017,7 +2019,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { claudeAgentsListing } = await import("./adapters/claude-agents-listing.js");
   const { classifyClaudePane } = await import("./domain/native-process-lineage.js");
   const backgroundHeldSeatNotifier = new BackgroundHeldSeatNotifier({
-    db, queue: queueRepoInstance,
+    topology: rigTopologyFacts, queue: queueRepoInstance,
     seats: async () => {
       let table: Promise<import("./domain/native-process-lineage.js").NativeProcessRow[]> | null = null;
       const listProcesses = () => (table ??= Promise.resolve(nativeListProcesses()));

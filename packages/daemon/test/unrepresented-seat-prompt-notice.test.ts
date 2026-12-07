@@ -22,6 +22,7 @@ import { queueSeatTasks, sqliteOpenQueueRows } from "../src/adapters/queue-seat-
 import { taskRef, type SeatTasks, type SeatTasksReading } from "../src/domain/seat-tasks/seat-tasks.js";
 import { UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag } from "../src/domain/seat-tasks/unrepresented-seat-prompt.js";
 import { SPELL_ENDED_NOTE, UNREPRESENTED_SEAT_NOTICE_SOURCE, UnrepresentedSeatPromptNotifier } from "../src/adapters/unrepresented-seat-prompt-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -85,7 +86,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   const marking = { fail: false };
   let clock = T0;
   const notifier = () => new UnrepresentedSeatPromptNotifier({
-    db,
+    topology: new SqliteRigTopologyFacts(db),
     queue: {
       create: (input) => (filing.fail ? Promise.reject(new Error("queue write refused (fixture)")) : queue.create(input)),
       getById: (id) => queue.getById(id),

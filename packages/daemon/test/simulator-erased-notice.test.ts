@@ -16,6 +16,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { BYTES_PER_GB, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
+import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -56,7 +57,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   const recording: NoticeQueue = { create: async (input) => { created.push(input); return queue.create(input); } };
   const lifecycle = (devices: Parameters<typeof fakeSimctl>[0], capGb = 20) =>
     composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl(devices), capGb: () => capGb, platform: "darwin", log: (l) => log.push(l),
-      notifyErased: makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) }) });
+      notifyErased: makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) }) });
 
   /** eztrack's shape: exec.cos delegates to every other seat. */
   function eztrack(name = "eztrack", seats = ["build.impl", "verify.qa", "build.ux"]) {
@@ -136,7 +137,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   it("a device whose erase failed is not in the notice (only what was erased is reported)", async () => {
     eztrack();
     const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "qa-duo-2", size: 30 * GB }], [U(2)]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
-      notifyErased: makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) }) });
+      notifyErased: makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) }) });
     await sim.sweepOverCap();
     const rows = items();
     expect(rows).toHaveLength(1);
@@ -149,7 +150,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   it("the notifier itself refuses a rig_deleted notice, even for a rig that still has a Chief of Staff, and a notice with no device", async () => {
     eztrack();
     const rigId = (db.prepare("SELECT id FROM rigs WHERE name = 'eztrack'").get() as { id: string }).id;
-    const notify = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
+    const notify = makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) });
     const device = { seat: "verify.qa", udid: U(1), name: "qa-duo-1", sizeBytes: GB };
     await notify({ rigId: mintRigId(rigId), reason: "rig_deleted", at: "2026-11-04T17:30:00.000Z", devices: [device] });
     await notify({ rigId: mintRigId(rigId), reason: "over_size_cap", at: "2026-11-04T17:30:00.000Z", devices: [] });
@@ -182,7 +183,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, reason: "seat_removed" }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, devices: [notice.devices[0]!] }));
     eztrack();
-    const notify = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
+    const notify = makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) });
     const rigId = (db.prepare("SELECT id FROM rigs WHERE name = 'eztrack'").get() as { id: string }).id;
     const real = { ...notice, rigId: mintRigId(rigId) };
     await notify(real); await notify(real);
@@ -192,7 +193,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   it("a queue that refuses the item is logged, never thrown into the erase run", async () => {
     eztrack();
     const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
-      notifyErased: makeSimulatorErasedNotifier({ db, queue: { create: () => Promise.reject(new Error("queue closed")) }, log: (l) => log.push(l) }) });
+      notifyErased: makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: { create: () => Promise.reject(new Error("queue closed")) }, log: (l) => log.push(l) }) });
     const res = await sim.sweepOverCap();
     expect(res.outcomes.map((o) => o.action)).toEqual(["erased"]);
     expect(log.join("\n"), "the notifier's own line, not the run's").toContain("[simulators] notice for rig");
@@ -212,7 +213,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     eztrack("eztrack", ["verify.qa"]);
     eztrack("other", ["build.impl"]);
     const calls: string[] = [];
-    const real = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
+    const real = makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) });
     const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "impl-duo-1", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
       notifyErased: async (notice) => { calls.push(notice.rigId); if (calls.length === 1) throw new Error("first rig notice failed"); await real(notice); } });
     const res = await sim.sweepOverCap();
@@ -225,6 +226,6 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   it("startup wires it: buildSimulatorLifecycle is given the notifier over the daemon's own queue repository", () => {
     const src = fs.readFileSync(path.join(import.meta.dirname, "../src/startup.ts"), "utf8");
-    expect(src).toMatch(/buildSimulatorLifecycle\(\{[^}]*notifyErased: makeSimulatorErasedNotifier\(\{ db, queue: queueRepoInstance \}\)/);
+    expect(src).toMatch(/buildSimulatorLifecycle\(\{[^}]*notifyErased: makeSimulatorErasedNotifier\(\{ topology: rigTopologyFacts, queue: queueRepoInstance \}\)/);
   });
 });
