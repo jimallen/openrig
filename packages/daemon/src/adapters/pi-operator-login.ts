@@ -20,7 +20,9 @@
 //   the credential source (see pi-readiness.ts); nothing is printed, copied or written;
 // - a symlink that already points at the operator's file is left as it is; a symlink pointing elsewhere is left alone and
 //   the launch log names where it points (a link target is a path, not a credential);
-// - a regular models.json is the seat's own (it may hold keys, or the OF-270 overrides): left alone and named in the log;
+// - a regular models.json when pi.link_operator_models is declared refuses the launch before touching the seat dir
+//   (workspaces-jevw): it may hold the seat's own keys or stale overrides, so it is never overwritten or silently ignored,
+//   and the refusal names the file and both fixes (move/remove it, or drop pi.link_operator_models);
 // - the seat dir and the agent dir are lstat-ed one by one below the state root and any link refuses the launch (the same
 //   check, the same function, as the model_overrides writer);
 // - declaring the models link without the host setting refuses: the member asked for something the host cannot give.
@@ -129,6 +131,14 @@ export function linkPiOperatorLogin(opts: {
     const verdict = io.inspectCredential(realTarget, name === "auth.json" ? PI_AUTH_POLICY : PI_MODELS_POLICY);
     if (!verdict.ok) return { ok: false, error: `not linking this seat to the operator's ${name}: ${verdict.message}` };
   }
+  // workspaces-jevw: check a declared models.json before mutating auth.json, so a stale regular models.json refuses
+  // cleanly and leaves the whole seat dir untouched (never silently ignored, never silently deleted or overwritten).
+  if (opts.linkModels) {
+    const modelsFile = nodePath.join(opts.agentDir, "models.json");
+    const modelsTarget = nodePath.join(operatorDir, "models.json");
+    const conflict = regularModelsRefusal(io, modelsFile, modelsTarget);
+    if (conflict) return { ok: false, error: conflict };
+  }
   for (const name of names) {
     const target = nodePath.join(operatorDir, name);
     const file = nodePath.join(opts.agentDir, name);
@@ -175,9 +185,24 @@ function linkOne(io: PiOperatorLoginFs, name: string, file: string, target: stri
     }
     return { line: `${name} was the empty 2-byte stub Pi leaves; replaced by a link to the operator's (${target}).${shared}` };
   }
-  return { line: name === "auth.json"
-    ? `auth.json is this seat's own file (${st.size} bytes) and holds its own login; left alone and used, not linked to the operator's.`
-    : `${name} is this seat's own file (${st.size} bytes); left alone, not linked to the operator's.` };
+  if (name === "models.json") {
+    return { error: regularModelsMessage(file, st.size, target) };
+  }
+  return { line: `auth.json is this seat's own file (${st.size} bytes) and holds its own login; left alone and used, not linked to the operator's.` };
+}
+
+function regularModelsMessage(file: string, size: number, target: string): string {
+  return `${file} is a regular file (${size} bytes), so pi.link_operator_models cannot link the operator's models.json (${target}). Move or remove ${file} so the next launch can link ${target}, or remove pi.link_operator_models from the spec to keep this seat's own models.json.`;
+}
+
+function regularModelsRefusal(io: PiOperatorLoginFs, file: string, target: string): string | null {
+  let st: fs.Stats;
+  try { st = io.lstat(file); } catch (err) {
+    return code(err) === "ENOENT" ? null : `cannot inspect ${file}: ${code(err)}; not linking the operator models.json.`;
+  }
+  if (st.isFile()) return regularModelsMessage(file, st.size, target);
+  if (!st.isSymbolicLink()) return `${file} is not a regular file or a symlink; not replacing it.`;
+  return null;
 }
 
 /** The one allowed read of a seat credential file: a regular file of exactly 2 bytes, parsed only to see that it is "{}". Read under

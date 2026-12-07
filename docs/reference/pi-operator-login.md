@@ -29,8 +29,7 @@ directory (`<state>/pi/<seat>/agent`) the first time it runs, and the seat then 
 
 The link step itself reads one file: the parse of a seat's own 2-byte `auth.json`. It only checks (stat, realpath) that the operator's
 files exist and are regular files, and that they resolve outside the Pi state root (a folder or link that leads into a seat's own
-directory, or to the seat's own file, is refused: it would be a seat's file, not the operator's login). A regular seat `models.json` is left alone
-and named in the log.
+directory, or to the seat's own file, is refused: it would be a seat's file, not the operator's login). When `pi.link_operator_models` is declared, an existing regular seat `models.json` refuses the launch before Pi starts (naming the file and both fixes: move or remove it, or drop `pi.link_operator_models`), leaving the seat directory untouched.
 
 **The runner does parse the operator's `auth.json` (and `models.json`, when linked) afterwards, through the link.** Its credential check
 (the same one that produced the launch notice before this change) reads the seat's `auth.json` and `models.json` to classify the credential

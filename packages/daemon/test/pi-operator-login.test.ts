@@ -11,6 +11,7 @@ import { linkPiOperatorLogin, realPiOperatorLoginFs, type PiOperatorLoginFs } fr
 import { PI_CREDENTIAL_TABLE_PI_VERSION, PI_FULLY_DEFINED_CREDENTIAL_ENV, piCredentialLaunchGate, piCredentialSource, piVersionNumber } from "../src/adapters/pi-readiness.js";
 import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, PI_PROVIDER_ENV_VARS, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
+import { durableLaunchFailureSuffix } from "../src/domain/launch-failure-report.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -153,7 +154,8 @@ describe("rule 2: an existing credential is left alone; only the 2-byte {} stub 
     link({ fsOps: spy, linkModels: true });                              // absent seat files
     fs.rmSync(seatAuth()); fs.writeFileSync(seatAuth(), JSON.stringify(OAUTH));
     fs.rmSync(seatModels()); fs.writeFileSync(seatModels(), '{"providers":{}}');
-    link({ fsOps: spy, linkModels: true });                              // seat's own bigger files
+    link({ fsOps: spy, linkModels: true });                              // regular models.json refused without reading it
+    fs.unlinkSync(seatModels());
     fs.rmSync(seatAuth()); fs.writeFileSync(seatAuth(), "{}");
     link({ fsOps: spy, linkModels: true });                              // the stub: the one allowed read
     expect(reads).toEqual([seatAuth()]);
@@ -225,14 +227,24 @@ describe("the models.json link (declared per member)", () => {
     expect(lines(withIt)).toHaveLength(2);
   });
 
-  it("a seat's own regular models.json is left alone and named (it may hold keys)", () => {
+  it("a stale regular models.json with pi.link_operator_models refuses clearly, leaves both models.json and auth.json untouched, and names the file and fixes (workspaces-jevw)", () => {
     putOperator();
     fs.writeFileSync(opModels(), "{}", { mode: 0o600 }); // o9o.151: an operator file others can read is not linked
     fs.writeFileSync(seatModels(), '{"providers":{"x":{"apiKey":"dummy"}}}');
     const r = link({ linkModels: true });
-    expect(r.ok).toBe(true);
+    expect(r.ok).toBe(false);
+    expect(err(r)).toContain(seatModels());
+    expect(err(r)).toContain(opModels());
+    expect(err(r)).toMatch(/Move or remove .* or remove pi\.link_operator_models/i);
+    // Refusal leaves the seat's regular models.json intact and does not link auth.json either.
+    expect(fs.lstatSync(seatModels()).isFile()).toBe(true);
     expect(fs.readFileSync(seatModels(), "utf8")).toBe('{"providers":{"x":{"apiKey":"dummy"}}}');
-    expect(lines(r).find((l) => l.startsWith("models.json"))).toMatch(/this seat's own file .*left alone/);
+    expect(fs.existsSync(seatAuth())).toBe(false);
+    // Without link_operator_models, a regular seat models.json is still untouched while auth.json links.
+    const withoutModels = link({ linkModels: false });
+    expect(withoutModels.ok).toBe(true);
+    expect(target(seatAuth())).toBe(opAuth());
+    expect(fs.readFileSync(seatModels(), "utf8")).toBe('{"providers":{"x":{"apiKey":"dummy"}}}');
   });
 
   it("the declaration without the host setting refuses (the member asked for something the host cannot give)", () => {
@@ -526,6 +538,36 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
     const r = await run(baseArgs("L3", "--link-operator-models"));
     expect(r.code).toBe(78);
     expect(r.errors).toMatch(/launch: operator login: this member declares pi\.link_operator_models/);
+  });
+
+  it("stale regular models.json with --link-operator-models refuses with exit 78 before Pi starts and its ERROR line is stored durably (workspaces-jevw)", async () => {
+    putOperator();
+    fs.writeFileSync(opModels(), '{"providers":{"custom":{"models":[{"id":"m1"}]}}}', { mode: 0o600 });
+    fs.writeFileSync(seatModels(), '{"providers":{"stale":{}}}', { mode: 0o600 });
+    const bin = nodePath.join(dir, "fakebin-jevw");
+    fs.mkdirSync(bin, { recursive: true });
+    // If the runner fails to refuse and spawns Pi, Pi exits 1 with "model not found" (reproducing stu's jevw failure).
+    fs.writeFileSync(
+      nodePath.join(bin, "pi"),
+      `#!${process.execPath}\nconsole.error("Error: model not found");\nprocess.exit(1);\n`,
+      { mode: 0o700 },
+    );
+    const saved = process.env.PATH;
+    process.env.PATH = `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}`;
+    try {
+      const r = await run(baseArgs("L-jevw", "--operator-login-dir", operator, "--link-operator-models"));
+      expect(r.code).toBe(78);
+      expect(recorded().exited?.code).toBe(78);
+      expect(r.logs).not.toMatch(/starting pi --mode rpc/);
+      expect(r.errors).toContain("[pi-runner] ERROR launch: operator login:");
+      expect(r.errors).toContain(seatModels());
+      expect(durableLaunchFailureSuffix(r.errors)).toMatch(/^ — runner said: \[pi-runner\] ERROR launch: operator login:/);
+      expect(durableLaunchFailureSuffix(r.errors)).not.toContain("pane tail not stored");
+      expect(fs.readFileSync(seatModels(), "utf8")).toBe('{"providers":{"stale":{}}}');
+      expect(fs.existsSync(seatAuth())).toBe(false);
+    } finally {
+      process.env.PATH = saved;
+    }
   });
 
   it("a seat with a configured extension and no credential is exempt: no refusal, and the log line says why", async () => {
