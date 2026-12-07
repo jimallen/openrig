@@ -12,6 +12,8 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { ensureGitWorktreeShim, refreshGitWorktreeShim, shimDir } from "../src/domain/git-worktree-shim.js";
+import { classifyWorktree, parseOwnerMarker, sweepRepo, validOwnerMarker } from "../src/domain/worktree-sweep.js";
+import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -1333,6 +1335,120 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     }
   });
 
+  // workspaces-0aen: verify-qa ran shell redirection (`echo "owner=verify-qa" > .../openrig-owner` and
+  // `printf 'verify-qa\n' > .../openrig-owner`) after `git worktree add`, clobbering the valid shim marker
+  // into a malformed one that the sweep read as UNREADABLE. Creating openrig-owner read-only (0400) blocks
+  // accidental `>` overwrites while keeping `git worktree remove` and `git worktree prune` working.
+  it("real git: shim writes openrig-owner read-only (0400) so shell '>' clobbers fail and the sweep still reads LIVE (workspaces-0aen)", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const QA_SEAT = { OPENRIG_SESSION_NAME: "verify-qa@openrig", OPENRIG_NODE_ID: "01M8NX6AYH5V8XB1ZQJ356XVAN" };
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `ro-marker-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "qa-0aen");
+      const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
+      const add = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, QA_SEAT);
+      expect(add.status, `${gitDir}: ${add.stderr}`).toBe(0);
+      const markerPath = path.join(adminDir(gitDir, tree), "openrig-owner");
+
+      const clobbers = ['echo "owner=verify-qa" > "$M"', "printf 'verify-qa\\n' > \"$M\""].map((cmd) => ({
+        cmd,
+        result: spawnSync("/bin/sh", ["-c", cmd], { env: { PATH: "/usr/bin:/bin", M: markerPath } }),
+      }));
+
+      const raw = await fs.readFile(markerPath, "utf8");
+      const cls = classifyWorktree(
+        { path: tree, prunable: false, locked: false, branch: null, head: "0000000", dirtyEntries: 0, ownerMarker: raw, factError: null },
+        { commonDir: path.join(repo, ".git"), mainWorktree: repo, mergeTarget: "main" },
+        { sessions: new Set([QA_SEAT.OPENRIG_SESSION_NAME]), nodeIds: new Set([QA_SEAT.OPENRIG_NODE_ID]) },
+        { ok: true, cwds: [] },
+      );
+      expect(cls.cls, `${gitDir}: sweep must classify tree as LIVE, not UNREADABLE (${cls.why})`).toBe("LIVE");
+      expect(validOwnerMarker(raw), `${gitDir}: marker stayed valid`).toBe(true);
+      const parsed = parseOwnerMarker(raw);
+      expect(parsed?.session, gitDir).toBe(QA_SEAT.OPENRIG_SESSION_NAME);
+      expect(parsed?.node, gitDir).toBe(QA_SEAT.OPENRIG_NODE_ID);
+      for (const { cmd, result } of clobbers) {
+        expect(result.status, `${gitDir}: ${cmd} must fail on 0400 marker`).not.toBe(0);
+      }
+      const mode = (await fs.stat(markerPath)).mode & 0o777;
+      expect(mode, `${gitDir}: openrig-owner must be 0400`).toBe(0o400);
+
+      const rm = runGit([...NOHOOKS, "worktree", "remove", tree], pathDirs, repo, QA_SEAT);
+      expect(rm.status, `${gitDir}: git worktree remove must still delete 0400 marker: ${rm.stderr}`).toBe(0);
+      expect(existsSync(tree), gitDir).toBe(false);
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  it("real git: 'git worktree prune' removes a prunable tree's 0400 openrig-owner marker (workspaces-0aen)", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    for (const [k, gitDir] of realGits().entries()) {
+      const repo = await repoAt(path.join(tmp, `prune-0400-${k}`), gitDir);
+      const tree = path.join(repo, ".rig-worktrees", "pruned");
+      const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
+      expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree], pathDirs, repo, SEAT).status).toBe(0);
+      const markerPath = path.join(adminDir(gitDir, tree), "openrig-owner");
+      expect((await fs.stat(markerPath)).mode & 0o777, `${gitDir}: openrig-owner must be 0400`).toBe(0o400);
+      await fs.rename(tree, path.join(tmp, `moved-pruned-${k}`));
+      const prune = runGit([...NOHOOKS, "worktree", "prune"], pathDirs, repo, SEAT);
+      expect(prune.status, `${gitDir}: ${prune.stderr}`).toBe(0);
+      expect(await markersUnder(repo), gitDir).toEqual([]);
+    }
+  });
+
+  it("real git: startup sweep reads both a shim-created 0400 marker and a pre-existing 0600 marker identically (workspaces-0aen)", async () => {
+    const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
+    const QA_SEAT = { OPENRIG_SESSION_NAME: "verify-qa@openrig", OPENRIG_NODE_ID: "01M8NX6AYH5V8XB1ZQJ356XVAN" };
+    const LEGACY_SEAT = { OPENRIG_SESSION_NAME: "verify-sec@openrig", OPENRIG_NODE_ID: "01M8NVC0FP5Y2G0PZY4K5JV0S0" };
+    const gitDir = realGits()[0]!;
+    const repo = await repoAt(path.join(tmp, "sweep-0400-0600"), gitDir);
+    const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
+
+    const tree400 = path.join(repo, ".rig-worktrees", "qa-0400");
+    expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree400], pathDirs, repo, QA_SEAT).status).toBe(0);
+    const marker400 = path.join(adminDir(gitDir, tree400), "openrig-owner");
+    expect((await fs.stat(marker400)).mode & 0o777).toBe(0o400);
+
+    // Pre-existing 0600 marker made before 0400 hardening (e.g. a live tree created before daemon restart).
+    const tree600 = path.join(repo, ".rig-worktrees", "sec-0600");
+    expect(runGit([...NOHOOKS, "worktree", "add", "--detach", tree600], pathDirs, repo, { OPENRIG_SESSION_NAME: "", OPENRIG_NODE_ID: "" }).status).toBe(0);
+    const marker600 = path.join(adminDir(gitDir, tree600), "openrig-owner");
+    await fs.writeFile(marker600, `session=${LEGACY_SEAT.OPENRIG_SESSION_NAME}\nnode=${LEGACY_SEAT.OPENRIG_NODE_ID}\ncreated=2026-12-07T00:00:00Z\n`, { mode: 0o600 });
+    await fs.chmod(marker600, 0o600);
+    expect((await fs.stat(marker600)).mode & 0o777).toBe(0o600);
+
+    const inventory = nodeWorktreeInventory();
+    const sweepRepoInfo = await inventory.repoOf(repo);
+    expect(sweepRepoInfo).not.toBeNull();
+    const listing = await inventory.list(sweepRepoInfo!);
+
+    const liveSweep = sweepRepo(
+      sweepRepoInfo!,
+      listing,
+      {
+        sessions: new Set([QA_SEAT.OPENRIG_SESSION_NAME, LEGACY_SEAT.OPENRIG_SESSION_NAME]),
+        nodeIds: new Set([QA_SEAT.OPENRIG_NODE_ID, LEGACY_SEAT.OPENRIG_NODE_ID]),
+      },
+      { ok: true, cwds: [] },
+    );
+    const row400Live = liveSweep.rows.find((row) => row.path === tree400);
+    const row600Live = liveSweep.rows.find((row) => row.path === tree600);
+    expect(row400Live?.cls).toBe("LIVE");
+    expect(row400Live?.owner).toContain(QA_SEAT.OPENRIG_SESSION_NAME);
+    expect(row600Live?.cls).toBe("LIVE");
+    expect(row600Live?.owner).toContain(LEGACY_SEAT.OPENRIG_SESSION_NAME);
+
+    const stoppedSweep = sweepRepo(
+      sweepRepoInfo!,
+      listing,
+      { sessions: new Set(), nodeIds: new Set() },
+      { ok: true, cwds: [] },
+    );
+    expect(stoppedSweep.rows.find((row) => row.path === tree400)?.cls).toBe("OWNER_STOPPED");
+    expect(stoppedSweep.rows.find((row) => row.path === tree600)?.cls).toBe("OWNER_STOPPED");
+    expect((await fs.stat(marker600)).mode & 0o777).toBe(0o600);
+  });
+
   it("real git: with no seat identity (OPENRIG_SESSION_NAME empty) the tree is made and no marker is written", async () => {
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     for (const [k, gitDir] of realGits().entries()) {
@@ -1456,11 +1572,14 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     await fs.mkdir(top, { recursive: true });
     const gd = path.join(tmp, "ex-admin", "worktrees", "t");
     await fs.mkdir(gd, { recursive: true });
-    await fs.writeFile(path.join(gd, "openrig-owner"), "session=first@rig\n");
+    const existing = path.join(gd, "openrig-owner");
+    await fs.writeFile(existing, "session=first@rig\n", { mode: 0o600 });
+    await fs.chmod(existing, 0o600);
     const r = runGit(["worktree", "add", path.join(top, ".rig-worktrees", "t")], [shim, await standInGit(), "/usr/bin", "/bin"], top, { ...SEAT, GD: gd });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).toBe("");
-    expect(await fs.readFile(path.join(gd, "openrig-owner"), "utf8")).toBe("session=first@rig\n");
+    expect(await fs.readFile(existing, "utf8")).toBe("session=first@rig\n");
+    expect((await fs.stat(existing)).mode & 0o777).toBe(0o600);
   });
 
   it("an outside path is still refused before git runs, and leaves no marker", async () => {

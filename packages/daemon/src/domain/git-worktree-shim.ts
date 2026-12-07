@@ -56,8 +56,10 @@ real="$(real_git)" || exit $?
 # The owner marker (workspaces-o2ic U1), written after git made the tree at $1. It goes in the tree's own admin dir, which
 # git names: invisible to 'git status' in the tree, and removed with the tree by 'git worktree remove'. Written only for a
 # seat (OPENRIG_SESSION_NAME set), only when git's answer is a '<...>/worktrees/<id>' directory (never the main .git or a
-# working tree), never over an existing marker (noclobber), and never with a CR or LF in a value (one key per line). Every
-# failure returns quietly: a marker is a record for the sweep, never a reason to fail the add.
+# working tree), never over an existing marker (noclobber), read-only (0400 via umask 377, workspaces-0aen) so accidental
+# shell redirections or ordinary writes cannot clobber it while git worktree remove/prune still unlink it cleanly, and never
+# with a CR or LF in a value (one key per line). Every failure returns quietly: a marker is a record for the sweep, never a
+# reason to fail the add.
 record_owner() {
   local gd parent
   [ -n "\${OPENRIG_SESSION_NAME:-}" ] || return 0
@@ -67,7 +69,7 @@ record_owner() {
   parent="\${gd%/*}"
   [ "$parent" != "$gd" ] && [ "\${parent##*/}" = worktrees ] && [ -n "\${gd##*/}" ] || return 0
   [ -d "$gd" ] && [ ! -L "$gd" ] || return 0
-  ( umask 077; set -C
+  ( umask 377; set -C
     printf 'session=%s\\nnode=%s\\ncreated=%s\\n' "$OPENRIG_SESSION_NAME" "\${OPENRIG_NODE_ID:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$gd/openrig-owner"
   ) 2>/dev/null || return 0
 }

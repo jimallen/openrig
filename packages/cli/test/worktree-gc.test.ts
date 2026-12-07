@@ -884,4 +884,37 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
       vi.unstubAllEnvs();
     }
   }, 60_000);
+
+  it.each([
+    ["0400 read-only marker (workspaces-0aen)", 0o400],
+    ["existing 0600 marker (workspaces-0aen)", 0o600],
+  ] as const)("gc reads and removes a tree with %s identically", async (_label, mode) => {
+    const f = makeFixture();
+    const liveTree = f.add(`live-${mode.toString(8)}`);
+    const goneTree = f.add(`gone-${mode.toString(8)}`);
+    const liveMarker = path.join(git(liveTree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    const goneMarker = path.join(git(goneTree, "rev-parse", "--path-format=absolute", "--git-dir"), "openrig-owner");
+    fs.writeFileSync(liveMarker, "session=verify-qa@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAN\n");
+    fs.chmodSync(liveMarker, mode);
+    fs.writeFileSync(goneMarker, "session=departed@openrig\nnode=01M8NVC0FP5Y2G0PZY4K5JV0S0\n");
+    fs.chmodSync(goneMarker, mode);
+    f.age(liveTree);
+    f.age(goneTree);
+    const inventory: WorktreeSeatInventory = {
+      read: () => Promise.resolve({ ok: true, value: { sessions: ["verify-qa@openrig"], nodeIds: ["01M8NX6AYH5V8XB1ZQJ356XVAN"] } }),
+    };
+
+    const dry = await run(["gc", "--merged", "--older-than", "24h", "--owner-gone", "--dry-run"], f.repo, inventory);
+    expect(verdictOf(dry, liveTree)?.outcome).toBe("kept");
+    expect(codes(verdictOf(dry, liveTree))).toContain("owner-present");
+    expect(verdictOf(dry, goneTree)?.outcome).toBe("would-remove");
+
+    const applied = await run(["gc", "--merged", "--older-than", "24h", "--owner-gone"], f.repo, inventory);
+    expect(verdictOf(applied, liveTree)?.outcome).toBe("kept");
+    expect(fs.existsSync(liveTree)).toBe(true);
+    expect(fs.statSync(liveMarker).mode & 0o777).toBe(mode);
+    expect(verdictOf(applied, goneTree)?.outcome).toBe("removed");
+    expect(fs.existsSync(goneTree)).toBe(false);
+    expect(fs.existsSync(goneMarker)).toBe(false);
+  });
 });
