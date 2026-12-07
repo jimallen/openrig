@@ -425,7 +425,7 @@ function makeInMemoryQueueRig() {
   const transitionLog: QueueTransitions = {
     archiveSelected: () => 0,
     archivePresent: () => false,
-    constructionCapabilities: () => ({ present: true, provenance: true, ownerNotification: true }),
+    offers: () => true,
     retentionCandidates: () => [],
     retentionTransitionCount: () => transitions.length,
     closureOverdueTimesOf: () => [],

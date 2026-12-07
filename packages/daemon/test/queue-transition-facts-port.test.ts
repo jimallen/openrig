@@ -19,18 +19,19 @@ describe("Queue transition facts for wake and human delivery", () => {
     expect(transitions.latestPendingEntryOf(qitemId("b"))).toBe(6);
     expect(transitions.latestPendingEntryOf(qitemId("none"))).toBeUndefined();
   });
-  it("matches exact reply choice or channel suffix and honours actor and optional provenance", () => {
+  it("matches exact reply choice or channel suffix and honours actor and adapter-detected provenance", () => {
     const { db, transitions } = fixture(); const insert = db.prepare("INSERT INTO queue_transitions(transition_note,actor_session,identity_provenance) VALUES (?,?,?)");
     insert.run("choice 1.1", "daemon", null); insert.run("choice 2.2 channel=C", "daemon", null);
     insert.run("choice 3.3 channel=C", "other", null); insert.run("choice 4.4", "daemon", "provenance");
-    expect(transitions.hasReplyThreadChoice("choice 1.1", "daemon", true)).toBe(true);
-    expect(transitions.hasReplyThreadChoice("choice 2.2", "daemon", true)).toBe(true);
-    expect(transitions.hasReplyThreadChoice("choice 2.20", "daemon", true)).toBe(false);
-    expect(transitions.hasReplyThreadChoice("choice 3.3", "daemon", true)).toBe(false);
-    expect(transitions.hasReplyThreadChoice("choice 4.4", "daemon", true)).toBe(false);
-    expect(transitions.hasReplyThreadChoice("choice 4.4", "daemon", false)).toBe(true);
+    expect(transitions.hasReplyThreadChoice("choice 1.1", "daemon")).toBe(true);
+    expect(transitions.hasReplyThreadChoice("choice 2.2", "daemon")).toBe(true);
+    expect(transitions.hasReplyThreadChoice("choice 2.20", "daemon")).toBe(false);
+    expect(transitions.hasReplyThreadChoice("choice 3.3", "daemon")).toBe(false);
+    expect(transitions.hasReplyThreadChoice("choice 4.4", "daemon")).toBe(false);
     const legacy = fixture(false); legacy.db.prepare("INSERT INTO queue_transitions(transition_note,actor_session) VALUES (?,?)").run("choice 1", "daemon");
-    expect(legacy.transitions.hasReplyThreadChoice("choice 1", "daemon", false)).toBe(true);
+    expect(legacy.transitions.hasReplyThreadChoice("choice 1", "daemon")).toBe(true);
+    const noTableDb = createDb(); opened.push(noTableDb);
+    expect(new SqliteQueueTransitions(noTableDb).hasReplyThreadChoice("choice 1", "daemon")).toBe(false);
   });
   it("finds later fallback evidence and returns receipt notes in descending transition order", () => {
     const { db, transitions } = fixture();
@@ -45,7 +46,7 @@ describe("Queue transition facts for wake and human delivery", () => {
   });
   it("propagates a missing or malformed live transition table", () => {
     const { db, transitions } = fixture(); db.exec("DROP TABLE queue_transitions");
-    const reads = [() => transitions.latestPendingEntryOf(qitemId("a")), () => transitions.hasReplyThreadChoice("x", "daemon", true), () => transitions.hasFallbackRoutedAfter(qitemId("a"), 1), () => transitions.ownerNotificationNotesOf(qitemId("a"))];
+    const reads = [() => transitions.latestPendingEntryOf(qitemId("a")), () => transitions.hasReplyThreadChoice("x", "daemon"), () => transitions.hasFallbackRoutedAfter(qitemId("a"), 1), () => transitions.ownerNotificationNotesOf(qitemId("a"))];
     for (const read of reads) expect(read).toThrow();
     db.exec("CREATE TABLE queue_transitions (broken TEXT)"); for (const read of reads) expect(read).toThrow();
   });

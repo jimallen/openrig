@@ -793,14 +793,6 @@ export class QueueRepository {
   readonly itemWrites: Pick<QueueItems, "replaceWakeAggregateTags">;
   readonly itemReads: Pick<QueueItems, "historicalStuckExceptionOf" | "workflowExceptionObligationCandidates" | "workflowStuckExceptionCandidates" | "workflowFailureExceptionIds" | "activeIdsForDestinations" | "hasSweepSeatSuccessor" | "unreadableSweepSeatSuccessors" | "sweepFindingByDedupTag" | "openSweepFindings" | "claimedSweepCandidates" | "unclaimedSweepCandidates" | "openDanglingSweepTagTexts" | "custodySweepCandidates" | "damagedTaggedItems" | "currentInProgressForSessions" | "assertStoreQueryable" | "openDependentsOf" | "activeIdsNewestFirst" | "parkedOwnerWakeFailureCandidates" | "pendingHandedOffWakeCandidates" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery" | "promptRefusalCandidates" | "hasClosedPromptDisposition" | "openPromptAggregateIds" | "usageLimitBlockerId" | "openWakeEscalationAggregates" | "openWakeEscalationCount" | "openWakeEscalationId" | "recoveryCandidatesOf" | "failedWakeAttemptOf">;
   private watchdogJobsRepo: WatchdogJobsRepository | undefined;
-  /** PL-007 Workspace Primitive — true when migration 038 has applied the
-   *  queue_items.target_repo column. Older test fixtures that bypass the
-   *  canonical migration list don't have the column; INSERTs degrade to
-   *  the pre-PL-007 statement and target_repo input is silently dropped.
-   *  Production daemons always have the column (migration is in startup.ts). */
-  private readonly hasQueueTransitionsTable: boolean;
-  private readonly hasTransitionProvenanceColumn: boolean;
-  private readonly hasOwnerNotificationColumns: boolean;
   private readonly loadHumanRegistryFn: () => LoadResult;
   private readonly settings: SettingsReader;
   private readonly wakeSuspendOverride: string | undefined;
@@ -839,10 +831,6 @@ export class QueueRepository {
     this.loadHumanRegistryFn = opts?.loadHumanRegistry ?? noHumanRegistry;
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.wakeSuspendOverride = opts?.wakeSuspendOverride;
-    const transitionCapabilities = this.transitionLog.constructionCapabilities();
-    this.hasQueueTransitionsTable = transitionCapabilities.present;
-    this.hasTransitionProvenanceColumn = transitionCapabilities.provenance;
-    this.hasOwnerNotificationColumns = transitionCapabilities.ownerNotification;
   }
 
   private transaction<T>(fn: () => T): () => T {
@@ -3412,13 +3400,12 @@ export class QueueRepository {
   /** #96 — whether some update recorded this Slack root as the thread it posts into. Such a
    *  root is shared: its owner's next decision must not reuse it (see slack-subsystem). */
   isReplyToThread(threadTs: string): boolean {
-    if (!this.hasQueueTransitionsTable) return false;
     // Same trust rule as replyToChoiceFor: a pre-provenance schema reads every row as null.
     // #192: with a channel map the note carries a ` channel=<id>` suffix. Match the exact note, or
     // the exact note followed by that suffix; a prefix compare, not LIKE (the note itself contains
     // `_`), and the trailing space keeps thread 1.1 from matching 1.10.
     const note = formatReplyToChoice({ kind: "thread", threadTs });
-    return this.transitionLog.hasReplyThreadChoice(note, REPLY_TO_CHOICE_ACTOR, this.hasTransitionProvenanceColumn);
+    return this.transitionLog.hasReplyThreadChoice(note, REPLY_TO_CHOICE_ACTOR);
   }
 
   private replyToFallbackFor(qitemId: QitemId): string | null {
@@ -3554,7 +3541,8 @@ export class QueueRepository {
     // workspaces-8vpk S2: the deadline decision reads the stored time's Instant (an unreadable deadline is never judged overdue).
     if (overdueDeadlineMs(qitem.closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
     const claimSince = qitem.claimedAt ?? qitem.tsCreated;
-    if (this.hasQueueTransitionsTable) {
+    const hasTransitionHistory = this.transitionLog.offers("transition-history");
+    if (hasTransitionHistory) {
       // workspaces-8vpk S3: "recorded since the claim" compares Instants. A recorded note whose time or claim the mint cannot read
       // counts as RECORDED, so the dedupe stays closed rather than emitting a second notice on a guess (the OF-136 rule below).
       const claimMs = storedInstantMs(claimSince);
@@ -3573,7 +3561,7 @@ export class QueueRepository {
       if (sinceInstant !== null && this.transitionLog.hasLegacyClosureOverdue(qitemId, sinceInstant)) return null;
     }
     const txn = this.transaction(() => {
-      if (this.hasQueueTransitionsTable) {
+      if (hasTransitionHistory) {
         this.transitionLog.append({
           qitemId,
           state: qitem.state,
@@ -3723,7 +3711,6 @@ export class QueueRepository {
    *  history, inactive episodes, never-posted and transport-failed all read false. Same derivation
    *  as deliveryOutcomeFor; it reads row fields, never the waiting view. */
   humanNotificationPostedThisEpisode(qitemId: QitemId): boolean {
-    if (!this.hasQueueTransitionsTable) return false;
     // Only the ask's own notification binds a recipient: create writes it in state pending, to the destination of
     // that moment. A park notice (its recipient is not retained), a resolution notice, or a later destination change
     // (routeToFallback opens no new episode) cannot establish that the current destination received this ask.
@@ -3741,7 +3728,7 @@ export class QueueRepository {
     // Some repository-only fixtures intentionally model the pre-transition
     // schema. Delivery projection is additive there: absence means no verdict,
     // never a list failure.
-    if (!this.hasQueueTransitionsTable) return null;
+    if (!this.transitionLog.offers("transition-history")) return null;
     const row = this.items.itemById(qitemId);
     if (!row) return null;
     // The delivery episode uses row fields, not the waiting/backstop view.

@@ -112,19 +112,17 @@ describe("QueueRepository", () => {
     expect(item).not.toHaveBeenCalled();
   });
 
-  it("reads transition capabilities from the injected same-connection port", () => {
+  it("asks for transition-history from the injected same-connection port when needed, never at construction", () => {
     const ports = sqliteQueuePorts(db);
-    const read = vi.spyOn(ports.transitions, "constructionCapabilities");
-    for (const [present, provenance, ownerNotification] of [[false, false, false], [true, true, false], [true, false, true]] as const) {
-      read.mockReset().mockReturnValue({ present, provenance, ownerNotification });
-      const subject = composeQueueRepositoryFromPorts(db, bus, ports);
-      expect(read).toHaveBeenCalledOnce();
-      expect([subject["hasQueueTransitionsTable"], subject["hasTransitionProvenanceColumn"], subject["hasOwnerNotificationColumns"]]).toEqual([present, provenance, ownerNotification]);
-    }
+    const read = vi.spyOn(ports.transitions, "offers");
+    const subject = composeQueueRepositoryFromPorts(db, bus, ports);
+    expect(read).not.toHaveBeenCalled();
+    expect(subject.deliveryOutcomeFor(mintQitemId("missing"))).toBeNull();
+    expect(read).toHaveBeenCalledWith("transition-history");
     const otherDb = createDb();
     try {
       const foreignTransitions = new SqliteQueueTransitions(otherDb);
-      const foreignRead = vi.spyOn(foreignTransitions, "constructionCapabilities");
+      const foreignRead = vi.spyOn(foreignTransitions, "offers");
       expect(() => composeQueueRepositoryFromPorts(db, bus, { ...ports, transitions: foreignTransitions })).toThrow();
       expect(foreignRead).not.toHaveBeenCalled();
     } finally {
@@ -378,7 +376,7 @@ describe("QueueRepository", () => {
     expect(() => repo["whyWakeNotWanted"]("wake-intent-blocker-42", row.qitemId)).toThrow("pending read failed");
     const choice = vi.spyOn(repo.transitionLog, "hasReplyThreadChoice").mockReturnValue(true);
     expect(repo.isReplyToThread("1.2")).toBe(true);
-    expect(choice).toHaveBeenCalledWith("slack-reply-to-choice kind=thread thread_ts=1.2", "daemon@kernel", false);
+    expect(choice).toHaveBeenCalledWith("slack-reply-to-choice kind=thread thread_ts=1.2", "daemon@kernel");
     choice.mockImplementation(() => { throw new Error("choice read failed"); });
     expect(() => repo.isReplyToThread("1.2")).toThrow("choice read failed");
   });

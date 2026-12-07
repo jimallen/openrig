@@ -22,7 +22,7 @@ import {
   type QueueTransitionInput,
   type ReviewSettledCandidate,
   type QueueTransitions,
-  type TransitionConstructionCapabilities,
+  type QueueTransitionFeature,
   type RetentionTransitionCandidate,
   type RecentQueueTransition,
   type RecentQueueTransitionFact,
@@ -95,20 +95,23 @@ export class SqliteQueueTransitions implements QueueTransitions {
   constructor(db: Database.Database) {
     this.db = db;
     bindSqliteConnection(this, db);
-    this.hasIdentityProvenanceColumn = (
-      this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>
-    ).some((c) => c.name === "identity_provenance");
     const columns = new Set(
       (this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map((c) => c.name),
     );
-    this.hasOwnerNotificationColumns = columns.has("owner_notification_kind") && columns.has("owner_notification_level");
     this.hasLiveTable = columns.size > 0;
+    this.hasIdentityProvenanceColumn = columns.has("identity_provenance");
+    this.hasOwnerNotificationColumns = columns.has("owner_notification_kind") && columns.has("owner_notification_level");
     // One explicit projection for all history readers, including old nullable schemas.
     // SELECT * cannot union the archive's extra archived_at column with the live table.
     const fields = ["transition_id", "qitem_id", "ts", "state", "transition_note", "actor_session",
       "closure_reason", "closure_target", "identity_provenance", "owner_notification_kind", "owner_notification_level"];
-    const sources = ["queue_transitions", "queue_transitions_archive"].flatMap((table) => {
-      const available = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name));
+    const archiveColumns = new Set(
+      (db.prepare("PRAGMA table_info(queue_transitions_archive)").all() as Array<{ name: string }>).map((c) => c.name),
+    );
+    const sources = ([
+      ["queue_transitions", columns],
+      ["queue_transitions_archive", archiveColumns],
+    ] as const).flatMap(([table, available]) => {
       if (available.size === 0) return [];
       return [`SELECT ${fields.map((field) => available.has(field) ? field : `NULL AS ${field}`).join(", ")} FROM ${table}`];
     });
@@ -164,15 +167,11 @@ export class SqliteQueueTransitions implements QueueTransitions {
     } catch { return false; }
   }
 
-  constructionCapabilities(): TransitionConstructionCapabilities {
-    let present: boolean;
-    try {
-      present = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get("queue_transitions");
-    } catch { present = false; }
-    const columns = present
-      ? new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(column => column.name))
-      : new Set<string>();
-    return { present, provenance: columns.has("identity_provenance"), ownerNotification: columns.has("owner_notification_kind") && columns.has("owner_notification_level") };
+  offers(feature: QueueTransitionFeature): boolean {
+    switch (feature) {
+      case "transition-history":
+        return this.hasLiveTable;
+    }
   }
 
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null> {
@@ -191,8 +190,9 @@ export class SqliteQueueTransitions implements QueueTransitions {
     return row?.transition_id;
   }
 
-  hasReplyThreadChoice(note: string, actor: string, requireNoProvenance: boolean): boolean {
-    const provenance = requireNoProvenance ? " AND identity_provenance IS NULL" : "";
+  hasReplyThreadChoice(note: string, actor: string): boolean {
+    if (!this.hasLiveTable) return false;
+    const provenance = this.hasIdentityProvenanceColumn ? " AND identity_provenance IS NULL" : "";
     const withChannel = `${note} channel=`;
     return this.db.prepare(`SELECT 1 FROM queue_transitions
         WHERE (transition_note = ? OR substr(transition_note, 1, ?) = ?) AND actor_session = ?${provenance} LIMIT 1`)

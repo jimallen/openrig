@@ -257,16 +257,16 @@ export interface RetentionTransitionCandidate {
   trail: Array<[number, string]>;
 }
 
-/** Transition log capabilities observed when a Queue repository is constructed. */
-export interface TransitionConstructionCapabilities { present: boolean; provenance: boolean; ownerNotification: boolean }
+/** Domain-level transition log features whose absence changes a public Queue outcome. */
+export type QueueTransitionFeature = "transition-history";
 
 export interface QueueTransitions {
   /** Archive selected terminal items, committing each item separately. */
   archiveSelected(ids: readonly QitemId[], archivedAt: TimeText): number;
   /** Whether the archive is currently available; failed lookup means absent. */
   archivePresent(): boolean;
-  /** Inspect the current live log capabilities; table lookup failure means absent. */
-  constructionCapabilities(): TransitionConstructionCapabilities;
+  /** Whether the store offers the named domain transition feature (probed once at adapter construction). */
+  offers(feature: QueueTransitionFeature): boolean;
   /** Stream terminal items with old stored trails and no live workflow frontier. */
   retentionCandidates(states: readonly string[], dayCeiling: string): Iterable<RetentionTransitionCandidate>;
   /** Number of transitions in the live history. */
@@ -275,8 +275,8 @@ export interface QueueTransitions {
   closureOverdueTimesOf(id: QitemId, source: "live" | "archive"): Iterable<StoredTime | null>;
   /** Most recent transition into pending, ignoring consecutive pending rows. */
   latestPendingEntryOf(id: QitemId): number | undefined;
-  /** Whether a trusted actor recorded this exact reply thread, optionally requiring no provenance. */
-  hasReplyThreadChoice(note: string, actor: string, requireNoProvenance: boolean): boolean;
+  /** Whether a trusted actor recorded this exact reply thread (the adapter enforces provenance when supported and returns false on pre-transition stores). */
+  hasReplyThreadChoice(note: string, actor: string): boolean;
   /** Whether a fallback route was recorded after the specified transition. */
   hasFallbackRoutedAfter(id: QitemId, transitionId: number): boolean;
   /** Human owner notification receipt notes, newest transition first. */
