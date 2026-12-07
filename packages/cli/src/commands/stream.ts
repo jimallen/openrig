@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -36,6 +36,7 @@ async function withClient<T>(
 
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
+  if (json && isNonSuccessStatus(status) && printJsonRefusal(body)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -194,8 +195,14 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
         try {
           const res = await (deps.fetchImpl ?? fetch)(`${client.baseUrl}/api/stream/sse`, {
             headers: { Accept: "text/event-stream" },
+            redirect: "manual",
           });
           if (!res.ok) {
+            const rawBody = await res.text().catch(() => "");
+            let parsedBody: unknown = rawBody;
+            try { parsedBody = JSON.parse(rawBody); } catch { /* Non-JSON error body. */ }
+            if (reportGuidedRedirect({ status: res.status, data: parsedBody }, Boolean(opts.json))) return;
+            if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(parsedBody)) return;
             console.error(`Watch failed (HTTP ${res.status})`);
             process.exitCode = isDaemonServerError({ status: res.status, data: null }) ? 2 : 1;
             return;

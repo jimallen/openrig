@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -96,6 +96,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       // A guided redirect is the daemon's answer; do not present its body as a successful result.
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

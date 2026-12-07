@@ -73,9 +73,12 @@ describe("rig create", () => {
     };
     const program = createProgram({ createDeps: deps(client) });
     program.exitOverride();
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "create", "alpha", ...(json ? ["--json"] : [])]));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "create", "alpha", ...(json ? ["--json"] : [])]));
     expect(logs.join("\n")).toContain(body.what_to_do);
-    if (json) expect(JSON.parse(logs.join("\n"))).toMatchObject({ what_to_do: body.what_to_do });
+    if (json) {
+      expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, ...body });
+      expect(stderr.join("\n")).toContain(`what to do: ${body.what_to_do}`);
+    }
     expect(exitCode).toBe(1);
   });
   it("creates one launched seat from the shipped agent without user-authored YAML", async () => {

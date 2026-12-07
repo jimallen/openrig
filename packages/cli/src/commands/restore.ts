@@ -4,7 +4,7 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 
 const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
@@ -148,6 +148,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         unresolvedIntendedSeats?: Array<{ logicalId: string; status: string }>;
       }>(`/api/rigs/${encodeURIComponent(opts.rig)}/restore/status/${encodeURIComponent(attemptId)}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (opts.json && res.status === 403) {
           console.log(JSON.stringify(res.data, null, 2));

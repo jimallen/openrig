@@ -95,14 +95,9 @@ describe("workspaces-x29a: refusals on this host's daemon that cmkn's census did
     const command = verb === "broadcast" ? broadcastCommand(d.deps) : transcriptCommand(d.deps);
     const out = await run(() => command.parseAsync(argv));
     expect(d.seen.map((s) => s.status)).toEqual([403]);
-    if (verb === "broadcast") {
-      expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
-      expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
-      expect(out.exitCode).toBe(1);
-    } else {
-      expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual(d.bodies);
-      expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
-    }
+    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+    expect(out.exitCode).toBe(1);
   });
 });
 

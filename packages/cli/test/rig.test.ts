@@ -21,21 +21,23 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   const logs: string[] = [];
+  const stdout: string[] = [];
+  const stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try { await fn(); } finally {
       console.log = origLog;
       console.error = origErr;
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    return { logs, exitCode };
+    return { logs, stdout, stderr, exitCode };
 }
 
 function runningState(port: number): DaemonState {
@@ -126,12 +128,15 @@ describe("rig spec", () => {
 
   it.each([false, true])("rig spec show reports a refusal with its hint, json=%s", async (json) => {
     const program = new Command().addCommand(rigCommand(rigDeps("")));
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "show", "refused", ...(json ? ["--json"] : [])]));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "show", "refused", ...(json ? ["--json"] : [])]));
     expect(exitCode).toBe(1);
     expect(logs.join("\n")).toContain("outside_tailnet");
     expect(logs.join("\n")).toContain("Connect to the same tailnet.");
     expect(logs.join("\n")).not.toContain("was not found");
-    if (json) expect(JSON.parse(logs.join("\n"))).toEqual({ error: "outside_tailnet", what_to_do: "Connect to the same tailnet." });
+    if (json) {
+      expect(JSON.parse(stdout.join("\n"))).toEqual({ ok: false, error: "outside_tailnet", what_to_do: "Connect to the same tailnet." });
+      expect(stderr.join("\n")).toContain("what to do: Connect to the same tailnet.");
+    }
   });
 
   it.each([false, true])("rig spec show reports a missing rig as not found, json=%s", async (json) => {

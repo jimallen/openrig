@@ -2,7 +2,7 @@ import nodePath from "node:path";
 import { Command } from "commander";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -67,6 +67,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       if (opts.json && !opts.asTemplate) {
         const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/spec.json`);
         if (reportGuidedRedirect(res, true)) return;
+        if (isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
         if (isDaemonResponseError(res)) {
           if (res.status === 404) reportSpecFailure(rigId, res.status, res.data);
           else console.log(JSON.stringify(res.data));
@@ -78,7 +79,13 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       }
 
       const res = await client.getText(`/api/rigs/${encodeURIComponent(rigId)}/spec`);
-      if (reportGuidedRedirect(res, false)) return;
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status)) {
+        try {
+          const parsed: unknown = JSON.parse(res.data);
+          if (printJsonRefusal(parsed)) return;
+        } catch { /* Non-JSON error text falls through to reportSpecFailure. */ }
+      }
       if (isDaemonResponseError(res)) {
         reportSpecFailure(rigId, res.status, res.data);
         process.exitCode = 1;
@@ -342,6 +349,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
 
       const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[]; seatFootprints?: SeatPrefixFootprint[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
