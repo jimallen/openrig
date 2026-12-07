@@ -1243,6 +1243,55 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     }
   });
 
+  it("9gts-F7: refuses to follow symlinked watch directory on alert-state.json read (returns EMPTY_HOST_MEMORY_ALERT_STATE)", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "9gts-f7-"));
+    try {
+      const targetDir = path.join(home, "real-watch-dir");
+      mkdirSync(targetDir, { mode: 0o700 });
+      writeFileSync(
+        path.join(targetDir, HOST_MEMORY_ALERT_STATE_FILE),
+        JSON.stringify({
+          swapHigh: { active: true, lastAlertAtMs: 54321, lastReportedPct: 97 },
+          freeLow: { active: false, lastAlertAtMs: null },
+          probeUnavailable: { active: false, lastAlertAtMs: null },
+        }),
+        "utf8",
+      );
+      symlinkSync(targetDir, path.join(home, HOST_MEMORY_WATCH_DIR));
+      expect(fileHostMemoryAlertLedger(home).read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("9gts-0664: alert-state.json write replaces a pre-existing 0664 file with 0600 even under umask 0002", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "9gts-0664-"));
+    const prevUmask = process.umask(0o002);
+    try {
+      const watchDir = path.join(home, HOST_MEMORY_WATCH_DIR);
+      const alertPath = path.join(watchDir, HOST_MEMORY_ALERT_STATE_FILE);
+      mkdirSync(watchDir, { recursive: true, mode: 0o755 });
+      chmodSync(watchDir, 0o755);
+      writeFileSync(alertPath, "{}\n", "utf8");
+      chmodSync(alertPath, 0o664);
+      expect(statSync(alertPath).mode & 0o777).toBe(0o664);
+
+      const ledger = fileHostMemoryAlertLedger(home);
+      const nextState: HostMemoryAlertState = {
+        swapHigh: { active: true, lastAlertAtMs: NOW_MS, lastReportedPct: 91 },
+        freeLow: { active: false, lastAlertAtMs: null },
+        probeUnavailable: { active: false, lastAlertAtMs: null },
+      };
+      ledger.write(nextState);
+      expect(statSync(watchDir).mode & 0o777).toBe(0o700);
+      expect(statSync(alertPath).mode & 0o777).toBe(0o600);
+      expect(ledger.read()).toEqual(nextState);
+    } finally {
+      process.umask(prevUmask);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("defaults to UNAVAILABLE_PROCESS_TABLE when no processTable is passed (fails closed)", async () => {
     const service = new HostMemoryWatchService({
       hostname: "stu",
