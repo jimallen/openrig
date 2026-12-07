@@ -437,7 +437,12 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
                 FROM queue_transitions qt
                 WHERE qt.qitem_id = t.prior_qitem_id
                   AND qt.actor_session = t.actor_session
-                  AND qt.identity_provenance IS NOT NULL
+                  AND (
+                    (t.closure_reason = 'handoff' AND qt.state = 'handed-off')
+                    OR (t.closure_reason = 'done' AND qt.state = 'done')
+                    OR (t.closure_reason = 'waiting' AND qt.state = 'blocked')
+                    OR (t.closure_reason = 'failed' AND qt.state IN ('done', 'canceled'))
+                  )
                 ORDER BY qt.transition_id DESC LIMIT 1) AS identity_provenance
              FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`
           : `SELECT step_id, closure_reason, closure_evidence_json, actor_session, closed_at, NULL AS identity_provenance

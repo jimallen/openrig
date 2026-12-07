@@ -21,6 +21,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { workflowInstanceBoundRigSchema } from "../src/db/migrations/052_workflow_instance_bound_rig.js";
 import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
@@ -58,6 +59,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 function setupLifecycleWorld() {
+  const priorSelfHostId = getSelfHostId();
+  setSelfHostId("host-self");
   const root = mkdtempSync(join(tmpdir(), "imsb-wf-"));
   const mission = "release-imsb";
   const missionPath = join(root, "missions", mission);
@@ -93,6 +96,7 @@ function setupLifecycleWorld() {
   app.route("/api/workflow", workflowRoutes());
 
   cleanups.push(() => {
+    setSelfHostId(priorSelfHostId);
     db.close();
     rmSync(root, { recursive: true, force: true });
   });
@@ -220,6 +224,166 @@ describe("workspaces-imsb: workflow receipt and packet transition carry identity
     const localStep = obligations.find((o) => o["stepId"] === "record-shipped");
     expect(localStep?.["receipt"]).toMatchObject({
       evidenceRef: "proof/record-shipped.md",
+      actorSession: "local-op@example",
+      identityProvenance: "transport:v1",
+    });
+  });
+
+  it("F2 + M2: refuses a local actor carrying relay headers and ignores caller-supplied body identityProvenance", async () => {
+    const w = setupLifecycleWorld();
+    const run = await w.runtime.instantiateLifecycle({
+      missionPath: w.missionPath,
+      operationKey: "imsb-f2-m2",
+      rootObjective: "Verify relay actor refusal and body provenance rejection",
+      createdBySession: "orch@example",
+    });
+    const firstPacket = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const blocker = await w.queue.create({
+      sourceSession: "orch@example",
+      destinationSession: "review@example",
+      body: "F2 blocker",
+      summary: "F2 blocker",
+      nudge: false,
+    });
+
+    // F2: local actor with X-OpenRig-Relay + X-OpenRig-Provenance MUST be refused (never 200 / relay:v1).
+    const spoofedRelay = await w.app.request("/api/workflow/project", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-OpenRig-Session": "local-op@example",
+        "X-OpenRig-Relay": "sparky",
+        "X-OpenRig-Provenance": "transport:v1",
+      },
+      body: JSON.stringify({
+        instanceId: run.instance.instanceId,
+        currentPacketId: firstPacket.packetId,
+        exit: "waiting",
+        blockedOn: blocker.qitemId,
+        resultNote: "spoofed local relay",
+        actorSession: "local-op@example",
+      }),
+    });
+    expect(spoofedRelay.status).toBe(400);
+    const relayedRows = w.db
+      .prepare("SELECT identity_provenance FROM queue_transitions WHERE qitem_id = ? AND identity_provenance = 'relay:v1'")
+      .all(firstPacket.packetId);
+    expect(relayedRows).toHaveLength(0);
+
+    // M2: direct local call carrying a spoofed body identityProvenance='relay:v1' stores transport:v1, never relay:v1.
+    const spoofedBody = await w.app.request("/api/workflow/project", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-OpenRig-Session": "local-op@example",
+      },
+      body: JSON.stringify({
+        instanceId: run.instance.instanceId,
+        currentPacketId: firstPacket.packetId,
+        exit: "handoff",
+        closureEvidence: { evidence_ref: "proof/mission-outcome.md" },
+        actorSession: "local-op@example",
+        identityProvenance: "relay:v1",
+      }),
+    });
+    expect(spoofedBody.status).toBe(200);
+    const view = await w.readExecution();
+    const instance = asRecord(asArray(view.lifecycle_instances)[0]);
+    const obligations = asArray(instance?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
+    const step1 = obligations.find((o) => o["stepId"] === "mission-outcome");
+    expect(step1?.["receipt"]).toMatchObject({
+      actorSession: "local-op@example",
+      identityProvenance: "transport:v1",
+    });
+  });
+
+  it("F3 + M6: reads the closing transition's own provenance (never an earlier waiting transition or another actor's transition)", async () => {
+    const w = setupLifecycleWorld();
+    const run = await w.runtime.instantiateLifecycle({
+      missionPath: w.missionPath,
+      operationKey: "imsb-f3-m6",
+      rootObjective: "Verify closing transition provenance isolation and actor matching",
+      createdBySession: "orch@example",
+    });
+
+    // F3a: actor relays 'waiting' (relay:v1), then closes 'handoff' via runtime.project with NO provenance (null).
+    // Receipt MUST omit identityProvenance rather than inheriting relay:v1 from the earlier waiting transition.
+    const pkt1 = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    const blocker = await w.queue.create({
+      sourceSession: "orch@example",
+      destinationSession: "review@example",
+      body: "F3 blocker",
+      summary: "F3 blocker",
+      nudge: false,
+    });
+    const waitRes = await w.app.request("/api/workflow/project", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-OpenRig-Session": "peer-op@peer-rig@sparky",
+        "X-OpenRig-Relay": "sparky",
+        "X-OpenRig-Provenance": "transport:v1",
+      },
+      body: JSON.stringify({
+        instanceId: run.instance.instanceId,
+        currentPacketId: pkt1.packetId,
+        exit: "waiting",
+        blockedOn: blocker.qitemId,
+        resultNote: "relayed wait before null close",
+        actorSession: "peer-op@peer-rig@sparky",
+      }),
+    });
+    expect(waitRes.status).toBe(200);
+    await w.runtime.project({
+      instanceId: run.instance.instanceId,
+      currentPacketId: pkt1.packetId,
+      exit: "handoff",
+      closureEvidence: { evidence_ref: "proof/mission-outcome-null-close.md" },
+      actorSession: "peer-op@peer-rig@sparky",
+    });
+
+    const viewA = await w.readExecution();
+    const instA = asRecord(asArray(viewA.lifecycle_instances)[0]);
+    const obA = asArray(instA?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
+    const step1 = obA.find((o) => o["stepId"] === "mission-outcome");
+    const step1Receipt = asRecord(step1?.["receipt"]);
+    expect(step1Receipt).not.toBeNull();
+    expect(step1Receipt?.["actorSession"]).toBe("peer-op@peer-rig@sparky");
+    expect("identityProvenance" in step1Receipt!).toBe(false);
+
+    // F3b + M6: on step 2, actor relays 'waiting' (relay:v1), then closes locally (transport:v1);
+    // then a DIFFERENT actor writes a newer closing-state transition with relay:v1 on the same packet.
+    // Receipt for local-op@example MUST carry transport:v1 (neither the earlier wait nor the other actor's relay:v1).
+    const pkt2 = w.runtime.inspect(run.instance.instanceId).frontier[0]!;
+    w.db.prepare(
+      `INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, identity_provenance)
+       VALUES (?, '2026-12-07T02:54:00.000Z', 'blocked', 'local-op@example', 'relay:v1')`,
+    ).run(pkt2.packetId);
+    const localClose = await w.app.request("/api/workflow/project", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-OpenRig-Session": "local-op@example",
+      },
+      body: JSON.stringify({
+        instanceId: run.instance.instanceId,
+        currentPacketId: pkt2.packetId,
+        exit: "handoff",
+        closureEvidence: { evidence_ref: "proof/exact-release-candidate.md" },
+        actorSession: "local-op@example",
+      }),
+    });
+    expect(localClose.status).toBe(200);
+    w.db.prepare(
+      `INSERT INTO queue_transitions (qitem_id, ts, state, actor_session, identity_provenance)
+       VALUES (?, '2026-12-07T02:55:00.000Z', 'handed-off', 'other-peer@peer-rig@sparky', 'relay:v1')`,
+    ).run(pkt2.packetId);
+
+    const viewB = await w.readExecution();
+    const instB = asRecord(asArray(viewB.lifecycle_instances)[0]);
+    const obB = asArray(instB?.["boundary_obligations"]).map(asRecord).filter((o) => o !== null);
+    const step2 = obB.find((o) => o["stepId"] === "exact-release-candidate");
+    expect(step2?.["receipt"]).toMatchObject({
       actorSession: "local-op@example",
       identityProvenance: "transport:v1",
     });

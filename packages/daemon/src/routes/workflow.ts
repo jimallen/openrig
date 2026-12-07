@@ -14,7 +14,7 @@ import { WorkflowHumanDestinationError } from "../domain/workflow-human-destinat
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
-import { enforcesSeatCredential, requireActingIdentity, requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { Context } from "hono";
 
 /**
@@ -262,6 +262,10 @@ export function workflowRoutes(): Hono {
     if (!body.instanceId) return c.json({ error: "instanceId is required" }, 400);
     if (!body.currentPacketId) return c.json({ error: "currentPacketId is required" }, 400);
     if (!body.exit) return c.json({ error: "exit is required" }, 400);
+    // workspaces-imsb (F2): a request carrying a relay marker must name a foreign seat of the relaying host
+    // (domain/seat-identity/relayed-actor.ts) before anything reads the actor or derives relay:v1 provenance.
+    const relayRefused = relayedActorRefusal(c);
+    if (relayRefused) return relayRefused;
     const identity = actor(c, "workflow.project", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
