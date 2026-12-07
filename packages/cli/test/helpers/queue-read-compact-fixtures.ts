@@ -1,6 +1,7 @@
 // Fixtures shared by queue-read-compact.test.ts and the opt-in P6 measurement (queue-read-compact-measure.opt-in.ts).
 import { vi } from "vitest";
 import type { QueueDeps } from "../../src/commands/queue.js";
+import { asDaemonClient } from "./mock-daemon-client.js";
 
 export type Row = Record<string, unknown>;
 export const BODY = "Do the thing.\n".repeat(40) + "é";
@@ -36,10 +37,10 @@ export function makeDeps(routes: Record<string, { status: number; data: unknown 
   };
   return {
     lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((p: string) => Promise.resolve(pick(`GET ${p}`, { status: 200, data: {} }))),
       post: vi.fn((p: string) => Promise.resolve(pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } }))),
-    }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+    }),
   };
 }
 

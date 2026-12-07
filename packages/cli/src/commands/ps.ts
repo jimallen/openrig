@@ -497,7 +497,7 @@ function parsePsControls(opts: PsCliOptions): ParsedPsControls | { error: string
   };
 }
 
-function applyRigFilter(entries: PsEntry[], filter: ParsedFilter): PsEntry[] {
+function applyRigFilter<T extends PsEntry>(entries: T[], filter: ParsedFilter): T[] {
   return entries.filter((e) => {
     if (filter.key === "status") return e.status === filter.value;
     if (filter.key === "lifecycleState") return e.lifecycleState === filter.value;
@@ -513,7 +513,7 @@ function applyRigFilter(entries: PsEntry[], filter: ParsedFilter): PsEntry[] {
   });
 }
 
-function applyNodeFilter(entries: NodeEntry[], filter: ParsedFilter): NodeEntry[] {
+function applyNodeFilter<T extends NodeEntry>(entries: T[], filter: ParsedFilter): T[] {
   return entries.filter((n) => {
     // status maps to sessionStatus for nodes; lifecycleState applies directly.
     if (filter.key === "status") return n.sessionStatus === filter.value;
@@ -629,15 +629,22 @@ function psApiPath(opts: PsCliOptions): string {
   return opts.includeArchived ? "/api/ps?includeArchived=true" : "/api/ps";
 }
 
-function selectFields<T extends Record<string, unknown>>(entries: T[], fields: string[]): Array<Record<string, unknown>> {
+function responseErrorText(data: unknown): string | undefined {
+  if (typeof data !== "object" || data === null || !("error" in data)) return undefined;
+  const reason = (data as { error?: unknown }).error;
+  return typeof reason === "string" && reason ? reason : undefined;
+}
+
+function selectFields<T extends object>(entries: readonly T[], fields: string[]): Array<Record<string, unknown>> {
   return entries.map((e) => {
+    const record: Record<string, unknown> = Object.fromEntries(Object.entries(e));
     const out: Record<string, unknown> = {};
-    for (const f of fields) out[f] = e[f];
+    for (const f of fields) out[f] = record[f];
     return out;
   });
 }
 
-function selectFanOutFields(entries: Array<Record<string, unknown>>, fields: string[]): Array<Record<string, unknown>> {
+function selectFanOutFields<T extends { hostId: string }>(entries: readonly T[], fields: string[]): Array<Record<string, unknown>> {
   return entries.map((e) => {
     const [selected] = selectFields([e], fields);
     return { ...selected, hostId: e.hostId };
@@ -1043,8 +1050,8 @@ Exit codes:
       if (isDaemonResponseError(res)) {
         if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
         else {
-          const reason = (res.data as unknown as { error?: unknown } | null)?.error;
-          if (typeof reason === "string" && reason) console.error(reason);
+          const reason = responseErrorText(res.data);
+          if (reason) console.error(reason);
           console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
           printRefusalHint(res.data);
         }
@@ -1088,7 +1095,7 @@ Exit codes:
       const truncated = limit !== null && filtered.length > limit;
 
       // Field projection runs last so requested fields apply to the limited set.
-      const projected = fields ? selectFields(limited as unknown as Array<Record<string, unknown>>, fields) : limited;
+      const projected = fields ? selectFields(limited, fields) : limited;
 
       if (opts.json) {
         if (useEnvelope) {
@@ -1205,8 +1212,8 @@ async function handleNodes(
   const rigRes = await client.get<PsEntry[]>(psApiPath(opts), requestHeaders ? { headers: requestHeaders } : undefined);
   if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
   if (isDaemonResponseError(rigRes)) {
-    const reason = (rigRes.data as unknown as { error?: unknown } | null)?.error;
-    if (typeof reason === "string" && reason) console.error(reason);
+    const reason = responseErrorText(rigRes.data);
+    if (reason) console.error(reason);
     console.error(`Failed to fetch rig list from daemon (HTTP ${rigRes.status}). Check daemon status with: rig status`);
     printRefusalHint(rigRes.data);
     process.exitCode = 2;
@@ -1261,7 +1268,7 @@ async function handleNodes(
   const limitTruncated = limit !== null && filtered.length > limit;
   const useCompact = !opts.full && !fields;
   const projected = fields
-    ? selectFields(limited as unknown as Array<Record<string, unknown>>, fields)
+    ? selectFields(limited, fields)
     : useCompact
       ? compactNodeProjection(limited)
       : limited;
@@ -1635,7 +1642,7 @@ async function runHttpPs(
 
     const limited = limit !== null ? filtered.slice(0, limit) : filtered;
     const truncated = limit !== null && filtered.length > limit;
-    const projected = fields ? selectFields(limited as unknown as Array<Record<string, unknown>>, fields) : limited;
+    const projected = fields ? selectFields(limited, fields) : limited;
 
     if (opts.json) {
       if (useEnvelope) {
@@ -1664,6 +1671,8 @@ interface FanOutHostResult {
   ok: boolean;
   failedStep: import("../cross-host-types.js").FailedStep | "unsupported-transport";
   data?: unknown;
+  rigs?: PsEntry[];
+  nodes?: NodeEntry[];
   error?: string;
 }
 
@@ -1729,19 +1738,19 @@ async function runFanOutPs(
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
-        const res = await client.get<unknown>(`/api/ps${psQuery}`);
+        const res = await client.get<PsEntry[]>(`/api/ps${psQuery}`);
         const failedStep = classifyHttpFailedStep(res.status);
         if (failedStep !== "none") {
           const hint = refusalHintLine(res.data);
           return { host: id, ok: false, failedStep, error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}` };
         }
+        const rigs = Array.isArray(res.data) ? res.data : [];
         if (!opts.nodes) {
-          return { host: id, ok: true, failedStep: "none", data: res.data };
+          return { host: id, ok: true, failedStep: "none", data: res.data, rigs };
         }
         // OPR.0.4.4.21 FR-5 — the full explicit ladder (--nodes -A, --full
         // for complete records): per-host node fan-out, projected unless
         // --full (the invariant's last rung; validated as -A-only upstream).
-        const rigs = Array.isArray(res.data) ? (res.data as PsEntry[]) : [];
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
           const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
@@ -1756,7 +1765,7 @@ async function runFanOutPs(
             rigName: n.rigName ?? parentRigName,
           })));
         }
-        return { host: id, ok: true, failedStep: "none", data: nodes };
+        return { host: id, ok: true, failedStep: "none", data: nodes, nodes };
       } catch (err) {
         return { host: id, ok: false, failedStep: classifyHttpError(err), error: (err as Error).message };
       }
@@ -1771,42 +1780,40 @@ async function runFanOutPs(
     // (flat-mergeable; origin never positional), hosts = the per-host
     // structured status array. EVERY targeted host appears in hosts[] —
     // ok or not (no silent thinning).
-    const rawItems: Array<Record<string, unknown>> = results.flatMap((r) =>
-      r.ok && Array.isArray(r.data)
-        ? (r.data as Array<Record<string, unknown>>).map((row) => ({ ...row, hostId: r.host }))
-        : [],
-    );
     const hostStatuses = results.map(toPerHostStatus);
-    let narrowed = rawItems;
-    if (opts.rig) narrowed = narrowed.filter((e) => (e.rigName ?? e.name) === opts.rig);
-    if (opts.nodes && opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);
-
-    const filtered = shaping.parsedFilter
-      ? opts.nodes
-        ? (applyNodeFilter(narrowed as unknown as NodeEntry[], shaping.parsedFilter) as unknown as Array<Record<string, unknown>>)
-        : (applyRigFilter(narrowed as unknown as PsEntry[], shaping.parsedFilter) as unknown as Array<Record<string, unknown>>)
-      : narrowed;
-
-    let items: Array<Record<string, unknown>>;
-    if (opts.summary) {
-      items = [
-        opts.nodes
-          ? summarizeNodes(filtered as unknown as NodeEntry[])
-          : summarizeRigs(filtered as unknown as PsEntry[]),
-      ];
+    let items: Array<Record<string, unknown> | PsEntry | NodeEntry>;
+    if (opts.nodes) {
+      let narrowed = results.flatMap((r) =>
+        r.ok && r.nodes ? r.nodes.map((row) => ({ ...row, hostId: r.host })) : [],
+      );
+      if (opts.rig) narrowed = narrowed.filter((e) => e.rigName === opts.rig);
+      if (opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);
+      const filtered = shaping.parsedFilter ? applyNodeFilter(narrowed, shaping.parsedFilter) : narrowed;
+      if (opts.summary) {
+        items = [summarizeNodes(filtered)];
+      } else {
+        const limited = shaping.limit !== null ? filtered.slice(0, shaping.limit) : filtered;
+        items = shaping.fields
+          ? selectFanOutFields(limited, shaping.fields)
+          : !opts.full
+            ? compactNodeProjection(limited).map((row, i) => ({ ...row, hostId: limited[i]?.hostId }))
+            : limited;
+      }
     } else {
-      const limited = shaping.limit !== null ? filtered.slice(0, shaping.limit) : filtered;
-      items = shaping.fields
-        ? selectFanOutFields(limited, shaping.fields)
-        : opts.nodes && !opts.full
-          ? compactNodeProjection(limited as unknown as NodeEntry[]).map((row, i) => ({
-              ...row,
-              hostId: limited[i]?.hostId,
-            }))
-          : limited;
+      let narrowed = results.flatMap((r) =>
+        r.ok && r.rigs ? r.rigs.map((row) => ({ ...row, hostId: r.host })) : [],
+      );
+      if (opts.rig) narrowed = narrowed.filter((e) => (e.rigName ?? e.name) === opts.rig);
+      const filtered = shaping.parsedFilter ? applyRigFilter(narrowed, shaping.parsedFilter) : narrowed;
+      if (opts.summary) {
+        items = [summarizeRigs(filtered)];
+      } else {
+        const limited = shaping.limit !== null ? filtered.slice(0, shaping.limit) : filtered;
+        items = shaping.fields ? selectFanOutFields(limited, shaping.fields) : limited;
+      }
     }
 
-    const payload: AggregatedPayload<Record<string, unknown>> = {
+    const payload: AggregatedPayload<Record<string, unknown> | PsEntry | NodeEntry> = {
       items,
       hosts: hostStatuses,
     };

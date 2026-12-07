@@ -419,9 +419,10 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
     return { name, status: "fail", message: `Rig spec could not be read at ${deps.specPath}.` };
   }
 
-  let spec: { name?: unknown; pods?: unknown };
+  type SpecPods = Parameters<typeof topologyFromRigSpec>[0]["pods"];
+  let spec: { name?: unknown; pods?: SpecPods };
   try {
-    spec = parseYaml(raw) as { name?: unknown; pods?: unknown };
+    spec = parseYaml(raw) as { name?: unknown; pods?: SpecPods };
   } catch (err) {
     return { name, status: "fail", message: `Rig spec at ${deps.specPath} is not valid YAML: ${(err as Error).message}` };
   }
@@ -445,7 +446,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
       reason: "Absence of live data is not evidence of conformance, so this is reported as unknown rather than passing.", fix: liveIds.whatToDo };
   }
 
-  const result = compareSpecToLive(topologyFromRigSpec(spec as never), topologyFromLiveLogicalIds(liveIds));
+  const result = compareSpecToLive(topologyFromRigSpec({ pods: spec.pods }), topologyFromLiveLogicalIds(liveIds));
   if (result.conforms) {
     return {
       name,

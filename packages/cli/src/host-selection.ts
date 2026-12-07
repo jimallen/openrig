@@ -23,7 +23,7 @@ import { ConfigStore } from "./config-store.js";
  *  break). */
 export function readSelectedHost(): string {
   try {
-    const resolved = new ConfigStore().resolve() as unknown as { host?: { selected?: string } };
+    const resolved = new ConfigStore().resolve();
     const v = resolved.host?.selected;
     return typeof v === "string" && v.trim() !== "" ? v : "local";
   } catch {
@@ -45,7 +45,7 @@ export function resolveEffectiveHost(explicitHost: string | undefined): string |
  *  readSelectedHost: local ConfigStore, never throws. */
 export function readOwnHostName(): string {
   try {
-    const resolved = new ConfigStore().resolve() as unknown as { host?: { name?: string } };
+    const resolved = new ConfigStore().resolve();
     const v = resolved.host?.name;
     return typeof v === "string" && v.trim() !== "" ? v : "localhost";
   } catch {

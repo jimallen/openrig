@@ -340,22 +340,24 @@ function handOverLines(handOver: LaunchHandOverReport | undefined): string[] {
   return lines;
 }
 
-function printSeatError(error: SeatStatusError, fallback: string): void {
-  console.error(error.message ?? error.error ?? fallback);
+function printSeatError(error: SeatStatusError | Record<string, unknown>, fallback: string): void {
+  const message = typeof error.message === "string" ? error.message : undefined;
+  const errText = typeof error.error === "string" ? error.error : undefined;
+  console.error(message ?? errText ?? fallback);
   printRefusalHint(error);
   // workspaces-o9o.35: what the launch pane showed, as rig up prints it.
   if (typeof error.paneTail === "string" && error.paneTail) console.error(`pane: ${error.paneTail}`);
-  if (error.guidance) {
+  if (typeof error.guidance === "string" && error.guidance) {
     console.error(error.guidance);
   }
-  if (error.code === "seat_ambiguous" && error.matches?.length) {
-    for (const match of error.matches) {
+  if (error.code === "seat_ambiguous" && Array.isArray(error.matches) && error.matches.length) {
+    for (const match of error.matches as NonNullable<SeatStatusError["matches"]>) {
       console.error(`  ${match.logical_id}@${match.rig_name} (${display(match.current_occupant)})`);
     }
   }
-  if (error.clients?.length) {
+  if (Array.isArray(error.clients) && error.clients.length) {
     console.error("Attached clients:");
-    for (const cl of error.clients) {
+    for (const cl of error.clients as NonNullable<SeatStatusError["clients"]>) {
       console.error(`  ${cl.name} (viewing ${display(cl.session)})`);
     }
   }
@@ -459,7 +461,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
     .action(async (seat: string, opts: { limit: string; id?: string; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<QueuedListingView & Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -472,7 +474,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
       }
       if (opts.json) { console.log(JSON.stringify(result.data)); return; }
       if (opts.id !== undefined) { console.log(result.data["body"]); return; }
-      for (const line of formatQueuedListing(result.data as unknown as QueuedListingView)) console.log(line);
+      for (const line of formatQueuedListing(result.data)) console.log(line);
     });
   // workspaces-gy8r (Jim, 2026-11-30): "a seat cannot exist unless it is represented in a task".
   cmd.command("unrepresented").option("--rig <name>", "Only this rig's seats").option("--all", "List represented seats too").option("--json")
@@ -486,7 +488,7 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<SeatRepresentationView & Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -497,7 +499,7 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
         process.exitCode = 2;
         return;
       }
-      const { lines, exitCode } = formatSeatRepresentation(result.data as unknown as SeatRepresentationView, opts.all === true);
+      const { lines, exitCode } = formatSeatRepresentation(result.data, opts.all === true);
       if (opts.json) console.log(JSON.stringify(result.data));
       else for (const line of lines) console.log(line);
       process.exitCode = exitCode;
@@ -515,7 +517,7 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
       if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
-      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
+      const result = await deps.clientFactory(getDaemonUrl(daemon)).get<SeatPlacementView & Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
         if (opts.json && result.status === 403) console.log(JSON.stringify(result.data));
@@ -526,7 +528,7 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
         process.exitCode = 2;
         return;
       }
-      const { lines, exitCode } = formatSeatPlacement(result.data as unknown as SeatPlacementView, opts.all === true);
+      const { lines, exitCode } = formatSeatPlacement(result.data, opts.all === true);
       if (opts.json) console.log(JSON.stringify(result.data));
       else for (const line of lines) console.log(line);
       process.exitCode = exitCode;
@@ -833,7 +835,7 @@ identity remains unverified; a version number alone cannot clear it.
           guidance: `Inspect its current state: rig seat status ${shellQuote(seat)}`,
         }
         : res.data;
-      printSeatError(error as unknown as SeatStatusError, `Seat ${path} failed (HTTP ${res.status})`);
+      printSeatError(error, `Seat ${path} failed (HTTP ${res.status})`);
       // workspaces-o9o.94 review (verify-sec): a fresh launch that fails after stopping the old occupant has already
       // handed its messages over, and its answer says so; the operator sees which since was used then too.
       for (const line of handOverLines(res.data["handOver"] as LaunchHandOverReport | undefined)) console.error(line);
@@ -1061,7 +1063,7 @@ Examples:
         return;
       }
       if (isDaemonResponseError(res)) {
-        printSeatError(res.data as unknown as SeatStatusError, `Seat effort failed (HTTP ${res.status})`);
+        printSeatError(res.data, `Seat effort failed (HTTP ${res.status})`);
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
@@ -1520,13 +1522,15 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     dryRun: opts.dryRun === true,
     ...(opts.despite && opts.despite.length > 0 ? { despite: opts.despite } : {}),
   };
+  type SeatHandoverQueuedResult = { renewal: { id: string; seat: string; state: string } };
+  type SeatHandoverResponse = SeatHandoverPlan | SeatHandoverMutationResult | SeatHandoverQueuedResult | SeatStatusError;
   let res;
   try {
     // #260: a mutating handover launches and readies the successor, so it gets the
     // launch request window. A dry run only plans, and keeps the default deadline.
     res = opts.dryRun === true
-      ? await client.post<SeatHandoverPlan | SeatHandoverMutationResult | SeatStatusError>(handoverRoute, handoverBody)
-      : await client.post<SeatHandoverPlan | SeatHandoverMutationResult | SeatStatusError>(handoverRoute, handoverBody, { timeoutMs: 120_000 });
+      ? await client.post<SeatHandoverResponse>(handoverRoute, handoverBody)
+      : await client.post<SeatHandoverResponse>(handoverRoute, handoverBody, { timeoutMs: 120_000 });
   } catch (err) {
     // The daemon keeps working when the client stops waiting, so reaching the bound leaves a
     // mutating handover's outcome unknown. One request; no retry.
@@ -1559,7 +1563,7 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
   }
 
   if (opts.whenIdle) {
-    const queued = res.data as unknown as { renewal: { id: string; seat: string; state: string } };
+    const queued = res.data as SeatHandoverQueuedResult;
     console.log(`Handover ${queued.renewal.id} for ${queued.renewal.seat}: ${queued.renewal.state}.`);
     return;
   }

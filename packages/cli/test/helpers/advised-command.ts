@@ -5,6 +5,8 @@ import { Command } from "commander";
 import { seatCommand } from "../../src/commands/seat.js";
 import { STATE_FILE, type LifecycleDeps } from "../../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../../src/commands/status.js";
+import { asDaemonClient } from "./mock-daemon-client.js";
+import { stubChildProcess } from "./stub-child-process.js";
 
 /** Split `rig seat launch 'a@b' --fresh --reason "x"` into argv: single quotes (with the `'"'"'` splice), double quotes, bare words. */
 export function shellWords(command: string): string[] {
@@ -38,7 +40,7 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
   if (words[0] !== "rig" || words[1] !== "seat") throw new Error(`advised command is not a rig seat command: ${command}`);
   const argv = words.map((w) => (w === "<why>" ? reasonForWhy : w));
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 7433, db: "t.sqlite", startedAt: "2026-10-19T00:00:00Z" }) : null),
@@ -49,13 +51,13 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
   const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   const deps: StatusDeps = {
     lifecycleDeps,
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn(),
       post: vi.fn((path: string, body?: unknown) => {
         posts.push({ path, body: (body ?? {}) as Record<string, unknown> });
         return Promise.resolve({ status: 200, data: { ok: true, status: "ready", sessionName: "x", seat: { logicalId: "x", rigName: "y" }, supersededSessionIds: [] } });
       }),
-    }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
+    }),
   };
   const program = new Command();
   program.exitOverride();

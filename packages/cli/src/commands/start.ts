@@ -72,6 +72,10 @@ export interface StartCandidate {
   preview: PlanPreviewResponse | null;
 }
 
+function isPlanPreviewResponse(data: Record<string, unknown>): data is PlanPreviewResponse & Record<string, unknown> {
+  return data["status"] === "plan";
+}
+
 /** Default interactive [y/N] prompt (same shape as up.ts, reused for the TTY path). */
 async function defaultPromptYesNo(question: string): Promise<boolean> {
   const readline = await import("node:readline");
@@ -332,8 +336,8 @@ Examples:
             `/api/rigs/${encodeURIComponent(rig.id)}/up`,
             { plan: true },
           );
-          if (planRes.status === 200 && planRes.data["status"] === "plan") {
-            const preview = planRes.data as unknown as PlanPreviewResponse;
+          if (planRes.status === 200 && isPlanPreviewResponse(planRes.data)) {
+            const preview: PlanPreviewResponse = planRes.data;
 
             let lastActivity: string | null = null;
             try {

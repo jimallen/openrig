@@ -4,8 +4,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
 // @openrig/daemon/gateway-human-registry surface at invocation (the C3/crash-cart dep rail —
-// one source, no twin). Type-only import keeps the surface off the eager cli graph.
-import type { addHumanFragment as AddHumanFragment } from "@openrig/daemon/gateway-human-registry";
+// one source, no twin).
 
 // `rig gateway human add` — the verb-add-only surface for the human registry (M1 A3).
 // Operators NEVER hand-create the fragment YAML; the verb owns it (validate -> atomic
@@ -157,10 +156,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
     .action(async (entityId: string, opts: { displayName: string; binding: string[]; deliveryClass: string; away?: boolean; replace?: boolean; reason: string; actor?: string }) => {
       // LAZY import the narrow daemon surface at invocation (dep rail 2).
       const registry = await import("@openrig/daemon/gateway-human-registry");
-      const { addHumanFragment, parseBindingSpec } = registry as unknown as {
-        addHumanFragment: typeof AddHumanFragment;
-        parseBindingSpec: (spec: string) => { ok: true; binding: Record<string, unknown> } | { ok: false; error: string };
-      };
+      const { addHumanFragment, parseBindingSpec } = registry;
       // Fix-r1 F1 (R2 blocking, A1/R5): the add VERB is the single-human boundary. A second
       // DISTINCT human is refused BEFORE any parse or write — the several-fragment state A1
       // describes as hand-authored must never be produced by the product's own surface.
@@ -181,7 +177,7 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
         process.exitCode = 1;
         return;
       }
-      const bindings: Record<string, unknown>[] = [];
+      const bindings: Array<Extract<ReturnType<typeof parseBindingSpec>, { ok: true }>["binding"]> = [];
       for (const spec of opts.binding) {
         const b = parseBindingSpec(spec);
         if (!b.ok) { console.error(`--binding: ${b.error}`); process.exitCode = 1; return; }

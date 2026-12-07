@@ -348,7 +348,7 @@ left out. --all-peers lists every one (today's compact output).`)
       // the daemon also skips the contextUsage/runtimeContext compute.
       if (!full) params.set("compact", "1");
 
-      const res = await client.get<Record<string, unknown>>(`/api/whoami?${params.toString()}`);
+      const res = await client.get<WhoamiResult & Record<string, unknown>>(`/api/whoami?${params.toString()}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       const hint = res.status === 404 ? await identityRoutingHint(client) : undefined;
 
@@ -392,7 +392,7 @@ left out. --all-peers lists every one (today's compact output).`)
       }
 
       // Human-readable output
-      const data = res.data as unknown as WhoamiResult;
+      const data: WhoamiResult = res.data;
       const id = data.identity;
       // OPR.0.4.6.MH1 FR-4: the own-host name renders here when RENAMED;
       // unnamed (default "localhost") keeps today's output byte-identical.

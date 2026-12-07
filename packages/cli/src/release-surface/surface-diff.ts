@@ -121,7 +121,7 @@ function readBlobs(repoRoot: string, entries: TreeEntry[]): Map<string, string> 
     cwd: repoRoot,
     input,
     maxBuffer: 128 * 1024 * 1024,
-  }) as unknown as Buffer;
+  });
   const result = new Map<string, string>();
   let pos = 0;
   for (const entry of entries) {
