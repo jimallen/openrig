@@ -20,6 +20,8 @@
 // Only node builtins and local runner helpers, so a compiled runner entry stays runnable with no daemon dependencies.
 
 import { StringDecoder } from "node:string_decoder";
+import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
+import { redactSeatCredential } from "../domain/transcript-redaction.js";
 import { sanitizeForPane } from "./runner-pane-sanitizer.js";
 
 export { sanitizeForPane };
@@ -129,13 +131,19 @@ export function rawWriterOf(stream: object): ((text: string) => void) | undefine
   return rawWriters.get(stream);
 }
 
-export function guardPaneStream(stream: PaneStream): (text: string) => void {
+export interface PaneGuardOptions {
+  /** Exact seat-credential value to mask on this guarded stream (defaults to process.env.OPENRIG_SEAT_CREDENTIAL). */
+  exactCredential?: string;
+}
+
+export function guardPaneStream(stream: PaneStream, options?: PaneGuardOptions): (text: string) => void {
   const original = stream.write.bind(stream) as Write;
   const filter = createPaneFilter();
   const decoder = new StringDecoder("utf8");
+  const exactCredential = (options?.exactCredential ?? process.env[SEAT_CREDENTIAL_ENV] ?? "").trim() || undefined;
   stream.write = (chunk: string | Uint8Array, encoding?: BufferEncoding | ((err?: Error | null) => void), cb?: (err?: Error | null) => void): boolean => {
     const text = typeof chunk === "string" ? chunk : decoder.write(Buffer.from(chunk));
-    const safe = filter(text);
+    const safe = redactSeatCredential(filter(text), exactCredential);
     return typeof encoding === "function" ? original(safe, encoding) : original(safe, encoding, cb);
   };
   const raw = (text: string): void => { original(text); };
@@ -147,9 +155,13 @@ const guarded = new WeakSet<object>();
 
 /** Guard this process's stdout and stderr (the pane). Call once, first, in a runner's entry; never in a test process (the
  *  streams are parameters only so a test can hand it fakes). A stream already guarded is left alone. */
-export function installPaneGuard(out: PaneStream = process.stdout, err: PaneStream = process.stderr): void {
+export function installPaneGuard(
+  out: PaneStream = process.stdout,
+  err: PaneStream = process.stderr,
+  options?: PaneGuardOptions,
+): void {
   if (guarded.has(out)) return;
   guarded.add(out);
-  paneGuard.statusWrite = guardPaneStream(out);
-  if (!guarded.has(err)) { guarded.add(err); guardPaneStream(err); }
+  paneGuard.statusWrite = guardPaneStream(out, options);
+  if (!guarded.has(err)) { guarded.add(err); guardPaneStream(err, options); }
 }

@@ -6,6 +6,7 @@
 // https://docs.slack.dev/reference/block-kit/blocks/ (50 blocks)
 import { createHash } from "node:crypto";
 import { MAX_OPTION_LABEL, type HumanQuestion } from "../../human-questions.js";
+import { TRANSCRIPT_STRUCTURED_SECRET_PATTERNS } from "../../transcript-redaction.js";
 import type { QitemId } from "../../qitem-id.js";
 
 export const SLACK_TEXT_CAP = 3900; // Our conservative complete-fallback budget, not Slack’s hard limit.
@@ -159,13 +160,21 @@ function buildQuestionBlocks(questions: readonly HumanQuestion[]): { blocks: unk
   return { blocks, text: lines.join("\n") };
 }
 
-// Secret-looking patterns we refuse to forward (item 7 defense-in-depth).
-const SECRET_PATTERNS: RegExp[] = [
+// Secret-looking patterns we refuse to forward (item 7 defense-in-depth + workspaces-7eyg).
+// Slack-specific shapes (webhook URLs, rotation tokens, short Slack prefixes, 12+ bearer)
+// combine with the shared structured transcript redaction list (orseat1_, OPENRIG_SEAT_CREDENTIAL=,
+// vendor keys, URL passwords, secret-named assignments) from domain/transcript-redaction.ts.
+const SLACK_SPECIFIC_SECRET_PATTERNS: readonly RegExp[] = [
   /xox[baprs]-[A-Za-z0-9-]+/g, // Slack bot/user/app/refresh tokens
   /xapp-[A-Za-z0-9-]+/g, // Slack app-level (Socket Mode) token
   /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+/g, // incoming webhook URL
   /\bBearer\s+[A-Za-z0-9._-]{12,}/gi, // bearer tokens
   /xoxe\.xox[bp]-[A-Za-z0-9-]+/g, // rotation tokens
+];
+
+const SECRET_PATTERNS: readonly RegExp[] = [
+  ...SLACK_SPECIFIC_SECRET_PATTERNS,
+  ...TRANSCRIPT_STRUCTURED_SECRET_PATTERNS,
 ];
 
 export function containsSecret(text: string): boolean {

@@ -29,9 +29,10 @@ function isBidiControl(c: number): boolean {
 }
 
 /** Strip every terminal control from text bound for the pane: escape sequences (7-bit and C1), then every
- *  control except `\n` and `\t`, then the bidi controls. Applied to EVERY string the runner prints. The
- *  runner applies exact-value token redaction AFTER this (L1b), and re-asserts `ESC[?2004h` itself after
- *  each output batch; this function emits no escape at all. */
+ *  control except `\n` and `\t`, then the bidi controls. Applied to EVERY string the runner prints.
+ *  `guardPaneStream` (runner-pane-guard.ts) applies seat-credential masking (`redactSeatCredential`:
+ *  exact `OPENRIG_SEAT_CREDENTIAL` value plus `orseat1_` / `OPENRIG_SEAT_CREDENTIAL=` patterns) on stdout/stderr,
+ *  and the editor re-asserts `ESC[?2004h` itself after each output batch; this function emits no escape at all. */
 export function sanitizeForPane(text: string): string {
   const n = text.length;
   const nextBel = memoizedFinder(text, "\u0007");

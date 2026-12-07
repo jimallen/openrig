@@ -65,6 +65,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import { RigId } from "./rig-id.js";
 import { sessionName as mintSessionName, type SessionName } from "./session-name.js";
+import { redactTranscriptContent } from "./transcript-redaction.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -3555,8 +3556,10 @@ export class SessionTransport {
     }
 
     const lines = opts?.lines ?? 20;
-    const content = await this.tmuxAdapter.capturePaneContent(sessionName, lines);
-    if (content === null) {
+    // workspaces-7eyg: join soft-wrapped terminal rows so an 80-col wrapped credential is whole before
+    // applying the shared transcript redaction policy at the single POST /api/transport/capture chokepoint.
+    const rawContent = await this.tmuxAdapter.capturePaneContent(sessionName, lines, { joinWrappedLines: true });
+    if (rawContent === null) {
       return {
         ok: false,
         sessionName,
@@ -3565,6 +3568,7 @@ export class SessionTransport {
       };
     }
 
+    const content = redactTranscriptContent(rawContent);
     return { ok: true, sessionName, content, lines };
   }
 

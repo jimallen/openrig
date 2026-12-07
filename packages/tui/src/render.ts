@@ -1956,6 +1956,17 @@ export function renderScreen(state: ViewState, snap: FleetSnapshot, options: Ren
   return screen;
 }
 
+/** Strip terminal controls and mask URL credentials, Bearer tokens, and seat credentials (workspaces-7eyg) in TUI diagnostic/startup lines. */
+function redactTuiDiagnosticText(text: string): string {
+  return replaceControlCharsWithSpace(stripAnsiCsi(text))
+    .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]")
+    .replace(/orseat1_[A-Za-z0-9_-]{43}/g, "[redacted]")
+    .replace(/(?<=(?<![A-Za-z0-9_])OPENRIG_SEAT_CREDENTIAL["']?\s*[=:]\s*")(?![$<{%]|\[(?:REDACTED|redacted|redacted-secret)\])[^"\n]+(?=")/g, "[redacted]")
+    .replace(/(?<=(?<![A-Za-z0-9_])OPENRIG_SEAT_CREDENTIAL["']?\s*[=:]\s*')(?![$<{%]|\[(?:REDACTED|redacted|redacted-secret)\])[^'\n]+(?=')/g, "[redacted]")
+    .replace(/(?<=(?<![A-Za-z0-9_])OPENRIG_SEAT_CREDENTIAL["']?\s*[=:]\s*["']?)(?![$<{%]|\[(?:REDACTED|redacted|redacted-secret)\])[^\s"',;}]+/g, "[redacted]");
+}
+
 function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOptions = {}, inputLine = ""): Screen {
   const { cols = 120, rows = 32, nowMs = 0 } = options;
   const noticeDetail = state.notice?.includes("\n") ? state.notice : null;
@@ -1966,8 +1977,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   if (options.startup?.open) {
     const startup = options.startup;
     const content = wrapContentLines(startupLines(startup, state.timeZone).map((line) => ({ ...line,
-      text: replaceControlCharsWithSpace(stripAnsiCsi(line.text))
-        .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]"),
+      text: redactTuiDiagnosticText(line.text),
     })), Math.max(1, cols - explW - 2));
     const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${startup.local?.selected ?? startup.selected}`);
     const scroll = startup.local && !startup.local.result.entries ? startup.local.scroll : startup.expanded ? startup.scroll : Math.max(0, selected - Math.max(1, rows - 12));
@@ -1993,9 +2003,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     });
   }
   if (options.unavailable) {
-    const detail = replaceControlCharsWithSpace(stripAnsiCsi(options.unavailable))
-      .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@")
-      .replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]");
+    const detail = redactTuiDiagnosticText(options.unavailable);
     const summary = /NODE_MODULE_VERSION|ERR_DLOPEN_FAILED|better-sqlite3/i.test(detail)
       ? "The installed native module cannot load in this runtime. Repair the installation prerequisite, then retry."
       : "Startup state could not be read. Retry after resolving the reported prerequisite.";

@@ -11,26 +11,35 @@
 // (md5 sums, ids) and `sk-` keys under 16 characters. Every pattern carries the
 // `g` flag and nothing else, so a caller may rebuild it from `source` alone.
 
-/** Secret names in UPPER_SNAKE: an env-var assignment (DB_PASSWORD=, MY_API_KEY=, SESSION_TOKEN=). */
-const UPPER_SECRET_NAME = String.raw`(?:(?:[A-Z0-9]+_)*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY|SECRET_KEY))`;
+/** Secret names in UPPER_SNAKE: an env-var assignment (DB_PASSWORD=, MY_API_KEY=, SESSION_TOKEN=, OPENRIG_SEAT_CREDENTIAL=). */
+const UPPER_SECRET_NAME = String.raw`(?:(?:[A-Z0-9]+_)*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY|SECRET_KEY)|OPENRIG_SEAT_CREDENTIAL)`;
 /** The other secret names: a lower snake/kebab compound (client_secret, db-password), camelCase (accessToken), or bare password. */
 const OTHER_SECRET_NAME = String.raw`(?:[a-z0-9]+(?:[_-][a-z0-9]+)*[_-](?:password|passwd|secret|token|api_?key|access_?key|private_?key)|[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*(?:Password|Passwd|Secret|Token|ApiKey|AccessKey|PrivateKey)|password|passwd)`;
 
 /** The value of a `name` assignment, `minLength` characters or more and not a reference ($VAR, ${VAR}, <placeholder>,
- *  %VAR%), as three rules in order: a "double-quoted" and a 'single-quoted' value whole, up to the closing quote, spaces
- *  and all; then an unquoted value up to whitespace or punctuation. The name and the quotes are kept. */
+ *  %VAR%, or an already-redacted marker), as three rules in order: a "double-quoted" and a 'single-quoted' value whole,
+ *  up to the closing quote, spaces and all; then an unquoted value up to whitespace or punctuation. The name and the quotes are kept. */
 function assignmentRules(name: string, minLength: number): RegExp[] {
   const at = String.raw`(?<=(?<![A-Za-z0-9_])${name}["']?\s*[=:]\s*`;
+  const notRef = String.raw`(?![$<{%]|\[(?:REDACTED|redacted-secret)\])`;
   return [
-    new RegExp(String.raw`${at}")(?![$<{%])[^"\n]{${minLength},}(?=")`, "g"),
-    new RegExp(String.raw`${at}')(?![$<{%])[^'\n]{${minLength},}(?=')`, "g"),
-    new RegExp(String.raw`${at}["']?)(?![$<{%])[^\s"',;}]{${minLength},}`, "g"),
+    new RegExp(String.raw`${at}")${notRef}[^"\n]{${minLength},}(?=")`, "g"),
+    new RegExp(String.raw`${at}')${notRef}[^'\n]{${minLength},}(?=')`, "g"),
+    new RegExp(String.raw`${at}["']?)${notRef}[^\s"',;}]{${minLength},}`, "g"),
   ];
 }
 
-/** The transcript secret-pattern list. Identical to packages/cli/src/restore-packet/redaction.ts SECRET_PATTERNS. */
-export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
-  /orseat1_[A-Za-z0-9_-]{43}/g,
+const SEAT_CREDENTIAL_TOKEN_PATTERN = /orseat1_[A-Za-z0-9_-]{43}/g;
+
+/** Seat-credential-specific patterns (intact orseat1_<43> token + OPENRIG_SEAT_CREDENTIAL= assignments, including truncated values). */
+export const SEAT_CREDENTIAL_PATTERNS: readonly RegExp[] = [
+  SEAT_CREDENTIAL_TOKEN_PATTERN,
+  ...assignmentRules("OPENRIG_SEAT_CREDENTIAL", 1),
+];
+
+/** Structured secret shapes and secret-named assignments from the shared transcript policy (without the generic 40+ base64 catch-all). */
+export const TRANSCRIPT_STRUCTURED_SECRET_PATTERNS: readonly RegExp[] = [
+  SEAT_CREDENTIAL_TOKEN_PATTERN,
   // v0 (Velocity prior art).
   /\bsk-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
@@ -49,7 +58,7 @@ export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
   // The password in scheme://user:password@host; the user and host are kept.
   /(?<=\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+(?=@)/g,
   // The value of a secret-named assignment (NAME=value, name: value, "name": "value"); the name is kept.
-  // Names: an UPPER_SNAKE name ending in a secret word; a lower snake/kebab compound ending in one
+  // Names: an UPPER_SNAKE name ending in a secret word (plus OPENRIG_SEAT_CREDENTIAL); a lower snake/kebab compound ending in one
   // (client_secret, db-password); a camelCase one (accessToken, apiKey); or bare password/passwd.
   // Bare "key", "token" or "secret" in lower case is prose or code ("the key: ...", "{ key: value }"),
   // and SORT_KEY / primary_key are not secret names, so none of those match. The value must not be a reference
@@ -61,6 +70,11 @@ export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
   // decision A, 2026-11-17). The other names keep an 8-character floor, so prose and code ("password: none") stay.
   ...assignmentRules(UPPER_SECRET_NAME, 1),
   ...assignmentRules(OTHER_SECRET_NAME, 8),
+];
+
+/** The transcript secret-pattern list. Identical to packages/cli/src/restore-packet/redaction.ts SECRET_PATTERNS. */
+export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
+  ...TRANSCRIPT_STRUCTURED_SECRET_PATTERNS,
   // v0: any unbroken base64-shaped run of 40+ (last: the generic catch-all), EXCEPT a pure-hex run of
   // exactly 40 or 64 characters (a git sha, a sha256), which stays visible. Jim, 2026-11-16 (o9o.49):
   // "Keep shas, exempt hex 40/64". A 41-hex run, or any 40+ run with a non-hex character, is still redacted.
@@ -70,13 +84,26 @@ export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
+ * Mask seat credentials in runner pane output (workspaces-7eyg): replaces any exact supplied
+ * credential value, any intact `orseat1_<43>` token, and any `OPENRIG_SEAT_CREDENTIAL=` assignment
+ * (including truncated values) with `[REDACTED]`. Pure function; no side effects.
+ */
+export function redactSeatCredential(text: string, exactCredential?: string): string {
+  let out = exactCredential ? text.split(exactCredential).join("[REDACTED]") : text;
+  for (const pattern of SEAT_CREDENTIAL_PATTERNS) {
+    out = out.replace(pattern, "[REDACTED]");
+  }
+  return out;
+}
+
+/**
  * Apply the transcript redaction policy to transcript content. Returns
  * the input with each match of the secret patterns replaced by the
  * literal string `[REDACTED]`. Pure function; no side effects.
  *
- * Used by GET /api/transcripts/:session/full to redact the wire payload
- * BEFORE serialization, so credential patterns never reach the response
- * body even when a transcript file contains them.
+ * Used by GET /api/transcripts/:session/full, SessionTransport.capture(),
+ * and transcript-rotation.ts to redact content BEFORE storage or wire
+ * serialization.
  */
 export function redactTranscriptContent(text: string): string {
   let out = text;

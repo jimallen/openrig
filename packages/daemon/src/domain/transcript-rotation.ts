@@ -16,6 +16,7 @@ import * as path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
+import { redactTranscriptContent } from "./transcript-redaction.js";
 import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
 
 /**
@@ -373,12 +374,14 @@ export function startTranscriptRotation(
         // (and no prevContent, so the guard below cannot suppress a real write).
       }
 
+      // workspaces-7eyg: redact secrets (including seat credentials) before writing bytes to disk,
+      // keeping TranscriptStore read-time redaction as defense-in-depth for pre-existing files.
       // Unchanged-content guard: if the transcript file already holds exactly
       // these bytes, skip the temp-write + rename. The 2s-cadence tick otherwise
       // rewrote every transcript file unconditionally, which macOS amplifies
       // through fseventsd into a host CPU/RSS storm across hundreds of seats.
       // `prevContent` is the SAME read used for boundary extraction — no extra I/O.
-      const payload = header + content;
+      const payload = header + redactTranscriptContent(content);
       if (prevContent !== null && prevContent === payload) {
         // The file already holds exactly these bytes (persisted + current), so
         // this IS a completed healthy tick — record liveness, skip the rewrite.

@@ -25,20 +25,21 @@
 // The validator does NOT scan content for residual credential patterns
 // (per § 4 + § 8: enforcement is generator-side at write time).
 
-/** Secret names in UPPER_SNAKE: an env-var assignment (DB_PASSWORD=, MY_API_KEY=, SESSION_TOKEN=). */
-const UPPER_SECRET_NAME = String.raw`(?:(?:[A-Z0-9]+_)*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY|SECRET_KEY))`;
+/** Secret names in UPPER_SNAKE: an env-var assignment (DB_PASSWORD=, MY_API_KEY=, SESSION_TOKEN=, OPENRIG_SEAT_CREDENTIAL=). */
+const UPPER_SECRET_NAME = String.raw`(?:(?:[A-Z0-9]+_)*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|ACCESS_KEY|PRIVATE_KEY|SECRET_KEY)|OPENRIG_SEAT_CREDENTIAL)`;
 /** The other secret names: a lower snake/kebab compound (client_secret, db-password), camelCase (accessToken), or bare password. */
 const OTHER_SECRET_NAME = String.raw`(?:[a-z0-9]+(?:[_-][a-z0-9]+)*[_-](?:password|passwd|secret|token|api_?key|access_?key|private_?key)|[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*(?:Password|Passwd|Secret|Token|ApiKey|AccessKey|PrivateKey)|password|passwd)`;
 
 /** The value of a `name` assignment, `minLength` characters or more and not a reference ($VAR, ${VAR}, <placeholder>,
- *  %VAR%), as three rules in order: a "double-quoted" and a 'single-quoted' value whole, up to the closing quote, spaces
- *  and all; then an unquoted value up to whitespace or punctuation. The name and the quotes are kept. */
+ *  %VAR%, or an already-redacted marker), as three rules in order: a "double-quoted" and a 'single-quoted' value whole,
+ *  up to the closing quote, spaces and all; then an unquoted value up to whitespace or punctuation. The name and the quotes are kept. */
 function assignmentRules(name: string, minLength: number): RegExp[] {
   const at = String.raw`(?<=(?<![A-Za-z0-9_])${name}["']?\s*[=:]\s*`;
+  const notRef = String.raw`(?![$<{%]|\[(?:REDACTED|redacted-secret)\])`;
   return [
-    new RegExp(String.raw`${at}")(?![$<{%])[^"\n]{${minLength},}(?=")`, "g"),
-    new RegExp(String.raw`${at}')(?![$<{%])[^'\n]{${minLength},}(?=')`, "g"),
-    new RegExp(String.raw`${at}["']?)(?![$<{%])[^\s"',;}]{${minLength},}`, "g"),
+    new RegExp(String.raw`${at}")${notRef}[^"\n]{${minLength},}(?=")`, "g"),
+    new RegExp(String.raw`${at}')${notRef}[^'\n]{${minLength},}(?=')`, "g"),
+    new RegExp(String.raw`${at}["']?)${notRef}[^\s"',;}]{${minLength},}`, "g"),
   ];
 }
 
