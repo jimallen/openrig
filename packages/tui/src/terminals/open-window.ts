@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { TerminalOpenResult } from "../daemon-client.js";
+import { DaemonRefusalError, refusalDocumentOf } from "../refusal.js";
 import { count } from "../words.js";
 
 export function terminalWindowNotice(view: string, result: TerminalOpenResult): string {
@@ -29,10 +30,13 @@ export async function openTerminalInWindow(view: string, endpoint: string, cliEn
     executionError = failure.message;
     stdout = failure.stdout;
   }
-  let result: TerminalOpenResult;
-  try { result = JSON.parse(stdout) as TerminalOpenResult; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(stdout); }
   catch { throw new Error("The terminal command returned no readable result. Inspect any new terminal before retrying."); }
-  if (!result || typeof result !== "object") throw new Error("The terminal command returned no view result. Inspect any new terminal before retrying.");
+  const refusal = refusalDocumentOf(parsed, { method: "CLI", route: "rig terminal open" });
+  if (refusal) throw new DaemonRefusalError(refusal);
+  if (!parsed || typeof parsed !== "object") throw new Error("The terminal command returned no view result. Inspect any new terminal before retrying.");
+  const result = parsed as TerminalOpenResult;
   if (!Array.isArray(result.opened) || !Array.isArray(result.absent) || !Array.isArray(result.degraded)) {
     throw new Error(result.error ?? "The terminal command returned no view result. Inspect any new terminal before retrying.");
   }

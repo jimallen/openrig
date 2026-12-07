@@ -3,7 +3,7 @@
 // turning a failed discovery into permission to restore or mint an identity.
 import type { DaemonState, DaemonUnverifiedEvidence } from "./contract.js";
 import { buildCrashCartModel, type CrashCartDiscoveryInput, type CrashCartModel } from "./crash-cart-model.js";
-import type { DaemonRefusal } from "../refusal.js";
+import { formatRefusalMessage, refusalDocumentOf, type DaemonRefusal } from "../refusal.js";
 import type { RestoreLifecycleVM } from "./restore-lifecycle.js";
 
 /** The `rig crash-cart --json` payload (mirrors the daemon verb's emit — the documented JSON contract). */
@@ -34,8 +34,34 @@ export interface CrashCartRenderOpts {
   confirm?: string;
 }
 
+function guidanceStatusOf(value: unknown): number | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("evidence" in value)) return undefined;
+  const evidence = value.evidence;
+  if (evidence === null || typeof evidence !== "object" || Array.isArray(evidence) || !("guidance" in evidence)) return undefined;
+  const guidance = evidence.guidance;
+  if (guidance === null || typeof guidance !== "object" || Array.isArray(guidance) || !("status" in guidance)) return undefined;
+  return typeof guidance.status === "number" ? guidance.status : undefined;
+}
+
+function errorDetailOf(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("error" in value)) return undefined;
+  const err = value.error;
+  if (typeof err === "string") return err;
+  if (err !== null && typeof err === "object" && !Array.isArray(err) && "message" in err && typeof err.message === "string") {
+    return err.message;
+  }
+  return undefined;
+}
+
+function isCrashCartEmit(value: unknown): value is CrashCartEmit {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("state" in value)) return false;
+  return value.state === "up" || value.state === "down" || value.state === "unverified";
+}
+
 /** A refusal is an unavailable read, never an empty instance. */
 export function crashCartRenderOpts(emit: CrashCartEmit): CrashCartRenderOpts {
+  const topRefusal = refusalDocumentOf(emit, { method: "GET", route: "/healthz", status: emit.evidence?.guidance?.status });
+  if (topRefusal) return { refusal: topRefusal };
   if (emit.evidence?.guidance) {
     const { status, error, whatToDo } = emit.evidence.guidance;
     return { refusal: { method: "GET", route: "/healthz", status, error, whatToDo } };
@@ -56,21 +82,14 @@ export function crashCartRenderOpts(emit: CrashCartEmit): CrashCartRenderOpts {
 export async function probeCrashCart(runVerb: () => Promise<string>): Promise<CrashCartRenderOpts> {
   try {
     const parsed: unknown = JSON.parse(await runVerb());
-    const record = typeof parsed === "object" && parsed !== null ? parsed : null;
-    const state = record && "state" in record && typeof record.state === "string" ? record.state : null;
-    if (!record || !state || !["up", "down", "unverified"].includes(state)) {
-      const errVal = record && "error" in record ? record.error : undefined;
-      const detail = typeof errVal === "string"
-        ? errVal
-        : typeof errVal === "object" && errVal !== null && "message" in errVal && typeof errVal.message === "string"
-          ? errVal.message
-          : undefined;
-      return { unavailable: detail ?? "Crash-cart did not return a daemon verdict." };
+    const topRefusal = refusalDocumentOf(parsed, { method: "GET", route: "/healthz", status: guidanceStatusOf(parsed) });
+    if (topRefusal) return { refusal: topRefusal };
+    if (!isCrashCartEmit(parsed)) {
+      return { unavailable: errorDetailOf(parsed) ?? "Crash-cart did not return a daemon verdict." };
     }
-    const emit = record as CrashCartEmit;
-    if (emit.state === "down" && !emit.discovery && !emit.refusal) return { unavailable: "Daemon is down; its saved state could not be read." };
-    if (emit.state === "unverified" && !emit.evidence) return { unavailable: "Daemon state could not be verified; probe evidence is unavailable." };
-    return crashCartRenderOpts(emit);
+    if (parsed.state === "down" && !parsed.discovery && !parsed.refusal) return { unavailable: "Daemon is down; its saved state could not be read." };
+    if (parsed.state === "unverified" && !parsed.evidence) return { unavailable: "Daemon state could not be verified; probe evidence is unavailable." };
+    return crashCartRenderOpts(parsed);
   } catch (error) {
     return { unavailable: `Startup prerequisite unavailable: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -79,6 +98,5 @@ export async function probeCrashCart(runVerb: () => Promise<string>): Promise<Cr
 /** A person-triggered probe stops recovery in place. */
 export function crashCartActionOpts(opts: CrashCartRenderOpts): CrashCartRenderOpts {
   if (!opts.refusal) return opts;
-  const { error, whatToDo } = opts.refusal;
-  return { unavailable: [error, ...(whatToDo ? [`what to do: ${whatToDo}`] : [])].join("\n"), unavailableExpanded: true, recoveryRefused: true };
+  return { unavailable: formatRefusalMessage(opts.refusal), unavailableExpanded: true, recoveryRefused: true };
 }

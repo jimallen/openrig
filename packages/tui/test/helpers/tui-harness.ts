@@ -32,6 +32,7 @@ import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js
 import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../../daemon/test/helpers/wait-timeout.js";
 import { checkDaemonAnswers, startDaemonAnswerServer, type DaemonAnswer, type DaemonAnswerServer } from "./daemon-answers.js";
+import { formatRefusalMessage, parseJsonRefusalDocument, type DaemonRefusal } from "../../src/refusal.js";
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
 export const RIG_BIN = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
@@ -563,8 +564,14 @@ function stageFixture(name: string, dest: string): string {
  * and every other stage is "ok". In both shapes that stage must be blocked with code attention_required (a skipped import_rig is a
  * failed start), and no other stage may carry nodes or attentionNodes (verify-sec, e8r5 review; CoS ruling).
  */
+/** workspaces-ob79.3: extract a guided refusal document from `rig up --json` stdout, including 2xx guided refusals. */
+export function rigUpRefusal(stdout: string): DaemonRefusal | null {
+  return parseJsonRefusalDocument(stdout, { method: "POST", route: "/api/rigs/up" });
+}
+
 export function onlyStagedBlocked(stdout: string, members: readonly string[], roster: readonly string[]): boolean {
   if (members.length === 0) return false;
+  if (rigUpRefusal(stdout) !== null) return false;
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { return false; }
   if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
@@ -609,7 +616,27 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
 /** workspaces-q6h1: whether startTuiHarness reads a `rig up` answer as started: a clean exit, or exactly what the staged scripts
  *  ask for (onlyStagedBlocked), judged against the whole roster of the spec it staged, never only the scripted members. */
 export function upAsStaged(up: Pick<RigResult, "code" | "stdout">, members: readonly string[], stagedSpec: string): boolean {
+  if (rigUpRefusal(up.stdout) !== null) return false;
   return up.code === 0 || onlyStagedBlocked(up.stdout, members, topologyRoster(stagedSpec));
+}
+
+export type RigUpOutcome =
+  | { kind: "started" }
+  | { kind: "refused"; refusal: DaemonRefusal }
+  | { kind: "poll" }
+  | { kind: "failed" };
+
+/** workspaces-ob79.3: classify a `rig up --json` result; a guided refusal document is never started and never polls. */
+export function evaluateRigUpOutcome(
+  up: Pick<RigResult, "code" | "stdout" | "stderr">,
+  members: readonly string[],
+  stagedSpec: string,
+): RigUpOutcome {
+  const refusal = rigUpRefusal(up.stdout);
+  if (refusal !== null) return { kind: "refused", refusal };
+  if (upAsStaged(up, members, stagedSpec)) return { kind: "started" };
+  if (UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) return { kind: "poll" };
+  return { kind: "failed" };
 }
 
 /** workspaces-q6h1: every seat of a topology spec, as `<pod>.<member>` (the ids rig up reports), in spec order. */
@@ -680,6 +707,8 @@ async function launchesSettled(
 ): Promise<{ ok: boolean; last: string }> {
   for (;;) {
     const ps = await runRig(["ps", "--nodes", "--rig", rigName, "--json", "--fields", "logicalId,startupStatus"], env, RIG_BIN, 30_000, cwd);
+    const psRefusal = parseJsonRefusalDocument(ps.stdout, { method: "GET", route: "/api/ps" });
+    if (psRefusal !== null) return { ok: false, last: `refused: ${formatRefusalMessage(psRefusal)}` };
     const last = ps.stdout.slice(0, 2000);
     let parsed: unknown;
     try { parsed = ps.code === 0 ? JSON.parse(ps.stdout) : null; } catch { parsed = null; }
@@ -859,10 +888,14 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
       const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, RIG_UP_MS * MAX_LOAD_SCALE, seats);
       const bound = waitBound(RIG_UP_MS);   // the daemon-poll phase and the message below read the load as it is NOW
       const members = staged.map(([member]) => member);
-      let started = upAsStaged(up, members, stagedSpec);
+      const outcome = evaluateRigUpOutcome(up, members, stagedSpec);
+      if (outcome.kind === "refused") {
+        throw new Error(`tui harness: rig up ${topology} refused (exit ${up.code}): ${formatRefusalMessage(outcome.refusal)}`);
+      }
+      let started = outcome.kind === "started";
       rigUpJudgedBy = "cli";
       let settledLast = "";
-      if (!started && UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) {
+      if (outcome.kind === "poll") {
         const spec: unknown = parseYaml(readFileSync(stagedSpec, "utf8"));
         const pods: unknown = isRecord(spec) ? spec.pods : undefined;
         const expected = Array.isArray(pods) ? pods.reduce((sum: number, pod: unknown) => sum + (isRecord(pod) && Array.isArray(pod.members) ? pod.members.length : 0), 0) : 0;
@@ -880,6 +913,8 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
     if (rawOpts.sliceQitem === true) {
       assertPrivateDaemonEnv(daemon.readEnv, daemon.baseUrl, scaffold.root);
       const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", HARNESS_QITEM_SUMMARY, "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
+      const createdRefusal = parseJsonRefusalDocument(created.stdout, { method: "POST", route: "/api/queue" });
+      if (createdRefusal !== null) throw new Error(`tui harness: rig queue create refused (exit ${created.code}): ${formatRefusalMessage(createdRefusal)}`);
       if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
     }
     if (rawOpts.claimSliceQitem === true) claimHarnessSliceQitem(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
