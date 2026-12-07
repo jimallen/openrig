@@ -48,8 +48,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
 const TEST_DIR = HERE;
 const NODE_LAUNCHER_FILE = path.join(SRC_DIR, "domain/node-launcher.ts");
+const SQLITE_NODE_LAUNCHER_STORAGE_FILE = path.join(SRC_DIR, "adapters/sqlite-node-launcher-storage.ts");
 
 const FORBIDDEN_U12D_IDENTIFIERS = new Set([
+  "sharesConnectionWith",
   "isConnectionSharedBy",
   "runTransaction",
   "runInTransaction",
@@ -168,9 +170,11 @@ function readRowField(row: unknown, field: string): unknown {
 }
 
 describe("workspaces-pocg.9.57 (S14, U12d Slice 3): AST/source census", () => {
-  it("domain/node-launcher.ts holds ZERO isConnectionSharedBy, runTransaction, runInTransaction, or persistWithinTransaction identifiers", () => {
-    const src = fs.readFileSync(NODE_LAUNCHER_FILE, "utf8");
-    expect(scanIdentifiers("domain/node-launcher.ts", src, FORBIDDEN_U12D_IDENTIFIERS)).toEqual([]);
+  it("domain/node-launcher.ts and adapters/sqlite-node-launcher-storage.ts hold ZERO sharesConnectionWith, isConnectionSharedBy, runTransaction, runInTransaction, or persistWithinTransaction identifiers", () => {
+    const domainSrc = fs.readFileSync(NODE_LAUNCHER_FILE, "utf8");
+    const storageSrc = fs.readFileSync(SQLITE_NODE_LAUNCHER_STORAGE_FILE, "utf8");
+    expect(scanIdentifiers("domain/node-launcher.ts", domainSrc, FORBIDDEN_U12D_IDENTIFIERS)).toEqual([]);
+    expect(scanIdentifiers("adapters/sqlite-node-launcher-storage.ts", storageSrc, FORBIDDEN_U12D_IDENTIFIERS)).toEqual([]);
   });
 
   it("no src/ file outside adapters/sqlite-lifecycle-a-composition.ts constructs new NodeLauncher directly", () => {
@@ -195,8 +199,13 @@ describe("workspaces-pocg.9.57 (S14, U12d Slice 3): AST/source census", () => {
 
   it("positive controls: scanners catch synthetic regressions", () => {
     expect(
-      scanIdentifiers("domain/node-launcher.ts", "this.storage.runInTransaction(() => this.eventBus.persistWithinTransaction(e));", FORBIDDEN_U12D_IDENTIFIERS),
+      scanIdentifiers(
+        "domain/node-launcher.ts",
+        "this.storage.sharesConnectionWith(db); this.storage.runInTransaction(() => this.eventBus.persistWithinTransaction(e));",
+        FORBIDDEN_U12D_IDENTIFIERS,
+      ),
     ).toEqual([
+      "domain/node-launcher.ts:1:sharesConnectionWith",
       "domain/node-launcher.ts:1:runInTransaction",
       "domain/node-launcher.ts:1:persistWithinTransaction",
     ]);
@@ -244,7 +253,6 @@ describe("workspaces-pocg.9.57 (S14): NodeLauncher.launchNode over in-memory Nod
     const applyHeldSpy = vi.spyOn(launchGenerations, "applyHeld");
 
     const storage: NodeLauncherStorage = {
-      sharesConnectionWith: () => true,
       commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
         callOrder.push(`commit:${input.sessionName}`);
         commits.push(input);
@@ -555,5 +563,18 @@ describe("workspaces-pocg.9.57 (S14): composeNodeLauncher 5-guard refusal order"
       ...a,
       seatWriter: b.seatWriter,
     })).toThrow("NodeLauncher: seatWriter must share the same db handle");
+  });
+
+  it("workspaces-pocg.9.58: ComposedNodeLauncher attaches sharesConnectionWith at the composition edge, never on NodeLauncher.prototype", () => {
+    const db = createLaunchDb();
+    const foreign = createLaunchDb();
+    const a = bundle(db);
+    const composed = composeNodeLauncher(a.composedRigRepo, a);
+
+    expect(composed).toBeInstanceOf(NodeLauncher);
+    expect("sharesConnectionWith" in NodeLauncher.prototype).toBe(false);
+    expect(composed.sharesConnectionWith(db)).toBe(true);
+    expect(composed.sharesConnectionWith(foreign)).toBe(false);
+    expect(composed.sharesConnectionWith(null)).toBe(false);
   });
 });

@@ -7,7 +7,7 @@ import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.
 import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
-import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeNodeLauncher, composeStartupOrchestrator, type ComposedNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
@@ -86,7 +86,6 @@ import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { assertOutboxPortsShare } from "../src/domain/outbox-ports.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
@@ -380,18 +379,18 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteRigMaterializationStore(db, on(other).composedRigRepo) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), composedRigRepo: on(other).composedRigRepo })) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), composedRigRepo: on(other).composedRigRepo })) },
   ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
     site: "adapters/sqlite-running-name-composition.ts", text: `RigInstantiator: ${member} must share the same db handle`,
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), [member]: on(other)[member] })),
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), [member]: on(other)[member] })),
   })),
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: nodeLauncher must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }), preflight: preflightOn(db) })) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }), preflight: preflightOn(db) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(other) })) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(other) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
@@ -400,15 +399,15 @@ const ROWS: Row[] = [
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), composedRigRepo: on(other).composedRigRepo }))) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), composedRigRepo: on(other).composedRigRepo }))) },
   ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
     site: "adapters/sqlite-running-name-composition.ts", text: `PodRigInstantiator: ${member} must share the same db handle`,
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))),
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))),
   })),
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: nodeLauncher must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "adapters/sqlite-reconciler-records.ts", text: "Reconciler: sessionRecords must share the same db handle",
@@ -563,11 +562,11 @@ const ROWS: Row[] = [
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), inventory: on(other).inventory }))) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), inventory: on(other).inventory }))) },
 
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: podRepo must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), podRepo: on(other).podRepo }))) },
+      ...on(db), nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), podRepo: on(other).podRepo }))) },
 
   // ---- workflow ----
   // workspaces-fs3h: the projector's own three checks, where it is composed over a connection (they were its constructor's before pocg.9.52).
@@ -1374,7 +1373,7 @@ describe("rig spec instantiator composition", () => {
     const db = database();
     const deps = on(db);
     const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
-    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }))).not.toThrow();
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }))).not.toThrow();
   });
 });
 
@@ -1387,7 +1386,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     expect(() => composeSessionReconciler(deps.composedRigRepo, partial<Parameters<typeof composeSessionReconciler>[1]>({ ...deps, eventBus: on(foreign).eventBus }))).toThrow("SessionReconciler: eventBus must share the same db handle");
     expect(() => new SqliteRigMaterializationStore(db, deps.composedRigRepo)).not.toThrow();
     expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     })))).not.toThrow();
   });
 
@@ -1434,7 +1433,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     const foreign = on(other);
     const preflight = composeRigSpecPreflight(base.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
     expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...base, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight,
+      ...base, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight,
       composedRigRepo: foreign.composedRigRepo, sessionRegistry: foreign.sessionRegistry,
     }))).toThrow("RigInstantiator: rigRepo must share the same db handle");
   });
@@ -1446,7 +1445,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     const foreign = on(other);
     const podBase = {
       ...base,
-      nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     };
     expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
       ...podBase, projectionManifest: new SqliteProjectionManifest(other), composedRigRepo: foreign.composedRigRepo,
@@ -1474,10 +1473,10 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     const store = new SqliteRigMaterializationStore(db, deps.composedRigRepo);
     expect(Reflect.get(Reflect.get(store, "rigs"), marker)).toBe(true);
     const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
-    const rigInst = composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }));
+    const rigInst = composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }));
     expect(Reflect.get(Reflect.get(rigInst, "rigRepo"), marker)).toBe(true);
     expect(Reflect.get(Reflect.get(Reflect.get(rigInst, "materialization"), "rigs"), marker)).toBe(true);
-    const podInst = podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }) })));
+    const podInst = podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...deps, nodeLauncher: partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }) })));
     expect(Reflect.get(Reflect.get(Reflect.get(podInst, "deps"), "rigRepo"), marker)).toBe(true);
     expect(Reflect.get(Reflect.get(Reflect.get(Reflect.get(podInst, "deps"), "materialization"), "rigs"), marker)).toBe(true);
   });

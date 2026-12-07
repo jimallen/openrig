@@ -1,5 +1,5 @@
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
-import { composeStartupOrchestrator } from "./sqlite-lifecycle-a-composition.js";
+import { composeStartupOrchestrator, type ComposedNodeLauncher } from "./sqlite-lifecycle-a-composition.js";
 import nodeFs from "node:fs";
 import type Database from "better-sqlite3";
 import { guardedReadOpsFrom } from "../domain/credential-file.js";
@@ -16,9 +16,10 @@ import { SqliteSeatStartupRecords } from "./sqlite-seat-startup-records.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 
 type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles";
-export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo"> {
+export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo" | "nodeLauncher"> {
   db: Database.Database;
   composedRigRepo: ComposedRigRepository;
+  nodeLauncher: ComposedNodeLauncher;
   seatHistory: SeatHistory;
   seatInventoryFacts: import("../domain/seat/seat-inventory-facts.js").SeatInventoryFacts;
   personaLaunchWriter?: import("../domain/persona-release-drift.js").PersonaLaunchWriter;

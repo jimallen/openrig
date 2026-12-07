@@ -56,8 +56,6 @@ export interface NodeLaunchCommitResult {
 }
 
 export interface NodeLauncherStorage {
-  /** TRANSITIONAL (workspaces-pocg.9.58): asked by RestoreOrchestrator, RigInstantiator, and PodRigInstantiator composers. */
-  sharesConnectionWith(handle: unknown): boolean;
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult;
   readLaunchedSession(rigId: RigId, nodeId: NodeId, sessionId: string): {
     readonly session: Session | undefined;
@@ -180,10 +178,6 @@ export class NodeLauncher {
     this.codexSeatHomeFs = deps.codexSeatHomeFs;
     this.cwdFs = deps.cwdFs;
     this.projectRigFiles = deps.projectRigFiles;
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.storage.sharesConnectionWith(handle);
   }
 
   /**

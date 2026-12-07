@@ -127,7 +127,7 @@ describe("PodRigInstantiator", () => {
     topologyRootResolver?: () => string,
     onboardingEnabledResolver?: () => boolean,
     continuityPolicyMaterializer?: Pick<ContinuityPolicyMaterializer, "arm">,
-    extraDeps?: Partial<Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "seatEffortReads" | "runningNameFacts">>,
+    extraDeps?: Partial<Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "seatEffortReads" | "runningNameFacts" | "nodeLauncher">>,
   ) {
     const db = createFullTestDb();
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;

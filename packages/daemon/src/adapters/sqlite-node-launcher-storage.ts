@@ -31,10 +31,6 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
     private readonly deps: SqliteNodeLauncherStorageDeps,
   ) {}
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
     return this.db.transaction(() => {
       const session = this.deps.sessionRecords.registerSession(input.nodeId, input.sessionName, {

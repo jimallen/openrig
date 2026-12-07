@@ -42,8 +42,13 @@ export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainD
   sessionTransport?: SessionTransport;
 }
 
+/** Connection identity belongs to the composition edge, not the domain service (workspaces-pocg.9.58). */
+export type ComposedNodeLauncher = NodeLauncher & {
+  sharesConnectionWith(handle: unknown): boolean;
+};
+
 /** Bind a launcher to the repository used by its SQLite transaction, enforcing all 5 same-connection guards in refusal order. */
-export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): NodeLauncher {
+export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): ComposedNodeLauncher {
   const { db, sessionRegistry, sessionRecords, seatWriter, personaLaunchWriter, codexSeatHomeFs, cwdFs, projectRigFiles, ...domainDeps } = deps;
   if (personaLaunchWriter && !personaLaunchWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("NodeLauncher: rigRepo must share the same db handle");
@@ -56,7 +61,14 @@ export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLaunch
     seatWriter,
     personaLaunchWriter,
   });
-  return new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage, codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead });
+  return Object.assign(
+    new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage, codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead }),
+    {
+      sharesConnectionWith(handle: unknown): boolean {
+        return handle === db;
+      },
+    },
+  );
 }
 
 /** Bind a startup to the repository used by its SQLite transaction. */

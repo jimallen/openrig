@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import type { ComposedNodeLauncher } from "./sqlite-lifecycle-a-composition.js";
 import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
@@ -40,7 +41,7 @@ export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
 export function composeRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; preflight: ComposedRigSpecPreflight },
+  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight" | "rigRepo" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; preflight: ComposedRigSpecPreflight; nodeLauncher: ComposedNodeLauncher },
 ): ComposedRigInstantiator {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: rigRepo must share the same db handle");
@@ -79,7 +80,7 @@ export type ComposedPodRigInstantiator = PodRigInstantiator & {
 };
 
 export function composePodRigInstantiator(
-  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository },
+  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
 ): ComposedPodRigInstantiator {
   if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
   if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");

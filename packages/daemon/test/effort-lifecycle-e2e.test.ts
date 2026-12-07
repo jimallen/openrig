@@ -1,4 +1,4 @@
-import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeNodeLauncher, type ComposedNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -23,7 +23,6 @@ import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
@@ -741,7 +740,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
     const deps = withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       db: ctx.db, inventory: inventoryOver(ctx.db), composedRigRepo: ctx.composedRigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
-      nodeLauncher: stubOf<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === ctx.db }), startupOrchestrator: stubOf<StartupOrchestrator>({}), fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: stubOf<TmuxAdapter>({}),
+      nodeLauncher: stubOf<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === ctx.db }), startupOrchestrator: stubOf<StartupOrchestrator>({}), fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: stubOf<TmuxAdapter>({}),
     });
     const savedEffort = vi.spyOn(deps.seatEffortReads, "savedEffortOf");
     const instantiator = podRigInstantiatorOverSqlite(deps);

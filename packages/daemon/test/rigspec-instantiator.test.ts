@@ -1,4 +1,4 @@
-import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeNodeLauncher, type ComposedNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -11,7 +11,6 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { rigInstantiatorOverSqlite } from "./helpers/rig-instantiator.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -273,7 +272,7 @@ describe("RigInstantiator", () => {
           rigRepo: { composedRigRepo: otherRepo },
           sessionRegistry: { sessionRegistry: otherRegistry },
           eventBus: { eventBus: new EventBus(new SqliteRigEventLog(otherDb)) },
-          nodeLauncher: { nodeLauncher: stubOf<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === otherDb }) },
+          nodeLauncher: { nodeLauncher: stubOf<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === otherDb }) },
           preflight: { preflight: composeRigSpecPreflight(composeRigRepository(otherDb), { host: fixedHostEnvironment(), cwdFs: nodeCwdFs, tmuxAdapter: tmux, exec: () => Promise.resolve("") }) },
         };
         expect(() => composeRigInstantiator(deps)).not.toThrow();
