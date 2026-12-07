@@ -6,6 +6,7 @@ import { DaemonClient, formatDaemonHostForUrl } from "./client.js";
 import { fetchWithTimeout } from "./fetch-with-timeout.js";
 import { DEFAULT_HOST, type DaemonState, type StartOptions } from "./daemon-lifecycle.js";
 import { createLaunchdStartRoute, LAUNCHD_THROTTLE_SECONDS, launchdDaemonLabel, parseLaunchdDaemonJob, waitForLaunchdDaemon, type LaunchdDaemonJob } from "./launchd-daemon-route.js";
+import { probeProcessExists } from "./process-signal-probe.js";
 
 export const LAUNCHD_JOB_FILE = "launchd-supervisor.json";
 
@@ -32,14 +33,6 @@ function readState(home: string): DaemonState | null {
     throw new Error("Cannot use malformed daemon state for launchd startup.");
   }
   return { pid: v.pid, port: v.port, db: v.db, startedAt: v.startedAt, ...("host" in v && typeof v.host === "string" ? { host: v.host } : {}) };
-}
-
-function alive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw new Error(`Cannot verify daemon PID ${pid}: ${String(error)}`, { cause: error });
-  }
 }
 
 /** Ascend process parents, accepting a CLI re-exec wrapper without trusting an unrelated PID. */
@@ -93,7 +86,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
     reserve: () => acquireDaemonStartLock(home, "launchd"),
     ensureNotRunning: () => {
       const existing = readState(home);
-      if (existing && alive(existing.pid)) throw new Error(`Daemon already running or its PID is in use (${existing.pid}); inspect it before starting.`);
+      if (existing && probeProcessExists(existing.pid)) throw new Error(`Daemon already running or its PID is in use (${existing.pid}); inspect it before starting.`);
       return Promise.resolve();
     },
     kickstart: (label) => {
@@ -103,7 +96,7 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
     },
     waitForDaemon: (supervisorPid, job) => waitForLaunchdDaemon(supervisorPid, job, {
       readState: () => readState(home),
-      isAlive: alive,
+      isAlive: (pid) => probeProcessExists(pid),
       descendsFrom,
       probeHealth: async (state, timeoutMs) => {
         let body: unknown;

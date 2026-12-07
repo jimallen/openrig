@@ -17,6 +17,7 @@ import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-r
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import { STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "../daemon-startup-budgets.js";
+import { signalProbe, type SignalOutcome } from "../process-signal-probe.js";
 import {
   DEFAULT_HOST,
   startDaemon,
@@ -47,18 +48,7 @@ export function createIsProcessAlive(deps: ProcessAliveDeps): (pid: number) => b
   };
 }
 
-export type SignalOutcome = "sent" | "missing" | "not-permitted";
-
-/** kill(pid, 0) as an outcome. POSIX: only ESRCH means no such process; EPERM means the process
- *  EXISTS but this shell may not signal it (another user's process, or a sandbox such as Codex's). */
-export function signalProbe(pid: number, kill: (pid: number, signal: 0) => unknown = (p, s) => process.kill(p, s)): SignalOutcome {
-  try {
-    kill(pid, 0);
-    return "sent";
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM" ? "not-permitted" : "missing";
-  }
-}
+export { signalProbe, type SignalOutcome };
 
 /** #275 — three-state liveness for status reads. Only a missing process (ESRCH) or a zombie is
  *  dead. A process that exists but cannot be inspected (EPERM, or `ps` cannot run, as inside
