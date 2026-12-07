@@ -198,4 +198,77 @@ describe("workspaces-pocg.27 Slice 3: SeatMessages Instant value objects", () =>
     expect(store.unboundRemoteClosedSince(tOpen)).toBe(1);
     expect(store.unreturnedSince(tOpen)).toEqual([{ id: "m-undeliv", seat: "w@r", reason: "seat_gone" }]);
   });
+
+  it("PumpHandOff reads SQLite UTC since (YYYY-MM-DD HH:MM:SS) as UTC under non-UTC TZ (Europe/Berlin and America/New_York), pumped and unpumped", () => {
+    const prevTz = process.env.TZ;
+    const expectedIds = ["m-exact", "m-plus-30m", "m-plus-6h"];
+    try {
+      for (const tz of ["Europe/Berlin", "America/New_York"]) {
+        process.env.TZ = tz;
+        const db = createDb();
+        opened.push(db);
+        migrate(db, ALL_MIGRATIONS);
+        const store = new MessageStore(db);
+
+        const seedRows: Array<[string, string]> = [
+          ["m-minus-30m", "2026-12-07T05:30:00.000Z"],
+          ["m-exact", "2026-12-07T06:00:00.000Z"],
+          ["m-plus-30m", "2026-12-07T06:30:00.000Z"],
+          ["m-plus-6h", "2026-12-07T12:00:00.000Z"],
+        ];
+        const insert = db.prepare(
+          `INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, message_state, gate_recorded_at, delivered_at, class, lane, ts_dispatched)
+           VALUES (?, 'sender@r', 'worker@r', 'body', 'delivered', 'received', ?, ?, 'content', 2, ?)`,
+        );
+        for (const [id, tsIso] of seedRows) insert.run(id, tsIso, tsIso, tsIso);
+
+        const makeHandOff = (gated: boolean): PumpHandOff => {
+          const ports = makePorts(gated);
+          const pump = new MessagePump({
+            store,
+            ports,
+            directory: { fate: () => ({ kind: "vacant", rig: "r" }) },
+            held: { status: () => "held" },
+            senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
+          });
+          return new PumpHandOff(store, pump, ports);
+        };
+
+        const unpumped = makeHandOff(false);
+        expect(unpumped.countHandOverSince("worker@r", "2026-12-07 06:00:00"), `${tz} unpumped count`).toBe(3);
+        expect(unpumped.handOverFromRetiringOccupant("worker@r", "2026-12-07 06:00:00", "tag-u").notHandedOver, `${tz} unpumped ids`)
+          .toEqual(expectedIds);
+
+        const pumped = makeHandOff(true);
+        expect(pumped.countHandOverSince("worker@r", "2026-12-07 06:00:00"), `${tz} pumped count`).toBe(3);
+        expect(pumped.handOverFromRetiringOccupant("worker@r", "2026-12-07 06:00:00", "tag-p").carried.map((c) => c.original), `${tz} pumped ids`)
+          .toEqual(expectedIds);
+      }
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
+  });
+
+  it("MessagePump.cancel persists canonical Instant to message_closed_at and retired_at (kills X3)", () => {
+    const db = createDb();
+    opened.push(db);
+    migrate(db, ALL_MIGRATIONS);
+    const store = new MessageStore(db);
+    const cancelIso = "2026-11-15T10:06:00.456Z";
+    const pump = new MessagePump({
+      store,
+      ports: makePorts(true),
+      directory: { fate: () => ({ kind: "vacant", rig: "r" }) },
+      held: { status: () => "held" },
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
+      clock: () => Date.parse(cancelIso),
+    });
+
+    const id = messageId("m-pump-cancel");
+    store.accept({ id, seat: "w@r", sender: "s@r", body: "cancel me" }, targetNode.noLocalNode());
+    expect(pump.cancel(id, "done", "op@r")).toBe(true);
+    expect(db.prepare("SELECT message_closed_at, retired_at FROM outbox_entries WHERE outbox_id = ?").get(id))
+      .toEqual({ message_closed_at: cancelIso, retired_at: cancelIso });
+  });
 });
