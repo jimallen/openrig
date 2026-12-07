@@ -25,6 +25,15 @@ describe("seatCredentialMaySendTo: only an address this home's daemon serves", (
     expect(seatCredentialMaySendTo("http://0.0.0.0:7444", { ...none, recordedHost: "0.0.0.0", port: 7444 })).toBe(true);
   });
 
+  // workspaces-0su7 (p4o6 review nit M8): hostKey unwraps IPv4-mapped IPv6 addresses (::ffff:a.b.c.d, with or without brackets/case)
+  // so a recorded or tailnet address in IPv4-mapped form matches its dotted-quad IPv4 URL, while non-matching or non-IPv4-dotted forms do not.
+  it("unwraps IPv4-mapped IPv6 addresses in home addresses to match their IPv4 URL (workspaces-0su7)", () => {
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "::ffff:100.64.7.8", port: 7433 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://192.0.2.4:7444", { ...none, recordedHost: "[::FFFF:192.0.2.4]", port: 7444 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://100.64.7.9:7433", { ...none, tailnetAddress: "::ffff:100.64.7.8", port: 7433 })).toBe(false);
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "::ffff:6440:708", port: 7433 })).toBe(false);
+  });
+
   it("any other host gets no token: another tailnet host, a LAN or public address, a hostname, the other daemon's tailnet", () => {
     const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7433 };
     for (const url of ["http://100.64.9.9:7433", "http://[fd7a:115c:a1e0::9]:7433", "http://192.0.2.5:7433", "http://203.0.113.9:7433",
