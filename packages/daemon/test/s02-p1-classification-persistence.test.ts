@@ -297,18 +297,24 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       seed(1);
       const { leaseId } = leases.acquire("occ@rig");
       const a = ledger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
-      const original = bus.persistWithinTransaction.bind(bus);
-      bus.persistWithinTransaction = (event: Parameters<typeof original>[0]) => {
-        if (event.type === "project.classified") throw new Error("injected event-store failure");
-        return original(event);
-      };
-      expect(() =>
-        classifier.classify({
-          streamItemId: "item-000", classifierSession: "occ@rig", leaseId, attemptId: a.attemptId, executionId: a.executionId,
-          classifierVersion: V.classifierVersion, taxonomyVersion: V.taxonomyVersion,
-        }),
-      ).toThrow("injected event-store failure");
-      bus.persistWithinTransaction = original;
+      db.exec(`
+        CREATE TRIGGER fail_s02_project_event_insert
+        BEFORE INSERT ON events
+        WHEN NEW.type = 'project.classified'
+        BEGIN
+          SELECT RAISE(ABORT, 'injected event-store failure');
+        END;
+      `);
+      try {
+        expect(() =>
+          classifier.classify({
+            streamItemId: "item-000", classifierSession: "occ@rig", leaseId, attemptId: a.attemptId, executionId: a.executionId,
+            classifierVersion: V.classifierVersion, taxonomyVersion: V.taxonomyVersion,
+          }),
+        ).toThrow("injected event-store failure");
+      } finally {
+        db.exec("DROP TRIGGER IF EXISTS fail_s02_project_event_insert;");
+      }
       expect(classifier.getByStreamItemId("item-000")).toBeNull();
       expect(ledger.getById(a.attemptId)?.status).toBe("in_flight");
     });

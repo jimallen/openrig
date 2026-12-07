@@ -522,8 +522,8 @@ describe("placement and the transitional seam", () => {
   // workspaces-pocg.9.59 (S15, U11 Slice 1): ViewProjector moved view.changed persistence into SqliteViewChangeEventSink (appendEventInTransaction).
   // workspaces-pocg.9.64 (U11 Slice 2): QueueRepository moved EventBus.persistWithinTransaction behind QueueEventJournal into adapters/sqlite-queue-ports.ts (SqliteQueueEventJournal) to preserve W2b notify-envelope parity until the planned final pocg.9 slice.
   // workspaces-pocg.9 (S25, U4): SqliteSnapshotCaptureStore moved snapshot.created persistence to appendEventInTransaction and SnapshotCaptureStore dropped EventBus.persistWithinTransaction.
+  // workspaces-pocg.9 (S26, U5): SqliteClassifierLeases and SqliteProjectClassifications moved event persistence to appendEventInTransaction.
   const SEAM_CALLERS: Record<string, string> = {
-    "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5",
     "adapters/sqlite-stream-items.ts": "U7", "adapters/sqlite-queue-ports.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13",
     "adapters/sqlite-rig-materialization-store.ts": "U10",
@@ -551,5 +551,7 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U12b (workspaces-pocg.9): SessionReconciler commits through SessionReconcilerStorage").not.toHaveProperty("domain/session-reconciler.ts");
     expect(SEAM_CALLERS, "U9 Slice 3 (pocg.9.66): WorkflowRuntime commits through WorkflowRuntimeCommitter").not.toHaveProperty("domain/workflow-runtime.ts");
     expect(SEAM_CALLERS, "U4 (pocg.9 S25): SqliteSnapshotCaptureStore commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-snapshot-capture-store.ts");
+    expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteClassifierLeases commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-classifier-leases.ts");
+    expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteProjectClassifications commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-project-classifications.ts");
   });
 });

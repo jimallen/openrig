@@ -4,10 +4,11 @@ import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import type { ClassifierLeases, NewClassifierLease } from "../domain/classification-ports.js";
 import type { ClassifierLease, LeaseState } from "../domain/classifier-lease-manager.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
-// workspaces-pocg.9 U5: the SQLite side of the ClassifierLeases port (domain/classification-ports.ts), the classifier_leases table (at most one
-// `active` row: the partial unique index idx_classifier_leases_active_singleton). Each lifecycle write composes the event bus's
-// persistWithinTransaction in its own transaction on the same connection, so the lease change and its event commit together; the domain notifies after.
+// workspaces-pocg.9 U5 (S26): the SQLite side of the ClassifierLeases port (domain/classification-ports.ts), the classifier_leases table (at most one
+// `active` row: the partial unique index idx_classifier_leases_active_singleton). Each lifecycle write appends its event via
+// appendEventInTransaction on the same SQLite transaction, so the lease change and its event commit together; the domain notifies after.
 
 interface ClassifierLeaseRow {
   lease_id: string;
@@ -23,20 +24,22 @@ interface ClassifierLeaseRow {
 export class SqliteClassifierLeases implements ClassifierLeases {
   constructor(
     private readonly db: Database.Database,
-    private readonly eventBus: EventBus,
-  ) {}
+    _eventBus?: EventBus,
+  ) {
+    void _eventBus;
+  }
 
   findActive(): ClassifierLease | null {
     const row = this.db
-      .prepare(`SELECT * FROM classifier_leases WHERE state = 'active' LIMIT 1`)
-      .get() as ClassifierLeaseRow | undefined;
+      .prepare<[], ClassifierLeaseRow>(`SELECT * FROM classifier_leases WHERE state = 'active' LIMIT 1`)
+      .get();
     return row ? toLease(row) : null;
   }
 
   findById(leaseId: string): ClassifierLease | null {
     const row = this.db
-      .prepare(`SELECT * FROM classifier_leases WHERE lease_id = ?`)
-      .get(leaseId) as ClassifierLeaseRow | undefined;
+      .prepare<[string], ClassifierLeaseRow>(`SELECT * FROM classifier_leases WHERE lease_id = ?`)
+      .get(leaseId);
     return row ? toLease(row) : null;
   }
 
@@ -50,8 +53,8 @@ export class SqliteClassifierLeases implements ClassifierLeases {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     params.push(opts.limit);
     const rows = this.db
-      .prepare(`SELECT * FROM classifier_leases ${where} ORDER BY acquired_at DESC LIMIT ?`)
-      .all(...params) as ClassifierLeaseRow[];
+      .prepare<unknown[], ClassifierLeaseRow>(`SELECT * FROM classifier_leases ${where} ORDER BY acquired_at DESC LIMIT ?`)
+      .all(...params);
     return rows.map(toLease);
   }
 
@@ -64,7 +67,7 @@ export class SqliteClassifierLeases implements ClassifierLeases {
       this.db
         .prepare(`UPDATE classifier_leases SET state = 'expired' WHERE lease_id = ? AND state = 'active'`)
         .run(expiredLeaseId);
-      const expiredEvent = this.eventBus.persistWithinTransaction(expired);
+      const expiredEvent = appendEventInTransaction(this.db, expired);
       return [expiredEvent, this.insertActive(lease, acquired)];
     })();
   }
@@ -74,7 +77,7 @@ export class SqliteClassifierLeases implements ClassifierLeases {
       this.db
         .prepare(`UPDATE classifier_leases SET state = 'expired' WHERE lease_id = ? AND state = 'active'`)
         .run(leaseId);
-      return events.map((event) => this.eventBus.persistWithinTransaction(event));
+      return events.map((event) => appendEventInTransaction(this.db, event));
     })();
   }
 
@@ -89,7 +92,7 @@ export class SqliteClassifierLeases implements ClassifierLeases {
            WHERE lease_id = ? AND state = 'active'`,
         )
         .run(bySession, reason, leaseId);
-      return this.eventBus.persistWithinTransaction(event);
+      return appendEventInTransaction(this.db, event);
     })();
   }
 
@@ -112,7 +115,7 @@ export class SqliteClassifierLeases implements ClassifierLeases {
         ) VALUES (?, ?, ?, ?, ?, 'active')`,
       )
       .run(lease.leaseId, lease.classifierSession, lease.acquiredAt, lease.expiresAt, lease.acquiredAt);
-    return this.eventBus.persistWithinTransaction(acquired);
+    return appendEventInTransaction(this.db, acquired);
   }
 }
 

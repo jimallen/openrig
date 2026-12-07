@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 // workspaces-pocg.9 U5: the SQLite adapters of the classification ports, over real SQLite. Pinned here: what the decider methods read inside their transaction (the
 // facts), that a refusal writes nothing, that a decision is applied all or nothing (and a throwing decide rolls back), the SQL guards of each write
@@ -289,6 +292,119 @@ describe("classification adapters (real SQLite)", () => {
       expect(occupants.rosterSessions("rig-1", 1)).toEqual(["a@rig"]);
       expect(occupants.rosterSessions("rig-2", 10)).toEqual(["z@other"]);
       expect(occupants.rosterSessions("none", 10)).toEqual([]);
+    });
+  });
+
+  describe("S26 (workspaces-pocg.9, U5): appendEventInTransaction boundary & SQLite rollback pins", () => {
+    const collectTokens = (relPath: string): Set<string> => {
+      const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
+      const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      const tokens = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return tokens;
+    };
+
+    it("AST boundary: U5 classification adapters hold zero persistWithinTransaction identifiers and use appendEventInTransaction", () => {
+      for (const relPath of [
+        "adapters/sqlite-classifier-leases.ts",
+        "adapters/sqlite-project-classifications.ts",
+      ]) {
+        const tokens = collectTokens(relPath);
+        expect(tokens.has("persistWithinTransaction"), relPath).toBe(false);
+        expect(tokens.has("appendEventInTransaction"), relPath).toBe(true);
+      }
+    });
+
+    it("SQLite rollback: SqliteClassifierLeases rolls back lease writes byte-identically when event insert aborts across issue, replaceExpired, expire, and reclaim", () => {
+      db.exec(`
+        CREATE TRIGGER fail_lease_event_insert
+        BEFORE INSERT ON events
+        WHEN NEW.type LIKE 'classifier.%'
+        BEGIN
+          SELECT RAISE(ABORT, 'injected lease event failure');
+        END;
+      `);
+
+      const beforeIssue = Buffer.from(db.serialize());
+      expect(() => leases.issue(lease("L-rb", "c@rig"), acquired("L-rb", "c@rig"))).toThrow("injected lease event failure");
+      expect(Buffer.from(db.serialize()).equals(beforeIssue)).toBe(true);
+
+      db.exec("DROP TRIGGER fail_lease_event_insert;");
+      leases.issue(lease("L1", "c@rig"), acquired("L1", "c@rig"));
+
+      db.exec(`
+        CREATE TRIGGER fail_lease_event_insert
+        BEFORE INSERT ON events
+        WHEN NEW.type LIKE 'classifier.%'
+        BEGIN
+          SELECT RAISE(ABORT, 'injected lease event failure');
+        END;
+      `);
+
+      const beforeReplace = Buffer.from(db.serialize());
+      expect(() =>
+        leases.replaceExpired(
+          "L1",
+          { type: "classifier.lease_expired", leaseId: "L1", classifierSession: "c@rig", expiredAt: AT },
+          lease("L2", "c@rig"),
+          acquired("L2", "c@rig"),
+        ),
+      ).toThrow("injected lease event failure");
+      expect(Buffer.from(db.serialize()).equals(beforeReplace)).toBe(true);
+
+      expect(() =>
+        leases.expire("L1", [{ type: "classifier.lease_expired", leaseId: "L1", classifierSession: "c@rig", expiredAt: AT }]),
+      ).toThrow("injected lease event failure");
+      expect(Buffer.from(db.serialize()).equals(beforeReplace)).toBe(true);
+
+      expect(() =>
+        leases.reclaim("L1", "ops@rig", "stale", {
+          type: "classifier.reclaimed",
+          leaseId: "L1",
+          previousClassifierSession: "c@rig",
+          reclaimedBySession: "ops@rig",
+          reason: "stale",
+          reclaimedAt: AT,
+        }),
+      ).toThrow("injected lease event failure");
+      expect(Buffer.from(db.serialize()).equals(beforeReplace)).toBe(true);
+    });
+
+    it("SQLite rollback: SqliteProjectClassifications.record rolls back row + settled attempt byte-identically when project.classified event insert aborts", () => {
+      seedItem("item-rb");
+      beginInsert({ streamItemId: "item-rb" });
+      db.exec(`
+        CREATE TRIGGER fail_project_event_insert
+        BEFORE INSERT ON events
+        WHEN NEW.type = 'project.classified'
+        BEGIN
+          SELECT RAISE(ABORT, 'injected project event failure');
+        END;
+      `);
+
+      const beforeBytes = Buffer.from(db.serialize());
+      expect(() =>
+        classifications.record({ streamItemId: "item-rb", attemptId: "A1" }, () => ({
+          kind: "insert",
+          classification: classification({ projectId: "proj-rb", streamItemId: "item-rb" }),
+          settleAttempt: { attemptId: "A1", at: AT },
+          event: {
+            type: "project.classified",
+            projectId: "proj-rb",
+            streamItemId: "item-rb",
+            classifierSession: "c@rig",
+            classificationType: "idea",
+            classificationDestination: null,
+          },
+        })),
+      ).toThrow("injected project event failure");
+      expect(Buffer.from(db.serialize()).equals(beforeBytes)).toBe(true);
+      expect(classifications.getById("proj-rb")).toBeNull();
+      expect(attempts.getById("A1")?.status).toBe("in_flight");
     });
   });
 });

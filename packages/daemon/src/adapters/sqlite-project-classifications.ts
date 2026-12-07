@@ -4,6 +4,7 @@ import type { ClassifierLeases, ProjectClassifications, RecordDecision, RecordFa
 import type { ProjectClassification, ProjectListOptions } from "../domain/project-classifier.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SqliteClassificationAttempts } from "./sqlite-classification-attempts.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the ProjectClassifications port, the project_classifications table (UNIQUE on stream_item_id: first write
 // wins). `record` is a DECIDER method: inside one transaction it reads the facts (the active lease through the lease port, the stream items, an existing
@@ -36,10 +37,12 @@ interface ProjectClassificationRow {
 export class SqliteProjectClassifications implements ProjectClassifications {
   constructor(
     private readonly db: Database.Database,
-    private readonly eventBus: EventBus,
+    _eventBus: EventBus | undefined,
     private readonly leases: ClassifierLeases,
     private readonly attempts: SqliteClassificationAttempts,
-  ) {}
+  ) {
+    void _eventBus;
+  }
 
   record(request: RecordRequest, decide: (facts: RecordFacts) => RecordDecision): RecordOutcome {
     return this.db.transaction((): RecordOutcome => {
@@ -85,7 +88,7 @@ export class SqliteProjectClassifications implements ProjectClassifications {
           c.tsProjected,
           c.identityProvenance,
         );
-      const event = this.eventBus.persistWithinTransaction(decision.event);
+      const event = appendEventInTransaction(this.db, decision.event);
       const stored = this.getById(c.projectId);
       if (!stored) throw new Error(`project ${c.projectId} not found after write`);
       return { kind: "recorded", classification: stored, event };
@@ -94,15 +97,15 @@ export class SqliteProjectClassifications implements ProjectClassifications {
 
   getById(projectId: string): ProjectClassification | null {
     const row = this.db
-      .prepare(`SELECT * FROM project_classifications WHERE project_id = ?`)
-      .get(projectId) as ProjectClassificationRow | undefined;
+      .prepare<[string], ProjectClassificationRow>(`SELECT * FROM project_classifications WHERE project_id = ?`)
+      .get(projectId);
     return row ? toProject(row) : null;
   }
 
   getByStreamItemId(streamItemId: string): ProjectClassification | null {
     const row = this.db
-      .prepare(`SELECT * FROM project_classifications WHERE stream_item_id = ?`)
-      .get(streamItemId) as ProjectClassificationRow | undefined;
+      .prepare<[string], ProjectClassificationRow>(`SELECT * FROM project_classifications WHERE stream_item_id = ?`)
+      .get(streamItemId);
     return row ? toProject(row) : null;
   }
 
@@ -131,8 +134,8 @@ export class SqliteProjectClassifications implements ProjectClassifications {
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
     params.push(opts.limit);
     const rows = this.db
-      .prepare(`SELECT * FROM project_classifications ${where} ORDER BY ts_projected DESC LIMIT ?`)
-      .all(...params) as ProjectClassificationRow[];
+      .prepare<unknown[], ProjectClassificationRow>(`SELECT * FROM project_classifications ${where} ORDER BY ts_projected DESC LIMIT ?`)
+      .all(...params);
     return rows.map(toProject);
   }
 
