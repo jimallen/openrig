@@ -529,10 +529,16 @@ release rather than from the repository.
       // outage's wrong next move). No operation id is surfaced client-side
       // on timeout today, so the honest message is the MVP floor.
       const printHonestTimeout = (err: DaemonConnectionError): void => {
-        console.error(`The CLI timed out waiting for the daemon, but the operation may STILL BE IN PROGRESS.`);
-        console.error(`This does not mean the operation failed; the daemon may still be processing it.`);
-        console.error(`Verify the actual state with: rig ps`);
-        console.error(`(underlying: ${err.message})`);
+        if (err.provablyNotSent) {
+          console.error(`The request was not sent — the daemon is stalled or unreachable.`);
+          console.error(`Retry once the daemon recovers; check 'rig status' and the daemon logs / slow-operations.jsonl if it remains unresponsive.`);
+          console.error(`(underlying: ${err.message})`);
+        } else {
+          console.error(`The CLI timed out waiting for the daemon, but the operation may STILL BE IN PROGRESS.`);
+          console.error(`This does not mean the operation failed; the daemon may still be processing it.`);
+          console.error(`Verify the actual state with: rig ps`);
+          console.error(`(underlying: ${err.message})`);
+        }
         process.exitCode = 1;
       };
 

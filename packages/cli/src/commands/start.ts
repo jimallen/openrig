@@ -718,7 +718,11 @@ Examples:
           results.push({ rigName, status: rigResult ?? resStatus, nodes, ...(freshSeatOutcomes ? { freshSeatOutcomes } : {}) });
         } catch (err) {
           if (err instanceof DaemonTimeoutError) {
-            console.error(`  ${rigName}: timed out; the daemon may still be processing. Verify with: rig ps`);
+            if (err.provablyNotSent) {
+              console.error(`  ${rigName}: ${err.message}; request not sent — the daemon is stalled or overloaded. Retry once the daemon recovers.`);
+            } else {
+              console.error(`  ${rigName}: timed out; the daemon may still be processing. Verify with: rig ps`);
+            }
             results.push({ rigName, status: "timeout", nodes: [] });
           } else if (err instanceof DaemonConnectionError) {
             const outcome = err.provablyNotSent ? "request not sent" : "the daemon may still be processing. Verify with: rig ps";

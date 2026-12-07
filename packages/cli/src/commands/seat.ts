@@ -1019,7 +1019,13 @@ identity remains unverified; a version number alone cannot clear it.
       }
       if ((path !== "launch" && path !== "launch-plan" && path !== "continue" && path !== "restart" && path !== "stop" && path !== "clean") || !(err instanceof DaemonTimeoutError)) throw err;
       const verbNoun = path === "continue" ? "continuation" : path;
-      const error = path === "restart" ? {
+      const error = err.provablyNotSent ? {
+        ok: false as const,
+        code: `${path.replace(/-/g, "_")}_not_sent`,
+        status: "not_sent",
+        message: `${err.message} The ${verbNoun} was not sent — the daemon is stalled or overloaded.`,
+        guidance: "Retry once the daemon recovers; check 'rig status' and the daemon logs / slow-operations.jsonl if it remains unresponsive.",
+      } : path === "restart" ? {
         ok: false as const,
         code: "restart_outcome_unknown",
         status: "unknown",
@@ -1761,7 +1767,13 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     // The daemon keeps working when the client stops waiting, so reaching the bound leaves a
     // mutating handover's outcome unknown. One request; no retry.
     if (opts.dryRun === true || !(err instanceof DaemonTimeoutError)) throw err;
-    const error = {
+    const error = err.provablyNotSent ? {
+      ok: false as const,
+      code: "handover_not_sent",
+      status: "not_sent",
+      message: `${err.message} Handover was not sent — the daemon is stalled or overloaded.`,
+      guidance: "Retry once the daemon recovers; check 'rig status' and the daemon logs / slow-operations.jsonl if it remains unresponsive.",
+    } : {
       ok: false as const,
       code: "handover_outcome_unknown",
       status: "unknown",

@@ -3,12 +3,16 @@ import type { Socket } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionOwnership, InspectionReason, WithheldReason } from "../src/connection-ownership.js";
 import { Command } from "commander";
-import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../src/client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, transportErrorMayHaveArrived, type DaemonResponse } from "../src/client.js";
 import { renderDaemonTransportError, runProgram } from "../src/cli-error.js";
 import { realDeps } from "../src/commands/daemon.js";
 import { sendCommand } from "../src/commands/send.js";
 import { queueCommand } from "../src/commands/queue.js";
 import { healthCommand } from "../src/commands/health.js";
+import { seatCommand } from "../src/commands/seat.js";
+import { startCommand } from "../src/commands/start.js";
+import { upCommand } from "../src/commands/up.js";
+import { launchAcceptedFreshSeats } from "../src/fresh-seat-accept.js";
 import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { verifiedLocalFetch } from "../src/verified-home-fetch.js";
@@ -512,5 +516,246 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     } finally {
       await stalled.close();
     }
+  });
+
+  it("pins rig seat handover, rig seat restart, rig start, rig up, and launchAcceptedFreshSeats to honour provablyNotSent on DaemonTimeoutError while preserving unknown-outcome rendering for post-send timeouts (F1)", async () => {
+    stubSeatEnv();
+
+    const preSendTimeout = new DaemonTimeoutError(
+      "The OpenRig daemon at http://127.0.0.1:7433 did not respond in time (socket owner verification failed with no-matching-socket and /healthz timed out after 1000ms); credential and request were not sent.",
+      "ERR_CREDENTIAL_OWNER_UNVERIFIED",
+    );
+    preSendTimeout.provablyNotSent = true;
+    const postSendTimeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: timed out");
+
+    class TimeoutSeatClient extends DaemonClient {
+      constructor(url: string, private readonly err: Error) {
+        super(url);
+      }
+      override post<T = unknown>(): Promise<DaemonResponse<T>> {
+        return Promise.reject(this.err);
+      }
+    }
+
+    async function runSeatVerb(args: string[], err: Error): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
+      const out: string[] = [];
+      const errLines: string[] = [];
+      const origLog = console.log;
+      const origErr = console.error;
+      const origCode = process.exitCode;
+      process.exitCode = undefined;
+      console.log = (...a: unknown[]) => out.push(a.join(" "));
+      console.error = (...a: unknown[]) => errLines.push(a.join(" "));
+      try {
+        const prog = new Command();
+        prog.exitOverride();
+        prog.addCommand(seatCommand({
+          lifecycleDeps: fakeLifecycleDeps(7433),
+          clientFactory: (url) => new TimeoutSeatClient(url, err),
+        }));
+        await prog.parseAsync(["node", "rig", ...args]);
+        return { out, err: errLines, exitCode: process.exitCode };
+      } finally {
+        console.log = origLog;
+        console.error = origErr;
+        process.exitCode = origCode;
+      }
+    }
+
+    // 1. rig seat handover — human & JSON (pre-send vs post-send)
+    const handoverHuman = await runSeatVerb(["seat", "handover", "dev-impl@seat-rig", "--reason", "probe"], preSendTimeout);
+    expect(handoverHuman.exitCode).toBe(1);
+    const handoverHumanText = handoverHuman.err.join("\n");
+    expect(handoverHumanText).toContain("Handover was not sent");
+    expect(handoverHumanText).toContain("stalled or overloaded");
+    expect(handoverHumanText).not.toContain("outcome is unknown");
+    expect(handoverHumanText).not.toContain("after 120 seconds");
+
+    const handoverJson = await runSeatVerb(["seat", "handover", "dev-impl@seat-rig", "--reason", "probe", "--json"], preSendTimeout);
+    expect(handoverJson.exitCode).toBe(1);
+    const handoverParsed: unknown = JSON.parse(handoverJson.out.join("\n"));
+    if (typeof handoverParsed !== "object" || handoverParsed === null) throw new Error("expected JSON object");
+    expect("code" in handoverParsed && handoverParsed.code).toBe("handover_not_sent");
+    expect("status" in handoverParsed && handoverParsed.status).toBe("not_sent");
+    expect("message" in handoverParsed && typeof handoverParsed.message === "string" && handoverParsed.message).toContain("not sent");
+
+    const handoverPostSend = await runSeatVerb(["seat", "handover", "dev-impl@seat-rig", "--reason", "probe", "--json"], postSendTimeout);
+    expect(handoverPostSend.exitCode).toBe(1);
+    const handoverPostParsed: unknown = JSON.parse(handoverPostSend.out.join("\n"));
+    if (typeof handoverPostParsed !== "object" || handoverPostParsed === null) throw new Error("expected JSON object");
+    expect("code" in handoverPostParsed && handoverPostParsed.code).toBe("handover_outcome_unknown");
+
+    // 2. rig seat restart (seat.ts:1020 family) — pre-send vs post-send
+    const restartPre = await runSeatVerb(["seat", "restart", "dev-impl@seat-rig", "--keep-conversation", "--reason", "probe", "--json"], preSendTimeout);
+    expect(restartPre.exitCode).toBe(1);
+    const restartPreParsed: unknown = JSON.parse(restartPre.out.join("\n"));
+    if (typeof restartPreParsed !== "object" || restartPreParsed === null) throw new Error("expected JSON object");
+    expect("code" in restartPreParsed && restartPreParsed.code).toBe("restart_not_sent");
+    expect("status" in restartPreParsed && restartPreParsed.status).toBe("not_sent");
+    expect("message" in restartPreParsed && typeof restartPreParsed.message === "string" && restartPreParsed.message).not.toContain("may still be in progress");
+
+    const restartPost = await runSeatVerb(["seat", "restart", "dev-impl@seat-rig", "--keep-conversation", "--reason", "probe", "--json"], postSendTimeout);
+    expect(restartPost.exitCode).toBe(1);
+    const restartPostParsed: unknown = JSON.parse(restartPost.out.join("\n"));
+    if (typeof restartPostParsed !== "object" || restartPostParsed === null) throw new Error("expected JSON object");
+    expect("code" in restartPostParsed && restartPostParsed.code).toBe("restart_outcome_unknown");
+
+    // 3. rig start --last (start.ts:720) — pre-send vs post-send (zero casts, real local HTTP server)
+    async function runStartWithRestoreErr(restoreErr: Error): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
+      const openSockets = new Set<Socket>();
+      const srv = http.createServer((req, res) => {
+        if (req.url === "/api/rigs/summary") {
+          res.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify([{ id: "r1", name: "alpha", lifecycleState: "stopped", nodeCount: 1 }]),
+          );
+          return;
+        }
+        if (req.url === "/api/rigs/r1/up") {
+          res.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify({
+              status: "plan",
+              mode: "plan",
+              rigId: "r1",
+              rigName: "alpha",
+              snapshot: { id: "s1", kind: "manual", createdAt: "2026-12-07T00:00:00Z" },
+              wouldCaptureCurrentState: false,
+              nodes: [{ logicalId: "exec.cos", intendedAction: "resume" }],
+              mutated: false,
+            }),
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, kernel_state: "ready" }));
+      });
+      srv.on("connection", (socket) => {
+        openSockets.add(socket);
+        socket.once("close", () => openSockets.delete(socket));
+      });
+      await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
+      const addr = srv.address();
+      if (!addr || typeof addr === "string") throw new Error("expected TCP listener");
+      const port = addr.port;
+
+      class RestoreFailingClient extends DaemonClient {
+        override post<T = unknown>(p: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]): Promise<DaemonResponse<T>> {
+          if (p === "/api/rigs/r1/up" && typeof body === "object" && body !== null && "plan" in body && body.plan === false) {
+            return Promise.reject(restoreErr);
+          }
+          return super.post<T>(p, body, opts);
+        }
+      }
+
+      const out: string[] = [];
+      const errLines: string[] = [];
+      const origLog = console.log;
+      const origErr = console.error;
+      const origCode = process.exitCode;
+      process.exitCode = undefined;
+      console.log = (...a: unknown[]) => out.push(a.join(" "));
+      console.error = (...a: unknown[]) => errLines.push(a.join(" "));
+      try {
+        const prog = new Command();
+        prog.exitOverride();
+        prog.addCommand(startCommand({
+          lifecycleDeps: fakeLifecycleDeps(port),
+          clientFactory: (url) => new RestoreFailingClient(url),
+        }));
+        await prog.parseAsync(["node", "rig", "start", "--last"]);
+        return { out, err: errLines, exitCode: process.exitCode };
+      } finally {
+        console.log = origLog;
+        console.error = origErr;
+        process.exitCode = origCode;
+        for (const s of openSockets) s.destroy();
+        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+      }
+    }
+
+    const startPre = await runStartWithRestoreErr(preSendTimeout);
+    expect(startPre.exitCode).toBe(1);
+    const startPreText = startPre.err.join("\n");
+    expect(startPreText).toContain("request not sent");
+    expect(startPreText).toContain("stalled or overloaded");
+    expect(startPreText).not.toContain("may still be processing");
+
+    const startPost = await runStartWithRestoreErr(postSendTimeout);
+    expect(startPost.exitCode).toBe(1);
+    expect(startPost.err.join("\n")).toContain("may still be processing");
+
+    // 4. rig up (up.ts:531 printHonestTimeout) — pre-send vs post-send (zero casts, real local HTTP server)
+    async function runUpWithErrNoCast(upErr: Error): Promise<{ err: string[]; exitCode: number | undefined }> {
+      const openSockets = new Set<Socket>();
+      const srv = http.createServer((req, res) => {
+        if (req.url === "/api/rigs/summary") {
+          res.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify([{ id: "r1", name: "alpha", lifecycleState: "stopped", nodeCount: 1 }]),
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true }));
+      });
+      srv.on("connection", (socket) => {
+        openSockets.add(socket);
+        socket.once("close", () => openSockets.delete(socket));
+      });
+      await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
+      const addr = srv.address();
+      if (!addr || typeof addr === "string") throw new Error("expected TCP listener");
+      class UpFailingClient extends DaemonClient {
+        override post<T = unknown>(p: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]): Promise<DaemonResponse<T>> {
+          if (p.endsWith("/up")) return Promise.reject(upErr);
+          return super.post<T>(p, body, opts);
+        }
+      }
+      const errLines: string[] = [];
+      const origErr = console.error;
+      const origCode = process.exitCode;
+      process.exitCode = undefined;
+      console.error = (...a: unknown[]) => errLines.push(a.join(" "));
+      try {
+        const prog = new Command();
+        prog.exitOverride();
+        prog.addCommand(upCommand({
+          lifecycleDeps: fakeLifecycleDeps(addr.port),
+          clientFactory: (url) => new UpFailingClient(url),
+        }));
+        await prog.parseAsync(["node", "rig", "up", "alpha"]);
+        return { err: errLines, exitCode: process.exitCode };
+      } finally {
+        console.error = origErr;
+        process.exitCode = origCode;
+        for (const s of openSockets) s.destroy();
+        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+      }
+    }
+
+    const upPre = await runUpWithErrNoCast(preSendTimeout);
+    expect(upPre.exitCode).toBe(1);
+    const upPreText = upPre.err.join("\n");
+    expect(upPreText).toContain("request was not sent");
+    expect(upPreText).not.toContain("may STILL BE IN PROGRESS");
+    expect(upPreText).not.toContain("may still be processing");
+
+    const upPost = await runUpWithErrNoCast(postSendTimeout);
+    expect(upPost.exitCode).toBe(1);
+    expect(upPost.err.join("\n")).toContain("may STILL BE IN PROGRESS");
+
+    // 5. launchAcceptedFreshSeats (fresh-seat-accept.ts:65) — pre-send vs post-send
+    class RejectingPostClient extends DaemonClient {
+      constructor(private readonly err: Error) {
+        super("http://127.0.0.1:1");
+      }
+      override post<T = unknown>(): Promise<DaemonResponse<T>> {
+        return Promise.reject(this.err);
+      }
+    }
+    const [freshPre] = await launchAcceptedFreshSeats(new RejectingPostClient(preSendTimeout), ["exec.cos"], "alpha", "probe", 5_000);
+    expect(freshPre?.ok).toBe(false);
+    expect(freshPre?.message).toContain("request not sent");
+    expect(freshPre?.message).not.toContain("may still be launching");
+
+    const [freshPost] = await launchAcceptedFreshSeats(new RejectingPostClient(postSendTimeout), ["exec.cos"], "alpha", "probe", 5_000);
+    expect(freshPost?.ok).toBe(false);
+    expect(freshPost?.message).toContain("may still be launching");
   });
 });

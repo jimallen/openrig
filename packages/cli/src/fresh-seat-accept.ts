@@ -63,7 +63,10 @@ export async function launchAcceptedFreshSeats(
       if (err instanceof DaemonResponseError) {
         outcomes.push({ logicalId, ok: false, httpStatus: err.status, message: `unreadable response from the daemon${err.bodySnippet ? ` (${err.bodySnippet.trim()})` : ""}; the launch may or may not have happened. Verify with: rig ps`, warnings: [], guidance: null });
       } else if (err instanceof DaemonConnectionError) {
-        outcomes.push({ logicalId, ok: false, httpStatus: null, message: `no answer from the daemon (${err.message}); it may still be launching. Verify with: rig ps`, warnings: [], guidance: null });
+        const message = err.provablyNotSent
+          ? `request not sent (${err.message}); the daemon is stalled or unreachable. Retry once the daemon recovers.`
+          : `no answer from the daemon (${err.message}); it may still be launching. Verify with: rig ps`;
+        outcomes.push({ logicalId, ok: false, httpStatus: null, message, warnings: [], guidance: null });
       } else {
         outcomes.push({ logicalId, ok: false, httpStatus: null, message: `${err instanceof Error ? err.message : String(err)}`, warnings: [], guidance: null });
       }
