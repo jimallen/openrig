@@ -45,33 +45,88 @@ export function requiresCredentialProtection(method: string | undefined, hasCred
 }
 
 /**
- * Bounded wall-clock retry budget for `no-matching-socket` after TCP `connect` (workspaces-fz4r).
- * On macOS, `lsof` sees the server socket only after the daemon calls `accept()`, which can lag behind
- * `connect()` under event-loop pressure (stu 3ctl measured p99 2.7 s). 3_000 ms rides out transient
- * accept lag inside the 5 s client timeout while keeping unverified peers strictly bounded.
+ * Bounded wall-clock retry budget for transient socket-ownership inspection misses
+ * (`no-matching-socket` and `inspection-timeout`) after TCP `connect` (workspaces-fz4r, workspaces-ng4h).
+ * On macOS under heavy load (load 50-100), `lsof` walks PIDs low-to-high and can scan a low-PID daemon
+ * before its starved event loop calls `accept()` (`no-matching-socket`) or exceed a single-call timeout
+ * (`inspection-timeout`). A 10_000 ms bounded budget with a 5_000 ms per-scan `lsof` cap rides out transient
+ * scan/accept lag while failing closed cleanly once the bound expires.
  */
-export const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3_000;
+export const OWNER_VERIFICATION_RETRY_BUDGET_MS = 10_000;
+export const OWNER_VERIFICATION_HTTP_HEADROOM_MS = 5_000;
+export const NO_MATCHING_SOCKET_RETRY_BUDGET_MS = OWNER_VERIFICATION_RETRY_BUDGET_MS;
 export const NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
-export const NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
-export const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 3_000;
+export const NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
+export const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5_000;
+
+/**
+ * Only transient scan/accept races (`no-matching-socket` and `inspection-timeout`) may retry within
+ * the bounded wall-clock budget (workspaces-ng4h). Every other reason — notably `uid-mismatch`,
+ * `ambiguous-socket`, `inspection-stderr`, `inspection-nonzero`, `inspection-spawn-failed`,
+ * `inspection-malformed`, `inspection-unavailable`, `uid-unavailable`, and `socket-coordinates-missing`
+ * — fails closed immediately on attempt 0 with zero retries.
+ */
+export function isTransientOwnershipReason(reason: WithheldReason): boolean {
+  return reason === "no-matching-socket" || reason === "inspection-timeout";
+}
+
+/**
+ * Clamp any caller-supplied retry budget to `[1, OWNER_VERIFICATION_RETRY_BUDGET_MS]`.
+ * Non-finite values (`undefined`, `NaN`, `Infinity`) fall back to the bounded default so no caller
+ * can ever turn ownership verification into an unbounded wait.
+ */
+export function normalizeOwnershipRetryBudgetMs(budgetMs?: number): number {
+  if (budgetMs === undefined || !Number.isFinite(budgetMs)) return OWNER_VERIFICATION_RETRY_BUDGET_MS;
+  return Math.max(1, Math.min(OWNER_VERIFICATION_RETRY_BUDGET_MS, Math.trunc(budgetMs)));
+}
+
+/**
+ * Coordinate the CLI client's HTTP timeout with the bounded owner-verification retry budget (workspaces-ng4h):
+ * - When the caller did not specify an explicit timeout (e.g. `rig queue update` using the 5 s default),
+ *   keep the full verification budget and expand the outer HTTP timeout to leave HTTP headroom so
+ *   verification either recovers or fails cleanly with `ERR_CREDENTIAL_OWNER_UNVERIFIED` (never a
+ *   misleading `DaemonTimeoutError`).
+ * - When the caller DID specify an explicit timeout, never exceed it; if it is shorter than the default
+ *   budget plus headroom, cap the verification budget inside it so `ERR_CREDENTIAL_OWNER_UNVERIFIED`
+ *   surfaces before the HTTP timer fires.
+ */
+export function ownerVerificationBudgetForClientTimeout(
+  clientTimeoutMs: number,
+  callerSpecifiedTimeout: boolean,
+  requestedBudgetMs?: number,
+): { effectiveTimeoutMs: number; verifyBudgetMs: number } {
+  const defaultBudget = normalizeOwnershipRetryBudgetMs(requestedBudgetMs);
+  if (!callerSpecifiedTimeout) {
+    return {
+      effectiveTimeoutMs: Math.max(clientTimeoutMs, defaultBudget + OWNER_VERIFICATION_HTTP_HEADROOM_MS),
+      verifyBudgetMs: defaultBudget,
+    };
+  }
+  if (clientTimeoutMs >= defaultBudget + OWNER_VERIFICATION_HTTP_HEADROOM_MS) {
+    return { effectiveTimeoutMs: clientTimeoutMs, verifyBudgetMs: defaultBudget };
+  }
+  const reserveMs = Math.min(500, Math.floor(clientTimeoutMs * 0.2));
+  const verifyBudgetMs = Math.max(1, Math.min(defaultBudget, Math.trunc(clientTimeoutMs - reserveMs)));
+  return { effectiveTimeoutMs: clientTimeoutMs, verifyBudgetMs };
+}
 
 /** Cap one OS inspection's timeout at the remaining wall-clock budget (at least 1 ms while budget remains; 0 when exhausted). */
 export function remainingInspectionTimeoutMs(
   elapsedMs: number,
-  budgetMs: number = NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+  budgetMs: number = OWNER_VERIFICATION_RETRY_BUDGET_MS,
 ): number {
   return Math.max(0, Math.min(budgetMs, Math.ceil(budgetMs - elapsedMs)));
 }
 
 /**
- * Pure exponential backoff delay (`25, 50, 100, 200, 400, ...` ms) for `no-matching-socket`, clamped to
- * the remaining wall-clock budget. Returns `null` once `elapsedMs >= budgetMs` so an unverified daemon
- * always fails closed within the bounded budget.
+ * Pure exponential backoff delay (`25, 50, 100, 200, 400, 800, ...` ms) for transient ownership
+ * inspection misses, clamped to the remaining wall-clock budget. Returns `null` once
+ * `elapsedMs >= budgetMs` so an unverified daemon always fails closed within the bounded budget.
  */
 export function nextNoMatchingSocketRetryDelayMs(
   attempt: number,
   elapsedMs: number,
-  budgetMs: number = NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+  budgetMs: number = OWNER_VERIFICATION_RETRY_BUDGET_MS,
 ): number | null {
   const remaining = budgetMs - elapsedMs;
   if (remaining <= 0) return null;

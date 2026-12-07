@@ -220,7 +220,8 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           return "";
         },
       });
-      const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
+      const budgetMs = 3_000;
+      const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, budgetMs);
       const started = Date.now();
       await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
         method: "POST",
@@ -231,15 +232,15 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       });
       const elapsed = Date.now() - started;
       expect(listener.received).toEqual([]);
-      // Every inspection received an explicit remaining-budget cap <= 3000 ms, shrinking strictly across retries.
+      // Every inspection received an explicit remaining-budget cap <= budgetMs, shrinking strictly across retries.
       expect(seenTimeouts.length).toBeGreaterThanOrEqual(3);
       for (const t of seenTimeouts) {
         expect(typeof t).toBe("number");
         expect(t!).toBeGreaterThan(0);
-        expect(t!).toBeLessThanOrEqual(NO_MATCHING_SOCKET_RETRY_BUDGET_MS);
+        expect(t!).toBeLessThanOrEqual(budgetMs);
       }
       expect(seenTimeouts[seenTimeouts.length - 1]!).toBeLessThan(simulatedLsofLatencyMs);
-      // Total elapsed stays capped near the 3 s budget rather than stretching past the 5 s client timeout.
+      // Total elapsed stays capped near the configured budget rather than overshooting.
       expect(elapsed).toBeLessThan(3_800);
     } finally {
       await listener.close();
@@ -297,7 +298,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           return "";
         },
       });
-      const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
+      const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false, undefined, 3_000);
       const started = Date.now();
       await expect(guarded(`http://127.0.0.1:${listener.port}/api/send`, {
         method: "POST",
@@ -309,10 +310,10 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       });
       const elapsed = Date.now() - started;
       expect(listener.received).toEqual([]);
-      // Budget is bounded (~3000ms, never unbounded and never the old 30ms).
+      // Budget is bounded (~3000ms for this explicit budget, never unbounded and never the old 30ms).
       expect(elapsed).toBeGreaterThanOrEqual(2500);
       expect(elapsed).toBeLessThan(4500);
-      // One inspection per attempt (1 initial + ~11 retries = <= 14).
+      // One inspection per attempt (1 initial + bounded exponential retries).
       expect(inspectCalls).toBeGreaterThanOrEqual(6);
       expect(inspectCalls).toBeLessThanOrEqual(16);
     } finally {
@@ -342,9 +343,14 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           inspectDarwin: () => checkedLsofOutput({ status: 0, stdout: "", stderr: "lsof: WARNING: denied\n" }),
         },
         {
-          label: "inspection-timeout",
-          reason: "inspection-timeout",
-          inspectDarwin: () => checkedLsofOutput({ status: null, stdout: "", stderr: "", error: Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }) }),
+          label: "inspection-nonzero",
+          reason: "inspection-nonzero",
+          inspectDarwin: () => checkedLsofOutput({ status: 1, stdout: "", stderr: "" }),
+        },
+        {
+          label: "inspection-spawn-failed",
+          reason: "inspection-spawn-failed",
+          inspectDarwin: () => checkedLsofOutput({ status: null, stdout: "", stderr: "", error: Object.assign(new Error("missing"), { code: "ENOENT" }) }),
         },
       ];
 
@@ -481,23 +487,24 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
     }
   });
 
-  it("computes pure bounded exponential backoff delays for no-matching-socket", () => {
-    expect(NO_MATCHING_SOCKET_RETRY_BUDGET_MS).toBe(3_000);
+  it("computes pure bounded exponential backoff delays for transient ownership misses", () => {
+    expect(NO_MATCHING_SOCKET_RETRY_BUDGET_MS).toBe(10_000);
     expect(NO_MATCHING_SOCKET_INITIAL_DELAY_MS).toBe(25);
-    expect(NO_MATCHING_SOCKET_MAX_DELAY_MS).toBe(400);
+    expect(NO_MATCHING_SOCKET_MAX_DELAY_MS).toBe(800);
     expect(nextNoMatchingSocketRetryDelayMs(0, 0)).toBe(25);
     expect(nextNoMatchingSocketRetryDelayMs(1, 25)).toBe(50);
     expect(nextNoMatchingSocketRetryDelayMs(2, 75)).toBe(100);
     expect(nextNoMatchingSocketRetryDelayMs(3, 175)).toBe(200);
     expect(nextNoMatchingSocketRetryDelayMs(4, 375)).toBe(400);
-    expect(nextNoMatchingSocketRetryDelayMs(5, 775)).toBe(400);
-    expect(nextNoMatchingSocketRetryDelayMs(10, 2_850)).toBe(150);
-    expect(nextNoMatchingSocketRetryDelayMs(11, 3_000)).toBeNull();
-    expect(nextNoMatchingSocketRetryDelayMs(0, 3_001)).toBeNull();
-    expect(remainingInspectionTimeoutMs(0)).toBe(3_000);
-    expect(remainingInspectionTimeoutMs(2_400)).toBe(600);
-    expect(remainingInspectionTimeoutMs(2_999.5)).toBe(1);
-    expect(remainingInspectionTimeoutMs(3_000)).toBe(0);
-    expect(remainingInspectionTimeoutMs(3_500)).toBe(0);
+    expect(nextNoMatchingSocketRetryDelayMs(5, 775)).toBe(800);
+    expect(nextNoMatchingSocketRetryDelayMs(6, 1_575)).toBe(800);
+    expect(nextNoMatchingSocketRetryDelayMs(10, 9_850)).toBe(150);
+    expect(nextNoMatchingSocketRetryDelayMs(11, 10_000)).toBeNull();
+    expect(nextNoMatchingSocketRetryDelayMs(0, 10_001)).toBeNull();
+    expect(remainingInspectionTimeoutMs(0)).toBe(10_000);
+    expect(remainingInspectionTimeoutMs(9_400)).toBe(600);
+    expect(remainingInspectionTimeoutMs(9_999.5)).toBe(1);
+    expect(remainingInspectionTimeoutMs(10_000)).toBe(0);
+    expect(remainingInspectionTimeoutMs(10_500)).toBe(0);
   });
 });

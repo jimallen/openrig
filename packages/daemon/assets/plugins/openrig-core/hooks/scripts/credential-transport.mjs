@@ -11,14 +11,38 @@ function requiresCredentialProtection(method, hasCredential) {
   const verb = (method ?? "GET").toUpperCase();
   return hasCredential && verb !== "GET" && verb !== "HEAD";
 }
-var NO_MATCHING_SOCKET_RETRY_BUDGET_MS = 3e3;
+var OWNER_VERIFICATION_RETRY_BUDGET_MS = 1e4;
+var OWNER_VERIFICATION_HTTP_HEADROOM_MS = 5e3;
+var NO_MATCHING_SOCKET_RETRY_BUDGET_MS = OWNER_VERIFICATION_RETRY_BUDGET_MS;
 var NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
-var NO_MATCHING_SOCKET_MAX_DELAY_MS = 400;
-var DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 3e3;
-function remainingInspectionTimeoutMs(elapsedMs, budgetMs = NO_MATCHING_SOCKET_RETRY_BUDGET_MS) {
+var NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
+var DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5e3;
+function isTransientOwnershipReason(reason) {
+  return reason === "no-matching-socket" || reason === "inspection-timeout";
+}
+function normalizeOwnershipRetryBudgetMs(budgetMs) {
+  if (budgetMs === void 0 || !Number.isFinite(budgetMs)) return OWNER_VERIFICATION_RETRY_BUDGET_MS;
+  return Math.max(1, Math.min(OWNER_VERIFICATION_RETRY_BUDGET_MS, Math.trunc(budgetMs)));
+}
+function ownerVerificationBudgetForClientTimeout(clientTimeoutMs, callerSpecifiedTimeout, requestedBudgetMs) {
+  const defaultBudget = normalizeOwnershipRetryBudgetMs(requestedBudgetMs);
+  if (!callerSpecifiedTimeout) {
+    return {
+      effectiveTimeoutMs: Math.max(clientTimeoutMs, defaultBudget + OWNER_VERIFICATION_HTTP_HEADROOM_MS),
+      verifyBudgetMs: defaultBudget
+    };
+  }
+  if (clientTimeoutMs >= defaultBudget + OWNER_VERIFICATION_HTTP_HEADROOM_MS) {
+    return { effectiveTimeoutMs: clientTimeoutMs, verifyBudgetMs: defaultBudget };
+  }
+  const reserveMs = Math.min(500, Math.floor(clientTimeoutMs * 0.2));
+  const verifyBudgetMs = Math.max(1, Math.min(defaultBudget, Math.trunc(clientTimeoutMs - reserveMs)));
+  return { effectiveTimeoutMs: clientTimeoutMs, verifyBudgetMs };
+}
+function remainingInspectionTimeoutMs(elapsedMs, budgetMs = OWNER_VERIFICATION_RETRY_BUDGET_MS) {
   return Math.max(0, Math.min(budgetMs, Math.ceil(budgetMs - elapsedMs)));
 }
-function nextNoMatchingSocketRetryDelayMs(attempt, elapsedMs, budgetMs = NO_MATCHING_SOCKET_RETRY_BUDGET_MS) {
+function nextNoMatchingSocketRetryDelayMs(attempt, elapsedMs, budgetMs = OWNER_VERIFICATION_RETRY_BUDGET_MS) {
   const remaining = budgetMs - elapsedMs;
   if (remaining <= 0) return null;
   const step = Math.min(NO_MATCHING_SOCKET_MAX_DELAY_MS, NO_MATCHING_SOCKET_INITIAL_DELAY_MS * 2 ** Math.max(0, attempt));
@@ -214,18 +238,18 @@ var withheldResponses = /* @__PURE__ */ new WeakMap();
 function responseWithheldReason(response) {
   return withheldResponses.get(response);
 }
-function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership, policy) {
-  return credentialFetch(fallback, ownership, void 0, true, policy);
+function verifiedHomeFetch(fallback = fetch, ownership = localConnectionOwnership, policy, retryBudgetMs) {
+  return credentialFetch(fallback, ownership, void 0, true, policy, retryBudgetMs);
 }
-function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality, trustLoopback = false, policy) {
-  return credentialFetch(fallback, ownership, locality, trustLoopback, policy);
+function verifiedLocalFetch(fallback = fetch, ownership = localConnectionOwnership, locality = localConnectionLocality, trustLoopback = false, policy, retryBudgetMs) {
+  return credentialFetch(fallback, ownership, locality, trustLoopback, policy, retryBudgetMs);
 }
 function safeCredentialFetch(transport = globalThis.fetch, protection, options) {
   if (protection && typeof protection.ownership?.ownedByCurrentUser === "function" && typeof protection.protectFetch === "function") {
     const protectedFetch = protection.protectFetch(transport, protection.ownership);
     return options?.redirectPolicy ? redirectPolicyFetch(protectedFetch, options.redirectPolicy) : protectedFetch;
   }
-  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy);
+  if (transport === globalThis.fetch) return verifiedLocalFetch(transport, localConnectionOwnership, localConnectionLocality, options?.trustLoopback, options?.redirectPolicy, options?.retryBudgetMs);
   return (input, init = {}) => {
     const headers = new Headers(init.headers ?? (input instanceof Request ? input.headers : void 0));
     if (headers.has("authorization") || headers.has(SEAT_CREDENTIAL_HEADER)) return Promise.reject(unverifiedConnection());
@@ -233,17 +257,26 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
   };
 }
 var PeerUidUnverifiedError = class extends Error {
-  /** workspaces-clkz: why it was withheld (an inspection reason), and, when the caller knows it, where the credential came from. */
-  constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source) {
-    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
+  /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
+  constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
+    const tried = timing ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)` : "";
+    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
     this.reason = reason;
     this.source = source;
     this.name = "PeerUidUnverifiedError";
+    if (timing) {
+      this.attempts = timing.attempts;
+      this.elapsedMs = timing.elapsedMs;
+      this.budgetMs = timing.budgetMs;
+    }
   }
   code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
+  attempts;
+  elapsedMs;
+  budgetMs;
 };
-function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable") {
-  return new PeerUidUnverifiedError(origin, false, reason);
+function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable", timing) {
+  return new PeerUidUnverifiedError(origin, false, reason, void 0, timing);
 }
 async function refusesWithheldCredential(response) {
   if (response.status === 401) return true;
@@ -306,7 +339,7 @@ function redirectPolicyFetch(transport, policy) {
     }, transport, new Headers(source), policy);
   };
 }
-function credentialFetch(fallback, ownership, locality, trustLoopback = false, policy) {
+function credentialFetch(fallback, ownership, locality, trustLoopback = false, policy, retryBudgetMs) {
   return async (input, init = {}) => {
     const initialUrl = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
     const headers = new Headers(requestHeaderSource(input, init));
@@ -314,7 +347,7 @@ function credentialFetch(fallback, ownership, locality, trustLoopback = false, p
       return policy ? redirectPolicyFetch(fallback, policy)(input, init) : fallback(input, init);
     }
     if (input instanceof Request && input.body !== null && init.body === void 0) throw new TypeError("A protected Request body must be supplied explicitly");
-    return followRedirects(input, init, (url, options, hopHeaders) => connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback), fallback, headers, policy, true, initialUrl);
+    return followRedirects(input, init, (url, options, hopHeaders) => connectedFetch(url, options, hopHeaders, ownership, locality, trustLoopback, retryBudgetMs), fallback, headers, policy, true, initialUrl);
   };
 }
 async function followRedirects(input, init, hop, fallback, headers, policy, credentialed = false, initialUrl) {
@@ -391,7 +424,7 @@ function checkSocketOwnership(socket, host, ownership, locality, trustLoopback, 
     return { verified: false, reason: "inspection-unavailable" };
   }
 }
-function connectedFetch(url, init, headers, ownership, locality, trustLoopback = false) {
+function connectedFetch(url, init, headers, ownership, locality, trustLoopback = false, retryBudgetMs) {
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? void 0;
     const abortError = () => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
@@ -416,19 +449,19 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
     signal?.addEventListener("abort", abort, { once: true });
     socket.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
     socket.once("connect", () => {
-      const finish = (verified, reason) => {
+      const finish = (verified, reason, timing) => {
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
         if (!verified && locality) {
           socket.destroy();
           signal?.removeEventListener("abort", abort);
-          reject(unverifiedConnection(void 0, reason));
+          reject(unverifiedConnection(void 0, reason, timing));
           return;
         }
         if (!verified && (init.method ?? "GET") !== "GET" && (init.method ?? "GET") !== "HEAD") {
           socket.destroy();
           signal?.removeEventListener("abort", abort);
-          reject(unverifiedConnection(url.origin, reason));
+          reject(unverifiedConnection(url.origin, reason, timing));
           return;
         }
         if (!verified) {
@@ -471,26 +504,39 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           secure.once("secureConnect", () => send(secure));
         } else send(socket);
       };
+      const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
       const startedAt = Date.now();
+      let attempts = 0;
+      let lastReason = "no-matching-socket";
+      const finishUnverified = (reason) => {
+        const elapsedMs = Math.max(0, Date.now() - startedAt);
+        finish(false, reason, { attempts, elapsedMs, budgetMs });
+      };
       const verify = (attempt) => {
         retryTimer = void 0;
         if (signal?.aborted) return abort();
         if (socket.destroyed) return reject(new TypeError("fetch failed"));
-        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt);
+        const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
         if (attempt > 0 && remainingMs <= 0) {
-          finish(false, "no-matching-socket");
+          finishUnverified(lastReason);
           return;
         }
+        attempts++;
         const { verified, reason } = checkSocketOwnership(socket, host, ownership, locality, trustLoopback, remainingMs);
-        if (!verified && reason === "no-matching-socket") {
-          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt);
+        if (verified) {
+          finish(true, reason);
+          return;
+        }
+        lastReason = reason;
+        if (isTransientOwnershipReason(reason)) {
+          const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
           if (delayMs !== null) {
             retryTimer = setTimeout(() => verify(attempt + 1), delayMs);
             retryTimer.unref?.();
             return;
           }
         }
-        finish(verified, reason);
+        finishUnverified(reason);
       };
       verify(0);
     });
@@ -502,16 +548,21 @@ export {
   NO_MATCHING_SOCKET_INITIAL_DELAY_MS,
   NO_MATCHING_SOCKET_MAX_DELAY_MS,
   NO_MATCHING_SOCKET_RETRY_BUDGET_MS,
+  OWNER_VERIFICATION_HTTP_HEADROOM_MS,
+  OWNER_VERIFICATION_RETRY_BUDGET_MS,
   PeerUidUnverifiedError,
   canonicalAddress,
   carriesGuidance,
   checkedLsofOutput,
   connectionOwnership,
   guidedRedirectPolicy,
+  isTransientOwnershipReason,
   localConnectionLocality,
   localConnectionOwnership,
   lsofEstablished,
   nextNoMatchingSocketRetryDelayMs,
+  normalizeOwnershipRetryBudgetMs,
+  ownerVerificationBudgetForClientTimeout,
   ownershipVerdict,
   procEstablished,
   redirectPolicyFetch,

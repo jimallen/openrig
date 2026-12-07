@@ -9,7 +9,7 @@ import { tailnetAddressAmong } from "@openrig/daemon/daemon-endpoint";
 import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "@openrig/daemon/seat-credential-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
-import { guidedRedirectPolicy, redirectPolicyFetch, requiresCredentialProtection, safeCredentialFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, ownerVerificationBudgetForClientTimeout, redirectPolicyFetch, requiresCredentialProtection, safeCredentialFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
 import { fetchForBudget } from "./http-fetch.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
@@ -200,6 +200,8 @@ interface DaemonClientOptions {
   protectFetch?: (transport: typeof fetch, ownership: ConnectionOwnership) => typeof fetch;
   /** Redirect policy for daemon requests (defaults to guidedRedirectPolicy; null disables policy for health probes). */
   redirectPolicy?: RedirectPolicy | null;
+  /** Optional bounded owner-verification retry budget override (clamped to the domain ceiling). */
+  ownerVerificationBudgetMs?: number;
 }
 
 /** The endpoints this home's daemon serves beyond loopback: this host's tailnet address and the host its daemon.json records, on the port
@@ -278,6 +280,8 @@ export class DaemonClient {
   readonly baseUrl: string;
   private fetchImpl: typeof fetch = fetch;
   private timeoutMs = 5_000;
+  private explicitTimeout = false;
+  private ownerVerificationBudgetMs?: number;
   /** Set by remoteDaemonClient; absent origin is labelled explicitly on remote requests. */
   originSelfHostId?: string;
   remoteTarget = false;
@@ -311,7 +315,7 @@ export class DaemonClient {
       ? (policy ? redirectPolicyFetch(this.fetchImpl, policy) : this.fetchImpl)
       : this.protectFetch && this.injectedOwnership
         ? (policy ? redirectPolicyFetch(this.protectFetch(this.fetchImpl, this.connectionOwnership), policy) : this.protectFetch(this.fetchImpl, this.connectionOwnership))
-        : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership, policy);
+        : verifiedHomeFetch(this.fetchImpl, this.connectionOwnership, policy, this.ownerVerificationBudgetMs);
     return async (input, init = {}) => {
       const target = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
       if (target.origin !== origin) {
@@ -363,7 +367,9 @@ export class DaemonClient {
     }
 
     this.fetchImpl = options?.fetchImpl ?? fetch;
+    this.explicitTimeout = options?.timeoutMs !== undefined;
     this.timeoutMs = options?.timeoutMs ?? 5_000;
+    this.ownerVerificationBudgetMs = options?.ownerVerificationBudgetMs;
     this.homeAddresses = options?.homeAddresses;
     this.connectionOwnership = options?.connectionOwnership ?? localConnectionOwnership;
     this.injectedOwnership = options?.connectionOwnership !== undefined;
@@ -433,7 +439,8 @@ export class DaemonClient {
       refusal.provablyNotSent = true;
       throw refusal;
     }
-    const timeoutMs = options?.timeoutMs ?? this.timeoutMs;
+    const callerSpecifiedTimeout = options?.timeoutMs !== undefined || this.explicitTimeout;
+    let timeoutMs = options?.timeoutMs ?? this.timeoutMs;
     if (options?.signal) init = { ...init, signal: options.signal };
     if (options?.headers) {
       init = { ...init, headers: { ...(init.headers ?? {}), ...options.headers } };
@@ -456,25 +463,32 @@ export class DaemonClient {
     init = { ...init, headers: { ...(init.headers ?? {}), ...await this.identity } };
     let responseStatus: number | undefined;
     try {
+      const requiresOwnershipVerification = hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER);
+      let verifyBudgetMs = this.ownerVerificationBudgetMs;
+      if (requiresOwnershipVerification) {
+        const budgetPlan = ownerVerificationBudgetForClientTimeout(timeoutMs, callerSpecifiedTimeout, this.ownerVerificationBudgetMs);
+        timeoutMs = budgetPlan.effectiveTimeoutMs;
+        verifyBudgetMs = budgetPlan.verifyBudgetMs;
+      }
       // Resolve the long-budget hop before wrapping so >300 s requests use httpFetch under the same redirect policy.
       const hop = fetchForBudget(this.fetchImpl, timeoutMs);
       const policy = this.redirectPolicy;
       let transport = policy ? redirectPolicyFetch(hop, policy) : hop;
       // A caller-supplied Authorization and the seat credential both require a verified local connection.
-      if (hasAuthorizationHeader(init.headers) || new Headers(init.headers).has(SEAT_CREDENTIAL_HEADER)) {
+      if (requiresOwnershipVerification) {
         if (loopbackTarget && this.fetchImpl === globalThis.fetch) {
-          transport = verifiedHomeFetch(hop, this.connectionOwnership, policy);
+          transport = verifiedHomeFetch(hop, this.connectionOwnership, policy, verifyBudgetMs);
         } else if (this.fetchImpl === globalThis.fetch || this.injectedOwnership) {
           transport = this.protectFetch && this.injectedOwnership
             ? (policy ? redirectPolicyFetch(this.protectFetch(hop, this.connectionOwnership), policy) : this.protectFetch(hop, this.connectionOwnership))
-            : seatCredentialAdded ? verifiedHomeFetch(hop, this.connectionOwnership, policy)
-              : verifiedLocalFetch(hop, this.connectionOwnership, undefined, false, policy);
+            : seatCredentialAdded ? verifiedHomeFetch(hop, this.connectionOwnership, policy, verifyBudgetMs)
+              : verifiedLocalFetch(hop, this.connectionOwnership, undefined, false, policy, verifyBudgetMs);
         } else {
           if (requiresCredentialProtection(init.method, seatCredentialAdded)) throw new PeerUidUnverifiedError(new URL(this.baseUrl).origin, false, "inspection-unavailable");
           const headers = new Headers(init.headers);
           if (seatCredentialAdded) headers.delete(SEAT_CREDENTIAL_HEADER);
           init = { ...init, headers };
-          transport = safeCredentialFetch(hop, undefined, { redirectPolicy: policy });
+          transport = safeCredentialFetch(hop, undefined, { redirectPolicy: policy, retryBudgetMs: verifyBudgetMs });
         }
       }
       const response = await fetchWithTimeout(
