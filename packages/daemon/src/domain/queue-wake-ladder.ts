@@ -197,9 +197,27 @@ export function resolveWakeHumanRung(settings: SettingsReader): WakeHumanRung {
   }
 }
 
+export interface EscalationMembershipUpdate {
+  readonly qitemId: QitemId;
+  readonly nextTags: readonly string[];
+  readonly state: QueueItem["state"];
+  readonly actorSession: string;
+  readonly transitionNote: string;
+  readonly includeRetainedClaimBlocker: boolean;
+}
+
+export interface EscalationMembershipCollaborators {
+  readonly itemWrites: Pick<QueueRepository["itemWrites"], "replaceWakeAggregateTags">;
+  readonly transitionLog: Pick<QueueRepository["transitionLog"], "append">;
+  readonly retainedClaimBlocker: (qitemId: QitemId) => string | undefined;
+}
+
 export interface WakeLadderStorage {
   handoverAt(nodeId: NodeId): string | null;
-  runInTransaction<T>(fn: () => T): T;
+  appendEscalationMembers(
+    update: EscalationMembershipUpdate,
+    collaborators: EscalationMembershipCollaborators,
+  ): void;
 }
 
 export interface WakeLadderDeps {
@@ -1286,12 +1304,21 @@ function refreshEscalationRowIfExists(
   const tags = row.tags ?? [];
   const added = members.map(m => recoveryTag(m.row.qitemId)).filter(tag => !tags.includes(tag));
   if (!added.length) return true;
-  deps.storage.runInTransaction(() => {
-    deps.queueRepo.itemWrites.replaceWakeAggregateTags(existing, [...tags, ...added]);
-    deps.queueRepo.transitionLog.append({ qitemId: existing, state: row.state, actorSession: LADDER_ACTOR,
+  deps.storage.appendEscalationMembers(
+    {
+      qitemId: existing,
+      nextTags: [...tags, ...added],
+      state: row.state,
+      actorSession: LADDER_ACTOR,
       transitionNote: `wake-escalation members added: ${added.join(", ")}`,
-      closureTarget: row.state === "in-progress" ? deps.queueRepo.retainedClaimBlocker(existing) : undefined });
-  });
+      includeRetainedClaimBlocker: row.state === "in-progress",
+    },
+    {
+      itemWrites: deps.queueRepo.itemWrites,
+      transitionLog: deps.queueRepo.transitionLog,
+      retainedClaimBlocker: (id) => deps.queueRepo.retainedClaimBlocker(id),
+    },
+  );
   return true;
 }
 

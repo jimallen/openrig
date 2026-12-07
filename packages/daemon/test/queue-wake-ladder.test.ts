@@ -18,6 +18,9 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // forgotten-ladder and reset-count are both REDs below.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -1204,5 +1207,86 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(store.resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 3, source: "default" });
     expect(store.resolveOne("queue.wake_unconfirmed_window_minutes")).toMatchObject({ value: 30, source: "default" });
     expect(store.resolveOne("queue.wake_swap_grace_seconds")).toMatchObject({ value: 180, source: "default" });
+  });
+
+  it("S23 (workspaces-pocg.9): domain/queue-wake-ladder.ts holds zero runInTransaction identifiers and uses WakeLadderStorage.appendEscalationMembers", () => {
+    const full = fileURLToPath(new URL("../src/domain/queue-wake-ladder.ts", import.meta.url));
+    const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const ids = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) ids.add(node.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(ids.has("runInTransaction")).toBe(false);
+    expect(ids.has("appendEscalationMembers")).toBe(true);
+  });
+
+  it("S23: WakeLadderStorage.appendEscalationMembers commits in-progress closureTarget parity and rolls back tags when transition append fails", async () => {
+    const { createSqliteWakeLadderStorage } = await import("../src/adapters/sqlite-wake-ladder-composition.js");
+    const esc = await repo.create({
+      sourceSession: "daemon@kernel",
+      destinationSession: "orch@rig",
+      summary: "escalation",
+      body: "esc",
+      tags: ["wake-escalation:worker@r", "recovery:q-old"],
+    });
+    repo.update({ qitemId: esc.qitemId, state: "in-progress", actorSession: "orch@rig" });
+    const storage = createSqliteWakeLadderStorage(db);
+
+    // 1. In-progress escalation forwards retainedClaimBlocker inside the transaction
+    const appended: Array<{ closureTarget?: string | null }> = [];
+    let blockerCalls = 0;
+    storage.appendEscalationMembers(
+      {
+        qitemId: esc.qitemId,
+        nextTags: ["wake-escalation:worker@r", "recovery:q-old", "recovery:q-new"],
+        state: "in-progress",
+        actorSession: "daemon@kernel",
+        transitionNote: "wake-escalation members added: recovery:q-new",
+        includeRetainedClaimBlocker: true,
+      },
+      {
+        itemWrites: repo.itemWrites,
+        transitionLog: {
+          append(entry) {
+            appended.push({ closureTarget: entry.closureTarget });
+            return repo.transitionLog.append(entry);
+          },
+        },
+        retainedClaimBlocker: () => {
+          blockerCalls++;
+          return "claim-blocker-1";
+        },
+      },
+    );
+    expect(repo.getById(esc.qitemId)?.tags).toContain("recovery:q-new");
+    expect(blockerCalls).toBe(1);
+    expect(appended).toHaveLength(1);
+    expect(appended[0]?.closureTarget).toBe("claim-blocker-1");
+
+    // 2. Rollback: if transitionLog.append throws, replaceWakeAggregateTags rolls back atomically
+    expect(() =>
+      storage.appendEscalationMembers(
+        {
+          qitemId: esc.qitemId,
+          nextTags: ["wake-escalation:worker@r", "recovery:q-old", "recovery:q-new", "recovery:q-rolled-back"],
+          state: "in-progress",
+          actorSession: "daemon@kernel",
+          transitionNote: "should roll back",
+          includeRetainedClaimBlocker: false,
+        },
+        {
+          itemWrites: repo.itemWrites,
+          transitionLog: {
+            append() {
+              throw new Error("injected transition failure");
+            },
+          },
+          retainedClaimBlocker: () => undefined,
+        },
+      ),
+    ).toThrow("injected transition failure");
+    expect(repo.getById(esc.qitemId)?.tags).not.toContain("recovery:q-rolled-back");
   });
 });

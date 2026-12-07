@@ -25,8 +25,8 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "../domain/user-settings/s
 export function sqliteNodeHandoverAt(db: Database.Database): (nodeId: NodeId) => string | null {
   return (nodeId) => {
     const row = db
-      .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
-      .get(nodeId) as { handoverAt: string | null } | undefined;
+      .prepare<[NodeId], { handoverAt: string | null }>("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
+      .get(nodeId);
     return row?.handoverAt ?? null;
   };
 }
@@ -34,8 +34,8 @@ export function sqliteNodeHandoverAt(db: Database.Database): (nodeId: NodeId) =>
 export function sqliteNodeRuntimeOf(db: Database.Database): (nodeId: NodeId) => string | null {
   return (nodeId) => {
     const row = db
-      .prepare("SELECT runtime FROM nodes WHERE id = ?")
-      .get(nodeId) as { runtime: string | null } | undefined;
+      .prepare<[NodeId], { runtime: string | null }>("SELECT runtime FROM nodes WHERE id = ?")
+      .get(nodeId);
     return row?.runtime ?? null;
   };
 }
@@ -44,8 +44,19 @@ export function createSqliteWakeLadderStorage(db: Database.Database): WakeLadder
   const handoverAt = sqliteNodeHandoverAt(db);
   return {
     handoverAt,
-    runInTransaction<T>(fn: () => T): T {
-      return db.transaction(fn)();
+    appendEscalationMembers(update, collaborators): void {
+      db.transaction(() => {
+        collaborators.itemWrites.replaceWakeAggregateTags(update.qitemId, [...update.nextTags]);
+        collaborators.transitionLog.append({
+          qitemId: update.qitemId,
+          state: update.state,
+          actorSession: update.actorSession,
+          transitionNote: update.transitionNote,
+          closureTarget: update.includeRetainedClaimBlocker
+            ? collaborators.retainedClaimBlocker(update.qitemId)
+            : undefined,
+        });
+      })();
     },
   };
 }
