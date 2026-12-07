@@ -197,6 +197,28 @@ export class GuidedHealthRefusalError extends Error {
 }
 
 /**
+ * Emit a guided `/healthz` refusal in human mode on stderr (error line + `what to do:` hint) and set exitCode=1.
+ * Shared by `daemonStatusGuard` (workspaces-0c8n) and `rig daemon status` (workspaces-omdx).
+ * Returns `true` iff `status.healthRefusal` carries guidance (`what_to_do`).
+ */
+export function printHumanHealthRefusal(
+  status: { port?: number; pid?: number; healthRefusal?: Record<string, unknown> },
+): boolean {
+  if (status.healthRefusal === undefined || refusalHintLine(status.healthRefusal) === null) return false;
+  const errorText = trimmedField(status.healthRefusal, "error") ?? "daemon_refusal";
+  const detail = trimmedField(status.healthRefusal, "what_failed") ?? trimmedField(status.healthRefusal, "message");
+  const summary = detail !== null && !detail.includes(errorText) ? `${errorText}: ${detail}` : (detail ?? errorText);
+  const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
+  const prefix = status.port !== undefined
+    ? `Daemon running on port ${status.port}${pidSuffix} — healthz refused:`
+    : "Daemon healthz refused:";
+  console.error(`${prefix} ${summary}`);
+  printRefusalHint(status.healthRefusal);
+  process.exitCode = 1;
+  return true;
+}
+
+/**
  * Emit a guided `/healthz` refusal in `--json` mode via ob79's shared `printJsonRefusal`.
  * Returns `true` iff `--json` is enabled and `status.healthRefusal` carries guidance (`what_to_do`).
  */

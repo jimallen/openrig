@@ -157,16 +157,20 @@ describe("getDaemonStatus — event-loop evidence", () => {
     expect(status.healthRefusal).toEqual({ error: "HTTP 200", what_to_do: "Connect to the tailnet." });
   });
 
-  it("keeps human health-guard output unchanged when guidance is carried", () => {
+  it("prints guided /healthz refusal and hint in human health-guard output, keeping exitCode 1 (workspaces-0c8n)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const previousExit = process.exitCode;
     try {
       const status = { state: "running" as const, healthy: false };
       expect(daemonStatusGuard(status)).toBe(false);
-      const before = error.mock.calls.map((args) => String(args[0]));
+      const unguided = error.mock.calls.map((args) => String(args[0]));
+      expect(unguided.join("\n")).toContain("Daemon did not respond");
       error.mockClear();
       expect(daemonStatusGuard({ ...status, healthRefusal: { error: "denied", what_to_do: "Connect." } })).toBe(false);
-      expect(error.mock.calls.map((args) => String(args[0]))).toEqual(before);
+      expect(error.mock.calls.map((args) => String(args[0]))).toEqual([
+        "Daemon healthz refused: denied",
+        "what to do: Connect.",
+      ]);
       expect(process.exitCode).toBe(1);
     } finally { error.mockRestore(); process.exitCode = previousExit; }
   });

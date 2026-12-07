@@ -13,7 +13,7 @@ import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { printHumanHealthRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import { STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "../daemon-startup-budgets.js";
@@ -450,13 +450,8 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
       const pidSuffix = status.pid !== undefined ? ` (pid ${status.pid})` : "";
       switch (status.state) {
         case "running":
-          if (status.healthRefusal && refusalHintLine(status.healthRefusal) !== null) {
-            const errorText = typeof status.healthRefusal["error"] === "string" && status.healthRefusal["error"].trim() !== ""
-              ? status.healthRefusal["error"].trim()
-              : "daemon_refusal";
-            console.error(`Daemon running on port ${status.port}${pidSuffix} — healthz refused: ${errorText}`);
-            printRefusalHint(status.healthRefusal);
-            process.exitCode = 1;
+          if (printHumanHealthRefusal(status)) {
+            // Printed error + what-to-do hint on stderr and set exitCode = 1 (workspaces-omdx + workspaces-0c8n).
           } else if (status.healthy === false) {
             // OPR.0.4.3.21 — process-present but unhealthy: name the real
             // cause (wedged control plane), not a bare "healthz failed", and

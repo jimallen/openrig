@@ -234,13 +234,25 @@ describe("workspaces-ob79.5 Slice 5a: daemonStatusGuard --json guided health ref
     expect(stderr).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(1);
 
-    // Human mode stays unchanged (stderr 3-part, empty stdout)
+    // Human mode prints guided /healthz refusal + hint on stderr, empty stdout, exitCode 1 (workspaces-0c8n)
     stdout.mockClear();
     stderr.mockClear();
     process.exitCode = 0;
     expect(daemonStatusGuard({ state: "running", healthy: false, healthRefusal: { ...GUIDED_REFUSAL } })).toBe(false);
     expect(stdout).not.toHaveBeenCalled();
-    expect(stderr).toHaveBeenCalled();
+    expect(stderr.mock.calls.map((c) => String(c[0]))).toEqual([
+      `Daemon healthz refused: ${GUIDED_REFUSAL.error}`,
+      `what to do: ${GUIDED_REFUSAL.what_to_do}`,
+    ]);
+    expect(process.exitCode).toBe(1);
+
+    // Human mode without guidance keeps generic 3-part stderr (no what to do:)
+    stdout.mockClear();
+    stderr.mockClear();
+    process.exitCode = 0;
+    expect(daemonStatusGuard({ state: "running", healthy: false, healthRefusal: { error: "denied" } })).toBe(false);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr.mock.calls.map((c) => String(c[0])).join("\n")).toContain("Daemon did not respond");
     expect(stderr.mock.calls.map((c) => String(c[0])).join("\n")).not.toContain("what to do:");
     expect(process.exitCode).toBe(1);
   });

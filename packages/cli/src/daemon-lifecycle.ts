@@ -16,6 +16,7 @@ import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEM
 import { readLocalOrigin } from "./local-origin.js";
 import {
   GuidedHealthRefusalError,
+  printHumanHealthRefusal,
   refusalHintLine,
   reportGuidedHealthRefusal,
   reportGuidedHealthRefusalError,
@@ -185,6 +186,12 @@ export function statusGuardMessage(status: DaemonStatus): DaemonNotRunningError 
 export function daemonStatusGuard(status: DaemonStatus, opts?: { json?: boolean }): boolean {
   if (status.state === "running" && status.healthy !== false) return true;
   if (reportGuidedHealthRefusal(status, opts?.json)) {
+    return false;
+  }
+  if (!opts?.json && printHumanHealthRefusal(status)) {
+    if (status.siblingHint) {
+      console.error(`  note: OPENRIG_HOME may be wrong — resolved ${status.siblingHint.resolvedHome}, live sibling ${status.siblingHint.siblingHome}`);
+    }
     return false;
   }
   const err = statusGuardMessage(status);
