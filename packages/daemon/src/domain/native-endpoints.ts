@@ -14,7 +14,7 @@ export interface NativeEndpointRow {
   probe_result: string | null;
   /** 1 when the binary parses the sender-name envelope. */
   name_envelope?: number | null;
-  registered_at: string;
+  registered_at: TimeText;
 }
 
 /** The endpoint facts and the registration time needed to identify the previously proven process. */

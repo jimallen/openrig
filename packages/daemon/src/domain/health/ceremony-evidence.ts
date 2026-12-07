@@ -1,4 +1,5 @@
 import type { QitemId } from "../qitem-id.js";
+import type { TimeText } from "../time-values.js";
 
 /** Facts used to understand a handoff family and its workflow receipts. */
 export interface CeremonyLineageMember {
@@ -14,7 +15,7 @@ export interface CeremonyWorkflowReceipt {
   qitemId: QitemId;
   closureReason: string;
   actor: string;
-  at: string;
+  at: TimeText;
   evidence: unknown;
 }
 

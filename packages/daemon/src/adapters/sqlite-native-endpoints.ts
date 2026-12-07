@@ -12,7 +12,7 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
   }
 
   get(nodeId: NodeId): NativeEndpointSnapshot | null {
-    const row = this.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as NativeEndpointRow | undefined;
+    const row = this.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as (Omit<NativeEndpointRow, "registered_at"> & { registered_at: string }) | undefined;
     if (!row) return null;
     const { registered_at, ...endpoint } = row;
     return { ...endpoint, node_id: mintNodeId(endpoint.node_id), session_name: endpoint.session_name === null ? null : sessionName(endpoint.session_name),

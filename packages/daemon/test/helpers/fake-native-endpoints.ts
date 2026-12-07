@@ -37,12 +37,12 @@ export class FakeNativeEndpoints implements NativeEndpoints {
   }
   put(row: NativeEndpointRow): void {
     const { registered_at, ...endpoint } = row;
-    this.upsert({ ...endpoint, name_envelope: row.name_envelope ?? null, registeredAtText: timeTextOf(registered_at) });
+    this.upsert({ ...endpoint, name_envelope: row.name_envelope ?? null, registeredAtText: registered_at });
   }
   rowFor(nodeId: NodeId): NativeEndpointRow | null {
     const row = this.get(nodeId);
     if (!row) return null;
     const { registration, ...endpoint } = row;
-    return { ...endpoint, registered_at: registration.text };
+    return { ...endpoint, registered_at: timeTextOf(registration.text) };
   }
 }

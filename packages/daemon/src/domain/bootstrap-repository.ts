@@ -1,7 +1,7 @@
 import { ulid } from "ulid";
 import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, ActionStatus } from "./bootstrap-types.js";
 import type { RigId } from "./rig-id.js";
-import type { Instant } from "./time-values.js";
+import type { Instant, TimeText } from "./time-values.js";
 
 export interface BootstrapRunRow {
   id: string;
@@ -9,8 +9,8 @@ export interface BootstrapRunRow {
   source_ref: string;
   status: string;
   rig_id: RigId | null;
-  created_at: string;
-  applied_at: string | null;
+  created_at: TimeText;
+  applied_at: TimeText | null;
 }
 
 export interface BootstrapActionRow {
@@ -24,7 +24,7 @@ export interface BootstrapActionRow {
   command_preview: string | null;
   status: string;
   detail_json: string | null;
-  created_at: string;
+  created_at: TimeText;
 }
 
 export interface BootstrapRecords {

@@ -1,4 +1,5 @@
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -59,7 +60,7 @@ describe("same-id delivery custody", () => {
         sleep: () => first === "ack-error" ? Promise.reject(new Error("ack wait failed")) : Promise.resolve(),
         probeBinary: () => Promise.resolve({ version: null, literal: false, replacedSinceStart: false }), liveGeneration: () => null });
       vi.spyOn(inbox, "eligibility").mockResolvedValue({ ok: true, nodeId: node.id, endpoint: { node_id: node.id, session_name: seat, generation: null, socket_path: "/inert/socket",
-        transcript_path: null, claude_pid: null, exec_path: null, claude_version: null, probe_result: null, registered_at: "2026-01-01T00:00:00.000Z" } });
+        transcript_path: null, claude_pid: null, exec_path: null, claude_version: null, probe_result: null, registered_at: timeTextOf("2026-01-01T00:00:00.000Z") } });
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
         seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: ports, host: fixedHostEnvironment(), tmuxAdapter: tmux,
         rigRepo: rigs, sessionRecords: records, nativeInbox: inbox, sleep: () => Promise.resolve() });

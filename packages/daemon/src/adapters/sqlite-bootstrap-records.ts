@@ -2,7 +2,18 @@ import type Database from "better-sqlite3";
 import type { BootstrapActionRow, BootstrapRecords, BootstrapRunRow } from "../domain/bootstrap-repository.js";
 import type { ActionKind, ActionStatus, BootstrapStatus } from "../domain/bootstrap-types.js";
 import type { RigId } from "../domain/rig-id.js";
-import type { Instant } from "../domain/time-values.js";
+import { timeTextOf, type Instant } from "../domain/time-values.js";
+
+type RawBootstrapRunRow = Omit<BootstrapRunRow, "created_at" | "applied_at"> & { created_at: string; applied_at: string | null };
+type RawBootstrapActionRow = Omit<BootstrapActionRow, "created_at"> & { created_at: string };
+
+function toBootstrapRunRow(row: RawBootstrapRunRow): BootstrapRunRow {
+  return { ...row, created_at: timeTextOf(row.created_at), applied_at: row.applied_at === null ? null : timeTextOf(row.applied_at) };
+}
+
+function toBootstrapActionRow(row: RawBootstrapActionRow): BootstrapActionRow {
+  return { ...row, created_at: timeTextOf(row.created_at) };
+}
 
 export class SqliteBootstrapRecords implements BootstrapRecords {
   constructor(private readonly db: Database.Database) {}
@@ -22,11 +33,13 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
   }
 
   findRun(id: string): BootstrapRunRow | undefined {
-    return this.db.prepare("SELECT * FROM bootstrap_runs WHERE id = ?").get(id) as BootstrapRunRow | undefined;
+    const row = this.db.prepare("SELECT * FROM bootstrap_runs WHERE id = ?").get(id) as RawBootstrapRunRow | undefined;
+    return row ? toBootstrapRunRow(row) : undefined;
   }
 
   listRuns(): BootstrapRunRow[] {
-    return this.db.prepare("SELECT * FROM bootstrap_runs ORDER BY created_at DESC, rowid DESC").all() as BootstrapRunRow[];
+    const rows = this.db.prepare("SELECT * FROM bootstrap_runs ORDER BY created_at DESC, rowid DESC").all() as RawBootstrapRunRow[];
+    return rows.map(toBootstrapRunRow);
   }
 
   updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void {
@@ -70,12 +83,14 @@ export class SqliteBootstrapRecords implements BootstrapRecords {
   }
 
   listRunActions(bootstrapId: string): BootstrapActionRow[] {
-    return this.db.prepare(
+    const rows = this.db.prepare(
       "SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq ASC",
-    ).all(bootstrapId) as BootstrapActionRow[];
+    ).all(bootstrapId) as RawBootstrapActionRow[];
+    return rows.map(toBootstrapActionRow);
   }
 
   findAction(id: string): BootstrapActionRow | undefined {
-    return this.db.prepare("SELECT * FROM bootstrap_actions WHERE id = ?").get(id) as BootstrapActionRow | undefined;
+    const row = this.db.prepare("SELECT * FROM bootstrap_actions WHERE id = ?").get(id) as RawBootstrapActionRow | undefined;
+    return row ? toBootstrapActionRow(row) : undefined;
   }
 }

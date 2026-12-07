@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import type { QitemId } from "../domain/qitem-id.js";
-import { instantOf, storedInstantOf } from "../domain/time-values.js";
+import { instantOf, storedInstantOf, timeTextOf } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import type { CeremonyEvidence, CeremonyLineageMember, CeremonyWorkflowReceipt } from "../domain/health/ceremony-evidence.js";
@@ -46,7 +46,7 @@ export class SqliteCeremonyEvidence implements CeremonyEvidence {
       const evidence = columns.json<unknown>("closure_evidence_json", trail.closure_evidence_json);
       columns.refuseIfDamaged();
       return { trailId: trail.trail_id, instanceId: trail.instance_id, stepId: trail.step_id, qitemId: trail.prior_qitem_id,
-        closureReason: trail.closure_reason, actor: trail.actor_session, at: trail.closed_at, evidence };
+        closureReason: trail.closure_reason, actor: trail.actor_session, at: timeTextOf(trail.closed_at), evidence };
     });
   }
 }

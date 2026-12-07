@@ -1,4 +1,5 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -411,7 +412,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   const eligible: NativeEligibility = { ok: true, nodeId: mintNodeId(NODE), endpoint: {
     node_id: mintNodeId(NODE), session_name: mintSessionName(SEAT), generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
-    probe_result: null, registered_at: "2026-11-15T23:00:00.000Z" } };
+    probe_result: null, registered_at: timeTextOf("2026-11-15T23:00:00.000Z") } };
 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {
     const store = new MessageStore(db);

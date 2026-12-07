@@ -205,14 +205,14 @@ export class ClaudeNativeInbox {
     let execPath = probedPath, version = probedVersion, probe = probed, envelope = probedEnvelope;
     const kept = REINSPECTION_FAILURES.has(probe) ? await this.provenSameProcess(input) : null;
     if (kept) { execPath = kept.exec_path; version = kept.claude_version; probe = "pass"; envelope = kept.name_envelope === 1; }
-    const registeredAt = this.now().toISOString();
+    const registeredAt = timeTextOf(this.now().toISOString());
     const row = {
       node_id: input.nodeId, session_name: input.sessionName, generation: input.generation, socket_path: input.socketPath,
       transcript_path: input.transcriptPath, claude_pid: input.claudePid, exec_path: execPath, claude_version: version,
       probe_result: probe, name_envelope: envelope ? 1 : 0, registered_at: registeredAt,
     } satisfies NativeEndpointRow;
     const { registered_at, ...endpoint } = row;
-    this.deps.endpoints.upsert({ ...endpoint, registeredAtText: timeTextOf(registered_at) });
+    this.deps.endpoints.upsert({ ...endpoint, registeredAtText: registered_at });
     if (input.claudePid !== null && prior?.claude_pid !== input.claudePid) this.reconcileGate(input.sessionName, [prior?.transcript_path ?? null, input.transcriptPath]);
     return row;
   }
@@ -361,7 +361,7 @@ export class ClaudeNativeInbox {
 
   private endpointRow(snapshot: NativeEndpointSnapshot): NativeEndpointRow {
     const { registration, ...endpoint } = snapshot;
-    return { ...endpoint, registered_at: registration.text };
+    return { ...endpoint, registered_at: timeTextOf(registration.text) };
   }
 
   /** The current node and runtime a running session name answers to, or null. */

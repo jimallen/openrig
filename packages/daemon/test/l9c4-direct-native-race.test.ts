@@ -1,4 +1,5 @@
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -61,7 +62,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       vi.spyOn(inbox, "eligibility").mockImplementation(() => {
         if (scenario !== "native-uncertain" && scenario !== "native-prewrite") { if (scenario !== "unique") addDuplicate(); return Promise.resolve({ ok: false, reason: "fixture_no_socket" }); }
         return Promise.resolve({ ok: true, nodeId: a.id, endpoint: { node_id: a.id, session_name: seat, generation: null, socket_path: "/inert/socket",
-          transcript_path: null, claude_pid: null, exec_path: null, claude_version: null, probe_result: null, registered_at: "2026-01-01T00:00:00.000Z" } });
+          transcript_path: null, claude_pid: null, exec_path: null, claude_version: null, probe_result: null, registered_at: timeTextOf("2026-01-01T00:00:00.000Z") } });
       });
       vi.spyOn(inbox, "deliver").mockImplementation((input) => { addDuplicate(); if (scenario === "native-uncertain") input.beforeWrite?.(); return Promise.reject(new Error("native write outcome unavailable")); });
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),

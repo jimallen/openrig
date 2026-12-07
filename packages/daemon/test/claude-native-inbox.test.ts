@@ -1,4 +1,5 @@
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -87,7 +88,7 @@ const ACCEPT_ARGS = `claude --dangerously-skip-permissions --settings {"skipDang
 function sampleEndpoint(): NativeEndpointRow {
   return { node_id: mintNodeId("node-a"), session_name: mintSessionName(SEAT), generation: "gen-1", socket_path: SOCK,
     transcript_path: TRANSCRIPT, claude_pid: 4242, exec_path: "/bin/claude", claude_version: "2.1.314", probe_result: "pass",
-    name_envelope: 0, registered_at: "2026-10-30T12:00:00.000Z" };
+    name_envelope: 0, registered_at: timeTextOf("2026-10-30T12:00:00.000Z") };
 }
 
 
