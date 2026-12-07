@@ -79,8 +79,15 @@ else
 fi
 
 BUILD_CMD="$(resolve_cmd MERGE_GATE_BUILD_CMD "npm run build")" || exit $?
-LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "npm run lint")" || exit $?
-TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "npm run test:repo")" || exit $?
+# workspaces-uhju: Stage 1 (npm run build) just built packages/daemon, so the gate's default
+# lint and test-repo stages skip the duplicate daemon builds while running the exact same checks.
+# run-typechecks.mjs owns the authoritative tsconfig list; when WORKERS >= 4 raise ESLint's
+# memory cap to 24 GB (unless caller overrides) so daemon-test shards run concurrently with siblings.
+if [ "$WORKERS" -ge 4 ] && [ -z "${LINT_ESLINT_MEMORY_GB:-}" ]; then
+  export LINT_ESLINT_MEMORY_GB=24
+fi
+LINT_CMD="$(resolve_cmd MERGE_GATE_LINT_CMD "node scripts/run-typechecks.mjs --concurrency $WORKERS && npm run lint:eslint")" || exit $?
+TEST_REPO_CMD="$(resolve_cmd MERGE_GATE_TEST_REPO_CMD "node scripts/run-test-repo.mjs --skip-daemon-build --concurrency $WORKERS")" || exit $?
 DAEMON_CMD="$(resolve_cmd MERGE_GATE_DAEMON_CMD "npx vitest run --maxWorkers=$WORKERS")" || exit $?
 CLI_CMD="$(resolve_cmd MERGE_GATE_CLI_CMD "npx vitest run --maxWorkers=$CLI_WORKERS")" || exit $?
 TUI_CMD="$(resolve_cmd MERGE_GATE_TUI_CMD "npx vitest run --maxWorkers=$TUI_WORKERS")" || exit $?

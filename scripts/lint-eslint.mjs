@@ -68,13 +68,48 @@ export function lintableFiles(root, exists = existsSync) {
   return [...new Set(out.toString("utf8").split("\0"))].filter((f) => LINTED.test(f) && exists(join(root, f))).sort();
 }
 
-/** The ESLint runs: each group's files, then `rest`. A group with no files is not run (ESLint given no file lints "."). */
-export function groupRuns(files, extra = []) {
+/** The ESLint runs: each group's files, then `rest`. A group with no files is not run (ESLint given no file lints ".").
+ *  When `daemonTestShards > 1` and `daemon-test` has at least `DAEMON_TEST_SHARD_MIN_FILES` files, `daemon-test` is
+ *  deterministically partitioned round-robin across `daemon-test-1..N` (exact disjoint cover). */
+export const DAEMON_TEST_SHARDS_ENV = "LINT_ESLINT_DAEMON_TEST_SHARDS";
+export const DEFAULT_DAEMON_TEST_SHARDS = 1;
+export const WIDE_CAP_DAEMON_TEST_SHARDS = 3;
+export const WIDE_CAP_THRESHOLD_GB = 18;
+export const MAX_DAEMON_TEST_SHARDS = 8;
+export const DAEMON_TEST_SHARD_MIN_FILES = 200;
+export const DAEMON_TEST_SHARD_PEAK_GB = 5;
+
+export function daemonTestShardsCount(env, capGb = DEFAULT_MEMORY_GB) {
+  const raw = env[DAEMON_TEST_SHARDS_ENV];
+  if (raw !== undefined && raw !== "") {
+    const value = Number(raw);
+    if (Number.isInteger(value) && value >= 1 && value <= MAX_DAEMON_TEST_SHARDS) return value;
+  }
+  return capGb >= WIDE_CAP_THRESHOLD_GB ? WIDE_CAP_DAEMON_TEST_SHARDS : DEFAULT_DAEMON_TEST_SHARDS;
+}
+
+export function shardFiles(files, shards) {
+  const buckets = Array.from({ length: shards }, () => []);
+  for (let i = 0; i < files.length; i += 1) buckets[i % shards].push(files[i]);
+  return buckets.filter((b) => b.length > 0);
+}
+
+export function groupRuns(files, extra = [], { daemonTestShards = 1 } = {}) {
   const groupOf = (f) => GROUPS.find((g) => g.paths.some((p) => f.startsWith(`${p}/`)))?.name ?? "rest";
-  return [...GROUPS.map((g) => g.name), "rest"]
-    .map((name) => ({ name, files: files.filter((f) => groupOf(f) === name) }))
-    .filter((run) => run.files.length > 0)
-    .map(({ name, files: own }) => ({ name, peakGb: GROUPS.find((g) => g.name === name)?.peakGb ?? REST_PEAK_GB, args: [...extra, "--", ...own] }));
+  const runs = [];
+  for (const name of [...GROUPS.map((g) => g.name), "rest"]) {
+    const own = files.filter((f) => groupOf(f) === name);
+    if (own.length === 0) continue;
+    if (name === "daemon-test" && daemonTestShards > 1 && own.length >= DAEMON_TEST_SHARD_MIN_FILES) {
+      const buckets = shardFiles(own, daemonTestShards);
+      for (let i = 0; i < buckets.length; i += 1) {
+        runs.push({ name: `daemon-test-${i + 1}`, peakGb: DAEMON_TEST_SHARD_PEAK_GB, args: [...extra, "--", ...buckets[i]] });
+      }
+      continue;
+    }
+    runs.push({ name, peakGb: GROUPS.find((g) => g.name === name)?.peakGb ?? REST_PEAK_GB, args: [...extra, "--", ...own] });
+  }
+  return runs;
 }
 
 /** The arguments every group run gets: warnings fail, a file the config ignores (vendored code) is skipped without a
@@ -324,10 +359,16 @@ export function cacheArgs(dir, group) {
 }
 
 /** How a run uses the cache and the cap: --prune rewrites the record from every group, so it runs one group at a time
- *  (cap 0) with no cache; --no-cache lints afresh; otherwise the cache and the cap from the environment. */
+ *  (cap 0, 1 shard) with no cache; --no-cache lints afresh; otherwise the cache, shard count and cap from the environment. */
 export function runPlan(argv, env) {
   const prune = argv.includes("--prune");
-  return { prune, useCache: !prune && !argv.includes("--no-cache"), capGb: prune ? 0 : memoryCapGb(env) };
+  const capGb = prune ? 0 : memoryCapGb(env);
+  return {
+    prune,
+    useCache: !prune && !argv.includes("--no-cache"),
+    capGb,
+    daemonTestShards: prune ? 1 : daemonTestShardsCount(env, capGb),
+  };
 }
 
 /** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass). */
@@ -338,7 +379,7 @@ export function exitOf(result) {
 
 async function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const { prune, useCache, capGb } = runPlan(argv, process.env);
+  const { prune, useCache, capGb, daemonTestShards } = runPlan(argv, process.env);
   const recordPath = join(root, SUPPRESSIONS_FILE);
   let record = JSON.parse(readFileSync(recordPath, "utf8"));
   const checked = checkRecord(root, record, argv, process.env);
@@ -370,7 +411,7 @@ async function main(argv) {
     console.log(`lint:eslint: cache ${key.slice(0, 12)} (a hit only on a byte-identical input) in ${cacheDir}`);
   }
   console.log(`lint:eslint: groups run within ${prune ? "one at a time (--prune)" : `${capGb} GB (${MEMORY_ENV})`}`);
-  const runs = groupRuns(files, extra).map((run) => {
+  const runs = groupRuns(files, extra, { daemonTestShards }).map((run) => {
     if (!cacheDir) return run;
     const at = run.args.indexOf("--");
     return { ...run, args: [...run.args.slice(0, at), ...cacheArgs(cacheDir, run.name), ...run.args.slice(at)] };

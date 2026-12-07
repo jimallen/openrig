@@ -13,9 +13,10 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config from "../eslint.config.mjs";
 import {
-  BASE_ENV, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV, REST_PEAK_GB, SUPPRESSIONS_FILE, baseRef, cacheKey, checkRecord, eslintExtraArgs,
+  BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
+  REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
   exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises, renamedSince,
-  ruleTotals, runPlan, runWithinCap, staleEntries,
+  ruleTotals, runPlan, runWithinCap, shardFiles, staleEntries,
 } from "./lint-eslint.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -412,11 +413,32 @@ test("the cache input also holds every tsconfig, the lockfile, the record and th
 });
 
 test("--prune runs one group at a time with no cache; --no-cache lints afresh; a check uses the cache and the cap", () => {
-  assert.deepEqual(runPlan([], {}), { prune: false, useCache: true, capGb: DEFAULT_MEMORY_GB });
-  assert.deepEqual(runPlan([], { [MEMORY_ENV]: "20" }), { prune: false, useCache: true, capGb: 20 });
-  assert.deepEqual(runPlan(["--no-cache"], {}), { prune: false, useCache: false, capGb: DEFAULT_MEMORY_GB });
-  assert.deepEqual(runPlan(["--prune"], { [MEMORY_ENV]: "20" }), { prune: true, useCache: false, capGb: 0 });
-  assert.deepEqual(runPlan(["--base", "x", "--prune"], {}), { prune: true, useCache: false, capGb: 0 });
+  assert.deepEqual(runPlan([], {}), { prune: false, useCache: true, capGb: DEFAULT_MEMORY_GB, daemonTestShards: DEFAULT_DAEMON_TEST_SHARDS });
+  assert.deepEqual(runPlan([], { [MEMORY_ENV]: "20" }), { prune: false, useCache: true, capGb: 20, daemonTestShards: WIDE_CAP_DAEMON_TEST_SHARDS });
+  assert.deepEqual(runPlan([], { [MEMORY_ENV]: "20", [DAEMON_TEST_SHARDS_ENV]: "4" }), { prune: false, useCache: true, capGb: 20, daemonTestShards: 4 });
+  assert.deepEqual(runPlan(["--no-cache"], {}), { prune: false, useCache: false, capGb: DEFAULT_MEMORY_GB, daemonTestShards: DEFAULT_DAEMON_TEST_SHARDS });
+  assert.deepEqual(runPlan(["--prune"], { [MEMORY_ENV]: "20", [DAEMON_TEST_SHARDS_ENV]: "4" }), { prune: true, useCache: false, capGb: 0, daemonTestShards: 1 });
+  assert.deepEqual(runPlan(["--base", "x", "--prune"], {}), { prune: true, useCache: false, capGb: 0, daemonTestShards: 1 });
+});
+
+test("daemon-test sharding splits large file sets into exact disjoint shards and preserves small sets", () => {
+  assert.equal(daemonTestShardsCount({}, 12), DEFAULT_DAEMON_TEST_SHARDS);
+  assert.equal(daemonTestShardsCount({}, 24), WIDE_CAP_DAEMON_TEST_SHARDS);
+  assert.equal(daemonTestShardsCount({ [DAEMON_TEST_SHARDS_ENV]: "4" }, 12), 4);
+  for (const bad of ["0", "-2", "99", "abc", "2.5"]) {
+    assert.equal(daemonTestShardsCount({ [DAEMON_TEST_SHARDS_ENV]: bad }, 12), DEFAULT_DAEMON_TEST_SHARDS, bad);
+  }
+  const small = Array.from({ length: 10 }, (_, i) => `packages/daemon/test/f${i}.test.ts`);
+  assert.deepEqual(groupRuns(small, [], { daemonTestShards: 3 }).map((r) => r.name), ["daemon-test"]);
+
+  const large = Array.from({ length: DAEMON_TEST_SHARD_MIN_FILES + 5 }, (_, i) => `packages/daemon/test/f${String(i).padStart(4, "0")}.test.ts`);
+  const sharded = groupRuns(large, ["--max-warnings", "0"], { daemonTestShards: 3 });
+  assert.deepEqual(sharded.map((r) => r.name), ["daemon-test-1", "daemon-test-2", "daemon-test-3"]);
+  const filesOf = (r) => r.args.slice(r.args.indexOf("--") + 1);
+  const union = sharded.flatMap(filesOf);
+  assert.equal(new Set(union).size, union.length, "no file may appear in two shards");
+  assert.deepEqual([...union].sort(), [...large].sort(), "union of shards must equal all daemon-test files");
+  assert.deepEqual(shardFiles(["a", "b", "c", "d", "e"], 2), [["a", "c", "e"], ["b", "d"]]);
 });
 
 test("a run that was killed, could not start or exited non-zero is never read as a pass", () => {

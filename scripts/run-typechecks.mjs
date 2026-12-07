@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+// workspaces-uhju: runs OpenRig's 8 read-only typecheck projects in parallel after
+// `typecheck:prep` (or `npm run build`) has emitted packages/daemon/dist.
+//
+// Every project runs to completion so a failure in one still reports the others;
+// any non-zero exit, signal, or spawn error fails closed (exit 1).
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const CONCURRENCY_ENV = "TYPECHECK_CONCURRENCY";
+export const DEFAULT_CONCURRENCY = 4;
+export const MAX_CONCURRENCY = 8;
+
+export const DEFAULT_PROJECTS = [
+  "packages/daemon/tsconfig.json",
+  "packages/ui/tsconfig.json",
+  "packages/cli/tsconfig.json",
+  "packages/tui/tsconfig.json",
+];
+
+export const TEST_TYPECHECK_PROJECTS = [
+  { name: "ui-tests", project: "packages/ui/test/tsconfig.json" },
+  { name: "tui-tests", project: "packages/tui/test/tsconfig.json" },
+  { name: "cli-tests", project: "packages/cli/test/tsconfig.json" },
+];
+
+/** Parse a bounded concurrency in 1..MAX_CONCURRENCY from CLI or env. */
+export function resolveConcurrency(argv, env) {
+  let raw;
+  let fromCli = false;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--concurrency") {
+      fromCli = true;
+      raw = argv[i + 1];
+      if (!raw || raw.startsWith("--")) {
+        throw new Error(`--concurrency requires an integer in 1..${MAX_CONCURRENCY}`);
+      }
+      break;
+    }
+    if (arg.startsWith("--concurrency=")) {
+      fromCli = true;
+      raw = arg.slice("--concurrency=".length);
+      break;
+    }
+  }
+  if (!fromCli) raw = env[CONCURRENCY_ENV];
+  if (raw === undefined || raw === "") return DEFAULT_CONCURRENCY;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_CONCURRENCY) {
+    if (fromCli) throw new Error(`--concurrency must be an integer in 1..${MAX_CONCURRENCY}, got ${raw}`);
+    return DEFAULT_CONCURRENCY;
+  }
+  return n;
+}
+
+/** Extract positional tsconfig paths from argv (skipping flags and their values). */
+export function parseProjectArgs(argv) {
+  const projects = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--concurrency") {
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("-")) continue;
+    projects.push(arg);
+  }
+  return projects.length > 0 ? projects : DEFAULT_PROJECTS;
+}
+
+/** A child's exit: its status, or 1 when killed or unable to start (never a pass). */
+export function exitOf(result) {
+  if (result.error || result.signal || typeof result.status !== "number") return 1;
+  return result.status;
+}
+
+/** Build the ordered typecheck jobs (heaviest first so it overlaps with faster tsc runs). */
+export function buildTypecheckJobs(projects, tscBin, nodeBin = process.execPath) {
+  const jobs = [
+    {
+      name: "daemon-tests",
+      cmd: nodeBin,
+      args: ["scripts/check-daemon-test-types.mjs"],
+    },
+  ];
+  for (const project of projects) {
+    const label = project.replace(/^packages\//, "").replace(/\/tsconfig\.json$/, "");
+    jobs.push({
+      name: label,
+      cmd: nodeBin,
+      args: [tscBin, "--noEmit", "--project", project],
+    });
+  }
+  for (const entry of TEST_TYPECHECK_PROJECTS) {
+    jobs.push({
+      name: entry.name,
+      cmd: nodeBin,
+      args: [tscBin, "--noEmit", "-p", entry.project],
+    });
+  }
+  return jobs;
+}
+
+/** Run every job once with at most `concurrency` in flight; resolves to { [name]: code }. */
+export async function runJobsWithinConcurrency(jobs, concurrency, start) {
+  const limit = Math.max(1, concurrency);
+  const queue = [...jobs];
+  const codes = {};
+  let active = 0;
+  await new Promise((resolve, reject) => {
+    const pump = () => {
+      if (queue.length === 0 && active === 0) {
+        resolve();
+        return;
+      }
+      while (active < limit && queue.length > 0) {
+        const job = queue.shift();
+        active += 1;
+        Promise.resolve(start(job)).then((code) => {
+          codes[job.name] = code;
+          active -= 1;
+          pump();
+        }, reject);
+      }
+    };
+    pump();
+  });
+  return codes;
+}
+
+async function main(argv) {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const concurrency = resolveConcurrency(argv, process.env);
+  const projects = parseProjectArgs(argv);
+  const tsPkg = createRequire(import.meta.url).resolve("typescript/package.json");
+  const tscBin = join(dirname(tsPkg), "bin", "tsc");
+  const jobs = buildTypecheckJobs(projects, tscBin);
+  const started = Date.now();
+  console.log(`typecheck: running ${jobs.length} projects (concurrency=${concurrency})`);
+
+  const start = (job) => new Promise((resolve) => {
+    const t0 = Date.now();
+    const out = [];
+    const child = spawn(job.cmd, job.args, { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.on("data", (d) => out.push(d));
+    child.stderr.on("data", (d) => out.push(d));
+    let ended = false;
+    const done = (result) => {
+      if (ended) return;
+      ended = true;
+      const code = exitOf(result);
+      const buf = Buffer.concat(out);
+      if (buf.length > 0) process.stdout.write(buf);
+      console.log(`typecheck ${job.name}: exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      resolve(code);
+    };
+    child.on("error", (error) => done({ error }));
+    child.on("close", (status, signal) => done({ status, signal }));
+  });
+
+  const codes = await runJobsWithinConcurrency(jobs, concurrency, start);
+  const worst = Object.values(codes).reduce((acc, c) => (c !== 0 ? Math.max(acc, c) : acc), 0);
+  console.log(`typecheck: ${worst === 0 ? "PASS" : "FAIL"} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  return worst;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  process.exitCode = await main(process.argv.slice(2));
+}
