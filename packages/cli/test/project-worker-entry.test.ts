@@ -180,8 +180,13 @@ describe("supported occupant wake entry",()=>{
     expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
     if (route === "/api/stream/") {
       const failure = f.requests.find((request) => request.url.includes("/fail"));
-      expect(failure).toBeDefined();
-      expect(failure?.body).not.toContain("Connect the violet observatory.");
+      if (json) {
+        expect(failure).toBeUndefined();
+        expect(out).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+      } else {
+        expect(failure).toBeDefined();
+        expect(failure?.body).not.toContain("Connect the violet observatory.");
+      }
     }
   });
   it.each(["candidates", "wake"].flatMap((verb) => ["worker-sources", "eligible"].flatMap((route) => [false, true].map((json) => [verb, route, json] as const))))("%s keeps %s refusal guidance (json=%s)", async (verb, route, json) => {

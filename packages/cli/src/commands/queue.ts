@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Command, InvalidArgumentError } from "commander";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, DaemonResponseError } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { sessionRigOf, isHumanSeatSessionRef } from "../session-name.js";
@@ -372,6 +372,7 @@ function printResult(json: boolean, body: unknown, status: number): void {
     && (body as { outcome?: unknown }).outcome === "indeterminate") {
     console.error("The write outcome is INDETERMINATE if the request may have reached a daemon — reconcile by ID before any retry.");
   }
+  if (json && printJsonRefusal(body)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {

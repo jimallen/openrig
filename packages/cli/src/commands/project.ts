@@ -1,7 +1,7 @@
 import { prepareWorker, ProjectWorkerRefusal, runProjectWake, type WakeOptions } from "./project-worker.js";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -37,6 +37,7 @@ async function withClient<T>(
 
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
+  if (json && printJsonRefusal(body)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -132,8 +133,12 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             if ("result" in result && ["unavailable", "lease_lost"].includes(result.result.state)) process.exitCode = 1;
             if (run?.status().reason) process.exitCode = 1;
           } catch (error) {
-            if (error instanceof ProjectWorkerRefusal && reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;
-            printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409);
+            if (error instanceof ProjectWorkerRefusal) {
+              if (reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;
+              if (opts.json && printJsonRefusal(error.body)) return;
+            }
+            console.log(JSON.stringify({error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}));
+            process.exitCode = 1;
           }
         }, opts.json);
         } catch (error) { printResult(true, {error: "experiment_unavailable", message: error instanceof Error ? error.message : "unavailable"}, 409); }

@@ -1,5 +1,5 @@
 import { Command, Option } from "commander";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -78,6 +78,7 @@ interface RigSummary {
 async function resolveRigId(client: DaemonClient, rigName: string, json = false): Promise<string | null> {
   const res = await client.get<RigSummary[]>("/api/rigs/summary");
   if (reportGuidedRedirect(res, json)) return null;
+  if (json && printJsonRefusal(res.data)) return null;
   if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
     throw new Error(`Failed to list rigs (HTTP ${res.status})`);
   }
@@ -193,6 +194,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         `/api/rigs/${encodeURIComponent(rigId)}/chat/history${qs ? `?${qs}` : ""}`,
       );
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -446,6 +448,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         if (controller.signal.aborted || Date.now() - start >= timeoutMs) break;
 
         if (res && reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (res && opts.json && printJsonRefusal(res.data)) return;
         if (res && isDaemonResponseError(res)) {
           console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
           process.exitCode = 1;

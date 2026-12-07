@@ -203,7 +203,7 @@ it.each([
 }, 20_000);
 
 it.each([
-  { name: "project", args: ["project", "lease-show"], target: "GET /api/projects/lease", refuses2xx: false },
+  { name: "project", args: ["project", "lease-show"], target: "GET /api/projects/lease", refuses2xx: true },
   { name: "view", args: ["view", "list"], target: "GET /api/views/list", refuses2xx: false },
   { name: "terminal", args: ["terminal", "status"], target: "GET /api/terminal/status", refuses2xx: true },
 ])("$name handles guided 201 output per contract", async ({ args, target, refuses2xx }) => {
