@@ -1,25 +1,43 @@
 // workspaces-ktio: domain-wide hexagonal boundary rule forbidding hono imports and Response/Request construction
-// anywhere under packages/daemon/src/domain (baseline 0), plus route parity pins for DeliveryGuardError (409)
-// and UnreadableRowError (422) across app-mounted and bare Hono sub-apps.
+// anywhere under packages/daemon/src/domain (baseline 0), AST census of every Hono route sub-app under
+// packages/daemon/src/routes, and route parity pins for DeliveryGuardError (409) and UnreadableRowError (422)
+// across app-mounted and bare Hono sub-apps.
 //
-// Threat: in scope ordinary domain code importing hono or constructing Response/Request anywhere under
-// packages/daemon/src/domain; out of scope obfuscated access (globalThis lookups, aliases, computed member access).
+// Threat (from bead workspaces-ktio): in scope ordinary domain code that imports hono or builds a Response or Request
+// (including through globalThis, an alias or element access); out of scope deliberate obfuscation (eval, dynamic import
+// strings, code generation).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
+import { activityRoutes } from "../src/routes/activity.js";
+import { attentionRoutes } from "../src/routes/attention.js";
+import { bundleRoutes } from "../src/routes/bundles.js";
 import { compactionRoutes } from "../src/routes/compaction.js";
+import { crashCartRoutes } from "../src/routes/crash-cart.js";
 import { downRoutes } from "../src/routes/down.js";
+import { gatewayRoutes } from "../src/routes/gateway.js";
+import { messageRoutes } from "../src/routes/messages.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
+import { missionsRoutes } from "../src/routes/missions.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { restoreCheckRoutes } from "../src/routes/restore-check.js";
+import { reviewRoutes } from "../src/routes/review.js";
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { seatRoutes } from "../src/routes/seat.js";
 import { nodesRoutes, sessionAdminRoutes, sessionsRoutes } from "../src/routes/sessions.js";
+import { slicesRoutes } from "../src/routes/slices.js";
 import { restoreRoutes, snapshotsRoutes } from "../src/routes/snapshots.js";
+import { startupRoutes } from "../src/routes/startup.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { upRoutes } from "../src/routes/up.js";
+import { viewsRoutes } from "../src/routes/views.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import {
@@ -29,6 +47,42 @@ import {
   violationKey,
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
+
+const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
+const CUSTOM_ON_ERROR_ROUTE_FILES = ["health-diagnosis.ts", "proof.ts", "scopes.ts"] as const;
+
+interface RouteAppScan {
+  readonly bareNewHonoLines: readonly number[];
+  readonly createRouteAppLines: readonly number[];
+  readonly customOnErrorLines: readonly number[];
+}
+
+function scanRouteFileAst(filePath: string, source: string): RouteAppScan {
+  const sf = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const bareNewHonoLines: number[] = [];
+  const createRouteAppLines: number[] = [];
+  const customOnErrorLines: number[] = [];
+  const lineOf = (pos: number): number => sf.getLineAndCharacterOfPosition(pos).line + 1;
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isNewExpression(node)) {
+      const expr = node.expression;
+      const isHono = (ts.isIdentifier(expr) && expr.text === "Hono")
+        || (ts.isPropertyAccessExpression(expr) && expr.name.text === "Hono");
+      if (isHono) bareNewHonoLines.push(lineOf(node.getStart(sf)));
+    } else if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      if (ts.isIdentifier(expr) && expr.text === "createRouteApp") {
+        createRouteAppLines.push(lineOf(node.getStart(sf)));
+      } else if (ts.isPropertyAccessExpression(expr) && expr.name.text === "onError") {
+        customOnErrorLines.push(lineOf(node.getStart(sf)));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { bareNewHonoLines, createRouteAppLines, customOnErrorLines };
+}
 
 describe("workspaces-ktio: domain-wide hono and Response/Request boundary rule", () => {
   it.each([
@@ -50,21 +104,36 @@ describe("workspaces-ktio: domain-wide hono and Response/Request boundary rule",
 
   it("does not flag unrelated package names, strings, or comments mentioning hono", () => {
     const clean = [
-      '// hono is mentioned only in a comment',
+      "// hono is mentioned only in a comment",
       'export const phase = "hono_enter";',
       'import { helper } from "./honorable.js";',
-      'export const x = helper;',
+      "export const x = helper;",
     ].join("\n");
     expect(violationsInSource("src/domain/clean.ts", clean).violations).toEqual([]);
   });
 
   it.each([
     ['export const r = new Response("ok");', "global:Response"],
-    ['export const r = Response.json({ ok: true }, { status: 409 });', "global:Response"],
-    ['export const r = Response.error();', "global:Response"],
+    ["export const r = Response.json({ ok: true }, { status: 409 });", "global:Response"],
+    ["export const r = Response.error();", "global:Response"],
     ['export const r = Response.redirect("https://example.test");', "global:Response"],
     ['export const q = new Request("https://example.test");', "global:Request"],
-  ] as const)("forbids ordinary HTTP message construction: %s", (source, target) => {
+    // X1: globalThis / window / self / global property access
+    ["export const r = globalThis.Response.json({ ok: false }, { status: 409 });", "global:Response"],
+    ['export const r = new globalThis.Response("x");', "global:Response"],
+    ['export const q = new window.Request("https://example.test");', "global:Request"],
+    ["export const r = self.Response.error();", "global:Response"],
+    // X2: local alias / destructuring / global receiver alias
+    ["export function f() { const R = Response; return R.json({ ok: false }); }", "global:Response"],
+    ["export function f() { const { Response: Res } = globalThis; return Res.json({}); }", "global:Response"],
+    ["export function f() { const g = globalThis; return g.Response.json({}); }", "global:Response"],
+    ['export function f() { const Req = Request; return new Req("https://example.test"); }', "global:Request"],
+    // X3: element access
+    ['export const r = globalThis["Response"]["json"]({ ok: false });', "global:Response"],
+    ['export const r = Response["json"]({ ok: false });', "global:Response"],
+    ['export const q = new (globalThis["Request"])("https://example.test");', "global:Request"],
+    ['export const r = globalThis[`Response`].error();', "global:Response"],
+  ] as const)("forbids HTTP message construction (direct, globalThis, alias, element access): %s", (source, target) => {
     const { violations } = violationsInSource("src/domain/any-module.ts", source);
     expect(violations.map(violationKey)).toEqual([`src/domain/any-module.ts ${target} value`]);
     const message = describeComparison(compareToBaseline(violations, []));
@@ -72,13 +141,16 @@ describe("workspaces-ktio: domain-wide hono and Response/Request boundary rule",
     expect(message).toContain(target === "global:Response" ? "Response" : "Request");
   });
 
-  it("allows type-only Response/Request references, strings, comments, and locally shadowed constructors", () => {
+  it("allows type-only Response/Request references, strings, comments, property names, and locally shadowed constructors", () => {
     const clean = [
-      '// new Response("comment") and Response.json({}) and new Request("u")',
-      'export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;',
+      '// new Response("comment"), globalThis.Response.json({}), globalThis["Response"]["json"]({})',
+      "export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;",
+      'export interface Transport { send(req: Request): Promise<Response>; }',
       'export function readBody(res: Pick<Response, "body">): unknown { return res.body; }',
-      'export const literal = "new Response() new Request() Response.json()";',
-      'export function localShadow() { class Response {} class Request {} return [new Response(), new Request()]; }',
+      'export const literal = "new Response() new Request() Response.json() globalThis.Response";',
+      "export const obj = { Response: 1, Request: 2 };",
+      "export function propAccess(x: { Response: number; Request: number }) { return x.Response + x.Request; }",
+      "export function localShadow() { class Response {} class Request {} return [new Response(), new Request()]; }",
     ].join("\n");
     expect(violationsInSource("src/domain/clean-http-types.ts", clean).violations).toEqual([]);
   });
@@ -93,6 +165,48 @@ describe("workspaces-ktio: domain-wide hono and Response/Request boundary rule",
   it("the real src/domain tree has zero hexagonal boundary violations (hono and Response/Request included)", () => {
     const scan = scanDomain();
     expect(scan.violations).toEqual([]);
+  });
+});
+
+describe("workspaces-ktio: AST census of all Hono route sub-apps under packages/daemon/src/routes", () => {
+  it("positive control: detects bare new Hono() while allowing createRouteApp(), strings, and comments", () => {
+    const bad = scanRouteFileAst("synthetic.ts", 'import { Hono } from "hono";\nexport const r = new Hono();\n');
+    expect(bad.bareNewHonoLines).toEqual([2]);
+
+    const clean = scanRouteFileAst(
+      "synthetic-clean.ts",
+      '// new Hono()\nexport const label = "new Hono()";\nexport const r = createRouteApp();\n',
+    );
+    expect(clean.bareNewHonoLines).toEqual([]);
+    expect(clean.createRouteAppLines).toEqual([3]);
+  });
+
+  it("every route sub-app outside the 3 explicit custom-onError files uses createRouteApp() (0 bare new Hono())", () => {
+    const files = fs.readdirSync(ROUTES_DIR).filter((f) => f.endsWith(".ts")).sort();
+    expect(files.length).toBeGreaterThanOrEqual(80);
+
+    const customSet = new Set<string>(CUSTOM_ON_ERROR_ROUTE_FILES);
+    const unexpectedBareNewHono: string[] = [];
+    const missingCustomOnError: string[] = [];
+    let createRouteAppCount = 0;
+    let customNewHonoCount = 0;
+
+    for (const file of files) {
+      const fullPath = path.join(ROUTES_DIR, file);
+      const scan = scanRouteFileAst(fullPath, fs.readFileSync(fullPath, "utf8"));
+      createRouteAppCount += scan.createRouteAppLines.length;
+      if (customSet.has(file)) {
+        customNewHonoCount += scan.bareNewHonoLines.length;
+        if (scan.customOnErrorLines.length === 0) missingCustomOnError.push(file);
+      } else if (scan.bareNewHonoLines.length > 0) {
+        unexpectedBareNewHono.push(`${file}:${scan.bareNewHonoLines.join(",")}`);
+      }
+    }
+
+    expect(unexpectedBareNewHono).toEqual([]);
+    expect(missingCustomOnError).toEqual([]);
+    expect(customNewHonoCount).toBe(CUSTOM_ON_ERROR_ROUTE_FILES.length);
+    expect(createRouteAppCount).toBeGreaterThanOrEqual(68);
   });
 });
 
@@ -149,7 +263,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     });
   });
 
-  it("bare and app-mounted downRoutes, rigsRoutes, seatRoutes, upRoutes, restoreRoutes, sessionAdminRoutes, compactionRoutes, transportRoutes answer exact 409 for DeliveryGuardError", async () => {
+  it("bare and app-mounted DeliveryGuardError routes answer exact 409 (including startupRoutes, messageRoutes, bundleRoutes)", async () => {
     for (const withHandler of [false, true]) {
       const down = mountSub("/", downRoutes, {
         teardownOrchestrator: { teardown: () => Promise.reject(DG()) },
@@ -200,6 +314,16 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       ["transportRoutes", mountSub("/api/transport", transportRoutes(), {
         sessionTransport: { resolveSessions: () => { throw DG(); } },
       }).request("/api/transport/send", { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev@r" }, body: JSON.stringify({ session: "dev@r", text: "hi" }) })],
+      ["startupRoutes", mountSub("/api/startup", startupRoutes, {
+        startupReadPorts: { operations: { exclusive: async (_k: string, fn: () => Promise<Response>) => ({ ran: true, value: await fn() }) } },
+        tmuxAdapter: { startServer: () => Promise.reject(DG()) },
+      }).request("/api/startup/terminal", { method: "POST" })],
+      ["messageRoutes", mountSub("/api/messages", messageRoutes(), {
+        sessionTransport: { resolveSessions: () => { throw DG(); } },
+      }).request("/api/messages/takes?seat=dev@r")],
+      ["bundleRoutes", mountSub("/api/bundles", bundleRoutes, {
+        bootstrapOrchestrator: { tryAcquire: () => { throw DG(); } },
+      }).request("/api/bundles/install", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bundlePath: "/tmp/x.tgz", plan: true }) })],
     ];
     for (const [name, req] of bareChecks) {
       expect(await snapshot(await req), name).toEqual({
@@ -210,7 +334,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     }
   });
 
-  it("bare and app-mounted queueRoutes, workflowRoutes, rigModeRoutes, watchdogRoutes, missionControlRoutes, snapshotsRoutes, sessionsRoutes, nodesRoutes answer exact 422 for UnreadableRowError", async () => {
+  it("bare and app-mounted UnreadableRowError routes answer exact 422 (all 12 additional sub-apps included)", async () => {
     for (const withHandler of [false, true]) {
       const queue = mountSub("/api/queue", queueRoutes(), {
         queueRepo: {
@@ -271,6 +395,9 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       });
     }
 
+    const attentionSub = attentionRoutes();
+    attentionSub.get("/__probe-ur", () => { throw UR("queue_items", "att-bad", ["tags"]); });
+
     const bareChecks: Array<[string, Response | Promise<Response>, string]> = [
       ["rigModeRoutes", mountSub("/api/rig-mode", rigModeRoutes(), {
         rigModeStore: { listBindings: () => { throw UR("rig_mode_bindings", "rm-bad", ["constraints_json"]); } },
@@ -293,6 +420,40 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
       ["nodesRoutes", mountSub("/api/nodes", nodesRoutes, {
         rigRepo: { getRig: () => { throw UR("nodes", "n-bad", ["config_json"]); } },
       }).request("/api/nodes?rigId=rig-1"), expectedUrBody("nodes", "n-bad", ["config_json"])],
+      // All 12 additional bare Hono sub-apps flagged in workspaces-ktio review:
+      ["viewsRoutes", mountSub("/api/views", viewsRoutes(), {
+        viewProjector: { list: () => { throw UR("custom_views", "v-bad", ["definition_json"]); } },
+      }).request("/api/views/list"), expectedUrBody("custom_views", "v-bad", ["definition_json"])],
+      ["crashCartRoutes", mountSub("/api/crash-cart", crashCartRoutes, {
+        rigRepo: {},
+        snapshotRepo: { get selectRestoreUsable() { throw UR("snapshots", "cc-bad", ["topology_json"]); } },
+        restoreOrchestrator: {},
+      }).request("/api/crash-cart/restore-fleet", { method: "POST" }), expectedUrBody("snapshots", "cc-bad", ["topology_json"])],
+      ["attentionRoutes", mountSub("/api/attention", attentionSub, {}).request("/api/attention/__probe-ur"), expectedUrBody("queue_items", "att-bad", ["tags"])],
+      ["activityRoutes", mountSub("/api/activity", activityRoutes, {
+        seatActivityService: {},
+        queueRepo: {},
+        seatLookup: { rigNamed: () => { throw UR("rigs", "act-bad", ["spec_json"]); } },
+      }).request("/api/activity/parked?rig=r"), expectedUrBody("rigs", "act-bad", ["spec_json"])],
+      ["missionsRoutes", mountSub("/api/missions", missionsRoutes(), {
+        sliceIndexer: { isReady: () => { throw UR("workflow_instances", "ms-bad", ["current_frontier_json"]); } },
+      }).request("/api/missions/m-1"), expectedUrBody("workflow_instances", "ms-bad", ["current_frontier_json"])],
+      ["gatewayRoutes", mountSub("/api/gateway", gatewayRoutes({}), {
+        gatewaySubsystem: { connectorStatus: () => { throw UR("queue_items", "gw-bad", ["tags"]); } },
+      }).request("/api/gateway/slack/status"), expectedUrBody("queue_items", "gw-bad", ["tags"])],
+      ["restoreCheckRoutes", mountSub("/api/restore-check", restoreCheckRoutes, {
+        rigRepo: {},
+        queueRepo: {},
+        snapshotRepo: {},
+        eventBus: { get eventLog() { throw UR("sessions", "rc-bad", ["metadata_json"]); } },
+      }).request("/api/restore-check"), expectedUrBody("sessions", "rc-bad", ["metadata_json"])],
+      ["reviewRoutes", mountSub("/api/review", reviewRoutes(), {
+        reviewGatherer: { composeRig: () => { throw UR("queue_items", "rev-bad", ["tags"]); } },
+      }).request("/api/review/rig"), expectedUrBody("queue_items", "rev-bad", ["tags"])],
+      ["slicesRoutes", mountSub("/api/slices", slicesRoutes(), {
+        sliceIndexer: { isReady: () => { throw UR("workflow_instances", "sl-bad", ["current_frontier_json"]); } },
+        sliceDetailProjector: {},
+      }).request("/api/slices"), expectedUrBody("workflow_instances", "sl-bad", ["current_frontier_json"])],
     ];
     for (const [name, req, expectedBody] of bareChecks) {
       expect(await snapshot(await req), name).toEqual({

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { Context } from "hono";
 import { UnreadableNodeRowError } from "../domain/errors.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
@@ -18,7 +18,7 @@ import { rigId as mintRigId } from "../domain/rig-id.js";
 import { admitSeats } from "../domain/seat-tasks/seat-admission.js";
 import "./path-judge-context.js";
 
-export const rigspecImportRoutes = new Hono();
+export const rigspecImportRoutes = createRouteApp();
 
 function getDeps(c: Context) {
   return {

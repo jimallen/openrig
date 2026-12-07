@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcript-store.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
@@ -64,7 +65,7 @@ function transcriptIngestError(sessionName: string, health: RouteIngestHealth, s
 }
 
 export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
   // workspaces-o9o.78 (Jim, 2026-11-17): a transcript is a seat's screen history. workspaces-06u5: it is reached only by a trusted peer (the
   // /api peer-trust gate); a proxy-marked request is outside.
 

@@ -1,4 +1,5 @@
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -13,7 +14,7 @@ import {
 } from "../domain/spec-library-workflow-scanner.js";
 
 export function specLibraryRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   function refreshWorkflowEntries(c: Context): SpecLibraryService {
     const lib = c.get("specLibraryService");

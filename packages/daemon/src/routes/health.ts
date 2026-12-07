@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import {
   HEALTH_SEVERITIES,
   HEALTH_STATUSES,
@@ -11,7 +12,7 @@ const isHealthSeverity = (v: string): v is (typeof HEALTH_SEVERITIES)[number] =>
 const isHealthStatus = (v: string): v is (typeof HEALTH_STATUSES)[number] => (HEALTH_STATUSES as readonly string[]).includes(v);
 
 export function healthRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/", (c) => {
     const service = c.get("healthProjection");

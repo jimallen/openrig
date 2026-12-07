@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ChatMessage, ChatMessages } from "../domain/chat-repository.js";
@@ -25,7 +26,7 @@ function chatWireMessage(message: ChatMessage) {
 }
 
 export function chatRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getChatRepo(c: { get: (key: string) => unknown }): ChatMessages {
     return c.get("chatRepo") as ChatMessages;

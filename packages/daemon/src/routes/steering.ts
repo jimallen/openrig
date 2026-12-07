@@ -8,7 +8,8 @@
 // existing PL-005 endpoints and health gates from /api/health-summary
 // (kept separate so the steering composer stays narrow + testable).
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { SteeringComposer } from "../domain/steering/steering-composer.js";
 
 export interface SteeringRoutesDeps {
@@ -16,7 +17,7 @@ export interface SteeringRoutesDeps {
 }
 
 export function steeringRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/", (c) => {
     const composer = c.get("steeringComposer");

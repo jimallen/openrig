@@ -24,7 +24,8 @@
 // WorkflowSpecCache; { specGraph: null } when declared but not cached;
 // null when nothing is declared.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { parseDocument, isScalar } from "yaml";
 import { readMissionReadiness, readSliceReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
@@ -44,7 +45,7 @@ import { createNodeFileIo } from "../adapters/node-file-io.js";
 const NODE_READER = createNodeFileIo().reader;
 
 export function missionsRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/:missionId", (c) => {
     const indexer = c.get("sliceIndexer");

@@ -1,7 +1,7 @@
 import { jsonBody } from "./json-body.js";
 import { statSync } from "node:fs";
-import { Hono, type Context } from "hono";
-import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { WatchdogHistory } from "../domain/watchdog-history-log.js";
@@ -40,8 +40,7 @@ export function watchdogRoutes(deps?: {
   seatTranscripts: Pick<import("../domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
   sessionRecords: Pick<import("../domain/session-records.js").SessionRecords, "currentGenerationOfSessionName">;
 }): Hono {
-  const app = new Hono();
-  app.onError(jsonBodyErrorHandler);
+  const app = createRouteApp();
 
   function getJobsRepo(c: Context): WatchdogJobsRepository {
     const jobs = c.get("watchdogJobsRepo");

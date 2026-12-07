@@ -8,7 +8,8 @@
 // → 503 with a setup hint, mirroring the slices-route shape so the UI
 // can render a clear configuration message instead of a generic error.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { ProgressIndexer } from "../domain/progress/progress-indexer.js";
 
 export interface ProgressRoutesDeps {
@@ -16,7 +17,7 @@ export interface ProgressRoutesDeps {
 }
 
 export function progressRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getDeps(c: { get: (key: string) => unknown }): ProgressRoutesDeps | null {
     const indexer = c.get("progressIndexer") as ProgressIndexer | undefined;

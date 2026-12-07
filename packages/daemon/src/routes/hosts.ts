@@ -9,7 +9,8 @@
 // is deleted. It handed out the operator token, and the daemon holds no token now: a host is added by URL alone. Every route here is
 // reached only by a trusted peer (the /api peer-trust gate).
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { connect } from "node:net";
 import { existsSync } from "node:fs";
 import { addHostEntry } from "../domain/hosts/hosts-registry-writer.js";
@@ -24,7 +25,7 @@ import { getDefaultOpenRigPath } from "../openrig-compat.js";
 const SECRET_SHAPED_FIELDS = ["bearer_value", "bearer_token", "token", "secret", "password"];
 
 export function hostsRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   // ---------------------------------------------------------------------
   // Pointers-only READ for the dashboard host-config component (FR-5).

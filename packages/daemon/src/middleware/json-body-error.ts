@@ -1,4 +1,4 @@
-import type { ErrorHandler, MiddlewareHandler } from "hono";
+import { Hono, type ErrorHandler, type MiddlewareHandler } from "hono";
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 
@@ -65,3 +65,15 @@ export const jsonBodyErrorHandler: ErrorHandler = (err, c) => {
   console.error(err);
   return c.text("Internal Server Error", 500);
 };
+
+/**
+ * Constructs a Hono route sub-app pre-wired with `jsonBodyErrorHandler` so
+ * bare-mounted sub-apps and full app-mounted routes handle domain refusals
+ * (`DeliveryGuardError` -> 409, `UnreadableRowError` -> 422), bad JSON bodies,
+ * and `HTTPException` identically.
+ */
+export function createRouteApp(): Hono {
+  const app = new Hono();
+  app.onError(jsonBodyErrorHandler);
+  return app;
+}

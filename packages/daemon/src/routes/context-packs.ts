@@ -12,7 +12,8 @@
 // A pack is addressed by its path-like ref (e.g. `packs/compaction-restore`);
 // the entry's opaque `id` is `context-pack:<ref>` (UI routing key only).
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, isAbsolute, join, resolve } from "node:path";
@@ -58,7 +59,7 @@ function isRelativeMarkdownAddress(value: unknown): value is string {
 }
 
 export function contextPacksRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   // GET /library
   router.get("/library", (c) => {

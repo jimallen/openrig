@@ -15,7 +15,8 @@ import { nodeStateFs } from "../adapters/node-slack-state-files.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { slackHttpTransport } from "../adapters/slack-http-transport.js";
 import { connectionsProjection } from "../domain/gateway/connections-projection.js";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { HTTPException } from "hono/http-exception";
 import path from "node:path";
 import { loadConfig, saveConfig, nodeSlackConfigFiles } from "../adapters/node-slack-config-files.js";
@@ -35,7 +36,7 @@ export function gatewayRoutes(opts: {
   persistence?: import("../server.js").AppDeps["gatewayPersistence"];
   readiness?: (entityId: string, gatewayState: string) => Promise<HumanDeliveryReadiness | null>;
 } = {}): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
   const audit = opts.persistence?.audit ?? nodeConnectionAuditLog;
   const humans = opts.persistence?.humans ?? nodeHumanRegistryFiles;
   const buffer = opts.persistence?.buffer ?? nodeDispatchBufferFiles;

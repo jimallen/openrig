@@ -109,8 +109,8 @@ function isGlobalReceiver(expr: ts.Expression): boolean {
   return ts.isIdentifier(expr) && GLOBAL_RECEIVERS.has(expr.text) && !declaredInScope(expr, expr.text);
 }
 
-/** An identifier `fetch` used as a value that resolves to no binding in scope, so to the global. */
-function isGlobalValueReference(id: ts.Identifier): boolean {
+/** An identifier `name` used as a value that resolves to no binding in scope, so to the global. */
+function isGlobalValueReference(id: ts.Identifier, name = id.text): boolean {
   const parent = id.parent;
   // A name, not a use: x.fetch, { fetch: v }, fetch() {}, interface/class members, declarations, labels, import/export names.
   if (ts.isPropertyAccessExpression(parent) && parent.name === id) return false;
@@ -123,7 +123,7 @@ function isGlobalValueReference(id: ts.Identifier): boolean {
   if (ts.isBindingElement(parent) && parent.propertyName === id) return false;
   if (ts.isImportSpecifier(parent) || ts.isExportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent)) return false;
   if (ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)) return false;
-  return !declaredInScope(id, "fetch");
+  return !declaredInScope(id, name);
 }
 
 /** Whether a binding of `name` is declared in a scope enclosing `node` (parameters, var/let/const, functions, classes, imports). */
@@ -177,30 +177,58 @@ export const GLOBAL_RESPONSE = "global:Response";
 export const GLOBAL_REQUEST = "global:Request";
 
 /**
- * workspaces-ktio: every line where ordinary domain code constructs a global HTTP Response or Request:
- * `new Response(...)`, `Response.json(...)` / `Response.error()` / `Response.redirect(...)` (or any static call on global `Response`/`Request`),
- * and `new Request(...)`. Type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`), strings, comments, and locally
- * shadowed declarations (`class Response {}`) are not counted.
+ * workspaces-ktio: every line where ordinary domain code reaches or builds the global HTTP `Response` or `Request` as a value:
+ * direct construction (`new Response(...)`, `Response.json(...)`, `new Request(...)`), aliasing (`const R = Response; R.json(...)`,
+ * `{ Response }`, `const { Response } = globalThis`), `globalThis.Response` / `window.Response` / `self.Request` / `global.Response`,
+ * and element access (`globalThis["Response"]["json"](...)`, `Response["json"](...)`, including through a local `const g = globalThis` alias).
+ * Not counted: type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`, `interface ...`, `type ...`), strings,
+ * comments, property names (`x.Response`), and locally shadowed declarations (`class Response {}`).
  */
 export function scanHttpMessageConstruction(fileName: string, source: string): { responseLines: number[]; requestLines: number[] } {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
   const responseLines = new Set<number>();
   const requestLines = new Set<number>();
+  const globalReceiverAliases = new Set<string>();
   const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
   const record = (name: "Response" | "Request", node: ts.Node): void => {
     if (name === "Response") responseLines.add(lineOf(node));
     else requestLines.add(lineOf(node));
   };
+  const isReceiver = (expr: ts.Expression): boolean =>
+    isGlobalReceiver(expr) || (ts.isIdentifier(expr) && globalReceiverAliases.has(expr.text));
+
+  const collectAliases = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && isReceiver(node.initializer)) {
+      globalReceiverAliases.add(node.name.text);
+    }
+    ts.forEachChild(node, collectAliases);
+  };
+  collectAliases(sf);
+
+  const bindingPropName = (el: ts.BindingElement): string | null => {
+    const key = el.propertyName ?? el.name;
+    if (ts.isIdentifier(key)) return key.text;
+    if (ts.isStringLiteralLike(key)) return key.text;
+    if (ts.isComputedPropertyName(key) && ts.isStringLiteralLike(key.expression)) return key.expression.text;
+    return null;
+  };
+
   const visit = (node: ts.Node): void => {
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return;
     if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
-    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
-      && (node.expression.text === "Response" || node.expression.text === "Request")
-      && !declaredInScope(node.expression, node.expression.text)) {
-      record(node.expression.text, node);
-    } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression)
-      && (node.expression.expression.text === "Response" || node.expression.expression.text === "Request")
-      && !declaredInScope(node.expression.expression, node.expression.expression.text)) {
-      record(node.expression.expression.text, node);
+    if (ts.isIdentifier(node) && (node.text === "Response" || node.text === "Request") && isGlobalValueReference(node, node.text)) {
+      record(node.text, node);
+    } else if (ts.isPropertyAccessExpression(node) && (node.name.text === "Response" || node.name.text === "Request") && isReceiver(node.expression)) {
+      record(node.name.text, node);
+    } else if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)
+      && (node.argumentExpression.text === "Response" || node.argumentExpression.text === "Request")
+      && isReceiver(node.expression)) {
+      record(node.argumentExpression.text, node);
+    } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isReceiver(node.initializer)) {
+      for (const el of node.name.elements) {
+        const key = bindingPropName(el);
+        if (key === "Response" || key === "Request") record(key, el);
+      }
     }
     ts.forEachChild(node, visit);
   };

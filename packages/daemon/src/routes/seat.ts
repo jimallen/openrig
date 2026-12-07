@@ -16,10 +16,9 @@ import { nativePermissionsOf } from "./native-permissions-of.js";
 import { launchObservationsOf } from "./launch-observations-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
-import { Hono } from "hono";
 import "./spec-host-selector-context.js";
 import type { SpecHostSelectorResolver } from "../domain/rigspec-host-overlay.js";
-import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
@@ -55,8 +54,7 @@ const listProcessesOf = (c: { get(key: "listProcesses"): unknown }): NativeProce
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
-export const seatRoutes = new Hono();
-seatRoutes.onError(jsonBodyErrorHandler);
+export const seatRoutes = createRouteApp();
 
 seatRoutes.post("/:seatRef/credential/revoke", (c) => {
   const credentials = c.get("seatCredentials") as SeatCredentials | null | undefined;

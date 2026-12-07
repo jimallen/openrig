@@ -1,7 +1,8 @@
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
 import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
 import { selectedProjectFromContext } from "./project-read-http.js";
-import { type Context, Hono } from "hono";
+import type { Context, Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ProjectClassifier } from "../domain/project-classifier.js";
@@ -25,7 +26,7 @@ import { fileIoOf } from "./file-io-of.js";
  * SSE/static routes are mounted BEFORE the bare-param /:id catchall.
  */
 export function projectsRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getClassifier(c: { get: (key: string) => unknown }): ProjectClassifier {
     return c.get("projectClassifier") as ProjectClassifier;

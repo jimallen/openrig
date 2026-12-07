@@ -16,7 +16,8 @@
 // route boundary. Only the rigspec-instantiator (in-process) consumes
 // the token directly.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
@@ -163,7 +164,7 @@ function snapshotFailure(err: unknown): ForkResult {
 }
 
 export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   router.get("/library", (c) => {
     const lib = c.get("agentImageLibrary");

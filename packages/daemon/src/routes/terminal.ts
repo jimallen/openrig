@@ -16,7 +16,8 @@
 // Auth: every route here is reached only by a trusted peer (the /api peer-trust gate, workspaces-06u5). `open` acts on the
 // running Herdr app (new spaces and writable viewer panes); `views`, `preview` and `status` only read inventory.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { TerminalService } from "../domain/terminal/terminal-service.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
@@ -47,7 +48,7 @@ function readOpenBody(raw: unknown): { provider?: string; view?: string; expecte
 
 /** The canonical, non-rig-scoped terminal route family. Mounted at `/api/terminal`. */
 export function terminalRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.post("/open", async (c) => {
     const svc = getService(c);
@@ -93,7 +94,7 @@ export function terminalRoutes(): Hono {
  * to the same canonical `TerminalService.openView` — no composition logic here
  * (arch R1 / guard b1). A `provider` may still ride in the body.
  */
-export const rigTerminalRoutes = new Hono();
+export const rigTerminalRoutes = createRouteApp();
 
 rigTerminalRoutes.post("/open", async (c) => {
   const svc = getService(c);

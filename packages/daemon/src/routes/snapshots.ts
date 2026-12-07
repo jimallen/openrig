@@ -1,15 +1,13 @@
-import { Hono, type Context } from "hono";
-import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
+import type { Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { UnreadableSnapshotError, snapshotListingEntryView } from "../domain/snapshot-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
-export const snapshotsRoutes = new Hono();
-snapshotsRoutes.onError(jsonBodyErrorHandler);
-export const restoreRoutes = new Hono();
-restoreRoutes.onError(jsonBodyErrorHandler);
+export const snapshotsRoutes = createRouteApp();
+export const restoreRoutes = createRouteApp();
 
 function getDeps(c: Context) {
   return {

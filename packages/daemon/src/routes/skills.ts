@@ -17,7 +17,8 @@
 // resolves shared-skills via the daemon install path (symmetric with how
 // /api/plugins/:id/files/* resolve via pluginDiscoveryService).
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { nodeSkillAuditFiles } from "../adapters/node-skill-audit-files.js";
@@ -81,7 +82,7 @@ function pathSafetyErrorResponse(
 }
 
 export function skillsRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   // GET /library — consolidated skill list (workspace + openrig-managed).
   router.get("/library", (c) => {

@@ -1,9 +1,9 @@
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AskService } from "../domain/ask-service.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
-export const askRoutes = new Hono();
+export const askRoutes = createRouteApp();
 // workspaces-o9o.78: the answer carries transcript excerpts (a seat's screen history), so it takes the terminal guard.
 
 askRoutes.post("/", async (c) => {

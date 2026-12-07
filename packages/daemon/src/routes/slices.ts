@@ -17,7 +17,8 @@ import { selectedProjectFromContext, projectReadResponse } from "./project-read-
 // isn't shadowed. The proof-asset route similarly goes BEFORE :name to
 // avoid `/proof-asset` being parsed as a slice-name.
 
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { readSliceReadiness, readProjectReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
@@ -35,7 +36,7 @@ export interface SlicesRoutesDeps {
 const VALID_FILTERS = new Set<SliceStatus | "all">(["all", "active", "done", "blocked"]);
 
 export function slicesRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   // 1) Static literal `/` BEFORE dynamic `/:name` so the list isn't
   //    shadowed by a slice named "list" or similar.

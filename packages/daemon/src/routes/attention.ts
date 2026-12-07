@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { compareStoredInstants } from "../domain/time-values.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -19,7 +20,7 @@ import { qitemId as mintQitemId } from "../domain/qitem-id.js";
 import { fileIoOf } from "./file-io-of.js";
 
 export function attentionRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
   app.get("/", c => {
     const wanted = c.req.query("item");
     const result: AttentionRead = { scope: "instance", readAt: new Date().toISOString(), items: [], sources: [], detail: null, detailError: null };

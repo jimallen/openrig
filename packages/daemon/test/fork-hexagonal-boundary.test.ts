@@ -487,6 +487,14 @@ describe("the global fetch: HTTP from the domain is a violation like an infrastr
     expect(specifiers.length).toBeGreaterThan(0);
     expect(specifiers.filter((s) => s === "hono" || s.startsWith("hono/"))).toEqual([]);
   });
+
+  it("workspaces-ktio: forbids hono (X5) and Response/Request construction including globalThis (X1), alias (X2), and element access (X3)", () => {
+    expect(violationsInSource("src/domain/x5.ts", 'import { Hono } from "hono";').violations.map(violationKey)).toEqual(["src/domain/x5.ts hono value"]);
+    expect(violationsInSource("src/domain/x1.ts", "export const r = globalThis.Response.json({});").violations.map(violationKey)).toEqual(["src/domain/x1.ts global:Response value"]);
+    expect(violationsInSource("src/domain/x2.ts", "const R = Response; export const r = R.json({});").violations.map(violationKey)).toEqual(["src/domain/x2.ts global:Response value"]);
+    expect(violationsInSource("src/domain/x3.ts", 'export const r = globalThis["Response"]["json"]({});').violations.map(violationKey)).toEqual(["src/domain/x3.ts global:Response value"]);
+    expect(violationsInSource("src/domain/x3q.ts", 'export const q = new (globalThis["Request"])("https://example.test");').violations.map(violationKey)).toEqual(["src/domain/x3q.ts global:Request value"]);
+  });
 });
 
 // workspaces-3bz: in the fork's clones `origin` is the fork, so the old default (`--upstream origin/main`) compared the fork with

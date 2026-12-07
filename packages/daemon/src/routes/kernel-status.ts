@@ -15,9 +15,9 @@
 //     — when AppDeps was constructed without a tracker (test fixtures
 //       or custom daemon compositions). Clear hint instead of a 500.
 
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 
-export const kernelStatusRoutes = new Hono();
+export const kernelStatusRoutes = createRouteApp();
 
 kernelStatusRoutes.get("/status", (c) => {
   const tracker = c.get("kernelBootTracker");

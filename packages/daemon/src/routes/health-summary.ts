@@ -13,7 +13,8 @@
 
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatInventory } from "../domain/node-inventory.js";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import {
   computeContextHealthSummary,
@@ -31,7 +32,7 @@ function contextSamplesOf(c: { get: (key: string) => unknown }) {
 }
 
 export function healthSummaryRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getDeps(c: { get: (key: string) => unknown }): HealthSummaryRoutesDeps | null {
     const rigRepo = c.get("rigRepo") as RigRepository | undefined;

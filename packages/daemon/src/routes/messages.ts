@@ -1,4 +1,5 @@
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
@@ -59,7 +60,7 @@ function refusedAccept(body: AcceptBody): string | null {
 /** The From line of a content arrival names its host as this host knows it, and its reply line is a command that works here or says there is none
  *  (workspaces-o9o.16). `hosts` is this host's registry; without one, an arrival rides exactly as the sender wrote it. */
 export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   /** Whether this daemon's pump would carry a message to `seat`, under the name it knows it by. */
   router.get("/takes", async (c) => {

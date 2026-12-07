@@ -18,7 +18,8 @@ import { nodeSlackConfigFiles } from "../adapters/node-slack-config-files.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeInitializationFs } from "../adapters/node-initialization-fs.js";
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { settingsBrowser } from "../domain/user-settings/settings-browser.js";
 import { readNodeSettingsSourceFile } from "../adapters/node-settings-source-file.js";
 import {
@@ -39,7 +40,7 @@ interface InitWorkspaceBody {
 }
 
 export function configRoutes(opts: { home?: string; persistence?: import("../server.js").AppDeps["gatewayPersistence"] } = {}): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   router.get("/", (c) => {
     const store = c.get("settingsStore");

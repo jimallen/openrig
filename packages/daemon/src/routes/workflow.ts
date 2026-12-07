@@ -1,6 +1,6 @@
 import { jsonBody } from "./json-body.js";
-import { Hono } from "hono";
-import { jsonBodyErrorHandler, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
+import type { Hono } from "hono";
+import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import * as path from "node:path";
 import type { EventBus } from "../domain/event-bus.js";
@@ -36,8 +36,7 @@ import type { Context } from "hono";
  *   POST /api/workflow/:instance_id/continue  inspect (idempotent)
  */
 export function workflowRoutes(): Hono {
-  const app = new Hono();
-  app.onError(jsonBodyErrorHandler);
+  const app = createRouteApp();
 
   function actor(c: Context, route: SeatActingRoute, claim: string | undefined) {
     if (enforcesSeatCredential(c, route)) return requireActingIdentity(c, { verb: route, route, bodyClaim: claim });

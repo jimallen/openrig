@@ -1,8 +1,9 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { SpecReviewError, type SourceState } from "../domain/spec-review-service.js";
 
 export function specReviewRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   router.post("/rig", async (c) => {
     const svc = c.get("specReviewService");

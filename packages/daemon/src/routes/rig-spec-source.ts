@@ -13,7 +13,8 @@
 //  2. workspaces-06u5: there is no operator bearer any more; like every /api route, this one is reached only by a trusted peer (the
 //     peer-trust gate). Every write is recorded as authorized by the trusted root; "operator_bearer" stays in the record type only
 //     because earlier events carry it.
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RigSpecSourceService, SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
@@ -26,7 +27,7 @@ function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
 }
 
 export function rigSpecSourceRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
   const service = (c: { get: (key: string) => unknown }): RigSpecSourceService | null =>
     (c.get("rigSpecSourceService") as RigSpecSourceService | undefined) ?? null;
 

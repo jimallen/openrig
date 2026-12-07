@@ -1,4 +1,5 @@
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { getSelfHostId, LOCAL_HOST_ID } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
@@ -32,7 +33,7 @@ export interface ProviderRoutesOptions {
 }
 
 export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
   // Refresh legs across hosts live as long as these routes: overlapping requests join a running leg, and the last
   // leg per host and provider is shown beside that host's kept observations.
   const legs = new UsageRefreshLegs({

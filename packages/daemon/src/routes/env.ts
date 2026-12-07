@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { ServiceOrchestrator } from "../domain/service-orchestrator.js";
 import type { ComposeServicesAdapter } from "../adapters/compose-services-adapter.js";
@@ -13,7 +14,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
 }
 
 export function envRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   // GET /api/rigs/:rigId/env — env status with fresh receipt
   app.get("/", async (c) => {

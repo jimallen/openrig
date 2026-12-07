@@ -1,6 +1,7 @@
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
-import { Hono, type Context } from "hono";
+import type { Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { RigRepository } from "../domain/rig-repository.js";
@@ -23,7 +24,7 @@ function getDeps(c: Context): {
   };
 }
 
-export const restoreCheckRoutes = new Hono();
+export const restoreCheckRoutes = createRouteApp();
 
 // GET /api/restore-check?rig=<name>&noQueue=true&noHooks=true&compact=1
 restoreCheckRoutes.get("/", async (c) => {

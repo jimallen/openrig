@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { RetentionDryRunReport } from "../domain/retention/storage-retention-port.js";
 
 export interface DbPruneRouteDeps {
@@ -10,7 +11,7 @@ export interface DbPruneRouteDeps {
  * Calls the daemon's injected RetentionSweepService dry-run closure; touches no raw DB handle.
  */
 export function dbPruneRoutes(deps: DbPruneRouteDeps): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/prune/dry-run", (c) => {
     if (!deps.retentionDryRun) {

@@ -1,11 +1,12 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { RUNTIME_BINARIES } from "../domain/host-readiness.js";
 
 /** workspaces-o9o.11: `POST /api/doctor/host` — the host rows of `rig doctor`. Reads and reports; it changes nothing,
  *  except that with `seatShell` it starts (and always removes) one probe terminal, a login shell shaped like a seat's.
  *  Because it runs a login shell, it is reached only by a trusted peer, like every route (the /api peer-trust gate, workspaces-06u5). */
 export function hostReadinessRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
   app.post("/", async (c) => {
     const service = c.get("hostReadiness");
     if (!service) return c.json({ error: "host_readiness_unavailable" }, 503);

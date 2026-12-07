@@ -1,10 +1,11 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { WhoamiAmbiguousError } from "../domain/whoami-service.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { seatCredentialAnswer } from "./require-sender-identity.js";
 
 export function whoamiRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   router.get("/", (c) => {
     const svc = c.get("whoamiService");

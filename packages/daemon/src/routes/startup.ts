@@ -2,7 +2,8 @@
 // effects remain owned by kernel materialization, restore, and seat lifecycle.
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
-import { Hono, type Context } from "hono";
+import type { Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { RigWithRelations } from "../domain/types.js";
@@ -25,7 +26,7 @@ import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as obs
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
-export const startupRoutes = new Hono();
+export const startupRoutes = createRouteApp();
 function dep<K extends keyof import("hono").ContextVariableMap>(c: Context, key: K): import("hono").ContextVariableMap[K] { return c.get(key); }
 function repo(c: Context) { return dep(c, "rigRepo"); }
 function records(c: Context) { return dep(c, "sessionRecords"); }

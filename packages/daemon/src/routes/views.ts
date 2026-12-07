@@ -1,7 +1,8 @@
 import { jsonBody } from "./json-body.js";
 import { projectMission } from "../domain/workspace/project-read.js";
 import { selectedProjectFromContext, projectReadResponse } from "./project-read-http.js";
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ViewProjector } from "../domain/view-projector.js";
@@ -20,7 +21,7 @@ import { fileIoOf } from "./file-io-of.js";
  * SSE/static routes are mounted BEFORE the bare-param /:name catchall.
  */
 export function viewsRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getProjector(c: Context): ViewProjector {
     const projector = c.get("viewProjector");

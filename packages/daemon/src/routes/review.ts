@@ -12,7 +12,8 @@
 // otherwise lineage degrades honestly to "unknown" (the composer renders the
 // three N1 facts with what it has — never a remembered claim).
 
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -42,7 +43,7 @@ function parseScope(raw: string | undefined): AgentsScope | null {
 }
 
 export function reviewRoutes(files?: ReviewFiles): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/agents", (c) => {
     const gatherer = getGatherer(c);

@@ -4,13 +4,14 @@ import { jsonBody } from "./json-body.js";
 // row in one daemon operation (scope-approve service owns ordering + the
 // no-half-stamp guarantee).
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope } from "../domain/scope/scope-approve.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
 
 export function scopeApproveRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.post("/", async (c) => {
     const unproven = unprovenSeatRefusal(c, "scope.approve"); // workspaces-8en0: first, before the body is read or anything is looked up

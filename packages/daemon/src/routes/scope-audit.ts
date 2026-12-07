@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { attestationLineage, type AttestationLineage } from "../domain/scope/attestation-lineage.generated.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -132,7 +133,7 @@ function shadowedNodeFileFinding(dir: string, level: "mission" | "slice"): Audit
 }
 
 export function scopeAuditRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/", (c) => {
     const indexer = c.get("sliceIndexer");

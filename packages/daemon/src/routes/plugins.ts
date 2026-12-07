@@ -38,7 +38,8 @@
 // /files/list + /files/read use the discovered plugin path as a synthetic
 // AllowlistRoot + use PathSafety for path-safety.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
@@ -123,7 +124,7 @@ function pathSafetyErrorResponse(
 }
 
 export function pluginsRoutes(): Hono {
-  const router = new Hono();
+  const router = createRouteApp();
 
   // GET / — list discoverable plugins
   router.get("/", (c) => {

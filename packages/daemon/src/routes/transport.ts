@@ -1,5 +1,5 @@
-import { Hono, type Context } from "hono";
-import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
@@ -91,8 +91,7 @@ function requireSessionTransport(c: Context): SessionTransport {
 
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
 export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
-  const router = new Hono();
-  router.onError(jsonBodyErrorHandler);
+  const router = createRouteApp();
 
   router.post("/send", async (c) => {
     const body = await c.req.json<{

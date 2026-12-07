@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { getOpenRigInstallRoot } from "../domain/cwd-resolution.js";
 
 // GET /api/info — daemon-info surface for tactical CLI awareness paths
@@ -10,7 +11,7 @@ import { getOpenRigInstallRoot } from "../domain/cwd-resolution.js";
 // path lives inside the OpenRig install — the case that hits
 // getOpenRigInstallCwdError at preflight without a --cwd override.
 export function infoRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.get("/", (c) => {
     return c.json({

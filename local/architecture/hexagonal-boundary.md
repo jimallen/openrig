@@ -43,12 +43,15 @@ A file in `packages/daemon/src/domain/` must not import:
    or an import of that name), and a string or a comment. The fix is the same as for an import: the domain declares the
    HTTP it needs as a port (`SlackTransport` in `domain/gateway/slack/slack-api.ts` is one), an adapter implements it
    (`src/adapters/slack-http-transport.ts`), and the composition root hands it in.
-5. **ordinary `Response` / `Request` construction** (rule `domain-constructs-http-message`, workspaces-ktio): constructing
-   HTTP messages (`new Response(...)`, `Response.json(...)` / `Response.error()` / `Response.redirect(...)`, `new Request(...)`)
-   anywhere under `packages/daemon/src/domain/` is recorded as `global:Response` or `global:Request` with kind `value` (baseline 0).
-   Type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`), strings, comments, and locally shadowed
-   constructors are not counted; obfuscated access (`globalThis` lookups, aliases, computed member access) is out of scope.
-   HTTP status/body mapping for domain errors (`DeliveryGuardError`, `UnreadableRowError`) belongs at the HTTP edge (`src/middleware/json-body-error.ts` and `src/routes/`).
+5. **`Response` / `Request` construction** (rule `domain-constructs-http-message`, workspaces-ktio): building or reaching
+   the global HTTP `Response` or `Request` as a value anywhere under `packages/daemon/src/domain/` — directly (`new Response(...)`,
+   `Response.json(...)`, `new Request(...)`), through `globalThis`/`window`/`self`/`global` (`globalThis.Response.json(...)`),
+   through an alias or destructuring (`const R = Response; R.json(...)`, `const { Response } = globalThis`), or through element
+   access (`globalThis["Response"]["json"](...)`, `Response["json"](...)`) — is recorded as `global:Response` or `global:Request`
+   with kind `value` (baseline 0). Type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`), strings, comments,
+   and locally shadowed constructors are not counted; out of scope is deliberate obfuscation (`eval`, dynamic import strings, code
+   generation). HTTP status/body mapping for domain errors (`DeliveryGuardError`, `UnreadableRowError`) belongs at the HTTP edge
+   (`src/middleware/json-body-error.ts` and `src/routes/`).
 
 "Import" means every form that loads or names a module: a static `import` (side-effect `import "x"` included), `import
 type`, an import whose specifiers are all inline `type`, `export ... from` and `export * from`, `import x = require("x")`,

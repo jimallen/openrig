@@ -1,6 +1,6 @@
 import { jsonBody } from "./json-body.js";
-import { Hono, type Context } from "hono";
-import { jsonBodyErrorHandler, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
+import type { Hono, Context } from "hono";
+import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
 import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
@@ -100,8 +100,7 @@ export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat
 }
 
 export function queueRoutes(): Hono {
-  const app = new Hono();
-  app.onError(jsonBodyErrorHandler);
+  const app = createRouteApp();
 
   function getRepo(c: Context): QueueRepository {
     const repo = c.get("queueRepo");

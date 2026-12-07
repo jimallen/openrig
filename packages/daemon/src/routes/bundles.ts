@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import os from "node:os";
 import nodePath from "node:path";
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
@@ -151,7 +151,7 @@ import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
-export const bundleRoutes = new Hono();
+export const bundleRoutes = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

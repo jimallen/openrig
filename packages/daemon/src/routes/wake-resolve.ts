@@ -1,6 +1,6 @@
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 
-export const wakeResolveRoutes = new Hono();
+export const wakeResolveRoutes = createRouteApp();
 
 // L3b — resolve a seat[@generation] to a resume token (or a refuse-and-teach
 // listing) for `rig ask --wake <seat>`. Read-only; no execution here (the CLI

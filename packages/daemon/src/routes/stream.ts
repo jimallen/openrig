@@ -1,5 +1,6 @@
 import { jsonBody } from "./json-body.js";
-import { Hono, type Context } from "hono";
+import type { Hono, Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { StreamStore } from "../domain/stream-store.js";
@@ -45,7 +46,7 @@ function normalizeIsoTimestamp(value: string): string | null {
  * coordination primitive. CLI `rig stream` calls these endpoints.
  */
 export function streamRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getStore(c: Context): StreamStore {
     const store = c.get("streamStore");

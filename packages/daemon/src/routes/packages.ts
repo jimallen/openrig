@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import nodePath from "node:path";
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { PackageRepository } from "../domain/package-repository.js";
 import type { InstallRepository } from "../domain/install-repository.js";
 import type { InstallEngine } from "../domain/install-engine.js";
@@ -13,7 +13,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { isNativeRuntime } from "../domain/runtime.js";
 
-export const packagesRoutes = new Hono();
+export const packagesRoutes = createRouteApp();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {

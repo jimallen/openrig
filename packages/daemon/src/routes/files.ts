@@ -18,7 +18,8 @@
 // literal — no `/:param` catchalls — so order doesn't matter for
 // shadowing. Kept sequential for readability.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
@@ -55,7 +56,7 @@ export { FILE_READ_TRUNCATION_BYTES } from "../domain/files/file-read.js";
 import { readAllowedFile } from "../domain/files/file-read.js";
 
 export function filesRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   function getDeps(c: { get: (key: string) => unknown }): FilesRoutesDeps | null {
     const allowlist = c.get("filesAllowlist") as AllowlistRoot[] | undefined;

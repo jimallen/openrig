@@ -1,4 +1,5 @@
-import { Hono, type Context } from "hono";
+import type { Context } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
 import { attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
@@ -64,7 +65,7 @@ function nextHookSeq(key: string): number {
   return next;
 }
 
-export const activityRoutes = new Hono();
+export const activityRoutes = createRouteApp();
 
 /** The JSON value of a request body, read with a byte ceiling: the stream is cut off at the ceiling, so an oversize
  *  or chunked body is never buffered whole. Only a trusted peer reaches it (the peer-trust gate, workspaces-06u5). */

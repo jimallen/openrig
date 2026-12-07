@@ -19,7 +19,8 @@ import { jsonBody } from "./json-body.js";
 // Whoami / node-inventory surface workspace data through their existing
 // routes; no separate /api/workspace/whoami.
 
-import { Hono } from "hono";
+import type { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import * as path from "node:path";
 import {
   validateWorkspaceFrontmatter,
@@ -33,7 +34,7 @@ import {
 } from "../domain/workspace/workspace-doctor.js";
 
 export function workspaceRoutes(): Hono {
-  const app = new Hono();
+  const app = createRouteApp();
 
   app.post("/validate", async (c) => {
     const body = await jsonBody<{

@@ -5,7 +5,7 @@
 // it NEVER blocks to fleet completion (a real fleet restore is seconds-per-seat and
 // would exceed any request timeout). The client polls the status endpoint for the
 // rollup + triage as rigs complete. A cancel endpoint sets stop-before-next-rig.
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { RigRepository } from "../domain/rig-repository.js";
@@ -30,7 +30,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
-export const crashCartRoutes = new Hono();
+export const crashCartRoutes = createRouteApp();
 
 /** A live fleet-restore attempt — the pollable progress/rollup state, updated by the
  *  background conductor as each rig completes. In-memory per daemon process (v1).

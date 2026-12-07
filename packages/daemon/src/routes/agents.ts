@@ -1,7 +1,7 @@
-import { Hono } from "hono";
+import { createRouteApp } from "../middleware/json-body-error.js";
 import { validateAgentSpecFromYaml } from "../domain/spec-validation-service.js";
 
-export const agentsRoutes = new Hono();
+export const agentsRoutes = createRouteApp();
 
 // POST /api/agents/validate
 agentsRoutes.post("/validate", async (c) => {
