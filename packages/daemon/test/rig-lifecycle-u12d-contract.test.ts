@@ -1,0 +1,560 @@
+// workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census pinning ZERO raw-transaction or
+// persistWithinTransaction seams in domain/rig-lifecycle-service.ts and adapters/node-in-place-restart-io.ts,
+// pure in-memory RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
+// commit-failure silence), SqliteRigLifecycleStorage.commitSessionDetach real-SQLite atomicity & rollback pins,
+// composeRigLifecycleService guard-order preservation, and createSqliteInPlaceRestartStore(db).persistEvent pin.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { createSqliteInPlaceRestartStore } from "../src/adapters/node-in-place-restart-io.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import { composeRigLifecycleService, SqliteRigLifecycleStorage } from "../src/adapters/sqlite-lifecycle-b-composition.js";
+import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import {
+  RigLifecycleService,
+  type RigLifecycleStorage,
+  type SessionDetachCommit,
+} from "../src/domain/rig-lifecycle-service.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { UNAVAILABLE_SESSION_RECORDS, type ClaimedSession, type SessionRecords } from "../src/domain/session-records.js";
+import type { PersistedEvent } from "../src/domain/types.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { mockTmuxAdapter } from "./helpers/test-app.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SRC_DIR = path.resolve(HERE, "../src");
+const RIG_LIFECYCLE_FILE = path.join(SRC_DIR, "domain/rig-lifecycle-service.ts");
+const IN_PLACE_RESTART_IO_FILE = path.join(SRC_DIR, "adapters/node-in-place-restart-io.ts");
+
+const FORBIDDEN_DOMAIN_U12D_IDENTIFIERS = new Set([
+  "sharesConnectionWith",
+  "isConnectionSharedBy",
+  "runTransaction",
+  "runInTransaction",
+  "persistWithinTransaction",
+]);
+
+function scanIdentifiers(rel: string, src: string, forbidden: ReadonlySet<string>): string[] {
+  const hits: string[] = [];
+  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && forbidden.has(node.text)) {
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      hits.push(`${rel}:${line}:${node.text}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+const openDbs: Database.Database[] = [];
+afterEach(() => {
+  for (const db of openDbs.splice(0)) {
+    if (db.open) db.close();
+  }
+});
+
+function createLifecycleDb(): Database.Database {
+  const db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  openDbs.push(db);
+  return db;
+}
+
+function makeInMemoryEventLog(): {
+  log: RigEventLog & CallerTransactionEventLog;
+  record(ev: PersistedEvent): void;
+} {
+  const rows: StoredEvent[] = [];
+  const unavailable = (): never => {
+    throw new Error("In-memory RigEventLog should not be queried in pure unclaimSession tests");
+  };
+  const log: RigEventLog & CallerTransactionEventLog = {
+    isInTransaction: () => false,
+    isOpen: () => true,
+    runInTransaction: <T>(fn: () => T): T => fn(),
+    isConnectionSharedBy: () => true,
+    append: unavailable,
+    appendInCallerTransaction: unavailable,
+    eventsAfter: (seq: number) => rows.filter((r) => r.seq > seq),
+    eventsForRigAfter: (rigId, seq) => rows.filter((r) => r.rigId === rigId && r.seq > seq),
+    latestSeq: () => rows.reduce((max, r) => Math.max(max, r.seq), 0),
+    hasAgentBoundarySince: unavailable,
+    hasAgentActivityOfKindsSince: unavailable,
+    recentAgentActivityPayloads: unavailable,
+    latestSeatSkillsDriftObservation: unavailable,
+    freshLaunchEvents: unavailable,
+    restoreStartedEvent: unavailable,
+    nextRestoreStartedSeq: unavailable,
+    firstRestoreCompletedBetween: unavailable,
+    restoreReconciliationsOfAttempt: unavailable,
+    damagedRestoreReconciliationSeqs: unavailable,
+    nodeEventsNewestFirst: unavailable,
+    rigEventsNewestFirst: unavailable,
+    eventsNewestFirst: unavailable,
+    eventsOfTypesByNode: unavailable,
+    latestRestoreCompletedAfter: unavailable,
+    latestNodeReconciliationOfAttempt: unavailable,
+    latestDamagedNodeReconciliationSeqAfter: unavailable,
+    sharesConnectionWith: () => true,
+  };
+  return {
+    log,
+    record(ev: PersistedEvent): void {
+      rows.push({
+        seq: ev.seq,
+        rigId: "rigId" in ev ? (ev.rigId ?? null) : null,
+        nodeId: "nodeId" in ev ? (ev.nodeId ?? null) : null,
+        type: ev.type,
+        payload: JSON.stringify(ev),
+        createdAt: ev.createdAt,
+      });
+    },
+  };
+}
+
+function readRowField(row: unknown, field: string): unknown {
+  if (typeof row !== "object" || row === null) {
+    throw new Error(`Expected object row when reading ${field}`);
+  }
+  return Reflect.get(row, field);
+}
+
+describe("workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census", () => {
+  it("domain/rig-lifecycle-service.ts holds ZERO connection-sharing, runInTransaction, or persistWithinTransaction identifiers", () => {
+    const src = fs.readFileSync(RIG_LIFECYCLE_FILE, "utf8");
+    expect(scanIdentifiers("domain/rig-lifecycle-service.ts", src, FORBIDDEN_DOMAIN_U12D_IDENTIFIERS)).toEqual([]);
+  });
+
+  it("adapters/node-in-place-restart-io.ts holds ZERO persistWithinTransaction identifiers", () => {
+    const src = fs.readFileSync(IN_PLACE_RESTART_IO_FILE, "utf8");
+    expect(scanIdentifiers("adapters/node-in-place-restart-io.ts", src, new Set(["persistWithinTransaction"]))).toEqual([]);
+  });
+
+  it("positive controls: the scanner catches synthetic runInTransaction and persistWithinTransaction regressions", () => {
+    expect(
+      scanIdentifiers("domain/rig-lifecycle-service.ts", "this.storage.runInTransaction(() => {});", FORBIDDEN_DOMAIN_U12D_IDENTIFIERS),
+    ).toEqual(["domain/rig-lifecycle-service.ts:1:runInTransaction"]);
+    expect(
+      scanIdentifiers("adapters/node-in-place-restart-io.ts", "eventBus.persistWithinTransaction(event);", new Set(["persistWithinTransaction"])),
+    ).toEqual(["adapters/node-in-place-restart-io.ts:1:persistWithinTransaction"]);
+  });
+});
+
+describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pure in-memory ports", () => {
+  function buildPureService(opts: {
+    claimed: ClaimedSession;
+    latestSessionId: string | null;
+    sharedLiveName: boolean;
+    commitImpl?: (input: SessionDetachCommit) => PersistedEvent;
+  }) {
+    // Unused collaborators are constructed on a DB that is immediately closed before unclaimSession runs,
+    // mechanically proving unclaimSession touches zero SQLite state when driven through in-memory fakes.
+    const closedDb = createLifecycleDb();
+    const composedRigRepo = composeRigRepository(closedDb);
+    const closedEventBus = new EventBus(new SqliteRigEventLog(closedDb));
+    const queueRepo = new QueueRepository(closedEventBus, sqliteQueuePorts(closedDb));
+    const rigRecords = new SqliteRigRecords(closedDb, composedRigRepo);
+    const rigDirectory = new SqliteRigDirectory(closedDb);
+    closedDb.close();
+
+    const callOrder: string[] = [];
+    const commits: SessionDetachCommit[] = [];
+    const notified: PersistedEvent[] = [];
+    const clearedTmuxOptions: Array<{ session: string; key: string; value: string }> = [];
+
+    const memoryLog = makeInMemoryEventLog();
+    const eventBus = new EventBus(memoryLog.log);
+    eventBus.subscribe((ev) => {
+      callOrder.push(`notify:${ev.type}:${ev.seq}`);
+      notified.push(ev);
+    });
+
+    const storage: RigLifecycleStorage = {
+      commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
+        callOrder.push(`commit:${input.sessionId}`);
+        commits.push(input);
+        const persisted: PersistedEvent = opts.commitImpl
+          ? opts.commitImpl(input)
+          : {
+              type: "session.detached",
+              rigId: input.rigId,
+              nodeId: input.nodeId,
+              sessionName: input.sessionName,
+              seq: 42,
+              createdAt: "2026-12-07 04:00:00",
+            };
+        memoryLog.record(persisted);
+        return persisted;
+      },
+      openMessageIdsFor: () => [],
+      heldMessageIdsFor: () => [],
+    };
+
+    const sessionRecords: SessionRecords = Object.assign({}, UNAVAILABLE_SESSION_RECORDS, {
+      claimedSessions: (ref: string) => (ref === opts.claimed.sessionId ? { exact: true, matches: [opts.claimed] } : { exact: false, matches: [] }),
+      latestSessionIdByCreation: () => opts.latestSessionId,
+      hasOtherLiveSessionNamed: () => opts.sharedLiveName,
+    });
+
+    const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
+      setSessionOption: (session: string, key: string, value: string): Promise<void> => {
+        clearedTmuxOptions.push({ session, key, value });
+        return Promise.resolve();
+      },
+    });
+
+    const service = new RigLifecycleService({
+      storage,
+      rigRepo: composedRigRepo.repository,
+      sessionRecords,
+      eventBus,
+      rigRecords,
+      queueRepo,
+      rigDirectory,
+      tmuxAdapter,
+      host: fixedHostEnvironment(),
+    });
+
+    return { service, callOrder, commits, notified, clearedTmuxOptions };
+  }
+
+  const baseClaimed: ClaimedSession = {
+    sessionId: "sess-1",
+    nodeId: mintNodeId("node-1"),
+    rigId: mintRigId("rig-1"),
+    logicalId: mintLogicalId("worker-1"),
+    sessionName: mintSessionName("worker-1@rig-1"),
+    tmuxSession: mintSessionName("worker-1@rig-1"),
+  };
+
+  it("bound session: clears @rigged_* tmux options, commits clearBindingAndNodeClaim=true, and notifies subscribers post-commit", async () => {
+    const { service, callOrder, commits, notified, clearedTmuxOptions } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-1",
+      sharedLiveName: false,
+    });
+
+    const result = await service.unclaimSession("sess-1");
+    expect(result).toEqual({
+      ok: true,
+      rigId: baseClaimed.rigId,
+      nodeId: baseClaimed.nodeId,
+      logicalId: baseClaimed.logicalId,
+      sessionId: "sess-1",
+      sessionName: baseClaimed.sessionName,
+    });
+    expect(clearedTmuxOptions.map((o) => o.key)).toEqual([
+      "@rigged_node_id",
+      "@rigged_session_name",
+      "@rigged_rig_id",
+      "@rigged_rig_name",
+      "@rigged_logical_id",
+    ]);
+    expect(commits).toEqual([
+      {
+        rigId: baseClaimed.rigId,
+        nodeId: baseClaimed.nodeId,
+        sessionId: "sess-1",
+        sessionName: baseClaimed.sessionName,
+        clearBindingAndNodeClaim: true,
+        releaseSessionClaim: false,
+      },
+    ]);
+    expect(callOrder).toEqual(["commit:sess-1", "notify:session.detached:42"]);
+    expect(notified).toEqual([
+      {
+        type: "session.detached",
+        rigId: baseClaimed.rigId,
+        nodeId: baseClaimed.nodeId,
+        sessionName: baseClaimed.sessionName,
+        seq: 42,
+        createdAt: "2026-12-07 04:00:00",
+      },
+    ]);
+  });
+
+  it("unbound older row without shared live name: skips tmux clearing and commits releaseSessionClaim=true", async () => {
+    const { service, callOrder, commits, clearedTmuxOptions } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-newer",
+      sharedLiveName: false,
+    });
+
+    const result = await service.unclaimSession("sess-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings).toBeUndefined();
+    expect(clearedTmuxOptions).toEqual([]);
+    expect(commits).toEqual([
+      {
+        rigId: baseClaimed.rigId,
+        nodeId: baseClaimed.nodeId,
+        sessionId: "sess-1",
+        sessionName: baseClaimed.sessionName,
+        clearBindingAndNodeClaim: false,
+        releaseSessionClaim: true,
+      },
+    ]);
+    expect(callOrder).toEqual(["commit:sess-1", "notify:session.detached:42"]);
+  });
+
+  it("unbound older row WITH shared live name: preserves discovery claim (releaseSessionClaim=false) and returns warning", async () => {
+    const { service, commits, notified } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-newer",
+      sharedLiveName: true,
+    });
+
+    const result = await service.unclaimSession("sess-1");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.warnings).toEqual([
+        `Session '${baseClaimed.sessionName}' is also held by a live row of this seat, so its discovery record was left claimed for that row; release that row to free it.`,
+      ]);
+    }
+    expect(commits).toEqual([
+      {
+        rigId: baseClaimed.rigId,
+        nodeId: baseClaimed.nodeId,
+        sessionId: "sess-1",
+        sessionName: baseClaimed.sessionName,
+        clearBindingAndNodeClaim: false,
+        releaseSessionClaim: false,
+      },
+    ]);
+    expect(notified).toHaveLength(1);
+  });
+
+  it("commit failure: propagates the error and never notifies subscribers", async () => {
+    const { service, notified } = buildPureService({
+      claimed: baseClaimed,
+      latestSessionId: "sess-1",
+      sharedLiveName: false,
+      commitImpl: () => {
+        throw new Error("simulated commit failure");
+      },
+    });
+
+    await expect(service.unclaimSession("sess-1")).rejects.toThrow("simulated commit failure");
+    expect(notified).toEqual([]);
+  });
+});
+
+describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDetach real-SQLite contract", () => {
+  function seedDetachFixture() {
+    const db = createLifecycleDb();
+    const composedRigRepo = composeRigRepository(db);
+    const rigRepo = composedRigRepo.repository;
+    const sessionRecords = new SqliteSessionRecords(db);
+    const discoveryRepo = new SqliteDiscoveryRepository(db);
+
+    const rig = rigRepo.createRig("s13-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+    const olderName = mintSessionName("worker-older@s13-rig");
+    const boundName = mintSessionName("worker@s13-rig");
+
+    const older = sessionRecords.registerClaimedSession(node.id, olderName);
+    const latest = sessionRecords.registerClaimedSession(node.id, boundName);
+    db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(older.id);
+    sessionRecords.bind(node.id, { tmuxSession: boundName });
+
+    const olderDisc = discoveryRepo.upsertDiscoveredSession({
+      tmuxSession: olderName,
+      tmuxPane: "%1",
+      tmuxWindow: "0",
+      runtimeHint: "claude-code",
+      confidence: "high",
+      cwd: "/tmp/s13-rig",
+    });
+    discoveryRepo.markClaimed(olderDisc.id, node.id);
+
+    const boundDisc = discoveryRepo.upsertDiscoveredSession({
+      tmuxSession: boundName,
+      tmuxPane: "%2",
+      tmuxWindow: "0",
+      runtimeHint: "claude-code",
+      confidence: "high",
+      cwd: "/tmp/s13-rig",
+    });
+    discoveryRepo.markClaimed(boundDisc.id, node.id);
+
+    const storage = new SqliteRigLifecycleStorage(db, sessionRecords, discoveryRepo);
+    return { db, composedRigRepo, sessionRecords, discoveryRepo, storage, rig, node, older, latest, olderName, boundName, olderDisc, boundDisc };
+  }
+
+  it("bound commit atomically detaches session, clears binding, releases all node claims, and appends session.detached", () => {
+    const { db, storage, sessionRecords, rig, node, latest, boundName, olderDisc, boundDisc } = seedDetachFixture();
+
+    const persisted = storage.commitSessionDetach({
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionId: latest.id,
+      sessionName: boundName,
+      clearBindingAndNodeClaim: true,
+      releaseSessionClaim: false,
+    });
+
+    expect(persisted).toMatchObject({
+      type: "session.detached",
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionName: boundName,
+    });
+    expect(persisted.seq).toBeGreaterThan(0);
+    expect(persisted.createdAt).toBeTruthy();
+
+    const sessionRow = db.prepare("SELECT status FROM sessions WHERE id = ?").get(latest.id);
+    expect(readRowField(sessionRow, "status")).toBe("detached");
+    expect(sessionRecords.bindingOf(node.id)).toBeNull();
+
+    const olderDiscRow = db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(olderDisc.id);
+    const boundDiscRow = db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id);
+    expect(readRowField(olderDiscRow, "status")).toBe("active");
+    expect(readRowField(olderDiscRow, "claimed_node_id")).toBeNull();
+    expect(readRowField(boundDiscRow, "status")).toBe("active");
+    expect(readRowField(boundDiscRow, "claimed_node_id")).toBeNull();
+
+    const evRow = db.prepare("SELECT seq, type, rig_id, node_id, created_at FROM events WHERE seq = ?").get(persisted.seq);
+    expect(readRowField(evRow, "type")).toBe("session.detached");
+    expect(readRowField(evRow, "rig_id")).toBe(rig.id);
+    expect(readRowField(evRow, "node_id")).toBe(node.id);
+    expect(readRowField(evRow, "created_at")).toBe(persisted.createdAt);
+  });
+
+  it("unbound commit with releaseSessionClaim=true detaches only that row, keeps binding, and releases only that session's claim", () => {
+    const { db, storage, sessionRecords, rig, node, older, olderName, boundName, olderDisc, boundDisc } = seedDetachFixture();
+
+    storage.commitSessionDetach({
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionId: older.id,
+      sessionName: olderName,
+      clearBindingAndNodeClaim: false,
+      releaseSessionClaim: true,
+    });
+
+    expect(readRowField(db.prepare("SELECT status FROM sessions WHERE id = ?").get(older.id), "status")).toBe("detached");
+    expect(sessionRecords.bindingOf(node.id)?.tmuxSession).toBe(boundName);
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(olderDisc.id), "status")).toBe("active");
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(olderDisc.id), "claimed_node_id")).toBeNull();
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id), "status")).toBe("claimed");
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id), "claimed_node_id")).toBe(node.id);
+  });
+
+  it("unbound commit with releaseSessionClaim=false detaches the row and leaves both binding and discovery claim untouched", () => {
+    const { db, storage, sessionRecords, rig, node, older, olderName, boundName, olderDisc } = seedDetachFixture();
+
+    storage.commitSessionDetach({
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionId: older.id,
+      sessionName: olderName,
+      clearBindingAndNodeClaim: false,
+      releaseSessionClaim: false,
+    });
+
+    expect(readRowField(db.prepare("SELECT status FROM sessions WHERE id = ?").get(older.id), "status")).toBe("detached");
+    expect(sessionRecords.bindingOf(node.id)?.tmuxSession).toBe(boundName);
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(olderDisc.id), "status")).toBe("claimed");
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(olderDisc.id), "claimed_node_id")).toBe(node.id);
+  });
+
+  it("atomicity/rollback: when event insertion aborts, session status, binding, and discovery claim all roll back", () => {
+    const { db, storage, sessionRecords, rig, node, latest, boundName, boundDisc } = seedDetachFixture();
+    db.exec("CREATE TRIGGER abort_detach_event BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'abort_detach_event'); END");
+
+    expect(() => storage.commitSessionDetach({
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionId: latest.id,
+      sessionName: boundName,
+      clearBindingAndNodeClaim: true,
+      releaseSessionClaim: false,
+    })).toThrow("abort_detach_event");
+
+    expect(readRowField(db.prepare("SELECT status FROM sessions WHERE id = ?").get(latest.id), "status")).toBe("running");
+    expect(sessionRecords.bindingOf(node.id)?.tmuxSession).toBe(boundName);
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id), "status")).toBe("claimed");
+    expect(readRowField(db.prepare("SELECT status, claimed_node_id FROM discovered_sessions WHERE id = ?").get(boundDisc.id), "claimed_node_id")).toBe(node.id);
+  });
+
+  it("composeRigLifecycleService wires SqliteRigLifecycleStorage and notifies subscribers end-to-end on unclaimSession", async () => {
+    const { db, composedRigRepo, sessionRecords, discoveryRepo, rig, node, latest, boundName } = seedDetachFixture();
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const delivered: PersistedEvent[] = [];
+    eventBus.subscribe((ev) => { delivered.push(ev); });
+
+    const service = composeRigLifecycleService(composedRigRepo, {
+      db,
+      sessionRecords,
+      discoveryRepo,
+      eventBus,
+      rigRecords: new SqliteRigRecords(db, composedRigRepo),
+      rigDirectory: new SqliteRigDirectory(db),
+      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)),
+      host: fixedHostEnvironment(),
+    });
+
+    const result = await service.unclaimSession(latest.id);
+    expect(result.ok).toBe(true);
+    expect(delivered).toHaveLength(1);
+    expect(delivered[0]).toMatchObject({
+      type: "session.detached",
+      rigId: rig.id,
+      nodeId: node.id,
+      sessionName: boundName,
+    });
+  });
+});
+
+describe("workspaces-pocg.9.56 (S13): createSqliteInPlaceRestartStore(db).persistEvent", () => {
+  it("persists an event row via appendEventInTransaction without an EventBus dependency and returns its seq and createdAt", () => {
+    const db = createLifecycleDb();
+    const composedRigRepo = composeRigRepository(db);
+    const rig = composedRigRepo.repository.createRig("s13-restart-rig");
+    const node = composedRigRepo.repository.addNode(rig.id, mintLogicalId("codex"), { runtime: "codex" });
+
+    const store = createSqliteInPlaceRestartStore(db);
+    const persisted = store.persistEvent({
+      type: "seat.restart_in_place_started",
+      rigId: rig.id,
+      nodeId: node.id,
+      logicalId: mintLogicalId("codex"),
+      sessionName: "codex@s13-restart-rig",
+      pane: "%1",
+      paneShape: "shell_backed",
+      oldPid: 1234,
+      oldStartedAt: null,
+      codexHome: "/tmp/codex-home",
+      reason: "s13-contract",
+      operator: null,
+    });
+
+    expect(persisted).not.toBeNull();
+    expect(persisted?.seq).toBeGreaterThan(0);
+    expect(persisted?.createdAt).toBeTruthy();
+    const row = db.prepare("SELECT type, rig_id, node_id, created_at FROM events WHERE seq = ?").get(persisted?.seq);
+    expect(readRowField(row, "type")).toBe("seat.restart_in_place_started");
+    expect(readRowField(row, "rig_id")).toBe(rig.id);
+    expect(readRowField(row, "node_id")).toBe(node.id);
+    expect(readRowField(row, "created_at")).toBe(persisted?.createdAt);
+  });
+});

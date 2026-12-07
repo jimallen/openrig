@@ -1,10 +1,18 @@
 import type Database from "better-sqlite3";
+import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
-import { RigLifecycleService, type RigLifecycleStorage } from "../domain/rig-lifecycle-service.js";
+import {
+  RigLifecycleService,
+  type RigLifecycleStorage,
+  type SessionDetachCommit,
+} from "../domain/rig-lifecycle-service.js";
 import { RigTeardownOrchestrator } from "../domain/rig-teardown.js";
 import type { RigRecords } from "../domain/rig-records.js";
+import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
+import type { PersistedEvent } from "../domain/types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "./sqlite-rig-teardown.js";
 
 type CheckedRigRecords = RigRecords & { sharesConnectionWith(handle: unknown): boolean };
@@ -14,6 +22,7 @@ type EdgeDeps = Omit<ConstructorParameters<typeof RigEdgeService>[0], "rigRecord
 };
 type LifecycleDeps = Omit<ConstructorParameters<typeof RigLifecycleService>[0], "storage" | "rigRepo" | "rigRecords"> & {
   db: Database.Database;
+  discoveryRepo: DiscoveryRepository;
   rigRecords: CheckedRigRecords;
 };
 type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0], "storage" | "files" | "rigRepo" | "rigRecords"> & {
@@ -22,10 +31,28 @@ type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0
 };
 
 export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly sessionRecords: SessionRecords,
+    private readonly discoveryRepo: DiscoveryRepository,
+  ) {}
 
-  runInTransaction<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
+  commitSessionDetach(input: SessionDetachCommit): PersistedEvent {
+    return this.db.transaction(() => {
+      this.sessionRecords.markDetached(input.sessionId);
+      if (input.clearBindingAndNodeClaim) {
+        this.sessionRecords.clearBinding(input.nodeId);
+        this.discoveryRepo.releaseClaimByNodeId(input.nodeId);
+      } else if (input.releaseSessionClaim) {
+        this.discoveryRepo.releaseClaimByNodeAndSession(input.nodeId, input.sessionName);
+      }
+      return appendEventInTransaction(this.db, {
+        type: "session.detached",
+        rigId: input.rigId,
+        nodeId: input.nodeId,
+        sessionName: input.sessionName,
+      });
+    })();
   }
 
   openMessageIdsFor(seats: readonly string[]): string[] {
@@ -52,8 +79,9 @@ export function composeRigLifecycleService(rig: ComposedRigRepository, deps: Lif
   if (!deps.queueRepo.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: queueRepo must share the same db handle");
   if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: Queue items must share the same db handle");
   if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigLifecycleService: rigRecords must share the same db handle");
-  const { db, ...rest } = deps;
-  return new RigLifecycleService({ ...rest, rigRepo: rig.repository, host: deps.host, sessionRecords: deps.sessionRecords, rigDirectory: deps.rigDirectory, storage: new SqliteRigLifecycleStorage(db) });
+  const { db, discoveryRepo, ...rest } = deps;
+  const storage = new SqliteRigLifecycleStorage(db, deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS, discoveryRepo);
+  return new RigLifecycleService({ ...rest, rigRepo: rig.repository, host: deps.host, sessionRecords: deps.sessionRecords, rigDirectory: deps.rigDirectory, storage });
 }
 
 /** Guard teardown's collaborators before starting the service. */

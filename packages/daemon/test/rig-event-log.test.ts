@@ -513,13 +513,13 @@ describe("placement and the transitional seam", () => {
   // pocg.9.53.3: topology materialization moved the U10 transaction writer to its SQLite adapter; the unused domain primitive was removed.
   // workspaces-uz3u (CoS 18:40Z): in-place restart moved out of domain/seat-restart-in-place.ts by 2521be497 to adapters/node-in-place-restart-io.ts and keeps persistWithinTransaction to preserve the notify envelope (unit U12d unchanged).
   // workspaces-pocg.9.55 (S12, U12d Slice 1): Reconciler moved its atomic detach transaction into SqliteReconcilerRecords (appendEventInTransaction).
+  // workspaces-pocg.9.56 (S13, U12d Slice 2): RigLifecycleService moved its atomic detach transaction into SqliteRigLifecycleStorage and node-in-place-restart-io moved persistEvent onto appendEventInTransaction.
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5", "adapters/sqlite-snapshot-capture-store.ts": "U4",
     "adapters/sqlite-stream-items.ts": "U7", "domain/queue-repository.ts": "U11", "domain/view-projector.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
     "domain/workflow-runtime.ts": "U9", "adapters/sqlite-rig-materialization-store.ts": "U10", "domain/session-reconciler.ts": "U12b",
-    "domain/rig-lifecycle-service.ts": "U12d",
-    "domain/node-launcher.ts": "U12d", "adapters/node-in-place-restart-io.ts": "U12d",
+    "domain/node-launcher.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
   it("no file outside the pinned list calls persistWithinTransaction, and every pinned file still does (the list only falls)", () => {
@@ -529,12 +529,13 @@ describe("placement and the transitional seam", () => {
     expect(pinned.filter((path) => !callers.includes(path)), "a pinned file no longer calls it: delete it from the list").toEqual([]);
     expect(callers).toHaveLength(pinned.length);
   });
-  it("every pinned caller is assigned to a unit that lands by U12d (the census that the seam is gone is satisfiable), and the lifecycle service's cross-aggregate detach is U12d", () => {
+  it("every pinned caller is assigned to a unit that lands by U12d (the census that the seam is gone is satisfiable)", () => {
     for (const [path, unit] of Object.entries(SEAM_CALLERS)) expect(UNITS_BEFORE_OR_AT_U12D, path).toContain(unit);
     expect(SEAM_CALLERS, "U12a-1b: archive, unarchive and delete all commit through RigRecords").not.toHaveProperty("domain/rig-record-lifecycle.ts");
     expect(SEAM_CALLERS, "U12a-1a: the spec source now commits through RigRecords").not.toHaveProperty("domain/rig-spec-source-service.ts");
     expect(SEAM_CALLERS, "U12a-2: add edge commits through RigRecords").not.toHaveProperty("domain/rig-edge-service.ts");
     expect(SEAM_CALLERS, "U12d Slice 1 (pocg.9.55): Reconciler commits through ReconcilerRecords").not.toHaveProperty("domain/reconciler.ts");
-    expect(SEAM_CALLERS["domain/rig-lifecycle-service.ts"], "CoS 20:36Z: the detach transaction is cross-aggregate with the session registry").toBe("U12d");
+    expect(SEAM_CALLERS, "U12d Slice 2 (pocg.9.56): RigLifecycleService commits through RigLifecycleStorage").not.toHaveProperty("domain/rig-lifecycle-service.ts");
+    expect(SEAM_CALLERS, "U12d Slice 2 (pocg.9.56): node-in-place-restart-io writes through appendEventInTransaction").not.toHaveProperty("adapters/node-in-place-restart-io.ts");
   });
 });

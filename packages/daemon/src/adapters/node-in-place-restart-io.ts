@@ -7,7 +7,6 @@ import { CodexThreadIdResolver, resolveCodexDbPaths, type ResolveHomeDirByPid } 
 import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "../domain/credential-file.js";
 import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { nodeCwdFs } from "./node-cwd-fs.js";
-import type { EventBus } from "../domain/event-bus.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -19,13 +18,13 @@ import type { SessionName } from "../domain/session-name.js";
 import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import { nodeCodexDbFiles, sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
 export function createSqliteInPlaceRestartStore(
   db: BetterSqlite3.Database,
-  eventBus: Pick<EventBus, "persistWithinTransaction">,
 ): InPlaceRestartStore {
   return {
     readResumeToken(sessionId) {
@@ -42,11 +41,7 @@ export function createSqliteInPlaceRestartStore(
         Array<{ id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>;
     },
     persistEvent(event: RigEvent): PersistedEvent | null {
-      let persisted: PersistedEvent | null = null;
-      db.transaction(() => {
-        persisted = eventBus.persistWithinTransaction(event);
-      })();
-      return persisted;
+      return db.transaction(() => appendEventInTransaction(db, event))();
     },
     rebindAndVerifyPaneIdentity(input) {
       return rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) });

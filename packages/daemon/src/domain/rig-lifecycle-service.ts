@@ -2,7 +2,6 @@ import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-
 import type { RigRecords } from "./rig-records.js";
 import type { RigDirectory } from "./rig-directory.js";
 import type { RigRepository } from "./rig-repository.js";
-import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -16,6 +15,7 @@ import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import { composeSeatName, type SessionName } from "./session-name.js";
+import type { PersistedEvent } from "./types.js";
 
 type FallbackValidationFailure = {
   ok: false;
@@ -138,8 +138,17 @@ export type ShrinkPodResult =
 /** What removing or unclaiming a seat asks of its terminal: the delivery guard, the session's options, and ending the session. */
 export type RigLifecycleTerminal = SeatDelivery & SessionControl & SessionLifecycle;
 
+export interface SessionDetachCommit {
+  readonly rigId: RigId;
+  readonly nodeId: NodeId;
+  readonly sessionId: string;
+  readonly sessionName: SessionName;
+  readonly clearBindingAndNodeClaim: boolean;
+  readonly releaseSessionClaim: boolean;
+}
+
 export interface RigLifecycleStorage {
-  runInTransaction<T>(fn: () => T): T;
+  commitSessionDetach(input: SessionDetachCommit): PersistedEvent;
   openMessageIdsFor(seats: readonly string[]): string[];
   heldMessageIdsFor(seats: readonly string[]): string[];
 }
@@ -149,7 +158,6 @@ export interface RigLifecycleDeps {
   rigRepo: RigRepository;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
-  discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   /** The rig record's atomic writes (the delete commit); checked at the SQLite composition edge. */
   rigRecords: RigRecords;
@@ -168,7 +176,6 @@ export class RigLifecycleService {
   private readonly storage: RigLifecycleStorage;
   private readonly rigRepo: RigRepository;
   private readonly sessionRecords: SessionRecords;
-  private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
   private readonly rigRecords: RigRecords;
   private readonly queueRepo: QueueRepository;
@@ -183,7 +190,6 @@ export class RigLifecycleService {
     this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
-    this.discoveryRepo = deps.discoveryRepo;
     this.eventBus = deps.eventBus;
     this.queueRepo = deps.queueRepo;
     this.rigDirectory = deps.rigDirectory;
@@ -233,34 +239,16 @@ export class RigLifecycleService {
       }
     }
 
-    let persistedSeq = 0;
-    let persistedAt = "";
-    this.storage.runInTransaction(() => {
-      this.sessionRecords.markDetached(session.sessionId);
-      if (bound) {
-        this.sessionRecords.clearBinding(session.nodeId);
-        this.discoveryRepo.releaseClaimByNodeId(session.nodeId);
-      } else if (!sharedLiveName) {
-        this.discoveryRepo.releaseClaimByNodeAndSession(session.nodeId, session.sessionName);
-      }
-      const event = this.eventBus.persistWithinTransaction({
-        type: "session.detached",
-        rigId: session.rigId,
-        nodeId: session.nodeId,
-        sessionName: session.sessionName,
-      });
-      persistedSeq = event.seq;
-      persistedAt = event.createdAt;
-    });
-
-    this.eventBus.notifySubscribers({
-      type: "session.detached",
+    const persisted = this.storage.commitSessionDetach({
       rigId: session.rigId,
       nodeId: session.nodeId,
+      sessionId: session.sessionId,
       sessionName: session.sessionName,
-      seq: persistedSeq,
-      createdAt: persistedAt,
+      clearBindingAndNodeClaim: bound,
+      releaseSessionClaim: !bound && !sharedLiveName,
     });
+
+    this.eventBus.notifySubscribers(persisted);
 
     return {
       ok: true,
