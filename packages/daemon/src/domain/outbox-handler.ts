@@ -276,7 +276,7 @@ export interface HeldMessagesPage {
 
 /** A delivery attempt's in-process authority over the named rows. Issued only after the row claim succeeds.
  * This relies on one daemon owning each database file; the alias-owner hole is tracked as workspaces-ipzz. */
-declare const deliveryCustodyBrand: unique symbol;
+const deliveryCustodyBrand: unique symbol = Symbol("deliveryCustody");
 export interface DeliveryCustody {
   readonly ids: readonly string[];
   readonly previous: readonly { readonly id: string; readonly state: Exclude<OutboxDeliveryState, "sending">;
@@ -284,6 +284,11 @@ export interface DeliveryCustody {
     readonly messageState: string | null }[];
   nativeFallback?: boolean;
   readonly [deliveryCustodyBrand]: true;
+}
+
+/** Issues a branded DeliveryCustody token; called only by OutboxCustody adapters after claiming rows atomically. */
+export function issueDeliveryCustody(ids: readonly string[], previous: DeliveryCustody["previous"]): DeliveryCustody {
+  return { ids: [...ids], previous, [deliveryCustodyBrand]: true };
 }
 
 /**

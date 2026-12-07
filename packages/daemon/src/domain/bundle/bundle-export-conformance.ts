@@ -35,14 +35,37 @@ export function assessSpecLiveDrift(rawParsed: unknown, live: LiveRigTopology | 
   if (!rigName) return null;
   // Pod-aware and legacy specs both reach the export and both ship the same wrong artifact. One comparator, two readers: the format only
   // decides how ids are read, never what "drift" means.
-  const isPodAware = Array.isArray(spec?.pods);
-  const isLegacy = !isPodAware && Array.isArray(spec?.nodes);
-  if (!isPodAware && !isLegacy) return null;
+  const rawPods = Array.isArray(spec?.pods) ? spec.pods : null;
+  const rawNodes = rawPods === null && Array.isArray(spec?.nodes) ? spec.nodes : null;
+  if (!rawPods && !rawNodes) return null;
   const liveIds = live.liveLogicalIds(rigName);
   if (liveIds === null) return null;
-  return isPodAware
-    ? compareSpecToLive(topologyFromRigSpec(spec as never), topologyFromLiveLogicalIds(liveIds))
-    : compareSpecToLive(topologyFromLegacyRigSpec(spec as never), topologyFromLiveNodeIds(liveIds));
+  if (rawPods) {
+    return compareSpecToLive(
+      topologyFromRigSpec({
+        pods: rawPods.map((pod) => {
+          const p = isRecord(pod) ? pod : null;
+          const rawMembers = Array.isArray(p?.members) ? p.members : [];
+          return {
+            id: p?.id,
+            members: rawMembers.map((member) => ({ id: isRecord(member) ? member.id : undefined })),
+          };
+        }),
+      }),
+      topologyFromLiveLogicalIds(liveIds),
+    );
+  }
+  if (!rawNodes) return null;
+  return compareSpecToLive(
+    topologyFromLegacyRigSpec({
+      nodes: rawNodes.map((node) => ({ id: isRecord(node) ? node.id : undefined })),
+    }),
+    topologyFromLiveNodeIds(liveIds),
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

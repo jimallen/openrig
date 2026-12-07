@@ -833,7 +833,7 @@ export function loadHumanRegistry(home: string, files: HumanRegistryFiles, opts:
  * Identity comes from the registry entity, never from a domain/suffix allow-list. */
 export function resolveRegisteredHumanAddress(
   sessionRef: string | null | undefined,
-  entities: readonly HumanFragment[],
+  entities: readonly Pick<HumanFragment, "entityId" | "address">[],
 ): string | null {
   if (!sessionRef) return null;
   const parsed = parseSessionName(sessionRef);

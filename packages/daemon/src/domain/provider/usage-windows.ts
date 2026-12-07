@@ -43,7 +43,7 @@ export type UsageReadOutcome<R> =
   | ({ ok: true; observedAt: string } & R)
   | { ok: false; at: string; reason: string; detail: string };
 
-export interface UsageWindowsSpec<I extends { source: string }, R> {
+export interface UsageWindowsSpec<I extends NonNullable<ProviderUsageAllowance["identity"]>, R> {
   provider: ProviderKind;
   sourceKind: ProviderUsageAllowance["source"]["kind"];
   read: () => Promise<UsageReadOutcome<R>>;
@@ -97,7 +97,7 @@ export const UNRESOLVED_EARLIER_NOTE = "identity unresolved: from an earlier rea
 
 type Held<I> = UsageReading<I> & { latest: boolean };
 
-export class UsageWindows<I extends { source: string }, R> {
+export class UsageWindows<I extends NonNullable<ProviderUsageAllowance["identity"]>, R> {
   private readonly now: () => string;
   private readonly startedAt: string;
   private readonly readings = new Map<string, Held<I>>();
@@ -197,7 +197,7 @@ export class UsageWindows<I extends { source: string }, R> {
         && windows.every((w) => w.freshness === "fresh" && w.level !== "unknown");
       rows.push({
         provider,
-        identity: reading.identity as unknown as ProviderUsageAllowance["identity"],
+        identity: reading.identity,
         source,
         observedAt: reading.observedAt,
         seats: "unknown",

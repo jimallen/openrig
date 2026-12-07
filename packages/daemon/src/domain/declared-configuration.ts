@@ -39,34 +39,52 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isNameMap = (v: unknown): v is Record<string, string> =>
   isObject(v) && Object.keys(v).length > 0 && Object.values(v).every((x) => typeof x === "string" && x.length > 0);
 
-function isModelMap(v: unknown, runtimes: Record<string, string>): string | undefined {
-  if (!isObject(v)) return "models must map runtime names to a model string or null";
+function parseModelMap(v: unknown, runtimes: Record<string, string>): { ok: true; models: Record<string, string | null> } | { ok: false; error: string } {
+  if (!isObject(v)) return { ok: false, error: "models must map runtime names to a model string or null" };
+  const models: Record<string, string | null> = {};
   for (const [rt, model] of Object.entries(v)) {
-    if (!(rt in runtimes)) return `models names '${rt}', which is not in runtimes`;
+    if (!(rt in runtimes)) return { ok: false, error: `models names '${rt}', which is not in runtimes` };
     if (model !== null && (typeof model !== "string" || model.trim().length === 0)) {
-      return `models.${rt} must be a non-empty string or null`;
+      return { ok: false, error: `models.${rt} must be a non-empty string or null` };
     }
+    models[rt] = model;
   }
-  return undefined;
+  return { ok: true, models };
 }
 
-function shapeProblem(raw: Record<string, unknown>): string | undefined {
-  if (typeof raw["recommended"] !== "string" || !raw["recommended"]) return "recommended must name a preset";
-  const seats = raw["seats"];
-  if (!isObject(seats) || Object.keys(seats).length === 0) return "seats must give at least one pod.member its runtimes";
-  for (const [member, seat] of Object.entries(seats)) {
-    if (!isObject(seat) || !isNameMap(seat["runtimes"])) return `seats.${member}.runtimes must map each runtime to a profile`;
+function parseShape(raw: Record<string, unknown>, label: string): DeclaredConfigurations {
+  if (typeof raw["recommended"] !== "string" || !raw["recommended"]) {
+    throw new ConfigurationError(`${label}: recommended must name a preset`);
+  }
+  const rawSeats = raw["seats"];
+  if (!isObject(rawSeats) || Object.keys(rawSeats).length === 0) {
+    throw new ConfigurationError(`${label}: seats must give at least one pod.member its runtimes`);
+  }
+  const seats: Record<string, DeclaredSeatConfiguration> = {};
+  for (const [member, seat] of Object.entries(rawSeats)) {
+    if (!isObject(seat) || !isNameMap(seat["runtimes"])) {
+      throw new ConfigurationError(`${label}: seats.${member}.runtimes must map each runtime to a profile`);
+    }
     if (seat["models"] !== undefined) {
-      const modelErr = isModelMap(seat["models"], seat["runtimes"]);
-      if (modelErr) return `seats.${member}.${modelErr}`;
+      const parsedModels = parseModelMap(seat["models"], seat["runtimes"]);
+      if (!parsedModels.ok) throw new ConfigurationError(`${label}: seats.${member}.${parsedModels.error}`);
+      seats[member] = { runtimes: seat["runtimes"], models: parsedModels.models };
+    } else {
+      seats[member] = { runtimes: seat["runtimes"] };
     }
   }
-  const presets = raw["presets"];
-  if (!isObject(presets) || Object.keys(presets).length === 0) return "presets must declare at least one preset";
-  for (const [name, mapping] of Object.entries(presets)) {
-    if (!isNameMap(mapping)) return `presets.${name} must map each pod.member to a runtime`;
+  const rawPresets = raw["presets"];
+  if (!isObject(rawPresets) || Object.keys(rawPresets).length === 0) {
+    throw new ConfigurationError(`${label}: presets must declare at least one preset`);
   }
-  return undefined;
+  const presets: Record<string, Record<string, string>> = {};
+  for (const [name, mapping] of Object.entries(rawPresets)) {
+    if (!isNameMap(mapping)) {
+      throw new ConfigurationError(`${label}: presets.${name} must map each pod.member to a runtime`);
+    }
+    presets[name] = mapping;
+  }
+  return { recommended: raw["recommended"], seats, presets };
 }
 
 /** Parse and validate an `openrig.bundle-configurations/v1` YAML document. */
@@ -75,9 +93,7 @@ export function parseDeclaredConfigurations(yamlText: string, label = CONFIGURAT
   if (!isObject(raw) || raw["schema"] !== "openrig.bundle-configurations/v1") {
     throw new ConfigurationError(`${label} is not an openrig.bundle-configurations/v1 file`);
   }
-  const problem = shapeProblem(raw);
-  if (problem) throw new ConfigurationError(`${label}: ${problem}`);
-  return raw as unknown as DeclaredConfigurations;
+  return parseShape(raw, label);
 }
 
 /** The runtime each member uses in rig.yaml as authored. */

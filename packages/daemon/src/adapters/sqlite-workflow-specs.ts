@@ -126,7 +126,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
   replace(specId: string, write: WorkflowSpecWrite): void {
     const specJsonSet = this.hasSpecJsonColumn ? ", spec_json = ?" : "";
     const diagnosticSet = this.hasDiagnosticColumns ? ", status = 'valid', error_message = NULL" : "";
-    const params: unknown[] = [
+    const params: Array<string | number | null> = [
       write.name,
       write.version,
       write.purpose,
@@ -149,13 +149,13 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
            source_hash = ?, cached_at = ?${specJsonSet}${diagnosticSet}
          WHERE spec_id = ?`,
       )
-      .run(...(params as never[]));
+      .run(...params);
   }
 
   add(specId: string, write: WorkflowSpecWrite): void {
     const insertCols = this.hasSpecJsonColumn ? ", spec_json" : "";
     const insertPlaceholder = this.hasSpecJsonColumn ? ", ?" : "";
-    const params: unknown[] = [
+    const params: Array<string | number | null> = [
       specId,
       write.name,
       write.version,
@@ -177,7 +177,7 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
            source_path, source_hash, cached_at${insertCols}
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${insertPlaceholder})`,
       )
-      .run(...(params as never[]));
+      .run(...params);
   }
 
   resolveSourcePathByName(name: string): string | null {

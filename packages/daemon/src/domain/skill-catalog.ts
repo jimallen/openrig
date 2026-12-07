@@ -663,8 +663,9 @@ function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: Na
   if (!isRecord(value) || value["schema"] !== MANIFEST_SCHEMA || value["runtime"] !== runtime || value["targetRoot"] !== targetRoot || !Array.isArray(value["skills"])) {
     throw new Error(`skill ownership manifest has an incompatible shape at ${path}; move it aside and re-run inspection`);
   }
-  const skills = value["skills"] as unknown[];
-  if (!skills.every((entry) => {
+  const rawSkills = value["skills"] as unknown[];
+  const parsedSkills: OwnedSkill[] = [];
+  for (const entry of rawSkills) {
     if (
       !isRecord(entry)
       || typeof entry["id"] !== "string"
@@ -678,52 +679,80 @@ function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: Na
       || typeof entry["digest"] !== "string"
       || !SHA256.test(entry["digest"])
       || !isRecord(entry["files"])
-      || !Object.entries(entry["files"]).every(([file, digest]) => isSafeRelativePath(file) && typeof digest === "string" && SHA256.test(digest))
       || !Array.isArray(entry["selectedBy"])
-      || !entry["selectedBy"].every((source) => source === "system" || source === "topology" || source === "project")
-    ) return false;
+    ) {
+      throw new Error(`skill ownership manifest contains an invalid skill record at ${path}; move it aside and re-run inspection`);
+    }
+    const files: Record<string, string> = {};
+    for (const [file, digest] of Object.entries(entry["files"])) {
+      if (!isSafeRelativePath(file) || typeof digest !== "string" || !SHA256.test(digest)) {
+        throw new Error(`skill ownership manifest contains an invalid skill record at ${path}; move it aside and re-run inspection`);
+      }
+      files[file] = digest;
+    }
+    const rawSelectedBy: unknown[] = entry["selectedBy"];
+    const selectedBy: SkillSelectionSource[] = [];
+    for (const source of rawSelectedBy) {
+      if (source !== "system" && source !== "topology" && source !== "project") {
+        throw new Error(`skill ownership manifest contains an invalid skill record at ${path}; move it aside and re-run inspection`);
+      }
+      selectedBy.push(source);
+    }
     const sourceDir = entry["sourceDir"] ?? nodePath.join(entry["sourceRoot"], entry["id"]);
-    return nodePath.isAbsolute(sourceDir) && isWithin(entry["sourceRoot"], sourceDir);
-  })) {
-    throw new Error(`skill ownership manifest contains an invalid skill record at ${path}; move it aside and re-run inspection`);
+    if (!nodePath.isAbsolute(sourceDir) || !isWithin(entry["sourceRoot"], sourceDir)) {
+      throw new Error(`skill ownership manifest contains an invalid skill record at ${path}; move it aside and re-run inspection`);
+    }
+    parsedSkills.push({
+      id: entry["id"],
+      target: entry["target"],
+      sourceDir,
+      sourceRoot: entry["sourceRoot"],
+      revision: entry["revision"],
+      digest: entry["digest"],
+      files,
+      selectedBy,
+    });
   }
-  if (new Set(skills.map((entry) => (entry as Record<string, unknown>)["id"])).size !== skills.length) {
+  if (new Set(parsedSkills.map((entry) => entry.id)).size !== parsedSkills.length) {
     throw new Error(`skill ownership manifest contains duplicate skill identities at ${path}; move it aside and re-run inspection`);
   }
   const rawTopology = value["topologySelections"];
-  if (
-    rawTopology !== undefined
-    && (
-      !isRecord(rawTopology)
-      || !Object.entries(rawTopology).every(([owner, ids]) => (
-        SAFE_TOPOLOGY_OWNER.test(owner)
-        && Array.isArray(ids)
-        && ids.every((id) => typeof id === "string" && SAFE_ID.test(id))
-        && new Set(ids).size === ids.length
-      ))
-    )
-  ) {
-    throw new Error(`skill ownership manifest contains invalid topology selections at ${path}; move it aside and re-run inspection`);
+  const topologySelections: Record<string, string[]> = {};
+  if (rawTopology !== undefined) {
+    if (!isRecord(rawTopology)) {
+      throw new Error(`skill ownership manifest contains invalid topology selections at ${path}; move it aside and re-run inspection`);
+    }
+    for (const [owner, ids] of Object.entries(rawTopology)) {
+      if (
+        !SAFE_TOPOLOGY_OWNER.test(owner)
+        || !Array.isArray(ids)
+        || !ids.every((id): id is string => typeof id === "string" && SAFE_ID.test(id))
+        || new Set(ids).size !== ids.length
+      ) {
+        throw new Error(`skill ownership manifest contains invalid topology selections at ${path}; move it aside and re-run inspection`);
+      }
+      topologySelections[owner] = ids;
+    }
   }
   const rawProject = value["projectSelection"];
-  if (
-    rawProject !== undefined
-    && (!Array.isArray(rawProject) || !rawProject.every((id) => typeof id === "string" && SAFE_ID.test(id)) || new Set(rawProject).size !== rawProject.length)
-  ) {
-    throw new Error(`skill ownership manifest contains an invalid project selection at ${path}; move it aside and re-run inspection`);
+  let projectSelection: string[] | undefined;
+  if (rawProject !== undefined) {
+    if (
+      !Array.isArray(rawProject)
+      || !rawProject.every((id): id is string => typeof id === "string" && SAFE_ID.test(id))
+      || new Set(rawProject).size !== rawProject.length
+    ) {
+      throw new Error(`skill ownership manifest contains an invalid project selection at ${path}; move it aside and re-run inspection`);
+    }
+    projectSelection = rawProject;
   }
-  const parsed = value as unknown as Omit<OwnershipManifest, "topologySelections" | "projectSelection"> & {
-    topologySelections?: Record<string, string[]>;
-    projectSelection?: string[];
-  };
-  const parsedSkills = parsed.skills.map((skill) => ({
-    ...skill,
-    sourceDir: skill.sourceDir ?? nodePath.join(skill.sourceRoot, skill.id),
-  }));
   return {
-    ...parsed,
-    topologySelections: parsed.topologySelections ?? {},
-    projectSelection: parsed.projectSelection
+    schema: MANIFEST_SCHEMA,
+    runtime,
+    targetRoot,
+    updatedAt: typeof value["updatedAt"] === "string" ? value["updatedAt"] : "",
+    topologySelections,
+    projectSelection: projectSelection
       ?? parsedSkills.filter((skill) => skill.selectedBy.includes("project")).map((skill) => skill.id).sort(compareBytes),
     skills: parsedSkills,
   };

@@ -12,7 +12,7 @@ import type { SeatDirectory, SeatFate, SeatMessagingPorts, SenderReturn, SenderR
 
 /**
  * Cross-host (S4 design, section 2). The far daemon owns the last hop: gate, marker, FIFO and pauses. The sender's daemon owns one hop, to the
- * far daemon, behind the same two ports as any seat: `RemoteDaemonHop` is its `LastHop`, and `RemoteDaemonGate` its `SeatGate`. Decision 36: the
+ * far daemon, behind the same two ports as every seat: `RemoteDaemonHop` is its `LastHop`, and `RemoteDaemonGate` its `SeatGate`. Decision 36: the
  * sender's row stays open until the far row is `received`, so `received` here means what it means everywhere: the body reached the agent. A far row
  * that is still open is a named wait (`far_held`), and one that ended ends this row, which tells its sender here. The cost is this daemon's polling,
  * and a row that stays open while the far host is unreachable.

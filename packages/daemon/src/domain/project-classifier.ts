@@ -295,12 +295,12 @@ const NON_BLANK_FIELDS = new Set<string>([
  * String-or-omitted everywhere except needsHuman (boolean, null = unknown, or omitted).
  */
 function validateClassifyInput(input: ProjectClassifyInput): void {
-  const raw = input as unknown as Record<string, unknown>;
   if (input.identityProvenance !== undefined && !isIdentityProvenance(input.identityProvenance)) {
     throw new ProjectClassifierError("invalid_field", "unknown identity provenance", { field: "identityProvenance" });
   }
   for (const field of ["streamItemId", "classifierSession"] as const) {
-    if (typeof raw[field] !== "string" || (raw[field]).trim() === "") {
+    const val: unknown = input[field];
+    if (typeof val !== "string" || val.trim() === "") {
       throw new ProjectClassifierError("invalid_field", `${field} must be a non-empty string`, { field });
     }
   }
@@ -311,7 +311,7 @@ function validateClassifyInput(input: ProjectClassifyInput): void {
     );
   }
   for (const field of OPTIONAL_STRING_FIELDS) {
-    const value = raw[field];
+    const value: unknown = input[field];
     if (value === undefined) continue;
     if (typeof value !== "string" || (NON_BLANK_FIELDS.has(field) && value.trim() === "")) {
       throw new ProjectClassifierError(

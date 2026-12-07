@@ -228,4 +228,104 @@ ${members}
     expect(() => subject.runtime.compileLifecycle(missionDir, "release-op")).toThrow(expect.objectContaining({ code }));
     subject.db.close();
   });
+
+  it("compiles valid slice execution.gate and execution.acceptance contracts into the workflow spec", () => {
+    writeFileSync(join(missionDir, "slices", "01-build", "slice.yaml"), `schema: openrig.slice/v0alpha1
+kind: slice
+metadata: { id: build }
+composition: { mission: ../../mission.yaml }
+execution:
+  actor_role: builder
+  preferred_targets: [builder@rig]
+  allowed_exits: [done, failed]
+  gate:
+    target: builder
+    summary: Ready for gate
+    evidence_ref: evidence/gate.md
+  acceptance:
+    candidate: build-output
+    verdicts: [pass, fail]
+    evidence_ref: evidence/acceptance.md
+`);
+    const subject = runtime();
+    try {
+      const compiled = subject.runtime.compileLifecycle(missionDir, "release-op");
+      expect(compiled.workflowSpec?.steps[0]?.gate).toEqual({
+        target: "builder",
+        summary: "Ready for gate",
+        evidence_ref: "evidence/gate.md",
+      });
+      expect(compiled.workflowSpec?.steps[0]?.acceptance).toEqual({
+        candidate: "build-output",
+        verdicts: ["pass", "fail"],
+        evidence_ref: "evidence/acceptance.md",
+      });
+    } finally {
+      subject.db.close();
+    }
+  });
+
+  it.each([
+    {
+      name: "gate unknown key",
+      extra: "  gate: { target: builder, unknown_key: true }\n",
+      code: "lifecycle_boundary_unknown_key",
+    },
+    {
+      name: "gate non-string target",
+      extra: "  gate: { target: 123 }\n",
+      code: "lifecycle_field_missing",
+    },
+    {
+      name: "gate non-string summary",
+      extra: "  gate: { target: builder, summary: 42 }\n",
+      code: "lifecycle_field_missing",
+    },
+    {
+      name: "gate non-string evidence_ref",
+      extra: "  gate: { target: builder, evidence_ref: [a] }\n",
+      code: "lifecycle_field_missing",
+    },
+    {
+      name: "acceptance unknown key",
+      extra: "  acceptance: { candidate: c, verdicts: [pass], evidence_ref: e, extra_key: true }\n",
+      code: "lifecycle_boundary_unknown_key",
+    },
+    {
+      name: "acceptance non-string candidate",
+      extra: "  acceptance: { candidate: 123, verdicts: [pass], evidence_ref: e }\n",
+      code: "lifecycle_field_missing",
+    },
+    {
+      name: "acceptance non-string evidence_ref",
+      extra: "  acceptance: { candidate: c, verdicts: [pass], evidence_ref: 99 }\n",
+      code: "lifecycle_field_missing",
+    },
+    {
+      name: "acceptance non-string verdict entry",
+      extra: "  acceptance: { candidate: c, verdicts: [pass, 123], evidence_ref: e }\n",
+      code: "lifecycle_field_invalid",
+    },
+    {
+      name: "acceptance empty verdicts",
+      extra: "  acceptance: { candidate: c, verdicts: [], evidence_ref: e }\n",
+      code: "lifecycle_field_invalid",
+    },
+  ])("refuses malformed slice execution contract ($name)", ({ extra, code }) => {
+    writeFileSync(join(missionDir, "slices", "01-build", "slice.yaml"), `schema: openrig.slice/v0alpha1
+kind: slice
+metadata: { id: build }
+composition: { mission: ../../mission.yaml }
+execution:
+  actor_role: builder
+  preferred_targets: [builder@rig]
+  allowed_exits: [done, failed]
+${extra}`);
+    const subject = runtime();
+    try {
+      expect(() => subject.runtime.compileLifecycle(missionDir, "release-op")).toThrow(expect.objectContaining({ code }));
+    } finally {
+      subject.db.close();
+    }
+  });
 });

@@ -324,7 +324,7 @@ export async function uploadBytesExternal(
       const res = await transport(uploadUrl, {
         method: "POST",
         headers: { "content-type": "application/octet-stream" },
-        body: bytes as unknown as RequestInit["body"],
+        body: new Uint8Array(bytes),
         signal,
       });
       if (!res.ok) return { ok: false, status: res.status, error: `upload ${res.status}` };

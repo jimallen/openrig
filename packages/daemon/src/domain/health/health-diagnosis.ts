@@ -177,17 +177,28 @@ export class HealthDiagnosisService {
   dispose(qitemId: QitemId, actor: string, value: unknown, identityProvenance: string | null = null) {
     const diagnosis = this.requireOwner(qitemId, actor);
     const d = object(value, ["verdict", "causalStart", "steering", "uncertainty", "evidenceRefs", ...["progress", "correction"].filter(k => Object.hasOwn(value ?? {}, k))]);
-    if (!DIAGNOSIS_VERDICTS.includes(d.verdict as HealthDisposition["verdict"]) || (d.causalStart !== null && typeof d.causalStart !== "string")
+    const verdict = DIAGNOSIS_VERDICTS.find((v) => v === d.verdict);
+    if (!verdict || (d.causalStart !== null && typeof d.causalStart !== "string")
       || typeof d.steering !== "string" || !d.steering.trim() || typeof d.uncertainty !== "string" || !d.uncertainty.trim()
       || !Array.isArray(d.evidenceRefs) || !d.evidenceRefs.length || d.evidenceRefs.some((r) => typeof r !== "string" || !r.trim())) throw new Error("Invalid or incomplete health disposition");
     if (healthHash(this.show(qitemId).disposition) === healthHash(d)) return this.show(qitemId);
     const progressEvidence = d.progress === undefined ? undefined : this.validateProgress(d.progress, diagnosis.finding);
     const correctionEvidence = d.correction === undefined ? undefined : this.validateCorrection(d.correction, diagnosis.finding);
     const progress = d.progress as CeremonyProgressAssessment | undefined;
+    const correction = d.correction as HealthDisposition["correction"] | undefined;
     const episodeCleared = progress && progress.missingFacts.length === 0 && (progress.conclusion === "false-positive" || (progress.conclusion === "established"
       && (progress.boundedAuthority === true || diagnosis.finding.ceremony!.transitionIds.length / Math.max(progress.outcomes.length, 1) < this.deps.policy.read().policy.thresholds.ceremonyRatio)));
-    if (progress?.conclusion === "established" && !episodeCleared && ["false positive", "insufficient evidence", "resolved"].includes(String(d.verdict))) throw new Error("health_progress_contradicts_disposition");
-    this.receipt(qitemId, actor, { action: "disposition", disposition: d as unknown as HealthDisposition,
+    if (progress?.conclusion === "established" && !episodeCleared && ["false positive", "insufficient evidence", "resolved"].includes(verdict)) throw new Error("health_progress_contradicts_disposition");
+    const disposition: HealthDisposition = {
+      verdict,
+      causalStart: d.causalStart,
+      steering: d.steering,
+      uncertainty: d.uncertainty,
+      evidenceRefs: d.evidenceRefs as string[],
+      ...(progress !== undefined ? { progress } : {}),
+      ...(correction !== undefined ? { correction } : {}),
+    };
+    this.receipt(qitemId, actor, { action: "disposition", disposition,
       ...(correctionEvidence ? { correctionEvidence } : {}),
       ...(progressEvidence ? { progressEvidence, finding: diagnosis.finding, episodeCleared } : {}) }, identityProvenance);
     return this.show(qitemId);

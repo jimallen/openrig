@@ -10,9 +10,9 @@
 // snapshot capture (the auto-rehydrate capture is itself a mutation and is
 // only reported as would-happen), no projection writes.
 
-import { resolveActiveSnapshotSession, deriveRehydrateOccupantsByNode, type ActiveOccupantResolution, type ActiveSnapshotSessionResolution } from "./active-occupant.js";
+import { resolveActiveSnapshotSession, deriveRehydrateOccupantsByNode, type ActiveOccupantResolution } from "./active-occupant.js";
 import type { RigWithRelations } from "./types.js";
-import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
+import type { Snapshot } from "./snapshot-repository.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { predictListedSeatRefusals, type ListedSeatDecisionDeps } from "./fresh-seat-restore-decision.js";
 import type { StartupFrom } from "./seat-startup-source.js";
@@ -238,7 +238,7 @@ export function buildRestorePlanPreview(
   // was stopped behind a detached row) came out of the map as an explicit null and was forecast as an ambiguity over every row.
   const wouldCapture = snapshot ? null : deriveRehydrateOccupantsByNode(sessionRows, rig.nodes.map((n) => n.id), recorded);
   // The gate input restore reads: the captured snapshot, or (no snapshot) the rows an auto-rehydrate capture would copy.
-  const data = snapshot ? snapshot.data : ({ nodes: [], sessions: sessionRows } as unknown as SnapshotData);
+  const data = snapshot ? snapshot.data : { sessions: sessionRows };
   const forecast = (input: {
     logicalId: LogicalId; snapshotNodeId: NodeId; live: { runtime: string | null } | null; continuityStatus: string | null;
     freshRequested: boolean; occupant: ActiveOccupantResolution<PreviewSessionRow>;
@@ -255,7 +255,7 @@ export function buildRestorePlanPreview(
       ? null
       : decideSeatLaunchOutcome({
           data, snapshotNodeId, logicalId, live, freshRequested, rigName: adviceRig, continuityStatus: input.continuityStatus,
-          ...(snapshot ? {} : { occupant: resolution as unknown as ActiveSnapshotSessionResolution }),
+          ...(snapshot ? {} : { occupant: resolution }),
         });
     if (retired) {
       intendedAction = "awaiting-decision";
@@ -328,7 +328,7 @@ export function buildRestorePlanPreview(
   };
   const resolveOccupant = (savedNodeId: NodeId, nodeId: NodeId): ActiveOccupantResolution<PreviewSessionRow> => snapshot
     ? resolveActiveSnapshotSession(snapshot.data, savedNodeId)
-    : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows } as unknown as SnapshotData, nodeId);
+    : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows }, nodeId);
   const nodes: RestorePlanPreviewNode[] = rig.nodes.map((node) => {
     const savedNode = snapshot?.data.nodes?.find(saved => saved.logicalId === node.logicalId);
     const savedNodeId = savedNode?.id ?? node.id;

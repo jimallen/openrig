@@ -754,7 +754,34 @@ export class RestoreCheckService {
           const liveId = liveNodeIdByLogicalId.get(node.logicalId);
           const saved = liveId ? this.deps.getStartupContext(liveId) : null;
           return saved?.status === "ok"
-            ? { replay: { projectionEntries: saved.projectionEntries, resolvedStartupFiles: saved.resolvedStartupFiles, startupActions: [], runtime: saved.runtime ?? "" } as unknown as NodeStartupSnapshot }
+            ? {
+                replay: {
+                  projectionEntries: saved.projectionEntries.map((entry) => ({
+                    absolutePath: entry.absolutePath,
+                    effectiveId: entry.effectiveId ?? "",
+                    category: entry.category ?? "",
+                    sourcePath: entry.sourcePath ?? "",
+                    resourceType: entry.resourceType ?? "",
+                    sourceSpec: "",
+                    resourcePath: "",
+                  })),
+                  resolvedStartupFiles: saved.resolvedStartupFiles.map((file) => ({
+                    absolutePath: file.absolutePath,
+                    required: file.required,
+                    path: file.path ?? "",
+                    ownerRoot: file.ownerRoot ?? "",
+                    deliveryHint:
+                      file.deliveryHint === "guidance_merge"
+                      || file.deliveryHint === "skill_install"
+                      || file.deliveryHint === "send_text"
+                        ? file.deliveryHint
+                        : "auto",
+                    appliesOn: ["fresh_start", "restore"],
+                  })),
+                  startupActions: [],
+                  runtime: saved.runtime ?? "",
+                },
+              }
             : undefined;
         },
       });

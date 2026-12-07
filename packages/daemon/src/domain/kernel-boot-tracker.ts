@@ -292,9 +292,7 @@ export class KernelBootTracker {
     this.cancelTimer();
     this.degradedTimer = setTimeout(() => this.checkDegraded(), ms);
     // Allow the daemon to exit cleanly without waiting on the timer.
-    if (typeof this.degradedTimer === "object" && "unref" in this.degradedTimer) {
-      (this.degradedTimer as unknown as { unref(): void }).unref();
-    }
+    this.degradedTimer.unref?.();
   }
 
   private cancelTimer(): void {

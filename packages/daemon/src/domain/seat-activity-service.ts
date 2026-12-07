@@ -566,7 +566,7 @@ export class SeatActivityService {
       at: this.now().toISOString(),
     };
     for (const listener of this.healthListeners) listener(event);
-    this.eventBus?.emit({ type: "seat.rung_health", ...event } as never);
+    this.eventBus?.emit({ type: "seat.rung_health", ...event });
   }
 
   /** workspaces-knd (AM-1): a hook rung bounded by its runner's liveness degrades to identity-only, VISIBLY, the moment
@@ -738,7 +738,7 @@ export class SeatActivityService {
       sessionName: seat.sessionName,
       seq: seat.arbitrated.seq,
       at: seat.arbitrated.changedAt,
-    } as never);
+    });
   }
 
   private resolveWaiters(seat: SeatLadderState): void {

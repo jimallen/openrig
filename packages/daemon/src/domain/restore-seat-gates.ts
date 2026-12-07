@@ -9,7 +9,7 @@ import type { SeatStartupRecords } from "./seat-startup-records.js";
 // Restore (restoreNodeUnisolated) acts on this decision; restore-check asks the same function what restore WOULD do,
 // so a check cannot be greener than the restore it predicts: they run one code path over the same inputs
 // (the same pattern as fresh-seat-restore-decision.ts, which owns the gate after these).
-import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveSnapshotSessionResolution } from "./active-occupant.js";
+import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveOccupantResolution, type OccupantCandidateRow, type SnapshotOccupantData } from "./active-occupant.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
 import type { ContinuityStates } from "./continuity-states.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
@@ -41,8 +41,18 @@ export type SeatPreLaunchDecision =
   /** Restore reports the seat with this status and error, before anything is started or written. */
   | { kind: "stop"; gate: SeatGate; status: "failed" | "awaiting-decision"; error: string; /** absent_history only: the earlier occupant's resume source. */ priorResumeType?: string | null };
 
-export interface SeatPreLaunchInput {
-  data: SnapshotData;
+export type SeatGateSessionRow = OccupantCandidateRow & {
+  restorePolicy?: string | null;
+  resumeType: string | null;
+  resumeToken: string | null;
+};
+
+export interface SeatGateSnapshotData<T extends SeatGateSessionRow = SeatGateSessionRow> extends SnapshotOccupantData<T> {
+  readonly nodeStartupContext?: SnapshotData["nodeStartupContext"];
+}
+
+export interface SeatPreLaunchInput<T extends SeatGateSessionRow = SeatGateSessionRow> {
+  data: SeatGateSnapshotData<T>;
   /** The SNAPSHOT's id for the seat (it keys the snapshot's own sessions and startup context). */
   snapshotNodeId: NodeId;
   logicalId: LogicalId;
@@ -56,7 +66,7 @@ export interface SeatPreLaunchInput {
   continuityStatus: string | null;
   /** The seat's occupant when the caller has already resolved it from rows that are not a captured snapshot (the plan's
    *  would-capture rows of a live rig). Absent: resolved from `data` exactly as restore does. */
-  occupant?: ActiveSnapshotSessionResolution;
+  occupant?: ActiveOccupantResolution<T>;
 }
 
 export function decideSeatPreLaunchGate(input: SeatPreLaunchInput): SeatPreLaunchDecision {

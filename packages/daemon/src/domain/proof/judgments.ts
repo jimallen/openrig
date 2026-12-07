@@ -146,16 +146,42 @@ function ledger(dir: string, io: ScopeFsDeps): Judgment[] {
     const obj = mapping(YAML.parse(fm[1]!), name), { id, ...payload } = obj;
     if (id !== hash(payload) || obj.version !== 1 || obj.sequence !== receipts.length + 1 || typeof obj.itemId !== "string" || typeof obj.itemRevision !== "string" || typeof obj.policyRevision !== "string" || typeof obj.actor !== "string" || typeof obj.operationId !== "string" || typeof obj.intent !== "string" || !["accept", "reject", "withdraw"].includes(String(obj.verdict)) || !Array.isArray(obj.evidence)) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed or changed judgment; inspect history`);
     const subject = mapping(obj.subject, name);
-    const isValidEvidence = (e: unknown): boolean => {
+    const isValidEvidence = (e: unknown): e is Evidence => {
       if (!e || typeof e !== "object") return false;
       const rec = e as Record<string, unknown>;
       return typeof rec.ref === "string" && !!rec.ref && typeof rec.sha256 === "string" && /^[a-f0-9]{64}$/.test(rec.sha256);
     };
-    if ([obj.scope, obj.itemId, obj.itemRevision, obj.policyRevision, obj.policySource, obj.actor, obj.operationId, obj.intent, obj.reason, obj.provenance, obj.at].some(v => typeof v !== "string" || !v.trim()) || !Number.isFinite(Date.parse(String(obj.at))) || !["artifact", "commit", "patch-equivalent"].includes(String(subject.kind)) || typeof subject.ref !== "string" || !subject.ref.trim() || (subject.comparison !== undefined && typeof subject.comparison !== "string") || obj.evidence.some((e: unknown) => !isValidEvidence(e))) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed judgment fields`);
+    const verdict = obj.verdict === "accept" || obj.verdict === "reject" || obj.verdict === "withdraw" ? obj.verdict : null;
+    const subjectKind = subject.kind === "artifact" || subject.kind === "commit" || subject.kind === "patch-equivalent" ? subject.kind : null;
+    if (typeof obj.scope !== "string" || !obj.scope.trim() || typeof obj.itemId !== "string" || !obj.itemId.trim() || typeof obj.itemRevision !== "string" || !obj.itemRevision.trim() || typeof obj.policyRevision !== "string" || !obj.policyRevision.trim() || typeof obj.policySource !== "string" || !obj.policySource.trim() || typeof obj.actor !== "string" || !obj.actor.trim() || typeof obj.operationId !== "string" || !obj.operationId.trim() || typeof obj.intent !== "string" || !obj.intent.trim() || typeof obj.reason !== "string" || !obj.reason.trim() || typeof obj.provenance !== "string" || !obj.provenance.trim() || typeof obj.at !== "string" || !obj.at.trim() || !Number.isFinite(Date.parse(obj.at)) || !verdict || !subjectKind || typeof subject.ref !== "string" || !subject.ref.trim() || (subject.comparison !== undefined && typeof subject.comparison !== "string") || !obj.evidence.every(isValidEvidence)) throw new JudgmentError("journal_invalid", `${home}/${name}: malformed judgment fields`);
     if (receipts.some(r => r.operationId === obj.operationId)) throw new JudgmentError("journal_conflict", `${home}/${name}: repeated operation identity`);
     const prior = receipts.filter(r => r.itemId === obj.itemId).at(-1);
-    if (obj.previous !== (prior?.id ?? null)) throw new JudgmentError("journal_conflict", `${home}/${name}: conflicting correction lineage`);
-    receipts.push(obj as unknown as Judgment);
+    const previous = prior?.id ?? null;
+    if (obj.previous !== previous) throw new JudgmentError("journal_conflict", `${home}/${name}: conflicting correction lineage`);
+    receipts.push({
+      version: 1,
+      sequence: obj.sequence,
+      scope: obj.scope,
+      id,
+      operationId: obj.operationId,
+      itemId: obj.itemId,
+      itemRevision: obj.itemRevision,
+      policyRevision: obj.policyRevision,
+      policySource: obj.policySource,
+      previous,
+      actor: obj.actor,
+      provenance: obj.provenance,
+      at: obj.at,
+      verdict,
+      reason: obj.reason,
+      evidence: obj.evidence,
+      subject: {
+        kind: subjectKind,
+        ref: subject.ref,
+        ...(subject.comparison !== undefined ? { comparison: subject.comparison } : {}),
+      },
+      intent: obj.intent,
+    });
   }
   return receipts;
 }

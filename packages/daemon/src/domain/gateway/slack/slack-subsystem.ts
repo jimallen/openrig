@@ -496,7 +496,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         onPostedPart: (p, messageTs, threadTs, channel) => {
           inboundHandle?.expectEcho(messageTs); // a multipart post's supplemental parts arrive only here
           const seat = p.sourceSession ?? "";
-          if (!p.qitemId || !seat || (p as { deliveryDigestPost?: boolean }).deliveryDigestPost) return;
+          if (!p.qitemId || !seat || p.deliveryDigestPost) return;
           const human = p.destinationSession ?? "";
           threadMap.recordPart({ messageTs, channel, threadTs, seat, conversationId: p.qitemId });
           try {
@@ -513,9 +513,8 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         onPosted: (p, messageTs, threadTs) => {
           // v3 digest branch: transport truth first — every member receipt is
           // stamped HERE, after the real post, digest-tokened and episode-keyed.
-          const digest = (p as unknown as { deliveryDigestPost?: boolean; digestId?: string; memberReceipts?: Array<{ qitemId: string; notificationKey: string; level: string; kind: string }> });
-          if (digest.deliveryDigestPost && Array.isArray(digest.memberReceipts)) {
-            for (const m of digest.memberReceipts) {
+          if (p.deliveryDigestPost && Array.isArray(p.memberReceipts)) {
+            for (const m of p.memberReceipts) {
               const memberId = mintQitemId(m.qitemId);
               if (opts.queueRepo.transitionLog.hasOwnerNotificationReceipt(memberId, m.notificationKey)) continue;
               opts.queueRepo.update({
@@ -528,7 +527,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
                   `kind=${m.kind}`,
                   `message_ts=${messageTs}`,
                   `thread_ts=${threadTs ?? messageTs}`,
-                  `digest=${digest.digestId ?? "unknown"}`,
+                  `digest=${p.digestId ?? "unknown"}`,
                 ].join(" "),
               });
             }

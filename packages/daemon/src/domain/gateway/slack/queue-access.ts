@@ -5,11 +5,11 @@
 // queue transition. Tags and destination spellings are not a second alert classifier.
 //   - reads are unbounded (the B5 lesson: a default limit silently truncates a large backlog).
 
-import type { QueueRepository, QueueItem as RepoQueueItem } from "../../queue-repository.js";
-import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, type HumanFragment } from "../human-registry.js";
+import type { QueuePriority, QueueRepository, QueueItem as RepoQueueItem } from "../../queue-repository.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type HumanFragment } from "../human-registry.js";
 import type { HumanQuestion } from "../../human-questions.js";
 import { ownerNotificationLevelAtLeast, type OwnerNotificationLevel, type QueueTransition } from "../../queue-transition-log.js";
-import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
+import { type QitemId } from "../../qitem-id.js";
 
 /** The narrow projection the slack path consumes (shape-compatible with the retired bridge's
  *  QueueItem so message construction and tests carry over). */
@@ -53,7 +53,7 @@ export interface CreateQitemInput {
   destination: string;
   summary: string;
   body: string;
-  priority?: string;
+  priority?: QueuePriority;
   tags?: string[];
   /** #822 — the ask whose OpenRig thread this message, answer, or reaction came from. */
   inReplyTo?: QitemId;
@@ -69,8 +69,7 @@ export interface OutboundQueuePort {
   listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]>;
 }
 
-function project(q: RepoQueueItem, transition: QueueTransition, entities: readonly HumanFragment[]): QueueItem | null {
-  const r = q as unknown as Record<string, unknown>;
+function project(q: RepoQueueItem, transition: QueueTransition, entities: readonly Pick<HumanFragment, "entityId" | "address">[]): QueueItem | null {
   let destinationSession: string | null;
   let sourceSession: string | null;
   if (transition.ownerNotificationKind === "human-decision-resolved") {
@@ -85,19 +84,19 @@ function project(q: RepoQueueItem, transition: QueueTransition, entities: readon
   }
   if (!destinationSession) return null;
   return {
-    qitemId: mintQitemId(String(r.qitemId)),
+    qitemId: q.qitemId,
     destinationSession,
     sourceSession,
-    tags: (r.tags as string[] | null) ?? null,
-    state: (r.state as string | null) ?? null,
-    tier: (r.tier as string | null) ?? null,
+    tags: q.tags ?? null,
+    state: q.state ?? null,
+    tier: q.tier ?? null,
     humanIntent: q.humanIntent,
     humanDetail: q.humanDetail,
     replyTo: q.replyTo ?? null,
     humanQuestions: q.humanQuestions ?? null,
-    summary: (r.summary as string | null) ?? null,
-    body: (r.body as string | null) ?? null,
-    evidenceRef: (r.evidenceRef as string | null) ?? null,
+    summary: q.summary ?? null,
+    body: q.body ?? null,
+    evidenceRef: q.evidenceRef ?? null,
     notificationKey: `${q.qitemId}:${transition.transitionId}`,
     ownerNotificationKind: transition.ownerNotificationKind,
     ownerNotificationLevel: transition.ownerNotificationLevel,
@@ -131,9 +130,14 @@ export async function seedBacklogAsHistory(opts: {
 
 /** Build both ports over the daemon's own QueueRepository. In-process: no shell, no transport,
  *  no `-A` scope trap (list() here is repository-wide), no bounded-body N+1 (rows carry bodies). */
+export type HumanRegistryLoader = () => {
+  ok: boolean;
+  entities?: readonly Pick<HumanFragment, "entityId" | "address">[];
+};
+
 export function makeQueuePorts(
   queueRepo: QueueRepository,
-  opts: { loadHumanRegistry?: () => LoadResult } = {},
+  opts: { loadHumanRegistry?: HumanRegistryLoader } = {},
 ): InboundQueuePort & OutboundQueuePort {
   return {
     async createQitem(input: CreateQitemInput): Promise<QitemId> {
@@ -143,7 +147,7 @@ export function makeQueuePorts(
         destinationSession: input.destination,
         body: input.body,
         summary: input.summary,
-        priority: (input.priority ?? "routine") as never,
+        priority: input.priority ?? "routine",
         tags: input.tags ?? ["founder-slack", "inbound"],
         inboundReplyTo: input.inReplyTo ?? null,
       });
@@ -152,7 +156,8 @@ export function makeQueuePorts(
     listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
       try {
         const registry = (opts.loadHumanRegistry ?? noHumanRegistry)();
-        if (!registry.ok) return Promise.resolve([]);
+        if (!registry.ok || !registry.entities) return Promise.resolve([]);
+        const entities = registry.entities;
         // Avoid building waiting/recovery views for rows with no unposted owner notification.
         // Keep list(activeOnly)'s selection, ordering and cap; this remains an O(N) ID scan.
         const ids = queueRepo.itemReads.activeIdsNewestFirst(1_000_000);
@@ -163,7 +168,7 @@ export function makeQueuePorts(
           if (queueRepo.transitionLog.hasOwnerNotificationReceipt(qitemId, notificationKey)) return [];
           const row = queueRepo.getById(qitemId);
           if (!row) return [];
-          const item = project(row, transition, registry.entities);
+          const item = project(row, transition, entities);
           return item ? [item] : [];
         });
         return Promise.resolve(filterHumanAlerts(projected, filter));

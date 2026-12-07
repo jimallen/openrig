@@ -44,7 +44,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
 
   const ports = makeQueuePorts(input.queueRepo, {
     loadHumanRegistry: () => reg,
-  } as never);
+  });
   // The selection already drops receipted episodes — receipts exist only after
   // a REAL post, so members remain flushable until transport truth.
   const alerts = await ports.listHumanAlerts({ minimumLevel: input.minimumLevel ?? "NOTICE" });

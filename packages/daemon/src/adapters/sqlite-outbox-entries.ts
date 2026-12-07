@@ -10,12 +10,12 @@ import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
-import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, type DeliveryCustody } from "../domain/outbox-handler.js";
+import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
-import type { PumpCustody } from "../domain/seat-messaging/ports.js";
+import { issuePumpCustody, type PumpCustody } from "../domain/seat-messaging/ports.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
 import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
@@ -146,7 +146,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       throw error;
     }
     // The port issues this opaque value only after the transaction claims every row.
-    return { ids: [...ids], previous } as unknown as DeliveryCustody;
+    return issueDeliveryCustody(ids, previous);
   }
 
   releaseDelivery(custody: DeliveryCustody, keepAttempting = false): void {
@@ -1178,7 +1178,7 @@ export class MessageStore implements SeatMessages {
       claimAll();
       // The pump calls this outside another transaction. An outer rollback after a savepoint remains conservative (workspaces-vsxw).
       for (const message of messages) this.clearFirstWrite(message.id);
-      return { ids: messages.map(message => message.id) } as unknown as PumpCustody;
+      return issuePumpCustody(messages.map(message => message.id));
     } catch (error) {
       if (error instanceof LostClaim) return null;
       throw error;

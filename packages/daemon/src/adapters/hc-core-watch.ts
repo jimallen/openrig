@@ -260,6 +260,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isHcViewTerminal(value: unknown): value is HcViewTerminal {
+  return isRecord(value) && typeof value.address === "string";
+}
+
 function isStatus(value: unknown): value is { state: string; kind?: string | null } {
   return isRecord(value) && typeof value.state === "string";
 }
@@ -356,8 +360,8 @@ export function reduceHcView(view: HcView, message: HcStreamMessage): HcReductio
         terminals.delete(message.terminal);
         stale.delete(message.terminal);
         next = undefined;
-      } else if (message.type === "created" && isRecord(message.data) && typeof message.data.address === "string") {
-        next = message.data as unknown as HcViewTerminal;  // the wire's terminal record, as terminal.get returns it
+      } else if (message.type === "created" && isHcViewTerminal(message.data)) {
+        next = message.data;  // the wire's terminal record, as terminal.get returns it
         terminals.set(message.terminal, next);
       } else {
         const applied = prev !== undefined ? applyEvent(prev, message.type, message.data) : null;

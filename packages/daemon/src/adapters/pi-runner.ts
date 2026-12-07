@@ -258,7 +258,7 @@ export interface RunnerIo {
   stopChild?(): void;
   /** workspaces-o9o.13 (Pi only): stop the pi child and start a new one resuming `sessionFile`; the runner itself, its pane and its
    *  launch go on. Once the new child's RPC stream is up, the caller calls RunnerCore.childRestarted(); if it cannot start, the child's
-   *  exit is reported as any other (handlePiExit). */
+   *  exit is reported like any other (handlePiExit). */
   restartChild?(sessionFile: string): void;
   /** OPR.0.7.0.2 (only with --usage-facts): POST usage facts from persisted entries to the daemon. Best-effort;
    *  resolves true only when the daemon accepted them, `{ refused }` (the daemon's code) when it answered 413. */

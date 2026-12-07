@@ -135,7 +135,7 @@ export function createHerdrAppCli(binary = "herdr-app", exec: HerdrAppExec = nod
       const out = await exec(binary, ["ls"], timeoutMs);
       if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
       // workspaces-rang review N2: a timeout or an overflow is named as such, not as "no window". A hang stays "unavailable" (as before, so the placer's
-      // no-app handling is unchanged); an overflow is an unreadable answer, as any other.
+      // no-app handling is unchanged); an overflow is an unreadable answer, like any other.
       if (out.timedOut) throw new HerdrAppUnavailableError(`herdr-app ls ${noAnswer(out, timeoutMs)}`, FIX_NOT_RUNNING);
       if (out.overflow) throw new HerdrAppCommandError(`herdr-app ls ${noAnswer(out, timeoutMs)}`);
       if (out.code !== 0) throw new HerdrAppUnavailableError("the Herdr app is not running (herdr-app ls found no window)", FIX_NOT_RUNNING);

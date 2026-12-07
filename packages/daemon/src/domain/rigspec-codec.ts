@@ -52,13 +52,32 @@ const SERVICES_FIELD_EMITTERS: {
   checkpoints: (v) => ["checkpoints", v.map(serializeCheckpointHook)],
 };
 
+function emitServiceField<K extends keyof RigServicesSpec>(
+  services: RigServicesSpec,
+  key: K,
+): [string, unknown] | null {
+  switch (key) {
+    case "kind": return services.kind !== undefined ? SERVICES_FIELD_EMITTERS.kind(services.kind) : null;
+    case "composeFile": return services.composeFile !== undefined ? SERVICES_FIELD_EMITTERS.composeFile(services.composeFile) : null;
+    case "projectName": return services.projectName !== undefined ? SERVICES_FIELD_EMITTERS.projectName(services.projectName) : null;
+    case "profiles": return services.profiles !== undefined ? SERVICES_FIELD_EMITTERS.profiles(services.profiles) : null;
+    case "downPolicy": return services.downPolicy !== undefined ? SERVICES_FIELD_EMITTERS.downPolicy(services.downPolicy) : null;
+    case "waitFor": return services.waitFor !== undefined ? SERVICES_FIELD_EMITTERS.waitFor(services.waitFor) : null;
+    case "surfaces": return services.surfaces !== undefined ? SERVICES_FIELD_EMITTERS.surfaces(services.surfaces) : null;
+    case "checkpoints": return services.checkpoints !== undefined ? SERVICES_FIELD_EMITTERS.checkpoints(services.checkpoints) : null;
+    default: {
+      const _exhaustive: never = key;
+      return _exhaustive;
+    }
+  }
+}
+
 function serializeServices(services: RigServicesSpec): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(SERVICES_FIELD_EMITTERS) as (keyof RigServicesSpec)[]) {
-    const value = services[key];
-    if (value === undefined) continue;
-    const [yamlKey, yamlValue] = SERVICES_FIELD_EMITTERS[key](value as never);
-    out[yamlKey] = yamlValue;
+    const emitted = emitServiceField(services, key);
+    if (!emitted) continue;
+    out[emitted[0]] = emitted[1];
   }
   return out;
 }

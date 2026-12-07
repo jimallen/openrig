@@ -93,7 +93,7 @@ export function inheritResumeIdentityBehindFailedLaunches<T extends OccupantCand
 /** The four-way ladder (moved from restore-orchestrator.ts, behavior
  *  byte-faithful; generic over the row shape so no consumer copies it). */
 export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
-  sessions: T[],
+  sessions: readonly T[],
   relationMap: Record<string, string | null> | undefined,
   nodeId: NodeId,
 ): ActiveOccupantResolution<T> {
@@ -125,9 +125,18 @@ export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
   return { kind: "resolved", session: inheritResumeIdentityBehindFailedLaunches(hit, rows) };
 }
 
+export interface SnapshotOccupantData<T extends OccupantCandidateRow = Session> {
+  readonly sessions: readonly T[];
+  readonly activeOccupantsByNode?: SnapshotData["activeOccupantsByNode"];
+  readonly activeSessionIdByNode?: SnapshotData["activeSessionIdByNode"];
+}
+
 /** The snapshot-shaped entry point (the original public signature; a thin
  *  wrapper so execution call sites are unchanged). */
-export function resolveActiveSnapshotSession(data: SnapshotData, nodeId: NodeId): ActiveSnapshotSessionResolution {
+export function resolveActiveSnapshotSession<T extends OccupantCandidateRow = Session>(
+  data: SnapshotOccupantData<T>,
+  nodeId: NodeId,
+): ActiveOccupantResolution<T> {
   const explicit = data.activeOccupantsByNode;
   if (explicit !== undefined) {
     const state = explicit[nodeId];
@@ -160,7 +169,7 @@ export function resolveActiveSnapshotSession(data: SnapshotData, nodeId: NodeId)
  *  The seat's newest row (ids are ULIDs) carries its current restore policy: under anything but
  *  resume_if_possible it starts fresh as before. Otherwise returns a row with a recorded token, or null. */
 export function absentSeatResumeHistory<T extends { id: string; nodeId: NodeId; resumeType: string | null; resumeToken: string | null; restorePolicy?: string | null }>(
-  sessions: T[],
+  sessions: readonly T[],
   nodeId: NodeId,
 ): T | null {
   const rows = sessions.filter((session) => session.nodeId === nodeId);

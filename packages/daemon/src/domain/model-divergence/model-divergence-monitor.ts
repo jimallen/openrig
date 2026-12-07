@@ -112,7 +112,7 @@ export class ModelDivergenceMonitor {
   private readonly settled = new Set<string>();
   /** r1 B8 finding — OBSERVABLE PENDING: consecutive no-signal polls per generation. Detection
    *  silence is the failure class one layer under channel silence: a seat whose effective model
-   *  never reads must be VISIBLE as never-checked, not skipped by a bare continue forever. */
+   *  never reads must be VISIBLE as unchecked (never-checked), not skipped by a bare continue forever. */
   private readonly pendingPolls = new Map<string, number>();
   private readonly pendingReasons = new Map<string, string>();
   private readonly pendingWarned = new Set<string>();
@@ -179,7 +179,7 @@ export class ModelDivergenceMonitor {
     const read = await this.deps.readEffectiveModel(seat, cycle);
     if (!read.ok) {
       // PENDING, never assumed — and never invisible: past the threshold this generation is
-      // named ONCE as never-checked (r1 measured real codex rollouts whose signal sat outside
+      // named ONCE as unchecked/never-checked (r1 measured real codex rollouts whose signal sat outside
       // the bounded read; without this line such a seat would be skipped silently forever).
       const polls = (this.pendingPolls.get(key) ?? 0) + 1;
       this.pendingPolls.set(key, polls);

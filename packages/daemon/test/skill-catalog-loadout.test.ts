@@ -784,6 +784,24 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(refused).toMatchObject({ ok: false, errors: [{ code: "ownership_manifest_invalid" }] });
     expect(readFileSync(join(external, "marker"), "utf8")).toBe("preserved\n");
   });
+
+  it("refuses an ownership manifest carrying an unknown selectedBy source", () => {
+    const f = fixture([]);
+    writeSkill(f.catalog, "owned");
+    commit(f.root);
+    const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["owned"] });
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) return;
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+
+    const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: Array<{ selectedBy: string[] }> };
+    manifest.skills[0]!.selectedBy = ["rogue"];
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
+    expect(refused).toMatchObject({ ok: false, errors: [{ code: "ownership_manifest_invalid" }] });
+  });
 });
 
 describe("plugin skills in the managed loadout", () => {

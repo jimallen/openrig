@@ -180,6 +180,8 @@ export type RigEvent =
   /** workspaces-2kk9 U1: `cwd` is the removed seat's working directory, read before its row is deleted, so the worktree sweep still reaches its repo. */
   | { type: "node.removed"; rigId: RigId; nodeId: NodeId; cwd?: string }
   | { type: "seat.credential_revoked"; rigId: RigId; nodeId: NodeId; actor: string; count: number }
+  | { type: "seat.rung_health"; seatNodeId: string; rung: string; sourceId: string; from: string; to: string; reason: string; at: string }
+  | { type: "seat.activity_changed"; seatNodeId: string; sessionName: string; seq: number; at: string }
   /** OF-208: a seat's iOS simulator was erased (`simctl erase`; the udid stays). `reason` is why; `capBytes` is set for over_size_cap. */
   | { type: "simulator.erased"; rigId: RigId; nodeId: NodeId; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }
   | { type: "rig.edge_added"; rigId: RigId; edgeId: string; from: string; to: string; kind: string; reason: string | null; operator: string | null }

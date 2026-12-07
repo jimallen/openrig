@@ -180,8 +180,7 @@ export class BundleArchive {
         walkFiles: (dir) => [...reader.listFiles(dir)],
       };
 
-      // verifyIntegrity only reads manifest.integrity — safe to cast
-      const result = verifyIntegrity(outputDir, { integrity } as unknown as Parameters<typeof verifyIntegrity>[1], fsOps);
+      const result = verifyIntegrity(outputDir, { integrity }, fsOps);
       if (!result.passed) {
         const details = [
           ...result.mismatches.map((f) => `tampered: ${f}`),

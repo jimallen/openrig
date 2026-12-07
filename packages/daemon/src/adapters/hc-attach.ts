@@ -143,14 +143,14 @@ class Wire {
   }
 
   async hello(timeoutMs: number, socketPath: string): Promise<void> {
-    let reply: Reply;
+    let reply: unknown;
     try {
       reply = await this.request("hello", { generation: HC_GENERATION, framed: true }, timeoutMs);
     } catch (err) {
       if (err instanceof HcOutcomeUnknownError) throw new HcUnavailableError(err.message, err);  // hello changes nothing
       throw err;
     }
-    const hello = reply as unknown as HcHello;
+    const hello = parseHcHello(reply);
     if (hello.generation !== HC_GENERATION) {
       throw new HcError(`core speaks generation ${hello.generation}, this build ${HC_GENERATION}`, "unsupported_generation", -32000);
     }
@@ -166,8 +166,12 @@ class Wire {
   async attach(params: Record<string, unknown>, timeoutMs: number): Promise<{ channel: number; terminal: HcTerminal }> {
     // The channel is learned inside the reply handler, not after it resolves: the first paint can arrive in the same
     // chunk as the reply, and a frame for a channel not yet known would be dropped.
-    const result = await this.request("terminal.attach", params, timeoutMs, (r) => { this.channel = (r as unknown as { channel: number }).channel; });
-    return result as unknown as { channel: number; terminal: HcTerminal };
+    const result = await this.request("terminal.attach", params, timeoutMs, (r) => {
+      if (isRecord(r) && typeof r.channel === "number" && Number.isInteger(r.channel) && r.channel >= 0) {
+        this.channel = r.channel;
+      }
+    });
+    return parseAttachResult(result);
   }
 
   attachment(channel: number, terminal: HcTerminal, observe: boolean): HcAttachment {
@@ -210,8 +214,8 @@ class Wire {
     });
   }
 
-  private request(method: string, params: Record<string, unknown>, timeoutMs: number, onResult?: (result: Reply) => void): Promise<Reply> {
-    return new Promise<Reply>((resolve, reject) => {
+  private request(method: string, params: Record<string, unknown>, timeoutMs: number, onResult?: (result: unknown) => void): Promise<unknown> {
+    return new Promise<unknown>((resolve, reject) => {
       const id = this.nextId++;
       const fail = (reason: string): void => { reject(new HcOutcomeUnknownError(`${method}: ${reason}`, method)); };
       const timer = setTimeout(() => { this.reply = null; fail(`no reply in ${timeoutMs} ms`); }, timeoutMs);
@@ -222,7 +226,7 @@ class Wire {
             const { code, message, data } = reply.error;
             reject(new HcError(message, data?.kind ?? "unknown", code, data?.hint));
           } else {
-            const result = (reply.result ?? {}) as Reply;
+            const result: unknown = reply.result ?? {};
             onResult?.(result);
             resolve(result);
           }
@@ -303,6 +307,102 @@ class Wire {
     this.finish({ reason: "core_lost" });
     if (this.concluded) this.detaching?.done(this.concluded);
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item): item is string => typeof item === "string");
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((item) => typeof item === "string");
+}
+
+function parseHcHello(value: unknown): HcHello {
+  if (!isRecord(value)
+    || typeof value.generation !== "number"
+    || typeof value.version !== "string"
+    || typeof value.framed !== "boolean"
+    || !isStringArray(value.methods)
+    || !isStringArray(value.features)) {
+    throw new HcError("malformed hello reply from hc core", "malformed_reply", -32000);
+  }
+  let core: HcHello["core"];
+  if (value.core !== undefined) {
+    if (!isRecord(value.core)
+      || (value.core.id !== undefined && typeof value.core.id !== "string")
+      || (value.core.name !== undefined && typeof value.core.name !== "string")) {
+      throw new HcError("malformed hello.core in reply from hc core", "malformed_reply", -32000);
+    }
+    core = {
+      ...(value.core.id !== undefined ? { id: value.core.id } : {}),
+      ...(value.core.name !== undefined ? { name: value.core.name } : {}),
+    };
+  }
+  return {
+    generation: value.generation,
+    version: value.version,
+    ...(core !== undefined ? { core } : {}),
+    framed: value.framed,
+    methods: value.methods,
+    features: value.features,
+  };
+}
+
+function isOptionalNullableString(value: unknown): value is string | null | undefined {
+  return value === undefined || value === null || typeof value === "string";
+}
+
+function isOptionalNullableNumber(value: unknown): value is number | null | undefined {
+  return value === undefined || value === null || typeof value === "number";
+}
+
+function parseHcTerminal(value: unknown): HcTerminal {
+  if (!isRecord(value)
+    || typeof value.address !== "string"
+    || !isOptionalNullableString(value.name)
+    || !isStringRecord(value.labels)
+    || !isStringArray(value.argv)
+    || typeof value.cwd !== "string"
+    || typeof value.state !== "string"
+    || typeof value.created_ms !== "number"
+    || typeof value.screen !== "string"
+    || typeof value.cols !== "number"
+    || typeof value.rows !== "number"
+    || !isOptionalNullableNumber(value.pid)
+    || !isOptionalNullableString(value.reason)
+    || (value.keep !== undefined && typeof value.keep !== "boolean")
+    || !isOptionalNullableNumber(value.status_ms)
+    || !isOptionalNullableNumber(value.finished_ms)) {
+    throw new HcError("malformed terminal in terminal.attach reply from hc core", "malformed_reply", -32000);
+  }
+  return {
+    address: value.address,
+    ...(value.name !== undefined ? { name: value.name } : {}),
+    labels: value.labels,
+    argv: value.argv,
+    cwd: value.cwd,
+    state: value.state,
+    created_ms: value.created_ms,
+    screen: value.screen,
+    cols: value.cols,
+    rows: value.rows,
+    ...(value.pid !== undefined ? { pid: value.pid } : {}),
+    ...(value.reason !== undefined ? { reason: value.reason } : {}),
+    ...(value.keep !== undefined ? { keep: value.keep } : {}),
+    ...(value.status_ms !== undefined ? { status_ms: value.status_ms } : {}),
+    ...(value.finished_ms !== undefined ? { finished_ms: value.finished_ms } : {}),
+  };
+}
+
+function parseAttachResult(value: unknown): { channel: number; terminal: HcTerminal } {
+  if (!isRecord(value) || typeof value.channel !== "number" || !Number.isInteger(value.channel) || value.channel < 0) {
+    throw new HcError("malformed channel in terminal.attach reply from hc core", "malformed_reply", -32000);
+  }
+  return { channel: value.channel, terminal: parseHcTerminal(value.terminal) };
 }
 
 function parseClose(payload: Buffer): HcAttachEnd {

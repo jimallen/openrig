@@ -171,9 +171,9 @@ function resolveOperatorSeat(settings: SettingsReader): string | null {
   }
 }
 
-function resolveNumber(settings: SettingsReader, key: string, fallback: number): number {
+function resolveNumber(settings: SettingsReader, key: Parameters<SettingsReader["resolveOne"]>[0], fallback: number): number {
   try {
-    const v = settings.resolveOne(key as never).value;
+    const v = settings.resolveOne(key).value;
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) && n > 0 ? n : fallback;
   } catch {

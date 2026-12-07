@@ -221,8 +221,8 @@ export function compileProjectLifecycle(input: {
       depends_on: dependsOn,
       ...(optionalString(execution.harness, `${slicePath}: execution.harness`) ? { harness: execution.harness as WorkflowStepSpec["harness"] } : {}),
       ...(optionalString(execution.host, `${slicePath}: execution.host`) ? { host: String(execution.host) } : {}),
-      ...(execution.gate ? { gate: asMapping(execution.gate, `${slicePath}: execution.gate`) as unknown as WorkflowStepSpec["gate"] } : {}),
-      ...(execution.acceptance ? { acceptance: asMapping(execution.acceptance, `${slicePath}: execution.acceptance`) as unknown as WorkflowStepSpec["acceptance"] } : {}),
+      ...(execution.gate ? { gate: parseGate(asMapping(execution.gate, `${slicePath}: execution.gate`), `${slicePath}: execution.gate`) } : {}),
+      ...(execution.acceptance ? { acceptance: parseAcceptance(asMapping(execution.acceptance, `${slicePath}: execution.acceptance`), `${slicePath}: execution.acceptance`) } : {}),
     };
     steps.push(step);
   });
@@ -355,6 +355,29 @@ function stringList(value: unknown, label: string, optional = false): string[] {
   if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || item.length === 0)) throw manifestError("lifecycle_field_invalid", `${label} must be a list of non-empty strings`, { label, value });
   if (new Set(value).size !== value.length) throw manifestError("lifecycle_field_duplicate", `${label} contains a duplicate`, { label, value });
   return value as string[];
+}
+
+function parseGate(m: Mapping, label: string): NonNullable<WorkflowStepSpec["gate"]> {
+  knownKeys(m, ["target", "summary", "evidence_ref"], label);
+  const target = requiredString(m.target, `${label}.target`);
+  const summary = optionalString(m.summary, `${label}.summary`);
+  const evidenceRef = optionalString(m.evidence_ref, `${label}.evidence_ref`);
+  return {
+    target,
+    ...(summary !== null ? { summary } : {}),
+    ...(evidenceRef !== null ? { evidence_ref: evidenceRef } : {}),
+  };
+}
+
+function parseAcceptance(m: Mapping, label: string): NonNullable<WorkflowStepSpec["acceptance"]> {
+  knownKeys(m, ["candidate", "verdicts", "evidence_ref"], label);
+  const candidate = requiredString(m.candidate, `${label}.candidate`);
+  const verdicts = stringList(m.verdicts, `${label}.verdicts`, false);
+  if (verdicts.length === 0) {
+    throw manifestError("lifecycle_field_invalid", `${label}.verdicts must be a non-empty list of strings`, { label: `${label}.verdicts`, value: m.verdicts });
+  }
+  const evidenceRef = requiredString(m.evidence_ref, `${label}.evidence_ref`);
+  return { candidate, verdicts, evidence_ref: evidenceRef };
 }
 
 function digestSource(kind: LifecycleSourceDigest["kind"], path: string, files: ProjectLifecycleFiles): LifecycleSourceDigest {

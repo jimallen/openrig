@@ -56,7 +56,8 @@ export function validateChannelMap(cfg: ChannelMapConfig, opts: { allowUnknownFi
         `OpenRig version. Upgrade OpenRig, or edit the file by hand to remove them; nothing was changed.`,
       );
     }
-    const { match, channel } = entry as unknown as Record<string, unknown>;
+    const raw: { match?: unknown; channel?: unknown } = entry;
+    const { match, channel } = raw;
     if (typeof match !== "string" || !match) throw new Error(`${where}.match must be a rig name (my-rig) or a seat (lead@my-rig)`);
     if (isSeatMatch(match)) {
       if (parseSessionName(match).kind !== "canonical") {

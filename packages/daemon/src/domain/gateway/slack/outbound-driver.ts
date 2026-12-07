@@ -45,6 +45,10 @@ export interface OutboundPostPayload {
   /** #1013 — the row's state, so the renderer can tell a gate PARKED on a human
    *  (state=blocked) from the same row while an agent seat owns it. */
   state?: string | null;
+  /** v3 delivery-digest post metadata (set by delivery-digest-flush policy). */
+  deliveryDigestPost?: boolean;
+  digestId?: string;
+  memberReceipts?: Array<{ qitemId: string; notificationKey: string; level: string; kind: string }>;
 }
 
 export interface OutboundDriverDeps {
@@ -87,9 +91,7 @@ export class SlackOutboundDriver {
     } catch { /* unreadable buffer: replay still dedups by decisionId at delivery */ }
     const interval = this.deps.intervalMs ?? 30000;
     this.timer = setInterval(() => void this.sweepOnce(), interval);
-    if (typeof (this.timer as unknown as { unref?: () => void }).unref === "function") {
-      (this.timer as unknown as { unref: () => void }).unref();
-    }
+    this.timer.unref?.();
   }
 
   /** One sweep: fresh = active human alerts minus seen minus inflight. Dispatch each. */

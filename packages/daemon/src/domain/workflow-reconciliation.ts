@@ -164,7 +164,9 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
       view.changes.push({ kind: "step-removed", ref: step.id });
       view.reasons.push("Step " + step.id + " cannot be removed; preserve its obligation and record an attributed disposition.");
     } else if (!same(step, next)) {
-      view.changes.push({ kind: "step-changed", ref: step.id, fields: [...new Set([...Object.keys(step), ...Object.keys(next)])].filter(key => !same((step as unknown as Record<string, unknown>)[key], (next as unknown as Record<string, unknown>)[key])) });
+      const stepMap = new Map<string, unknown>(Object.entries(step));
+      const nextMap = new Map<string, unknown>(Object.entries(next));
+      view.changes.push({ kind: "step-changed", ref: step.id, fields: [...new Set([...stepMap.keys(), ...nextMap.keys()])].filter(key => !same(stepMap.get(key), nextMap.get(key))) });
       if (protectedIds.has(step.id)) view.reasons.push("Step " + step.id + " already has completed, live or failed work. Its judgment/custody needs explicit reconsideration; restore this step and revise unstarted successors.");
     }
   }

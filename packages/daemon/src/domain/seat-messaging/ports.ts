@@ -12,10 +12,15 @@ import type { Instant } from "../time-values.js";
 export type MessageId = string & { readonly __messageId: unique symbol };
 
 /** Issued after every row of a pump attempt has been claimed. */
-declare const pumpCustodyBrand: unique symbol;
+const pumpCustodyBrand: unique symbol = Symbol("pumpCustody");
 export interface PumpCustody {
   readonly ids: readonly MessageId[];
   readonly [pumpCustodyBrand]: true;
+}
+
+/** Issues a branded PumpCustody token; called only by SeatMessages adapters after claiming every row atomically. */
+export function issuePumpCustody(ids: readonly MessageId[]): PumpCustody {
+  return { ids: [...ids], [pumpCustodyBrand]: true };
 }
 
 /** Mints the brand. Validity of the id's shape is the caller's rule, not this function's. */

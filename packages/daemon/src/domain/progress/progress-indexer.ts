@@ -74,7 +74,7 @@ const PROGRESS_FILENAME = "PROGRESS.md";
 // top of the Priority Rail Rule tree. The classifier already maps the
 // STEERING basename to the `steering` level; we also need the indexer
 // to actually pick it up. Walk both filenames; the row-counts machinery
-// is filename-agnostic and treats STEERING.md content the same as any
+// is filename-agnostic and treats STEERING.md content the same as every
 // other markdown rail.
 const STEERING_FILENAME = "STEERING.md";
 const TREE_FILENAMES = new Set([PROGRESS_FILENAME, STEERING_FILENAME]);

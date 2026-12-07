@@ -369,14 +369,24 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const isLocalHumanInbox = (destination: string): boolean => deps.queueRepo.classifyDestinationOf(destination).class === "local-human-inbox";
     // The same for every loop below that reads a row by id (claimed, unclaimed, wait-notice, custody) and for the lookups that
     // read a related row: a damaged row is named and skipped (null), never a failed tick for every other row.
-    const readRow = (qitemId: QitemId, existsIfUnreadable = false) => {
+    const readRow = (qitemId: QitemId) => {
       try {
         return deps.queueRepo.getById(qitemId);
       } catch (err) {
         if (!isUnreadableRowError(err)) throw err;
         unreadableIds.add(qitemId);
         log(`[stuck-sweep] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
-        return existsIfUnreadable ? ({ qitemId } as never) : null;
+        return null;
+      }
+    };
+    const rowExists = (qitemId: QitemId): boolean => {
+      try {
+        return deps.queueRepo.getById(qitemId) !== null;
+      } catch (err) {
+        if (!isUnreadableRowError(err)) throw err;
+        unreadableIds.add(qitemId);
+        log(`[stuck-sweep] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
+        return true;
       }
     };
     for (const row of deps.queueRepo.findOverdue({ now: now.toISOString(), damage: "mark" })) {
@@ -589,7 +599,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
             );
           }
           // A successor row that exists but cannot be read is still a local successor (named in the log, not a failed tick).
-          return readRow(mintQitemId(target), true) === null;
+          return !rowExists(mintQitemId(target));
         }
         if (hasSeatTargetSuccessor(deps.queueRepo.itemReads, row.qitemId, target)) return false;
         for (const id of unreadableSeatTargetSuccessors(deps.queueRepo.itemReads, row.qitemId, target)) unreadableSuccessors.add(id);

@@ -224,7 +224,7 @@ export class CodexThreadIdResolver {
 
 // S10 follow-on item 3 — the REVIEW-VISIBLE pin, placed in src/ so the daemon typecheck gate
 // (packages/daemon/tsconfig.json excludes "test") ACTUALLY evaluates it. r1 finding 2026-08-23: the
-// earlier @ts-expect-error lived in an untypechecked test file and never fired. resolve()'s identity
+// earlier ts-expect-error directive lived in an untypechecked test file and never fired. resolve()'s identity
 // must stay REQUIRED: if anyone re-opens it to an optional identity — reintroducing the pre-round-4
 // ungated class — its Parameters gain an optional slot, `ResolveRequiresIdentity` resolves to `never`,
 // `true` is no longer assignable, and `tsc --noEmit` on packages/daemon FAILS. resolveUngatedLegacy is

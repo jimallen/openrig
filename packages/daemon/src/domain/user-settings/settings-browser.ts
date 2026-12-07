@@ -163,15 +163,20 @@ export function settingsBrowser(
   sources.push({ id: "slack", state: read.sourceState, path: safePath(read.configPath),
     detail: c.configuration ? (c.configuration.enabled ? "Enabled" : "Disabled") + "; applied " + c.running.applied + "; external reach unverified."
       : "Configuration unavailable; no disabled/default success inferred." });
-  const slackKinds: Record<string, Kind> = { enabled: "scalar", inboundDestination: "identity",
-    outboundDestinations: "names", sourceLabel: "text", channel: "identity", requiredScopes: "names",
-    minimumLevelThatPosts: "identity", minimumLevelThatInterrupts: "identity" };
-  for (const [key, kind] of Object.entries(slackKinds)) {
-    const cfg = read.cfg as unknown as Record<string, unknown> | null;
-    const defs = DEFAULT_CONFIG as unknown as Record<string, unknown>;
-    const flatten = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(", ") : v;
-    add("slack." + key, "slack", cfg ? flatten(cfg[key]) : null, flatten(defs[key]),
-      cfg ? read.fields.includes(key) ? "file" : "default" : "unavailable", kind);
+  const slackKinds = [
+    ["enabled", "scalar"],
+    ["inboundDestination", "identity"],
+    ["outboundDestinations", "names"],
+    ["sourceLabel", "text"],
+    ["channel", "identity"],
+    ["requiredScopes", "names"],
+    ["minimumLevelThatPosts", "identity"],
+    ["minimumLevelThatInterrupts", "identity"],
+  ] as const satisfies ReadonlyArray<readonly [keyof typeof DEFAULT_CONFIG, Kind]>;
+  const flatten = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join(", ") : v;
+  for (const [key, kind] of slackKinds) {
+    add("slack." + key, "slack", read.cfg ? flatten(read.cfg[key]) : null, flatten(DEFAULT_CONFIG[key]),
+      read.cfg ? read.fields.includes(key) ? "file" : "default" : "unavailable", kind);
   }
   // #192: the channel map as one read-only line, "match: channel" per entry.
   add("slack.channelMap", "slack", read.cfg ? c.configuration!.channelMap.map((e) => `${e.match ?? "withheld"}: ${e.channel ?? "withheld"}`).join(", ") : null, "",

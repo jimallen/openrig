@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
 // TODO: AS-T12 — migrate to pod-aware bundle types
-import type { LegacyBundleManifest as BundleManifest, BundleIntegrity } from "./bundle-types.js";
+import type { BundleIntegrity } from "./bundle-types.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializeLegacyBundleManifest as serializeBundleManifest } from "./bundle-types.js";
 
 export interface IntegrityFsOps {
@@ -97,7 +97,11 @@ export interface VerifyResult {
 /**
  * Verify bundle integrity. Checks manifest digest first, then per-file hashes.
  */
-export function verifyIntegrity(dir: string, manifest: BundleManifest, fsOps: IntegrityFsOps): VerifyResult {
+export function verifyIntegrity(
+  dir: string,
+  manifest: { integrity?: { algorithm: string; files: Record<string, string> } },
+  fsOps: IntegrityFsOps,
+): VerifyResult {
   const result: VerifyResult = {
     passed: true,
     mismatches: [],

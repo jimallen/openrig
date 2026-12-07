@@ -141,6 +141,34 @@ describe("HcAttach", () => {
     expect(error).toMatchObject({ kind: "finished", hint: "read it" });
   });
 
+  it("refuses malformed hello and terminal.attach replies with HcError instead of trusting unchecked wire data", async () => {
+    const badHello = await fakeCore({ hello: { version: 42 } });
+    await expect(new HcAttach(badHello.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+      .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
+
+    const badHelloMethods = await fakeCore({ hello: { methods: "not-a-list" } });
+    await expect(new HcAttach(badHelloMethods.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+      .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
+
+    const badChannel = await fakeCore({
+      attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: "7", terminal: TERMINAL } }))),
+    });
+    await expect(new HcAttach(badChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+      .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
+
+    const negativeChannel = await fakeCore({
+      attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: -1, terminal: TERMINAL } }))),
+    });
+    await expect(new HcAttach(negativeChannel.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+      .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
+
+    const badTerminal = await fakeCore({
+      attach: (wire, id) => wire.socket.write(frame(0, 0, JSON.stringify({ jsonrpc: "2.0", id, result: { channel: 7, terminal: { ...TERMINAL, address: 123 } } }))),
+    });
+    await expect(new HcAttach(badTerminal.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} }))
+      .rejects.toMatchObject({ name: "HcError", kind: "malformed_reply" });
+  });
+
   it("reads an unreachable socket and a core that never answers hello as unavailable", async () => {
     await expect(new HcAttach("/nonexistent/hc.sock").open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} })).rejects.toBeInstanceOf(HcUnavailableError);
     const dir = mkdtempSync(join(tmpdir(), "hc-attach-"));

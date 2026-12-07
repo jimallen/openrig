@@ -45,30 +45,44 @@ export class HealthCheckpointSource implements HealthObservationSource {
     text(c.lineageQitemId); text(c.productCensusRef); scope(c.scope);
     const start = timestamp(c.startedAt); const end = timestamp(c.observedAt);
     if (end < start || end > Date.parse(this.now())) throw new Error("Checkpoint window is reversed or future");
+    if (c.includeHandoffs !== undefined && typeof c.includeHandoffs !== "boolean") throw new Error("includeHandoffs must be boolean");
+    const lineageQitemId = mintQitemId(c.lineageQitemId);
+    const windowQuery = { lineageQitemId, startedAt: c.startedAt as string, observedAt: c.observedAt as string, includeHandoffs: c.includeHandoffs };
     // Resolve once on explicit submission, then retain exact IDs in the audit.
     // Reads and stored checkpoints never silently acquire later traffic.
-    if (allowDerive && c.transitionIds === "derive") c.transitionIds = this.transitions(c as unknown as HealthCheckpoint).map((t) => t.transitionId);
+    if (allowDerive && c.transitionIds === "derive") c.transitionIds = this.transitions(windowQuery).map((t) => t.transitionId);
     if (!Array.isArray(c.transitionIds) || c.transitionIds.length > 10000 || !(c.transitionIds as unknown[]).every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1) || new Set(c.transitionIds).size !== c.transitionIds.length) throw new Error("Invalid, duplicate, or excessive transition IDs");
     const transitionIds = c.transitionIds as number[];
     if (!Array.isArray(c.productOutcomes) || c.productOutcomes.length > 1000) throw new Error("Invalid product outcomes");
-    const ids = new Set();
+    const ids = new Set<string>();
+    const productOutcomes: HealthCheckpoint["productOutcomes"] = [];
     for (const outcome of c.productOutcomes) {
       const o = object(outcome, ["id", "observedAt", "evidenceRef"]); text(o.id); text(o.evidenceRef);
       const at = timestamp(o.observedAt); if (at < start || at > end || ids.has(o.id)) throw new Error("Product outcome is duplicate or outside the lineage window"); ids.add(o.id);
+      productOutcomes.push({ id: o.id, observedAt: o.observedAt as string, evidenceRef: o.evidenceRef });
     }
     const authority = object(c.boundedAuthority, ["applies", "evidenceRef"]); text(authority.evidenceRef);
     if (authority.applies !== null && typeof authority.applies !== "boolean") throw new Error("Authority must be true, false or unknown");
-    if (c.includeHandoffs !== undefined && typeof c.includeHandoffs !== "boolean") throw new Error("includeHandoffs must be boolean");
+    let sdlc: HealthCheckpoint["sdlc"];
     if (c.sdlc !== undefined) {
-      const sdlc = object(c.sdlc, ["expectation", "evidenceRef"]); text(sdlc.expectation); text(sdlc.evidenceRef);
+      const parsedSdlc = object(c.sdlc, ["expectation", "evidenceRef"]); text(parsedSdlc.expectation); text(parsedSdlc.evidenceRef);
+      sdlc = { expectation: parsedSdlc.expectation, evidenceRef: parsedSdlc.evidenceRef };
     }
     const paths = object(c.authorityPaths, ["project", "mission", "slice"]);
-    for (const list of Object.values(paths)) {
-      if (!Array.isArray(list) || list.length > 10) throw new Error("Invalid authority path list"); list.forEach(text);
-    }
-    const row = this.queue.getById(mintQitemId(c.lineageQitemId));
+    const parsePathList = (list: unknown): string[] => {
+      if (!Array.isArray(list) || list.length > 10) throw new Error("Invalid authority path list");
+      const out: string[] = [];
+      for (const item of list) { text(item); out.push(item); }
+      return out;
+    };
+    const authorityPaths: HealthCheckpoint["authorityPaths"] = {
+      project: parsePathList(paths.project),
+      mission: parsePathList(paths.mission),
+      slice: parsePathList(paths.slice),
+    };
+    const row = this.queue.getById(lineageQitemId);
     if (!row || row.tags?.some((t) => t === "health-diagnosis" || t === "health-human")) throw new Error("Checkpoint must name existing product work, not health traffic");
-    const transitions = this.transitions(value as HealthCheckpoint);
+    const transitions = this.transitions(windowQuery);
     const members = [...new Set(transitions.map((t) => t.qitemId))].map((id) => this.queue.getById(id)!);
     if (members.some((member) => member.tags?.some((tag) => tag === "health-diagnosis" || tag === "health-human"))) throw new Error("Checkpoint excludes health traffic");
     if (c.includeHandoffs) {
@@ -78,9 +92,23 @@ export class HealthCheckpointSource implements HealthObservationSource {
     }
     const actual = new Set(transitions.map((t) => t.transitionId));
     if (actual.size !== transitionIds.length || transitionIds.some((id) => !actual.has(id))) throw new Error("Checkpoint transition census does not match this exact lineage/window");
-    return structuredClone(c as unknown as HealthCheckpoint);
+    const validated: HealthCheckpoint = {
+      schema: "openrig.health-checkpoint/v0alpha1",
+      lineageQitemId,
+      ...(c.includeHandoffs !== undefined ? { includeHandoffs: c.includeHandoffs } : {}),
+      scope: c.scope,
+      startedAt: c.startedAt as string,
+      observedAt: c.observedAt as string,
+      transitionIds,
+      productOutcomes,
+      productCensusRef: c.productCensusRef,
+      boundedAuthority: { applies: authority.applies, evidenceRef: authority.evidenceRef },
+      ...(sdlc !== undefined ? { sdlc } : {}),
+      authorityPaths,
+    };
+    return structuredClone(validated);
   }
-  private transitions(c: HealthCheckpoint) {
+  private transitions(c: Pick<HealthCheckpoint, "startedAt" | "observedAt" | "lineageQitemId" | "includeHandoffs">) {
     const log = this.queue.transitionLog;
     // The checkpoint's own timestamps are validated by Date.parse (timestamp()); the window is that moment, as it was before the port took an Instant.
     const startedAt = instantOf(new Date(c.startedAt));
