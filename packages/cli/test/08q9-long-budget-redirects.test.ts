@@ -1,9 +1,10 @@
+import { getEventListeners } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { DaemonClient } from "../src/client.js";
 import { fetchWithTimeout } from "../src/fetch-with-timeout.js";
-import { FETCH_HEADERS_TIMEOUT_MS } from "../src/http-fetch.js";
+import { FETCH_HEADERS_TIMEOUT_MS, httpFetch } from "../src/http-fetch.js";
 
 const SHORT_BUDGET_MS = 5_000;
 const LONG_BUDGET_MS = FETCH_HEADERS_TIMEOUT_MS + 1;
@@ -269,6 +270,71 @@ describe("workspaces-08q9: short and long budgets share one redirect behaviour",
       await expect(
         fetchWithTimeout(globalThis.fetch, `${srv.url}/go`, { redirect: "error" }, { timeoutMs: LONG_BUDGET_MS, timeoutMessage: "t" }),
       ).rejects.toThrow(TypeError);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  // workspaces-y98w (08q9 review nit L3): per-hop abort listeners on the caller's AbortSignal must be removed
+  // once each hop's headers arrive and its body closes, so a multi-hop long-budget chain leaves 0 listeners.
+  it("httpFetch removes every abort listener on the caller's signal after a multi-hop redirect chain (workspaces-y98w)", async () => {
+    const hops = 5;
+    const seen: string[] = [];
+    const srv = await startServer((req, res) => {
+      const urlPath = req.url ?? "";
+      seen.push(urlPath);
+      const match = /^\/hop\/(\d+)$/.exec(urlPath);
+      const index = match ? Number(match[1]) : hops;
+      if (index < hops) {
+        res.writeHead(302, { location: `/hop/${index + 1}` });
+        res.end(`redirect ${index}`);
+      } else {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end("landed");
+      }
+    });
+    try {
+      const controller = new AbortController();
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+      const res = await httpFetch(`${srv.url}/hop/0`, { signal: controller.signal });
+      expect([res.status, await res.text()]).toEqual([200, "landed"]);
+      // Allow the final IncomingMessage 'close' event to fire its once-listener cleanup.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(seen).toEqual(["/hop/0", "/hop/1", "/hop/2", "/hop/3", "/hop/4", "/hop/5"]);
+      expect(getEventListeners(controller.signal, "abort")).toHaveLength(0);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  // workspaces-y98w (08q9 review nit L5): a redirect loop on a long-budget DaemonClient request must fail
+  // at the 20-hop cap (21 requests total) identically to the short-budget path, never looping past the cap.
+  it("redirect loop rejects at the 20-hop cap under both short and long budgets (workspaces-y98w)", async () => {
+    let hits = 0;
+    const srv = await startServer((_req, res) => {
+      hits += 1;
+      // Stop redirecting after 30 hits so a mutant raising the cap fails fast instead of looping 1000 times.
+      if (hits <= 30) {
+        res.writeHead(302, { location: "/loop", "content-type": "application/json" });
+        res.end('{"error":"loop"}');
+      } else {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end('{"escaped":true}');
+      }
+    });
+    try {
+      const client = new DaemonClient(srv.url);
+
+      hits = 0;
+      await expect(client.get("/loop", { timeoutMs: SHORT_BUDGET_MS })).rejects.toThrow(/redirect refused/i);
+      const shortHits = hits;
+
+      hits = 0;
+      await expect(client.get("/loop", { timeoutMs: LONG_BUDGET_MS })).rejects.toThrow(/redirect refused/i);
+      const longHits = hits;
+
+      expect(shortHits).toBe(21);
+      expect(longHits).toBe(21);
     } finally {
       await srv.close();
     }
