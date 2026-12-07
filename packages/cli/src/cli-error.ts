@@ -111,13 +111,23 @@ export function renderDaemonTransportError(
         "Re-check current state (e.g. 'rig queue show <id>'); if it repeats, inspect daemon health with 'rig daemon status' and the daemon logs. This is a bad response, not a stopped daemon.",
     };
   } else if (e instanceof DaemonTimeoutError) {
-    const check = e.recheck ? `Check the command's effect before any retry (re-read with '${e.recheck}')` : "Check the command's effect before any retry";
-    parts = {
-      fact: e.message,
-      consequence: "The command's outcome is UNKNOWN — the daemon did not answer in time.",
-      action:
-        `${check}, then inspect daemon load with 'rig status' and the daemon logs if it remains slow. This is a slow response, not a stopped daemon.`,
-    };
+    if (e.provablyNotSent) {
+      parts = {
+        fact: e.message,
+        consequence: "The command and credential were not sent — the daemon is stalled or overloaded and did not accept or answer requests.",
+        action:
+          "Retry once the daemon recovers; inspect daemon health with 'rig status' and the daemon logs / slow-operations.jsonl if it remains unresponsive. This is a stalled or slow daemon, not an ownership mismatch.",
+        ...(e.causeCode ? { causeCode: e.causeCode } : {}),
+      };
+    } else {
+      const check = e.recheck ? `Check the command's effect before any retry (re-read with '${e.recheck}')` : "Check the command's effect before any retry";
+      parts = {
+        fact: e.message,
+        consequence: "The command's outcome is UNKNOWN — the daemon did not answer in time.",
+        action:
+          `${check}, then inspect daemon load with 'rig status' and the daemon logs if it remains slow. This is a slow response, not a stopped daemon.`,
+      };
+    }
   } else if (e instanceof DaemonConnectionError) {
     const unknownWrite = e.writeOutcome === "unknown";
     // workspaces-o9o.169: name the exact re-read when the caller knows it; never tell a seat to redo the work.

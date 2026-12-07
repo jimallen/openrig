@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
-import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../client.js";
 import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -147,7 +147,7 @@ function printTransportFailure(err: DaemonConnectionError, opts?: { json?: boole
   // hard connection failure earns the "was not sent" consequence.
   // workspaces-o9o.169: so is a connection that dropped after the request may have reached the daemon (writeOutcome
   // unknown); only a failure that proves nothing was sent (refused, unresolved) earns "was not sent".
-  const timedOut = err instanceof DaemonTimeoutError || err.writeOutcome === "unknown";
+  const timedOut = transportErrorMayHaveArrived(err);
   const consequence = timedOut
     ? "Delivery UNCONFIRMED — the daemon may have received and delivered the message."
     : "The message was not sent.";
@@ -1155,6 +1155,13 @@ async function sendThroughLocalDaemon(
   } catch (err) {
     if (err instanceof PeerUidUnverifiedError) throw err;
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
+    if (err instanceof DaemonTimeoutError && err.provablyNotSent) {
+      const fact = `This host's daemon did not respond; the message for ${session} was not sent (${err.message}).`;
+      if (opts.json) console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, error: { fact } }));
+      else console.error(fact);
+      process.exitCode = 1;
+      return { kind: "done" };
+    }
     if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && err.causeCode !== "ECONNREFUSED")) {
       const fact = `This host's daemon may hold the message for ${session}: its answer was lost (${err.message}).`;
       if (opts.json) console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, error: { fact } }));

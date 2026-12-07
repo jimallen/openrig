@@ -13,6 +13,7 @@ import {
   DaemonConnectionError,
   DaemonResponseError,
   DaemonTimeoutError,
+  transportErrorMayHaveArrived,
 } from "../client.js";
 import {
   getDaemonStatus,
@@ -352,8 +353,8 @@ async function guardedRequest<T>(
           ? { kind: "connection", message: error.message }
           : { kind: "unexpected", message: error instanceof Error ? error.message : String(error) };
     // A write that timed out, got an unreadable reply, or lost a connection that did not prove nondelivery may have applied.
-    const unknownWrite = writeRecheck !== undefined && (error instanceof DaemonTimeoutError || error instanceof DaemonResponseError
-      || (error instanceof DaemonConnectionError && error.writeOutcome === "unknown"));
+    const unknownWrite = writeRecheck !== undefined && (error instanceof DaemonResponseError
+      || (error instanceof DaemonConnectionError && transportErrorMayHaveArrived(error)));
     emitError(unknownWrite ? writeOutcomeUnknownError(details, writeRecheck) : daemonError(details), json);
     return null;
   }

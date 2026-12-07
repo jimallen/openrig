@@ -13,7 +13,7 @@ import { guidedRedirectPolicy, ownerVerificationBudgetForClientTimeout, redirect
 import { fetchForBudget } from "./http-fetch.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { localConnectionOwnership } from "./adapters/connection-ownership.js";
-import type { ConnectionOwnership } from "./connection-ownership.js";
+import type { ConnectionOwnership, WithheldReason } from "./connection-ownership.js";
 export { responseWithheldReason, verifiedHomeFetch } from "./verified-home-fetch.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { homeWithoutDaemonAddress, isLoopbackDaemonUrl, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
@@ -142,10 +142,32 @@ export class DaemonConnectionError extends Error {
  * so the CLI can render "slow, not stopped" instead of daemon-down language.
  */
 export class DaemonTimeoutError extends DaemonConnectionError {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, causeCode?: string) {
+    super(message, causeCode);
     this.name = "DaemonTimeoutError";
   }
+}
+
+/**
+ * workspaces-vgjv: bounded budget for the uncredentialed `/healthz` diagnostic probe run after
+ * socket-owner verification fails with a stall-compatible reason (`no-matching-socket` or `inspection-timeout`).
+ */
+export const STALLED_DAEMON_HEALTH_PROBE_TIMEOUT_MS = 1_000;
+
+/** Only these two ownership-verification refusal reasons can be caused by a stalled daemon or saturated host. */
+export const STALL_COMPATIBLE_OWNERSHIP_REASONS: ReadonlySet<WithheldReason> = new Set([
+  "no-matching-socket",
+  "inspection-timeout",
+]);
+
+export function isStallCompatibleOwnershipReason(reason: WithheldReason): boolean {
+  return STALL_COMPATIBLE_OWNERSHIP_REASONS.has(reason);
+}
+
+/** True when a DaemonConnectionError / DaemonTimeoutError cannot rule out that the request reached the daemon. */
+export function transportErrorMayHaveArrived(err: DaemonConnectionError): boolean {
+  if (err.provablyNotSent) return false;
+  return err instanceof DaemonTimeoutError || err.writeOutcome === "unknown";
 }
 
 /**
@@ -510,7 +532,9 @@ export class DaemonClient {
       }
       return response;
     } catch (err) {
-      if (err instanceof PeerUidUnverifiedError) throw err;
+      if (err instanceof PeerUidUnverifiedError) {
+        throw await this.reclassifyOwnershipRefusal(err, timeoutMs, options?.signal);
+      }
       const msg = err instanceof Error ? err.message : String(err);
       // Slow-response (a timed-out request) is a DISTINCT class from no-connect:
       // the daemon may be up but saturated. Surface it as a subclass so callers
@@ -531,6 +555,59 @@ export class DaemonClient {
       if (notSent) failure.provablyNotSent = true;
       else if (requestWrites((init.method ?? "GET").toUpperCase(), path)) failure.writeOutcome = "unknown";
       throw failure;
+    }
+  }
+
+  /**
+   * workspaces-vgjv: after `verifiedHomeFetch` / `verifiedLocalFetch` has already failed closed (destroying the
+   * socket before sending any credential or HTTP byte), distinguish a stalled or stopped daemon from an ownership
+   * mismatch using one bounded, uncredentialed, non-redirecting `GET /healthz` probe.
+   *
+   * Security invariants:
+   * - Runs ONLY for `no-matching-socket` and `inspection-timeout` (every other reason rethrows verbatim with 0 probes).
+   * - Never carries credentials (no headers) and sets `redirect: "manual"`.
+   * - Any HTTP response from `/healthz` (200, 3xx, 4xx, 5xx) proves the daemon is responding, so the original
+   *   `PeerUidUnverifiedError` is rethrown unchanged.
+   */
+  private async reclassifyOwnershipRefusal(
+    err: PeerUidUnverifiedError,
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<PeerUidUnverifiedError | DaemonTimeoutError | DaemonConnectionError> {
+    if (!isStallCompatibleOwnershipReason(err.reason)) return err;
+    const probeUrl = `${this.baseUrl.replace(/\/+$/, "")}/healthz`;
+    const probeTimeoutMs = Math.max(1, Math.min(STALLED_DAEMON_HEALTH_PROBE_TIMEOUT_MS, timeoutMs));
+    try {
+      const response = await fetchWithTimeout(
+        this.fetchImpl,
+        probeUrl,
+        { method: "GET", redirect: "manual", ...(signal ? { signal } : {}) },
+        {
+          timeoutMs: probeTimeoutMs,
+          timeoutMessage: `Health probe to ${probeUrl} timed out after ${probeTimeoutMs}ms`,
+        },
+      );
+      void response.body?.cancel().catch(() => {});
+      return err;
+    } catch (probeErr) {
+      if (probeErr instanceof FetchTimeoutError) {
+        const tried = err.elapsedMs !== undefined ? ` after ${err.elapsedMs}ms` : "";
+        const timeout = new DaemonTimeoutError(
+          `The OpenRig daemon at ${this.baseUrl} did not respond in time (socket owner verification failed with ${err.reason}${tried} and /healthz timed out after ${probeTimeoutMs}ms); credential and request were not sent.`,
+          err.code,
+        );
+        timeout.provablyNotSent = true;
+        return timeout;
+      }
+      if (connectionErrorCode(probeErr) === "ECONNREFUSED") {
+        const refused = new DaemonConnectionError(
+          `Cannot connect to the OpenRig daemon at ${this.baseUrl}: connection refused on /healthz after ${err.reason}; credential and request were not sent. (ECONNREFUSED)`,
+          "ECONNREFUSED",
+        );
+        refused.provablyNotSent = true;
+        return refused;
+      }
+      return err;
     }
   }
 
