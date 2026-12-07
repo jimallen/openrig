@@ -212,7 +212,7 @@ seatRoutes.get("/status/:seatRef", (c) => {
 });
 
 /** One handover composition for the public route and the internal deferred executor. */
-export function seatHandoverService(c: { get(key: never): unknown }): SeatHandoverService {
+export function seatHandoverService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatHandoverService {
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   return composeSeatHandoverService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
     inventory: seatInventoryOf(c),

@@ -230,7 +230,14 @@ export function filesRoutes(): Hono {
       expectedMtime?: string;
       expectedContentHash?: string;
       actor?: string;
-    }>().catch(() => ({} as never));
+    }>().catch(() => ({
+      root: undefined,
+      path: undefined,
+      content: undefined,
+      expectedMtime: undefined,
+      expectedContentHash: undefined,
+      actor: undefined,
+    }));
     if (!body.root) return c.json({ error: "root_required" }, 400);
     if (!body.path) return c.json({ error: "path_required" }, 400);
     if (typeof body.content !== "string") return c.json({ error: "content_required" }, 400);

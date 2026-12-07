@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { setOff } from "../domain/active-occupant.js";
-import type { ClaudeCompactionEnforcer, ManualCompactionOutcome } from "../domain/claude-compaction-enforcer.js";
-import type { ContextUsageStore } from "../domain/context-usage-store.js";
-import type { SessionTransport } from "../domain/session-transport.js";
+import type { ManualCompactionOutcome } from "../domain/claude-compaction-enforcer.js";
 import type { ManualCompactionSessions } from "../domain/manual-compaction-sessions.js";
 
 /**
@@ -22,9 +20,9 @@ export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions })
   const router = new Hono();
 
   router.post("/trigger", async (c) => {
-    const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
-    const transport = c.get("sessionTransport" as never) as SessionTransport | undefined;
-    const usageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
+    const enforcer = c.get("compactionEnforcer");
+    const transport = c.get("sessionTransport");
+    const usageStore = c.get("contextUsageStore");
     const sessions = opts?.sessions;
 
     if (!enforcer || !transport || !usageStore || !sessions) {
@@ -108,8 +106,8 @@ export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions })
   });
 
   router.post("/cancel", async (c) => {
-    const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
-    const transport = c.get("sessionTransport" as never) as SessionTransport | undefined;
+    const enforcer = c.get("compactionEnforcer");
+    const transport = c.get("sessionTransport");
     if (!enforcer || !transport) return c.json({ ok: false, reason: "compaction_unavailable" }, 503);
     const body: { session?: string } = await c.req.json<{ session?: string }>().catch(() => ({}));
     if (!body.session) return c.json({ ok: false, error: "Missing required field: session" }, 400);
@@ -119,7 +117,7 @@ export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions })
   });
 
   router.get("/state", (c) => {
-    const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
+    const enforcer = c.get("compactionEnforcer");
     if (!enforcer) {
       return c.json({ ok: false, reason: "compaction_unavailable" }, 503);
     }

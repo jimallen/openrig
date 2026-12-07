@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { getSelfHostId, LOCAL_HOST_ID } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
-import { contextRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import type { ProviderService } from "../domain/provider/provider-service.js";
 import type { ProviderKind } from "../domain/provider/provider-types.js";
 import {
@@ -41,7 +41,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   });
 
   const svcOf = (c: Context): ProviderService | null =>
-    (c.get("providerService" as never) as ProviderService | undefined) ?? null;
+    c.get("providerService") ?? null;
   const unavailable = 503 as const;
   const okProvider = (p: string | undefined): boolean => p === undefined || VALID_PROVIDERS.has(p);
   // When present, an account filter must be a non-empty, non-whitespace ref.
@@ -114,11 +114,11 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     message: `${what} needs usage windows on this daemon. Turn them on with: rig config set provider.usage_windows true`,
   });
   const hostsDeps = (c: Context, only: string[] | undefined): UsageHostsDeps => ({
-    loadRegistry: (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml"))),
+    loadRegistry: c.get("hostRegistryLoader") ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml"))),
     selfHostId: getSelfHostId(),
     ...(only ? { only } : {}),
     lastRefresh: (hostId) => legs.lastFor(hostId),
-    remoteDaemons: contextRemoteDaemonClient({ get: (key): unknown => c.get(key as never) as unknown }),
+    remoteDaemons: nodeRemoteDaemonClient(c.get("remoteFetchImpl"), c.get("remoteFetchProtection")),
     ...(opts.usageAcrossHosts?.readTimeoutMs !== undefined ? { readTimeoutMs: opts.usageAcrossHosts.readTimeoutMs } : {}),
     ...(opts.usageAcrossHosts?.viewDeadlineMs !== undefined ? { viewDeadlineMs: opts.usageAcrossHosts.viewDeadlineMs } : {}),
     ...(opts.usageAcrossHosts?.now ? { now: opts.usageAcrossHosts.now } : {}),

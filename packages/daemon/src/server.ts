@@ -641,7 +641,12 @@ export function createApp(deps: CreateAppDeps): Hono {
     throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
   }
   // The timer uses the same service composition as the route, but its final-check callback never crosses HTTP.
-  const internalHandoverContext = { get: (key: never): unknown => ({ ...deps, rigRepo: deps.composedRigRepo.repository, seatStatusService, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore } as Record<string, unknown>)[key] };
+  const internalHandoverContext = {
+    get: (key: string): unknown => {
+      const vars: Record<string, unknown> = { ...deps, rigRepo: deps.composedRigRepo.repository, seatStatusService, restoreOrchestrator: deps.restoreOrchestrator.orchestrator, nativePermissions, launchObservations, startupReadPorts: deps.restoreOrchestrator.orchestrator.startupStore };
+      return vars[key];
+    },
+  };
   deps.pendingRenewalRunner?.bind({
     hold: async (row) => {
       const judged = await seatLifecycleService(internalHandoverContext).judgeReplacement({ seatRef: row.seat, despite: [] });

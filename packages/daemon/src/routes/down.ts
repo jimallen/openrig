@@ -1,15 +1,13 @@
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
-import { Hono } from "hono";
-import type { RigTeardownOrchestrator } from "../domain/rig-teardown.js";
-import type { RigRepository } from "../domain/rig-repository.js";
+import { Hono, type Context } from "hono";
 import { RigNotFoundError } from "../domain/errors.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const downRoutes = new Hono();
 
-function getDeps(c: { get: (key: string) => unknown }) {
+function getDeps(c: Context) {
   return {
-    teardownOrchestrator: c.get("teardownOrchestrator") as RigTeardownOrchestrator,
+    teardownOrchestrator: c.get("teardownOrchestrator"),
   };
 }
 
@@ -50,7 +48,7 @@ downRoutes.post("/", async (c) => {
     }
 
     // Include rig name + uniqueness in response for post-command handoff
-    const rigRepo = c.get("rigRepo" as never) as RigRepository;
+    const rigRepo = c.get("rigRepo");
     const rig = rigRepo.getRig(rigId);
     const rigName = rig?.rig.name ?? null;
     const isUniqueName = rigName ? rigRepo.findRigsByName(rigName).length === 1 : false;

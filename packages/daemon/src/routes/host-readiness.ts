@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { RUNTIME_BINARIES, type HostReadinessService } from "../domain/host-readiness.js";
+import { RUNTIME_BINARIES } from "../domain/host-readiness.js";
 
 /** workspaces-o9o.11: `POST /api/doctor/host` — the host rows of `rig doctor`. Reads and reports; it changes nothing,
  *  except that with `seatShell` it starts (and always removes) one probe terminal, a login shell shaped like a seat's.
@@ -7,7 +7,7 @@ import { RUNTIME_BINARIES, type HostReadinessService } from "../domain/host-read
 export function hostReadinessRoutes(): Hono {
   const app = new Hono();
   app.post("/", async (c) => {
-    const service = c.get("hostReadiness" as never) as HostReadinessService | undefined;
+    const service = c.get("hostReadiness");
     if (!service) return c.json({ error: "host_readiness_unavailable" }, 503);
     let body: { seatShell?: unknown; runtimes?: unknown } = {};
     try {

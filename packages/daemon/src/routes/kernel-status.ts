@@ -16,12 +16,11 @@
 //       or custom daemon compositions). Clear hint instead of a 500.
 
 import { Hono } from "hono";
-import type { KernelBootTracker } from "../domain/kernel-boot-tracker.js";
 
 export const kernelStatusRoutes = new Hono();
 
 kernelStatusRoutes.get("/status", (c) => {
-  const tracker = c.get("kernelBootTracker" as never) as KernelBootTracker | undefined;
+  const tracker = c.get("kernelBootTracker");
   if (!tracker) {
     return c.json(
       {

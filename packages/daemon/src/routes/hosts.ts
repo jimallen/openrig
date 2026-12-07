@@ -16,7 +16,6 @@ import { addHostEntry } from "../domain/hosts/hosts-registry-writer.js";
 import { nodeHostRegistryFileWriter } from "../adapters/node-host-registry-writer.js";
 import { loadHostRegistry, type HostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
 // P2 — hosts.yaml carries no secret; any secret-value-shaped field on the
@@ -58,7 +57,7 @@ export function hostsRoutes(): Hono {
   }
 
   router.get("/", async (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     const selected = (store?.resolveOne("host.selected").value as string | undefined) ?? "local";
     const ownName = (store?.resolveOne("host.name").value as string | undefined) ?? "localhost";
     const registryPath = getDefaultOpenRigPath("hosts.yaml");

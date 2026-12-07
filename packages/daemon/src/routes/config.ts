@@ -26,7 +26,6 @@ import {
   isSettingsValidKey,
   parseFeedHostSubscriptionKey,
   removedContextSettingMessage,
-  type SettingsStore,
 } from "../domain/user-settings/settings-store.js";
 import {
   ensureDefaultWorkspace,
@@ -43,10 +42,10 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
   const router = new Hono();
 
   router.get("/", (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
     if (c.req.query("view") === "browser") {
-      const gateway = c.get("gatewaySubsystem" as never) as { status(): Record<string, unknown> } | undefined;
+      const gateway = c.get("gatewaySubsystem") as { status(): Record<string, unknown> } | undefined;
       let observed: Record<string, unknown> | null = null;
       try { observed = gateway?.status() ?? null; } catch { /* configuration still browsable */ }
       return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome(), readNodeSettingsSourceFile));
@@ -61,7 +60,7 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
   });
 
   router.post("/init-workspace", async (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
     const body = (await c.req.json<InitWorkspaceBody>().catch(() => ({}))) as InitWorkspaceBody;
     const root = body.root ?? (store.resolveOne("workspace.root").value as string);
@@ -72,7 +71,7 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
   });
 
   router.get("/:key", (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
     const key = c.req.param("key");
     const removedMessage = removedContextSettingMessage(key);
@@ -92,7 +91,7 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
   });
 
   router.post("/:key", async (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
     const key = c.req.param("key");
     const removedMessage = removedContextSettingMessage(key);
@@ -107,14 +106,19 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
     }
     try {
       store.set(key, body.value);
-      return c.json({ ok: true, key, resolved: isDynamic ? store.resolveFeedHostSubscription(key) : store.resolveOne(key as never) });
+      const resolved = isDynamic
+        ? store.resolveFeedHostSubscription(key)
+        : isSettingsValidKey(key)
+          ? store.resolveOne(key)
+          : undefined;
+      return c.json({ ok: true, key, resolved });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }
   });
 
   router.delete("/:key", (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
     const key = c.req.param("key");
     const removedMessage = removedContextSettingMessage(key);
@@ -125,7 +129,12 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
     }
     try {
       store.reset(key);
-      return c.json({ ok: true, key, resolved: isDynamic ? store.resolveFeedHostSubscription(key) : store.resolveOne(key as never) });
+      const resolved = isDynamic
+        ? store.resolveFeedHostSubscription(key)
+        : isSettingsValidKey(key)
+          ? store.resolveOne(key)
+          : undefined;
+      return c.json({ ok: true, key, resolved });
     } catch (err) {
       return c.json({ error: (err as Error).message }, 400);
     }

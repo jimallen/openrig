@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
@@ -22,8 +22,8 @@ export function proofRoutes(): Hono {
     if (e instanceof JudgmentError) return c.json({ error: e.code, message: e.message }, e.status as 400);
     return c.json({ error: "proof_unavailable", message: e.message }, 503);
   });
-  const indexer = (c: { get: (key: never) => unknown }): SliceIndexer => {
-    const value = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+  const indexer = (c: Context): SliceIndexer => {
+    const value = c.get("sliceIndexer");
     if (!value?.isReady()) throw new JudgmentError("workspace_unavailable", "Configure the daemon workspace before reading or recording judgments", 503);
     return value;
   };
@@ -48,7 +48,7 @@ export function proofRoutes(): Hono {
     catch (e) { if (e instanceof ProjectReadError && (e.code === "project_not_found" || e.code === "invalid_project")) return null; throw catalogError(e); }
   };
   const workspaceRoot = (c: Parameters<typeof indexer>[0]) => {
-    const value = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+    const value = c.get("sliceIndexer");
     return value?.isReady() ? value.slicesRoot : null;
   };
   const target = (c: Parameters<typeof indexer>[0], rawScope: string | undefined, project: unknown, expectedRoot?: unknown) => {
@@ -114,7 +114,7 @@ export function proofRoutes(): Hono {
     let notification = "unchanged";
     if (!result.replayed) {
       try {
-        const bus = c.get("eventBus" as never) as EventBus | undefined;
+        const bus = c.get("eventBus") as EventBus | undefined;
         if (!bus) notification = "unavailable; direct reads are current, quiet refresh repairs views";
         else { bus.emit({ type: "proof.judged", scope: body.scope, revision: result.readiness.revision }); notification = "emitted"; }
       } catch { notification = "unavailable; quiet refresh repairs views"; }

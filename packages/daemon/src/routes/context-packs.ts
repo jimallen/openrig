@@ -22,7 +22,6 @@ import { assembleBundle, assemblePlainFiles } from "../domain/context-packs/bund
 import { ContextPackError, type ContextPackAtom, type ContextPackEntry } from "../domain/context-packs/context-pack-types.js";
 import { parseManifest } from "../domain/context-packs/manifest-parser.js";
 import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput } from "../domain/context-packs/profile-composer.js";
-import type { ProfileSourceShelf } from "../domain/context-packs/profile-source-ports.js";
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
@@ -63,14 +62,14 @@ export function contextPacksRoutes(): Hono {
 
   // GET /library
   router.get("/library", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     return c.json(lib.list());
   });
 
   // POST /library/sync
   router.post("/library/sync", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const result = lib.scan();
     return c.json({ ...result, entries: lib.list() });
@@ -78,7 +77,7 @@ export function contextPacksRoutes(): Hono {
 
   // POST /library/compose — Atom 3's delivery-free file -> durable-ref path.
   router.post("/library/compose", async (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const body: ComposeBody = await c.req.json<ComposeBody>().catch(() => ({}));
     if (
@@ -126,7 +125,7 @@ export function contextPacksRoutes(): Hono {
 
   // GET /library/by-ref?ref=<path-like-ref>
   router.get("/library/by-ref", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const ref = c.req.query("ref");
     if (!ref) return c.json({ error: "ref_required", message: "query must include ?ref=<path-like-ref>" }, 400);
@@ -145,7 +144,7 @@ export function contextPacksRoutes(): Hono {
 
   // DELETE /library/by-ref?ref=<path-like-ref>
   router.delete("/library/by-ref", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const ref = c.req.query("ref");
     if (!ref) return c.json({ error: "ref_required", message: "query must include ?ref=<path-like-ref>" }, 400);
@@ -191,7 +190,7 @@ export function contextPacksRoutes(): Hono {
 
   // GET /library/by-ref/preview?ref=<path-like-ref> — assembled bundle (read-only)
   router.get("/library/by-ref/preview", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const resolved = resolveByRef(lib, c.req.query("ref"));
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
@@ -216,7 +215,7 @@ export function contextPacksRoutes(): Hono {
   // GET /library/by-ref/pieces?ref=<path-like-ref> — ordered per-member
   // contents for `rig walk`; missing members are reported before delivery.
   router.get("/library/by-ref/pieces", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const resolved = resolveByRef(lib, c.req.query("ref"));
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
@@ -252,7 +251,7 @@ export function contextPacksRoutes(): Hono {
   // addressable unit is the FILE per the locked grammar; the assembled bundle
   // is never an address target (its '## File:' frames are themselves H2s).
   router.get("/library/resolve-address", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const address = c.req.query("address");
     if (!address) return c.json({ error: "missing_address", message: "address is required: <pack-ref>/<file>[#H2-slug[/H3-slug]]" }, 400);
@@ -330,7 +329,7 @@ export function contextPacksRoutes(): Hono {
   // rigs/<rig>/seats/<seat>), never a literal; every compose failure is a NAMED
   // 4xx — a profile is never quietly thinner than its graph says.
   router.get("/library/by-ref/profile", (c) => {
-    const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
+    const lib = c.get("contextPackLibrary");
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
     const resolved = resolveByRef(lib, c.req.query("ref"));
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
@@ -603,8 +602,8 @@ export function contextPacksRoutes(): Hono {
       }
     }
 
-    const profileShelf = c.get("profileSourceShelf" as never) as ProfileSourceShelf | undefined;
-    const librarySource = c.get("libraryProfileSource" as never) as ProfileSourceShelf | undefined;
+    const profileShelf = c.get("profileSourceShelf");
+    const librarySource = c.get("libraryProfileSource");
     if (!profileShelf || !librarySource) return c.json({ error: "profile_source_shelf_unavailable" }, 503);
 
     try {

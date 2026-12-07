@@ -1,6 +1,3 @@
-import type { ShadowCapture } from "../domain/shadow-capture.js";
-import type { ClassifierOccupants } from "../domain/classification-ports.js";
-import type { StreamStore } from "../domain/stream-store.js";
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
 import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
 import { selectedProject } from "../domain/workspace/project-read.js";
@@ -55,7 +52,8 @@ export function projectsRoutes(): Hono {
     const actor = acting ? requireActingIdentity(c, { verb: "classification", route: "projects.classify", bodyClaim }) : requireSenderIdentity(c, { verb: "classification", bodyClaim });
     if (!actor.ok) return actor;
     const expected = c.req.query("expectedOccupant");
-    if (expected !== undefined && classifierOccupant(c.get("classifierOccupants" as never) as ClassifierOccupants, actor.session)?.generation !== expected) {
+    const occupants = c.get("classifierOccupants");
+    if (expected !== undefined && (!occupants || classifierOccupant(occupants, actor.session)?.generation !== expected)) {
       return { ok: false as const, response: c.json({ error: "occupant_changed", message: "Classifier occupant is unavailable or changed; do not reuse its lease." }, 409) };
     }
     return actor;
@@ -104,32 +102,34 @@ export function projectsRoutes(): Hono {
   app.get("/worker-sources", c => {
     const actor = sender(c, undefined);
     if (!actor.ok) return actor.response;
-    const occupants = c.get("classifierOccupants" as never) as ClassifierOccupants;
-    const occupant = classifierOccupant(occupants, actor.session);
-    if (!occupant) return c.json({ error: "occupant_unavailable", message: "A real running classifier occupant is required." }, 409);
+    const occupants = c.get("classifierOccupants");
+    const occupant = occupants ? classifierOccupant(occupants, actor.session) : null;
+    if (!occupants || !occupant) return c.json({ error: "occupant_unavailable", message: "A real running classifier occupant is required." }, 409);
     try {
       const project = selectedProject(c);
       if (!project) return c.json({ error: "project_required" }, 400);
-      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, c.get("streamStore" as never) as StreamStore, readBoundedSourceFile));
+      const streamStore = c.get("streamStore");
+      if (!streamStore) return c.json({ error: "candidate_sources_unavailable", message: "stream store unavailable" }, 409);
+      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, streamStore, readBoundedSourceFile));
     } catch (error) { return c.json({ error: "candidate_sources_unavailable", message: error instanceof Error ? error.message : "source unavailable" }, 409); }
   });
 
   app.get("/shadow", c => {
-    const capture = c.get("shadowCapture" as never) as ShadowCapture | undefined;
-    return c.json(capture?.status() ?? {enabled: false, error: c.get("shadowCaptureError" as never) ?? null});
+    const capture = c.get("shadowCapture");
+    return c.json(capture?.status() ?? {enabled: false, error: c.get("shadowCaptureError") ?? null});
   });
   app.post("/shadow/drain", async c => {
-    const body = await c.req.json<{ actor?: unknown }>().catch(() => ({} as never));
+    const body = await c.req.json<{ actor?: unknown }>().catch((): { actor?: unknown } => ({}));
     const actor = sender(c, body.actor, "actor", false); if (!actor.ok) return actor.response;
-    const capture = c.get("shadowCapture" as never) as ShadowCapture | undefined;
-    if (!capture) return c.json({enabled: false, error: c.get("shadowCaptureError" as never) ?? null}, 409);
+    const capture = c.get("shadowCapture");
+    if (!capture) return c.json({enabled: false, error: c.get("shadowCaptureError") ?? null}, 409);
     return c.json(await capture.drain());
   });
   app.post("/shadow/stop", async c => {
-    const body = await c.req.json<{ actor?: unknown }>().catch(() => ({} as never));
+    const body = await c.req.json<{ actor?: unknown }>().catch((): { actor?: unknown } => ({}));
     const actor = sender(c, body.actor, "actor", false); if (!actor.ok) return actor.response;
-    const capture = c.get("shadowCapture" as never) as ShadowCapture | undefined;
-    return c.json(capture ? await capture.stop() : {enabled: false, error: c.get("shadowCaptureError" as never) ?? null});
+    const capture = c.get("shadowCapture");
+    return c.json(capture ? await capture.stop() : {enabled: false, error: c.get("shadowCaptureError") ?? null});
   });
 
   // POST /lease/acquire — acquire active classifier lease for caller.
@@ -141,7 +141,7 @@ export function projectsRoutes(): Hono {
   // evaluateDeadness call). Default OFF — operators / classifiers
   // explicitly request the proactive cleanup.
   app.post("/lease/acquire", async (c) => {
-    const body = await c.req.json<{ classifierSession?: string; evaluateDeadnessFirst?: boolean }>().catch(() => ({} as never));
+    const body = await c.req.json<{ classifierSession?: string; evaluateDeadnessFirst?: boolean }>().catch((): { classifierSession?: string; evaluateDeadnessFirst?: boolean } => ({}));
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
     try {
@@ -157,7 +157,7 @@ export function projectsRoutes(): Hono {
 
   // POST /lease/heartbeat — update last_heartbeat + extend expires_at.
   app.post("/lease/heartbeat", async (c) => {
-    const body = await c.req.json<{ leaseId?: string; classifierSession?: string }>().catch(() => ({} as never));
+    const body = await c.req.json<{ leaseId?: string; classifierSession?: string }>().catch((): { leaseId?: string; classifierSession?: string } => ({}));
     if (typeof body.leaseId !== "string" || !body.leaseId.trim()) return c.json({ error: "invalid_field", field: "leaseId" }, 400);
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
@@ -175,7 +175,7 @@ export function projectsRoutes(): Hono {
       byClassifierSession?: string;
       ifDead?: boolean;
       reason?: string;
-    }>().catch(() => ({} as never));
+    }>().catch((): { byClassifierSession?: string; ifDead?: boolean; reason?: string } => ({}));
     const actor = sender(c, body.byClassifierSession, "byClassifierSession");
     if (!actor.ok) return actor.response;
     try {
@@ -191,7 +191,7 @@ export function projectsRoutes(): Hono {
 
   // POST /project — project a stream item (idempotent on stream_item_id).
   app.post("/project", async (c) => {
-    const body = await c.req.json<{
+    type ProjectBody = {
       streamItemId?: string;
       classifierSession?: string;
       leaseId?: string;
@@ -210,7 +210,8 @@ export function projectsRoutes(): Hono {
       classifierVersion?: string;
       taxonomyVersion?: string;
       candidateSetVersion?: string;
-    }>().catch(() => ({} as never));
+    };
+    const body = await c.req.json<ProjectBody>().catch((): ProjectBody => ({}));
     if (!body.streamItemId) return c.json({ error: "streamItemId is required" }, 400);
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
@@ -249,7 +250,7 @@ export function projectsRoutes(): Hono {
 
   app.post("/attempts/begin", async (c) => {
     // Resolve the acting seat before looking up the ledger.
-    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as never));
+    const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
     const ledger = getAttempts(c);
@@ -273,7 +274,7 @@ export function projectsRoutes(): Hono {
       const ledger = getAttempts(c);
       if (!ledger) return attemptsUnavailable(c);
       // The ledger shape-checks the remaining fields (invalid_field).
-      const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as never));
+      const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
       const actor = sender(c, body.classifierSession);
       if (!actor.ok) return actor.response;
       if (body.reason === undefined) return c.json({ error: "reason is required" }, 400);

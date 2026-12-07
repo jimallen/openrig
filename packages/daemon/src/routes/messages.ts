@@ -1,10 +1,9 @@
 import { Hono, type Context } from "hono";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX, type OutboxCustody } from "../domain/outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/outbox-handler.js";
 import { crossHostMessageId, farSeatName, parseFarSeat, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
-import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
@@ -19,7 +18,9 @@ const ORIGIN_SENDER = /^[^@\s]+@[^@\s]+@([^@\s]+)$/;
 const REMOTE_REFUSED_PREFIXES = DAEMON_OUTBOX_ID_PREFIXES.filter((prefix) => prefix !== SEAT_MESSAGE_ID_PREFIX);
 
 function transportOf(c: Context): SessionTransport {
-  return c.get("sessionTransport" as never) as SessionTransport;
+  const transport = c.get("sessionTransport");
+  if (!transport) throw new Error("sessionTransport is not wired into this app");
+  return transport;
 }
 
 interface AcceptBody {
@@ -100,7 +101,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     if (bound && (typeof body.targetNodeId !== "string" || !body.targetNodeId)) return c.json({ error: "targetNodeId is required", code: "invalid_accept" }, 400);
     const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string }; urgency?: "urgent" | "routine" };
     const id = crossHostMessageId(accept.origin.host, accept.id);
-    const existing = (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id);
+    const existing = c.get("outboxHandler")?.getById(id);
     if (existing) {
       const sameNode = !bound || (existing.targetNode.kind === "node" && existing.targetNode.nodeId === body.targetNodeId);
       if (existing.senderSession !== accept.origin.sender || existing.destinationSession !== accept.seat
@@ -129,7 +130,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
       ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
     });
     if (result.reason === HANDED_TO_PUMP || result.reason === "message_already_ended") {
-      const stored = (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id);
+      const stored = c.get("outboxHandler")?.getById(id);
       return c.json({ ok: true, id, ...(stored ? { urgency: stored.urgency } : {}) });
     }
     if (result.reason === "delivery_identity_conflict") return c.json({ error: result.error, code: result.reason }, 409);
@@ -140,7 +141,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
 
   /** The sender's daemon asks for the row whose id it derived. State only: the text stays on the row. */
   router.get("/:id", (c) => {
-    const seatMessages = c.get("seatMessages" as never) as SeatMessages | undefined;
+    const seatMessages = c.get("seatMessages");
     if (!seatMessages) return c.json({ error: "Outbox unavailable" }, 503);
     const id = c.req.param("id");
     const state = isCrossHostMessageId(id) ? seatMessages.outcomeOf(messageId(id)) : "unknown";
@@ -166,13 +167,13 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");
     if (!isPumpableText(text) || Buffer.byteLength(text) > MESSAGE_MAX_BYTES) return legacy("this text cannot be carried by the pump");
     const sender = transportSenderSession(c);
-    const old = typeof body.deliveryId === "string" ? (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(body.deliveryId) : undefined;
+    const old = typeof body.deliveryId === "string" ? c.get("outboxHandler")?.getById(body.deliveryId) : undefined;
     if (old) {
       const address = parseFarSeat(old.destinationSession);
       if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || old.senderSession !== (sender ?? "unknown")) {
         return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
       }
-      const state = (c.get("seatMessages" as never) as SeatMessages).outcomeOf(messageId(old.outboxId));
+      const state = c.get("seatMessages")?.outcomeOf(messageId(old.outboxId)) ?? "unknown";
       if (state === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
       if (state === "unknown") return c.json({ ok: false, reason: "message_already_ended", messageId: old.outboxId, host }, 409);
       return c.json({ outcome: state === "received" ? "received" : "accepted", messageId: old.outboxId, host,
@@ -207,7 +208,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     if (outcome === "undeliverable") return c.json({ ok: false, reason: "message_already_ended", messageId: id, host }, 409);
     const urgency = body.urgent === true && far.takeUrgencyAcknowledgement(host, id) ? { urgency: "urgent" as const } : {};
     if (outcome === "received") return c.json({ outcome: "received", messageId: id, host, ...urgency, ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
-    return c.json({ outcome: (c.get("seatMessages" as never) as SeatMessages).headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,
+    return c.json({ outcome: c.get("seatMessages")?.headOf(seat)?.pauseReason === "far_held" ? "held" : "accepted", messageId: id, host,
       ...urgency,
       ...(answer.kind === "legacy" ? { binding: "far_unbound" } : {}) });
   });
@@ -220,5 +221,5 @@ function arrivedText(c: Context, id: string, accept: { body: string; class: "con
   if (!hosts || accept.class !== "content") return accept.body;
   const origin = originOf(accept.origin.host, accept.origin.sender, accept.body);
   if (!origin) return accept.body;
-  return arrivalBody((c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id)?.body, accept.body, origin, hosts);
+  return arrivalBody(c.get("outboxHandler")?.getById(id)?.body, accept.body, origin, hosts);
 }

@@ -7,7 +7,7 @@ export const askRoutes = new Hono();
 // workspaces-o9o.78: the answer carries transcript excerpts (a seat's screen history), so it takes the terminal guard.
 
 askRoutes.post("/", async (c) => {
-  const askService = c.get("askService" as never) as AskService;
+  const askService = c.get("askService") as AskService;
 
   const body = await c.req.json<{ rig?: string; question?: string; nodeId?: NodeId; sessionName?: SessionName; seat?: string; session?: string }>();
 

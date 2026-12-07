@@ -31,7 +31,6 @@ import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
-  SliceIndexer,
   SliceListEntry,
   WorkflowSpecRef,
 } from "../domain/slices/slice-indexer.js";
@@ -48,7 +47,7 @@ export function missionsRoutes(): Hono {
   const app = new Hono();
 
   app.get("/:missionId", (c) => {
-    const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+    const indexer = c.get("sliceIndexer");
     if (!indexer) {
       return c.json(
         {
@@ -77,7 +76,7 @@ export function missionsRoutes(): Hono {
     const workflowSpec = readMissionWorkflowSpec(missionPath);
     const topology = computeMissionTopology(
       workflowSpec,
-      c.get("workflowSpecCache" as never) as WorkflowSpecCache | undefined,
+      c.get("workflowSpecCache"),
     );
     const readiness = readMissionReadiness(missionPath, nodeProofFs);
     const status = readiness.historicalStatus ?? readMissionStatus(missionPath);
@@ -98,7 +97,7 @@ export function missionsRoutes(): Hono {
   // the band. The daemon is the audit-trail surface; the UI maintains
   // an optimistic local mirror via localStorage so the hide is instant.
   app.post("/:missionId/complete", (c) => {
-    const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+    const indexer = c.get("sliceIndexer");
     if (!indexer) {
       return c.json({ error: "slices_indexer_unavailable" }, 503);
     }

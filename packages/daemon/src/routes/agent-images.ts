@@ -18,16 +18,15 @@
 
 import { Hono } from "hono";
 import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-images/agent-image-library-service.js";
-import type { SnapshotCapturer } from "../domain/agent-images/snapshot-capturer.js";
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
 import { convergeOp } from "../domain/topology-converge.js";
-import { admitSeat, noAdmissionWired, type SeatAdmission, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
+import { admitSeat, noAdmissionWired, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import { deriveCanonicalSessionName } from "../domain/session-name.js";
 import { taskRef } from "../domain/seat-tasks/seat-tasks.js";
-import type { AddMemberOutcome, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
+import type { AddMemberOutcome } from "../domain/rigspec-instantiator.js";
 import { AgentImageError, type AgentImageEntry } from "../domain/agent-images/agent-image-types.js";
 import type { RigId } from "../domain/rig-id.js";
 
@@ -167,20 +166,20 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   const router = new Hono();
 
   router.get("/library", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     return c.json(lib.list().map(redactResumeToken));
   });
 
   router.post("/library/sync", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const result = lib.scan();
     return c.json({ ...result, entries: lib.list().map(redactResumeToken) });
   });
 
   router.post("/snapshot", async (c) => {
-    const capturer = c.get("snapshotCapturer" as never) as SnapshotCapturer | undefined;
+    const capturer = c.get("snapshotCapturer");
     if (!capturer) return c.json({ error: "snapshot_capturer_unavailable" }, 503);
     const body = (await c.req.json<SnapshotBody>().catch(() => ({}))) as SnapshotBody;
     if (!body.sourceSession || !body.name) {
@@ -233,7 +232,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   //                        → add_member(mode: agent_image) → launch.
   router.post("/fork", async (c) => {
     const sources = deps.forkSources;
-    const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
+    const podInstantiator = c.get("podInstantiator");
     if (!sources || !podInstantiator) return c.json({ error: "fork_composer_unavailable" }, 503);
 
     const body = (await c.req.json<ForkBody>().catch(() => ({}))) as ForkBody;
@@ -290,7 +289,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     // The add_member converge every fork ends in. The outcome never carries the native id (add_member persists no session_source;
     // RigRepository.addNode stores no agent-image reference).
     const addForkedSeat = async (sessionSource: Record<string, unknown>): Promise<ForkResult> => {
-      const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+      const seatAdmission = c.get("seatAdmission");
       const converged = await convergeOp(
         { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
         rigId,
@@ -340,14 +339,14 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
       return c.json({ ok: false, code: "member_conflict", message: `Member "${logicalId}" already exists in rig "${target.name}". Pick a different member id, or remove the existing seat first. Nothing was created.` }, 409);
     }
     const seat = { rigName: target.name, logicalId, sessionName: deriveCanonicalSessionName(pod, member, target.name) };
-    const admission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+    const admission = c.get("seatAdmission");
     const verdict: SeatAdmissionVerdict = admission ? await admitSeat(seat, body.task, admission) : noAdmissionWired(seat);
     if (!verdict.admitted) {
       const status = verdict.code === "task_not_open" ? 409 : verdict.code === "task_unknown" ? 503 : 400;
       return c.json({ ok: false, code: verdict.code, message: verdict.message }, status);
     }
-    const capturer = c.get("snapshotCapturer" as never) as SnapshotCapturer | undefined;
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const capturer = c.get("snapshotCapturer");
+    const lib = c.get("agentImageLibrary");
     if (!capturer || !lib) return c.json({ error: "snapshot_capturer_unavailable" }, 503);
     const imageName = (body.imageName && body.imageName.trim()) || `fork-${member}`;
     const version = (body.imageVersion && body.imageVersion.trim()) || "1";
@@ -407,7 +406,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.post("/prune", async (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const body = (await c.req.json<PruneBody>().catch(() => ({}))) as PruneBody;
     const dryRun = body.dryRun !== false;
@@ -460,7 +459,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.get("/library/:id", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     if (id === "sync" || id === "snapshot" || id === "prune") return c.notFound();
@@ -476,7 +475,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.get("/library/:id/preview", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     let entry: AgentImageEntry | null;
@@ -505,7 +504,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.post("/library/:id/pin", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     try {
@@ -523,7 +522,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.post("/library/:id/unpin", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     try {
@@ -541,7 +540,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
   });
 
   router.delete("/library/:id", (c) => {
-    const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
+    const lib = c.get("agentImageLibrary");
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
     const force = ((c.req.query("force")) ?? "") === "true";

@@ -4,7 +4,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import { getSelfHostId, resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
-import { contextRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
+import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 
 /** OPR.0.4.4.15 FR-4 — the remote-action deadline class (a transactional
  *  write, not a bootstrap; named at this call-site per the arch
@@ -172,21 +172,22 @@ export function missionControlRoutes(): Hono {
   // ORIGIN host's daemon server-side (the item's verbs execute where the
   // qitem lives). hostId absent or 'local' = today's path byte-for-byte.
   app.post("/action", async (c) => {
+    type ActionBody = {
+      verb?: MissionControlVerb;
+      qitemId?: QitemId;
+      actorSession?: string;
+      destinationSession?: string;
+      body?: string;
+      annotation?: string;
+      reason?: string;
+      decision?: string;
+      notify?: boolean;
+      auditNotes?: Record<string, unknown>;
+      hostId?: string;
+    };
     const body = await c.req
-      .json<{
-        verb?: MissionControlVerb;
-        qitemId?: QitemId;
-        actorSession?: string;
-        destinationSession?: string;
-        body?: string;
-        annotation?: string;
-        reason?: string;
-        decision?: string;
-        notify?: boolean;
-        auditNotes?: Record<string, unknown>;
-        hostId?: string;
-      }>()
-      .catch(() => ({} as never));
+      .json<ActionBody>()
+      .catch((): ActionBody => ({}));
     if (!body.verb) return c.json({ error: "verb is required" }, 400);
     if (!MISSION_CONTROL_VERBS.includes(body.verb)) {
       return c.json(
@@ -221,7 +222,7 @@ export function missionControlRoutes(): Hono {
       // own route). NOTHING is written to the LOCAL mission_control_actions
       // here — the origin host's audit row + this structured passthrough
       // are THE record (R15-3; local outbound audit log DROPPED by arch).
-      const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
+      const registryLoader = c.get("hostRegistryLoader") ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
       const hostId = body.hostId;
       const fail = (detail: string, failureClass: string, remoteStatus?: number) =>
         c.json({ error: "remote_action_failed", hostId, failureClass, ...(remoteStatus !== undefined ? { remoteStatus } : {}), detail }, 502);
@@ -246,7 +247,7 @@ export function missionControlRoutes(): Hono {
       const forwardBody: Record<string, unknown> = { ...(body as Record<string, unknown>) };
       delete forwardBody["hostId"];
       delete forwardBody["actorSession"];
-      const res = await contextRemoteDaemonClient({ get: (key) => c.get(key as never) }).requestJson(resolved.host, "/api/mission-control/action", {
+      const res = await nodeRemoteDaemonClient(c.get("remoteFetchImpl"), c.get("remoteFetchProtection")).requestJson(resolved.host, "/api/mission-control/action", {
         method: "POST",
         body: forwardBody,
         timeoutMs: REMOTE_ACTION_TIMEOUT_MS,

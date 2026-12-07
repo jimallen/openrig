@@ -2,8 +2,8 @@
 // context, as it does nativePermissions; an app built without it has no store to read.
 import type { AppliedLaunchObservationReads } from "../domain/applied-launch-observation-reads.js";
 
-export function launchObservationsOf(c: { get: (key: never) => unknown }): AppliedLaunchObservationReads {
-  const store = c.get("launchObservations" as never) as AppliedLaunchObservationReads | undefined;
+export function launchObservationsOf(c: { get: (key: "launchObservations") => unknown }): AppliedLaunchObservationReads {
+  const store = c.get("launchObservations") as AppliedLaunchObservationReads | undefined;
   if (!store) throw new Error("launchObservations is not wired into this app");
   return store;
 }

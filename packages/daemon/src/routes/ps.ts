@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import type { PsProjectionService } from "../domain/ps-projection.js";
 import { projectionLane } from "../domain/projection-lane.js";
 
 import { availableParallelism, loadavg, platform } from "node:os";
@@ -9,7 +8,7 @@ export const psRoutes = new Hono();
 
 // Separate opt-in payload: the ordinary /api/ps bare-array contract is unchanged.
 psRoutes.get("/resources", (c) => {
-  const psService = c.get("psProjectionService" as never) as PsProjectionService;
+  const psService = c.get("psProjectionService");
   return projectionLane.run(() => {
     const cpuCount = availableParallelism();
     const load = platform() === "win32" ? null : loadavg();
@@ -25,7 +24,7 @@ psRoutes.get("/resources", (c) => {
 });
 
 psRoutes.get("/", (c) => {
-  const psService = c.get("psProjectionService" as never) as PsProjectionService;
+  const psService = c.get("psProjectionService");
   // OPR.0.3.3.19 - default excludes archived; ?includeArchived=true / ?archived=only opt in.
   const includeArchived = c.req.query("includeArchived") === "true";
   const archivedOnly = c.req.query("archived") === "only";

@@ -15,11 +15,9 @@ import { nodeStateFs } from "../adapters/node-slack-state-files.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { slackHttpTransport } from "../adapters/slack-http-transport.js";
 import { connectionsProjection } from "../domain/gateway/connections-projection.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import path from "node:path";
-import type { QueueRepository } from "../domain/queue-repository.js";
 import { loadConfig, saveConfig, nodeSlackConfigFiles } from "../adapters/node-slack-config-files.js";
 import { SeenStore } from "../domain/gateway/slack/state-store.js";
 import { makeQueuePorts, seedBacklogAsHistory } from "../domain/gateway/slack/queue-access.js";
@@ -31,12 +29,6 @@ import { resolveHumanDeliveryReadiness, type HumanDeliveryReadiness } from "../d
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { runChannelOperation } from "../domain/gateway/channel-operations.js";
 import { buildSlackAppManifest } from "../domain/gateway/slack/manifest.js";
-
-interface SubsystemHandle {
-  restart: () => void;
-  status: () => Record<string, unknown>;
-  connectorStatus?: () => Record<string, unknown>;
-}
 
 export function gatewayRoutes(opts: {
   home?: string;
@@ -51,16 +43,16 @@ export function gatewayRoutes(opts: {
   let adminTail: Promise<unknown> = Promise.resolve();
 
   app.get("/connections", (c) => {
-    const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
+    const subsystem = c.get("gatewaySubsystem");
     let status: Record<string, unknown> | null = null;
-    try { status = subsystem?.status() ?? null; } catch { /* unavailable is preserved */ }
+    try { const raw = subsystem?.status(); status = raw ? { ...raw } : null; } catch { /* unavailable is preserved */ }
     return c.json(connectionsProjection(audit, humans, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, opts.home ?? OPENRIG_HOME, status,
-      c.get("settingsStore" as never) as SettingsStore | undefined));
+      c.get("settingsStore")));
   });
 
   // OPR.0.6.0.5 — read-only: the same manifest `rig slack manifest` prints. No config, no secrets.
   app.get("/slack/status", (c) => {
-    const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
+    const subsystem = c.get("gatewaySubsystem");
     const snapshot = subsystem?.connectorStatus?.();
     return c.json({ observedAt: new Date().toISOString(), ...(snapshot ?? { state: "unavailable", connector: null }) });
   });
@@ -69,7 +61,7 @@ export function gatewayRoutes(opts: {
 
   app.get("/human/:entityId/readiness", async (c) => {
     const entityId = c.req.param("entityId");
-    const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
+    const subsystem = c.get("gatewaySubsystem");
     const rawGatewayState = subsystem?.status().state;
     const gatewayState = typeof rawGatewayState === "string" ? rawGatewayState : "unavailable";
     if (opts.readiness) {
@@ -95,8 +87,8 @@ export function gatewayRoutes(opts: {
     if (!actor.ok) return actor.response;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
     if (operation === "disable" && !reason) return c.json({ error: "reason_required", message: "Disabling human delivery requires --reason describing the shutdown." }, 400);
-    const queueRepo = c.get("queueRepo" as never) as QueueRepository | undefined;
-    const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
+    const queueRepo = c.get("queueRepo");
+    const subsystem = c.get("gatewaySubsystem");
     if (!subsystem || (operation === "enable" && !queueRepo)) return c.json({ error: "gateway_admin_unavailable" }, 503);
     const home = opts.home ?? OPENRIG_HOME;
     const pending = adminTail.then(async () => {

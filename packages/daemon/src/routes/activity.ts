@@ -1,10 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { RunnerIdentityRefusal } from "../domain/session-registry.js";
-import type { SessionRecords } from "../domain/session-records.js";
 import { attributeResumeIdentity, recordHookResumeIdentity } from "../domain/resume-identity.js";
-import type { LaunchGenerations } from "../domain/launch-ledger.js";
-import type { EventBus } from "../domain/event-bus.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
@@ -12,10 +9,9 @@ import * as parkedQuery from "../domain/parked-query.js";
 import { runtimeRungInventory } from "../domain/activity-taxonomy.js";
 import { isRetiredRuntime } from "../domain/runtime.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import { piLedgerChargeOf, piLedgerFactOf, validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/pi-usage-ledger.js";
-import type { SeatLookup } from "../domain/seat-lookup.js";
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
 import type { QitemId } from "../domain/qitem-id.js";
@@ -118,8 +114,8 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
  *  managed Pi seat it names. Returns the response to send on any failure. */
 async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) => boolean):
   Promise<{ error: Response } | { body: Record<string, unknown>; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
-  const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const piUsage = c.get("piUsage" as never) as (() => PiUsage) | undefined;
+  const store = c.get("agentActivityStore");
+  const piUsage = c.get("piUsage") as (() => PiUsage) | undefined;
   if (!store || !piUsage || !needs(piUsage())) {
     return { error: c.json({ ok: false, code: "pi_usage_unconfigured", error: `${what} aren't accepted by this daemon.` }, 503) };
   }
@@ -185,8 +181,8 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
 // match the store's current session for that name; nothing here writes to a seat.
 type NativeAuth = { ok: true; store: AgentActivityStore; inbox: import("../domain/claude-native-inbox.js").ClaudeNativeInbox; body: Record<string, unknown> } | { ok: false; response: Response };
 async function nativeRequest(c: import("hono").Context): Promise<NativeAuth> {
-  const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
-  const inbox = c.get("claudeNativeInbox" as never) as import("../domain/claude-native-inbox.js").ClaudeNativeInbox | undefined;
+  const store = c.get("agentActivityStore");
+  const inbox = c.get("claudeNativeInbox");
   if (!store || !inbox) {
     return { ok: false, response: c.json({ ok: false, code: "native_inbox_unconfigured", error: "Native inbox ingestion is not configured for this daemon." }, 503) };
   }
@@ -229,7 +225,7 @@ activityRoutes.post("/native-ack", async (c) => {
 // OF-278: the long-poll behind a Claude seat's PermissionRequest hook for an AskUserQuestion dialog. The hook asks again after each
 // `wait` (and after any failure), under the one request id it minted, so a daemon restart in the wait costs nothing and answers nothing twice.
 activityRoutes.post("/question-wait", async (c) => {
-  const service = c.get("seatQuestions" as never) as import("../domain/seat-question-policy.js").SeatQuestionService | undefined;
+  const service = c.get("seatQuestions");
   if (!service) return c.json({ ok: false, code: "question_policy_unconfigured", error: "Question handling is not configured for this daemon." }, 503);
   const read = await readCappedJson(c, "question wait", QUESTION_WAIT_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return read.error;
@@ -248,7 +244,7 @@ activityRoutes.post("/question-wait", async (c) => {
 });
 
 activityRoutes.post("/hooks", async (c) => {
-  const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
+  const store = c.get("agentActivityStore");
 
   if (!store) {
     return c.json({
@@ -272,8 +268,8 @@ activityRoutes.post("/hooks", async (c) => {
       return c.json({ ok: false, code: "missing_session_identity", error: "session_identity requires sessionId and sessionName" }, 400);
     }
 
-    const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
-    const eventBus = c.get("eventBus" as never) as EventBus | undefined;
+    const records = c.get("sessionRecords");
+    const eventBus = c.get("eventBus");
     if (!records || !eventBus) {
       return c.json({ ok: false, code: "identity_hook_unconfigured", error: "Session registry not available" }, 503);
     }
@@ -306,7 +302,7 @@ activityRoutes.post("/hooks", async (c) => {
       // workspaces-kpp: the registry decides, under the runner policy (generation gate, then sl1's fork-only rule, then the write).
       const validation = validateResumeToken("pi", stringOrNull(body.sessionFile));
       const token = validation.ok ? validation.token : null;
-      const decision = attributeResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
+      const decision = attributeResumeIdentity(c.get("sessionRecords"), c.get("launchGenerations").ledger, {
         sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "pi", type: "pi_session_file", token,
         generation: stringOrNull(body.generation),
       });
@@ -352,19 +348,19 @@ activityRoutes.post("/hooks", async (c) => {
     const armed = runtime === "claude-code" && currentGeneration && source === "resume" && resumeLaunch
       && body.resumeLaunchFirst === true ? records.armedResumeLaunch(resolved.sessionId) : null;
     const hookPid = typeof body.hookPid === "number" && Number.isInteger(body.hookPid) && body.hookPid > 0 ? body.hookPid : null;
-    const tmux = c.get("tmuxAdapter" as never) as { getPanePid(target: string): Promise<number | null> } | undefined;
+    const tmux = c.get("tmuxAdapter") as { getPanePid(target: string): Promise<number | null> } | undefined;
     if (armed && armed === resumeLaunch?.trim() && hookPid && tmux) {
       const binding = records.bindingOf(resolved.nodeId);
       const target = binding?.tmuxPane ?? binding?.tmuxSession;
       if (target) {
-        const table = watchProcessTable(c.get("listProcesses" as never) as NativeProcessLister | undefined);
+        const table = watchProcessTable(c.get("listProcesses"));
         launchedProcess = await claudeHookFromLaunchedProcess({ target, tmux, launchToken: armed, hookPid, listProcesses: table.list });
         launchedProcessUnknown = launchedProcess === null && table.unavailable();
       }
     }
     // workspaces-sl1: the registry decides the write (resume-identity attribution): a superseded generation and a fork claiming an id
     // another row holds are refused there, for every runtime.
-    const persistHook = (type: string, token: string): boolean => recordHookResumeIdentity(c.get("sessionRecords" as never) as SessionRecords, (c.get("launchGenerations" as never) as LaunchGenerations).ledger, {
+    const persistHook = (type: string, token: string): boolean => recordHookResumeIdentity(c.get("sessionRecords"), c.get("launchGenerations").ledger, {
       sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime, type, token, generation,
       ...(runtime === "claude-code" ? { claude: { source, currentGeneration, resumeLaunch, launchedProcess, launchedProcessUnknown } } : {}),
     });
@@ -390,7 +386,7 @@ activityRoutes.post("/hooks", async (c) => {
   // `ready`). A bare ACK / wrong / replayed / identity-mismatched proof is an
   // append-only rejection.
   if (body.eventFamily === "startup_proof") {
-    const eventBus = c.get("eventBus" as never) as EventBus | undefined;
+    const eventBus = c.get("eventBus");
     if (!eventBus) {
       return c.json({ ok: false, code: "startup_proof_unconfigured", error: "Event bus not available" }, 503);
     }
@@ -437,9 +433,9 @@ activityRoutes.post("/hooks", async (c) => {
 
   // OF-162: a prompt submitted by the CURRENT occupant may prove a resume id kept `unproven`. The rule is the session
   // lifecycle's (domain/resume-proof.ts, workspaces-egy6.12); the route passes the recorded event.
-  const seatLookup = c.get("seatLookup" as never) as SeatLookup;
+  const seatLookup = c.get("seatLookup");
   const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
-  const records = c.get("sessionRecords" as never) as SessionRecords | undefined;
+  const records = c.get("sessionRecords");
   if (records) {
     confirmResumeProvenByPrompt({ seatLookup, sessionRecords: records }, {
       nodeId: proofEvent?.nodeId,
@@ -453,9 +449,7 @@ activityRoutes.post("/hooks", async (c) => {
   // normalized) event becomes ladder evidence on the lifecycle-hooks rung. The store
   // remains the raw-event recorder (startup-proof, delivery verification); arbitration
   // happens only in SeatActivityService.
-  const oracle = c.get("seatActivityService" as never) as
-    | import("../domain/seat-activity-service.js").SeatActivityService
-    | undefined;
+  const oracle = c.get("seatActivityService");
   const emitted = result.event as { nodeId?: NodeId; sessionName?: SessionName; runtime?: string } | undefined;
   // Recording a historical hook is valid, but its raw activity cannot staff the
   // current oracle. The store may resolve nodeId to a newer session even when
@@ -506,16 +500,14 @@ activityRoutes.post("/hooks", async (c) => {
 // face, derived at read time, never stored. Read-only: this route performs NO queue
 // writes and the oracle keeps its non-inference contract.
 activityRoutes.get("/parked", (c) => {
-  const oracle = c.get("seatActivityService" as never) as
-    | import("../domain/seat-activity-service.js").SeatActivityService
-    | undefined;
-  const queueRepo = c.get("queueRepo" as never) as
+  const oracle = c.get("seatActivityService");
+  const queueRepo = c.get("queueRepo") as
     | {
         list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{ qitemId: QitemId; state: string; summary?: string | null }>;
         getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
-  const seatLookup = c.get("seatLookup" as never) as SeatLookup | undefined;
+  const seatLookup = c.get("seatLookup");
   if (!oracle || !queueRepo || !seatLookup) {
     return c.json({
       ok: false,

@@ -3,22 +3,15 @@ import { compareStoredInstants } from "../domain/time-values.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AttentionRead, AttentionItem } from "../attention-surface.js";
-import type { QueueRepository } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
-import type { HealthProjectionService, HealthSourceCoverage } from "../domain/health/health-detectors.js";
-import type { OperatingPostureService } from "../domain/rig-mode/operating-posture.js";
+import type { HealthSourceCoverage } from "../domain/health/health-detectors.js";
 import { listProjects, insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
-import type { WorkflowInstances } from "../domain/workflow-instances.js";
-import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import type { AttentionBoard } from "../domain/attention-board.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
-import type { SeatActivityService } from "../domain/seat-activity-service.js";
-import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import { plainWords } from "../domain/plain-words.js";
 import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health/health-scope-words.js";
 import { qitemId as mintQitemId } from "../domain/qitem-id.js";
@@ -39,9 +32,9 @@ export function attentionRoutes(): Hono {
       projects = listProjects(c).projects;
       result.sources.push({ source: "project catalog", state: "available", detail: "Exact catalog identities; unscoped requests remain instance facts." });
     } catch (e) { unavailable("project catalog", e); }
-    const queue = c.get("queueRepo" as never) as QueueRepository | undefined;
-    const board = c.get("attentionBoard" as never) as AttentionBoard;
-    const posture = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
+    const queue = c.get("queueRepo");
+    const board = c.get("attentionBoard");
+    const posture = c.get("operatingPosture");
     try {
       if (!queue) throw new Error("Queue repository unavailable");
       const rows = queue.listAttention({ limit: 1001 });
@@ -74,8 +67,8 @@ export function attentionRoutes(): Hono {
     // workspaces-neg: a seat stopped on a permission prompt or a question needs the human too. One action per seat, decided by the
     // rule the rig attention count uses, so the Feed, the seat detail and the rig table agree about the same seat.
     try {
-      const oracle = c.get("seatActivityService" as never) as SeatActivityService | undefined;
-      const hooks = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
+      const oracle = c.get("seatActivityService");
+      const hooks = c.get("agentActivityStore");
       if (!queue) throw new Error("Seat inventory unavailable");
       if (!oracle && !hooks) throw new Error("Seat activity sources unavailable");
       const rigIds = new Set(board.activeRigIds());
@@ -145,7 +138,7 @@ export function attentionRoutes(): Hono {
     try {
       if (!queue) throw new Error("Workflow repository unavailable");
       const ids = board.recentBoundWorkflowIds();
-      const workflowInstances = c.get("workflowInstances" as never) as WorkflowInstances | undefined, workflowStepTrails = c.get("workflowStepTrails" as never) as WorkflowStepTrails | undefined;
+      const workflowInstances = c.get("workflowInstances"), workflowStepTrails = c.get("workflowStepTrails");
       if (!workflowInstances || !workflowStepTrails) throw new Error("Workflow stores unavailable");
       const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
@@ -164,7 +157,7 @@ export function attentionRoutes(): Hono {
       }
     } catch (e) { unavailable("mission outcomes", e); }
     try {
-      const service = c.get("healthProjection" as never) as HealthProjectionService | undefined;
+      const service = c.get("healthProjection");
       if (!service) throw new Error("Health projection unavailable");
       // Canonical episodes supply status and observation time, including retained
       // clears. No liveness stream, inferred transition or new retention store.
