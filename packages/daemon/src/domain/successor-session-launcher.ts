@@ -4,6 +4,7 @@ import { CredentialFileRefusedError, type CredentialFileReader } from "./credent
 import { ulid } from "ulid";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { seatBeadsActor } from "./seat-beads-actor.js";
+import { seatGitEditorEnv } from "./seat-git-editor.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/claude/claude-config-dir.js";
 import type { PaneObservation, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -120,7 +121,7 @@ export type SuccessorTerminal = PaneObservation & SessionLifecycle & Pick<Sessio
 
 export class SuccessorSessionLauncher {
   private tmuxAdapter: SuccessorTerminal;
-  private host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
+  private host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -144,7 +145,7 @@ export class SuccessorSessionLauncher {
     discoveryRepo: DiscoveryRepository,
     opts: {
       /** Which terminal host the daemon runs on and its home, for the Codex seat folders a successor's seat uses when nothing names one (the HostEnvironment startup.ts builds). */
-      host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
+      host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
       sessionEnv?: Record<string, string | undefined>;
       /** Extra env for one runtime only, merged over sessionEnv (see NodeLauncher). */
       runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
@@ -248,6 +249,11 @@ export class SuccessorSessionLauncher {
       OPENRIG_RUNTIME: input.node.runtime ?? undefined,
       ...this.sessionEnv,
       ...(input.node.runtime ? this.runtimeSessionEnv[input.node.runtime] : undefined),
+      ...seatGitEditorEnv(input.node.runtime, {
+        sessionEnv: this.sessionEnv,
+        runtimeEnv: this.runtimeSessionEnv,
+        inheritedEnv: this.host.environment?.(),
+      }),
       BEADS_ACTOR: seatBeadsActor(departingSession, input.node.runtime, this.runtimeSessionEnv),
       OPENRIG_OCCUPANT_GENERATION: input.occupantGeneration ?? undefined,
       [SEAT_CREDENTIAL_ENV]: input.seatCredential,

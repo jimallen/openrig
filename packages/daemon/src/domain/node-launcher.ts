@@ -33,6 +33,7 @@ import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./wo
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { seatBeadsActor } from "./seat-beads-actor.js";
+import { seatGitEditorEnv } from "./seat-git-editor.js";
 
 export interface NodeLaunchCommit {
   readonly rigId: RigId;
@@ -88,7 +89,7 @@ interface LaunchOpts {
 
 interface NodeLauncherDeps {
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
-  host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
   storage: NodeLauncherStorage;
@@ -153,7 +154,7 @@ export class NodeLauncher {
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private shimFiles: ShimFiles | undefined;
 
-  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
+  private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -315,6 +316,11 @@ export class NodeLauncher {
         OPENRIG_RUNTIME: node.runtime ?? undefined,
         ...this.sessionEnv,
         ...(node.runtime ? this.runtimeSessionEnv[node.runtime] : undefined),
+        ...seatGitEditorEnv(node.runtime, {
+          sessionEnv: this.sessionEnv,
+          runtimeEnv: this.runtimeSessionEnv,
+          inheritedEnv: this.host.environment?.(),
+        }),
         BEADS_ACTOR: seatBeadsActor(sessionName, node.runtime, this.runtimeSessionEnv),
         OPENRIG_OCCUPANT_GENERATION: occupantGeneration ?? undefined,
         // Never typed or labelled: the launch channels carry it as a secret (hc terminal.run.env; tmux's 0600 env file).

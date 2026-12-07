@@ -451,6 +451,8 @@ describe("NodeLauncher", () => {
     expect(Object.keys(launchedEnv).sort()).toEqual([
       "BEADS_ACTOR",
       "CODEX_HOME",
+      "GIT_EDITOR",
+      "GIT_SEQUENCE_EDITOR",
       "OPENRIG_ACTIVITY_HOOK_TOKEN",
       "OPENRIG_NODE_ID",
       "OPENRIG_OCCUPANT_GENERATION",
@@ -461,6 +463,8 @@ describe("NodeLauncher", () => {
     expect(typeof launchedEnv["OPENRIG_NODE_ID"]).toBe("string");
     expect(launchedEnv["OPENRIG_SESSION_NAME"]).toBe("r00-test-rig-dev-qa");
     expect(launchedEnv["BEADS_ACTOR"]).toBe("r00-test-rig-dev-qa");
+    expect(launchedEnv["GIT_EDITOR"]).toBe("true");
+    expect(launchedEnv["GIT_SEQUENCE_EDITOR"]).toBe("true");
     expect(launchedEnv["OPENRIG_RUNTIME"]).toBe("codex");
     expect(typeof launchedEnv["OPENRIG_OCCUPANT_GENERATION"]).toBe("string");
     expect(launchedEnv["OPENRIG_URL"]).toBe("http://127.0.0.1:7644");

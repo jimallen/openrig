@@ -6,6 +6,7 @@
 import { withWorktreeShimPath } from "./git-worktree-shim.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { seatBeadsActor } from "./seat-beads-actor.js";
+import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "./seat-git-editor.js";
 
 export interface SeatRestartEnvSources {
   /** The env every seat is launched with (startup.ts `launchSessionEnv`). */
@@ -17,7 +18,7 @@ export interface SeatRestartEnvSources {
    *  never chooses a layer: a seat the record does not know gets no runtime layer. */
   runtimeOf(identity: Readonly<Record<string, string>>): string | undefined;
   /** The host, for the default OpenRig home when neither the seat's env nor the daemon's names one. */
-  host: Pick<HostEnvironment, "homeDir" | "openrigHome">;
+  host: Pick<HostEnvironment, "homeDir" | "openrigHome"> & Partial<Pick<HostEnvironment, "environment">>;
 }
 
 /** The env a seat's respawn is given when only its identity labels survive: the launch composition of NodeLauncher, then the labels' names on top. */
@@ -33,6 +34,19 @@ export function seatRestartEnv(identity: Readonly<Record<string, string>>, sourc
   const actor = identity.OPENRIG_SESSION_NAME === undefined ? undefined : seatBeadsActor(identity.OPENRIG_SESSION_NAME, runtime, sources.runtimeSessionEnv);
   // The identity the labels kept wins over the daemon's values, except the runtime: that is the record's, so a label cannot say it.
   const result: Record<string, string> = { ...env, ...identity, ...(runtime ? { OPENRIG_RUNTIME: runtime } : {}) };
+  if (identity.OPENRIG_SESSION_NAME !== undefined || runtime !== undefined) {
+    const gitEditors = seatGitEditorEnv(runtime, {
+      sessionEnv: sources.sessionEnv,
+      runtimeEnv: sources.runtimeSessionEnv,
+      inheritedEnv: sources.host.environment?.(),
+    });
+    for (const key of SEAT_GIT_EDITOR_KEYS) {
+      if (!(key in gitEditors)) continue;
+      const value = gitEditors[key];
+      if (value === undefined) delete result[key];
+      else result[key] = value;
+    }
+  }
   delete result.BEADS_ACTOR;
   if (actor !== undefined) result.BEADS_ACTOR = actor;
   return result;

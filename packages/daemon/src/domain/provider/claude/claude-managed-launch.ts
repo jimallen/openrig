@@ -2,6 +2,7 @@ import type { CliProbe } from "../../cli-probe.js";
 import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
 import path from "node:path";
 import { publicSeatEnvironment } from "../../seat-launch-environment.js";
+import { NON_INTERACTIVE_GIT_EDITOR, SEAT_GIT_EDITOR_KEYS } from "../../seat-git-editor.js";
 import { shellQuote } from "../../shell-quote.js";
 import { claudeClassicRendererEnvPrefix } from "../../yolo-mode.js";
 import { parseClaudePermissionModes } from "../../permission-drift.js";
@@ -140,14 +141,14 @@ export class ClaudeManagedLaunch {
     const context = this.context(cwd, seatHome, head);
     // This is the existing managed session channel, not arbitrary shell variables.
     // Filter out the explicit capability environment and overwrite launch identity.
-    const inherited = Object.keys(this.sessionEnv).filter(key => this.sessionEnv[key] !== undefined
-      && !["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"].includes(key));
+    const excludedFromInherited = new Set<string>(["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", ...SEAT_GIT_EDITOR_KEYS]);
+    const inherited = Object.keys(this.sessionEnv).filter(key => this.sessionEnv[key] !== undefined && !excludedFromInherited.has(key));
     if (inherited.some(key => !/^[A-Z_][A-Z0-9_]*$/.test(key))) throw new Error("Invalid managed environment key.");
     const assertCurrent = () => {
       if (JSON.stringify(this.target(target.nodeId)) !== JSON.stringify(before)
         || JSON.stringify(this.context(cwd, seatHome, head)) !== JSON.stringify(context)
         || JSON.stringify(Object.keys(this.sessionEnv).filter(key => this.sessionEnv[key] !== undefined
-          && !["PATH", "HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"].includes(key))) !== JSON.stringify(inherited)) {
+          && !excludedFromInherited.has(key))) !== JSON.stringify(inherited)) {
         throw new Error("Claude managed launch context changed during capability discovery/input; retry explicitly.");
       }
     };
@@ -164,6 +165,9 @@ export class ClaudeManagedLaunch {
     // workspaces-8en0: the seat's own credential is not the daemon's session env, so it is named here. Like the rest it is forwarded as
     // "${NAME-}", expanded by the pane shell from the env the launch channel set, so its value never appears on the typed line.
     const forwarded = [...new Set([...inherited.filter(key => !(key in identity) && !(key in publicEnv)), SEAT_CREDENTIAL_ENV, "BEADS_ACTOR"])].map(key => `"${key}=\${${key}-}"`);
+    // workspaces-0ik2: Claude seats run Bash tool commands non-interactively. Preserve any non-empty user/seat
+    // value in the pane shell (daemon env, launch env, or rc) and default unset/empty to `true`.
+    const gitEditors = SEAT_GIT_EDITOR_KEYS.map(key => `"${key}=\${${key}:-${NON_INTERACTIVE_GIT_EDITOR}}"`);
     // Expand in the target pane shell, whose terminal can differ from the daemon.
     // Empty and absent values remain absent after env -i.
     const terminal = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
@@ -172,7 +176,7 @@ export class ClaudeManagedLaunch {
     return Object.freeze({ assertCurrent, configDir: context.configDir, executable: context.executable, command: (args: readonly string[], launchEnv: Readonly<Record<string, string>> = {}) => {
       assertCurrent();
       const launch = Object.entries(launchEnv).map(([key, value]) => shellQuote(`${key}=${value}`));
-      return `cd ${shellQuote(cwd)} && /usr/bin/env -i ${[...assignments, ...forwarded, ...terminal, ...launch, shellQuote(context.executable), ...args.map(shellQuote)].join(" ")}`;
+      return `cd ${shellQuote(cwd)} && /usr/bin/env -i ${[...assignments, ...forwarded, ...gitEditors, ...terminal, ...launch, shellQuote(context.executable), ...args.map(shellQuote)].join(" ")}`;
     } });
   }
 }

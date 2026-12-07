@@ -204,7 +204,7 @@ export const PI_PROVIDER_ENV_VARS: Record<string, string> = {
 // default: without it a `rig` or `hc` run by the seat resolves the host's runtime dir (incident 2026-11-02). It is the one XDG name here:
 // the other XDG dirs derive from HOME, and the session bus, ssh agent and display stay out. Note it also lets the seat's tools find the
 // user bus (`systemctl --user`), as a Codex or Claude seat's whole pane env already does.
-export const PI_ENV_BASELINE_VARS = ["PATH", "HOME", "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "SHELL", "TMPDIR", "XDG_RUNTIME_DIR", "BEADS_ACTOR"] as const;
+export const PI_ENV_BASELINE_VARS = ["PATH", "HOME", "USER", "LOGNAME", "TERM", "LANG", "LC_ALL", "SHELL", "TMPDIR", "XDG_RUNTIME_DIR", "BEADS_ACTOR", ...SEAT_GIT_EDITOR_KEYS] as const;
 
 // NodeLauncher supplies identity and instance routing on both fresh and resumed
 // seats. Pi's shell tools inherit this child env: dropping these values makes
@@ -235,6 +235,7 @@ export {
   piModelOverridesErrors,
   normalizePiModelOverrides,
 } from "../domain/runner-vocabulary.js";
+import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "../domain/seat-git-editor.js";
 import type { SessionName } from "../domain/session-name.js";
 
 /** Model declaration: Pi accepts `--model provider/id`. The provider segment
@@ -261,6 +262,13 @@ export function buildPiChildEnv(
     if (piEnvPassthroughRefusal(name) !== null) continue;
     const value = source[name];
     if (value !== undefined) env[name] = value;
+  }
+  // workspaces-0ik2: Pi seats run tool commands non-interactively (RPC or TUI bash tool).
+  // Keep any non-empty GIT_EDITOR / GIT_SEQUENCE_EDITOR set by the user or seat; default unset/empty to `true`.
+  const gitEditors = seatGitEditorEnv(opts.runtime ?? "pi", { inheritedEnv: env });
+  for (const key of SEAT_GIT_EDITOR_KEYS) {
+    const value = gitEditors[key];
+    if (value !== undefined) env[key] = value;
   }
   env.PI_CODING_AGENT_DIR = opts.agentDir;
   env.PI_CODING_AGENT_SESSION_DIR = opts.sessionsDir;
