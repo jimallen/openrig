@@ -1141,4 +1141,283 @@ const { pathToFileURL } = require("node:url");
     expect(closedCount).toBe(1);
     expect(posted).toHaveLength(2);
   });
+
+  it("workspaces-1609: syncPiTuiActivityLog skips oversized (>256 KiB) lines, counts them, and relays following valid lines", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-oversized-"));
+    dirs.push(tmp);
+    const logPath = piTuiActivityLogPath(tmp);
+    const syncState = createPiTuiActivitySyncState();
+    const posted: Array<Record<string, unknown>> = [];
+    const drain = () => syncPiTuiActivityLog({
+      activityLogPath: logPath,
+      launchId: "launch-oversized",
+      sessionName: sessionName("oversized-1609@demo"),
+      nodeId: nodeId("n-oversized"),
+      generation: "gen-oversized",
+      now: () => "2026-12-07T03:00:00Z",
+      syncState,
+      postActivity: (payload) => {
+        posted.push(payload);
+        return Promise.resolve(true);
+      },
+    });
+
+    // 1. A 300 KiB oversized line followed immediately by a valid Stop line.
+    const big300k = JSON.stringify({
+      launchId: "launch-oversized",
+      hookEvent: "active",
+      subtype: "x".repeat(300 * 1024),
+    });
+    const validAfter = JSON.stringify({
+      launchId: "launch-oversized",
+      hookEvent: "Stop",
+      subtype: "agent_end",
+    });
+    fs.writeFileSync(logPath, `${big300k}\n${validAfter}\n`, "utf8");
+
+    expect(await drain()).toBe(1);
+    expect(syncState.droppedOversizedLines).toBe(1);
+    expect(syncState.discardingOversizedLine).toBe(false);
+    expect(syncState.byteOffset).toBe(fs.statSync(logPath).size);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({
+      runtime: "pi",
+      sessionName: sessionName("oversized-1609@demo"),
+      nodeId: nodeId("n-oversized"),
+      generation: "gen-oversized",
+      hookEvent: "Stop",
+      subtype: "agent_end",
+    });
+
+    // 2. Subsequent valid line appended later still relays normally.
+    fs.appendFileSync(
+      logPath,
+      `${JSON.stringify({ launchId: "launch-oversized", hookEvent: "active", subtype: "agent_start" })}\n`,
+      "utf8",
+    );
+    expect(await drain()).toBe(1);
+    expect(posted).toHaveLength(2);
+    expect(posted[1]).toMatchObject({ hookEvent: "active", subtype: "agent_start" });
+
+    // 3. Multi-window oversized line (600 KiB) written without trailing newline first, then finished + valid line.
+    fs.appendFileSync(logPath, "y".repeat(600 * 1024), "utf8");
+    expect(await drain()).toBe(0);
+    expect(syncState.discardingOversizedLine).toBe(true);
+    expect(syncState.droppedOversizedLines).toBe(2);
+
+    fs.appendFileSync(
+      logPath,
+      `tail\n${JSON.stringify({ launchId: "launch-oversized", hookEvent: "Notification", subtype: "after_600k" })}\n`,
+      "utf8",
+    );
+    expect(await drain()).toBe(1);
+    expect(syncState.discardingOversizedLine).toBe(false);
+    expect(syncState.droppedOversizedLines).toBe(2);
+    expect(posted).toHaveLength(3);
+    expect(posted[2]).toMatchObject({ hookEvent: "Notification", subtype: "after_600k" });
+  });
+
+  it("workspaces-1609: syncPiTuiActivityLog refuses a symlinked activity log", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-symlink-"));
+    dirs.push(tmp);
+    const targetDir = nodePath.join(tmp, "nested-symlink-target-directory-longer-than-jsonl-payload");
+    fs.mkdirSync(targetDir, { recursive: true });
+    const targetPath = nodePath.join(targetDir, "outside-target.jsonl");
+    const logPath = piTuiActivityLogPath(tmp);
+    const shortValidLine = `${JSON.stringify({ launchId: "s", hookEvent: "Stop" })}\n`;
+    fs.writeFileSync(targetPath, shortValidLine, "utf8");
+    fs.symlinkSync(targetPath, logPath);
+    // Ensure symlink lstat size exceeds payload bytes so dropping isFile() (even with lstatSync) would read the full line.
+    expect(fs.lstatSync(logPath).size).toBeGreaterThan(Buffer.byteLength(shortValidLine));
+
+    const syncState = createPiTuiActivitySyncState();
+    const posted: Array<Record<string, unknown>> = [];
+    const count = await syncPiTuiActivityLog({
+      activityLogPath: logPath,
+      launchId: "s",
+      sessionName: sessionName("sym-1609@demo"),
+      nodeId: nodeId("n-sym"),
+      generation: "gen-sym",
+      syncState,
+      postActivity: (payload) => {
+        posted.push(payload);
+        return Promise.resolve(true);
+      },
+    });
+    expect(count).toBe(0);
+    expect(posted).toHaveLength(0);
+    expect(syncState.byteOffset).toBe(0);
+  });
+
+  it("workspaces-1609: real pi-tui-runner clears prior-tenure generation_mismatch in AgentActivityStore", async () => {
+    const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-genmismatch-"));
+    dirs.push(root);
+    const sName = sessionName("genmismatch-1609@demo");
+    const nId = nodeId("n-1609-gm");
+    const priorGen = "gen-prior-claude";
+    const liveGen = "gen-live-pi-tui";
+
+    const db = new Database(":memory:");
+    const bin = nodePath.join(root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      nodePath.join(bin, "pi"),
+      `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const argv = process.argv.slice(2);
+  if (argv.includes("--version")) { console.log("1.3.0"); process.exit(0); }
+  let sessionDir = process.env.PI_CODING_AGENT_SESSION_DIR || process.cwd();
+  const extensions = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--session-dir" && argv[i + 1]) sessionDir = argv[++i];
+    else if (argv[i] === "--extension" && argv[i + 1]) extensions.push(argv[++i]);
+  }
+  fs.mkdirSync(sessionDir, { recursive: true });
+  const sessionFile = path.join(sessionDir, "s.jsonl");
+  fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", id: "s-gm" }) + "\\n");
+  const handlers = new Map();
+  const fakePi = { on(n, fn) { if (!handlers.has(n)) handlers.set(n, []); handlers.get(n).push(fn); } };
+  const ctx = { sessionManager: { getSessionFile: () => sessionFile, getSessionId: () => "s-gm" } };
+  for (const ext of extensions) {
+    if (ext.endsWith("openrig-tui-bridge.mjs")) {
+      const mod = await import(pathToFileURL(ext).href);
+      mod.default(fakePi);
+    }
+  }
+  const emit = (n, ev = {}) => { for (const fn of handlers.get(n) || []) fn(ev, ctx); };
+  emit("session_start");
+  emit("agent_start");
+  emit("agent_end");
+  setTimeout(() => { emit("session_shutdown"); process.exit(0); }, 250);
+})();
+`,
+      { mode: 0o700 },
+    );
+
+    let server: http.Server | null = null;
+    try {
+      db.exec(`
+        CREATE TABLE nodes (id TEXT, rig_id TEXT, runtime TEXT);
+        CREATE TABLE sessions (id INTEGER, node_id TEXT, session_name TEXT);
+        CREATE TABLE events (seq INTEGER PRIMARY KEY, node_id TEXT, type TEXT, payload TEXT);
+        INSERT INTO nodes VALUES ('n-1609-gm', 'rig-demo', 'pi');
+        INSERT INTO sessions VALUES (1, 'n-1609-gm', 'genmismatch-1609@demo');
+      `);
+      const eventBus = stubOf<EventBus>({
+        emit(event) {
+          db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)")
+            .run("nodeId" in event ? (event.nodeId ?? null) : null, event.type, JSON.stringify(event));
+          return stubOf<ReturnType<EventBus["emit"]>>({});
+        },
+        eventLog: new SqliteRigEventLog(db),
+      });
+      const store = new AgentActivityStore({
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
+        eventBus,
+        now: () => new Date(),
+        resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
+        isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
+      });
+      const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore } }>();
+      app.use("*", async (c, next) => {
+        c.set("agentActivityStore", store);
+        await next();
+      });
+      app.route("/api/activity", activityRoutes);
+
+      // Seed prior-tenure activity under priorGen while liveGen is active -> generation_mismatch.
+      const priorRes = await app.request("/api/activity/hooks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          runtime: "claude-code",
+          sessionName: sName,
+          nodeId: nId,
+          hookEvent: "Stop",
+          subtype: "prior_turn",
+          generation: priorGen,
+          occurredAt: new Date().toISOString(),
+        }),
+      });
+      expect(priorRes.status).toBe(200);
+      expect(store.getLatestForNode({ nodeId: nId, sessionName: sName })).toMatchObject({
+        state: "unknown",
+        reason: "generation_mismatch",
+        generation: priorGen,
+        stale: true,
+      });
+
+      const httpServer = http.createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => { chunks.push(chunk); });
+        req.on("end", () => {
+          const body = Buffer.concat(chunks);
+          void Promise.resolve(app.request(req.url ?? "/", {
+            method: req.method ?? "GET",
+            headers: { "content-type": req.headers["content-type"] ?? "application/json" },
+            body: body.length > 0 ? body : undefined,
+          })).then(async (honoRes) => {
+            const text = await honoRes.text();
+            res.writeHead(honoRes.status, { "content-type": honoRes.headers.get("content-type") ?? "application/json" });
+            res.end(text);
+          }).catch(() => {
+            res.writeHead(500);
+            res.end();
+          });
+        });
+      });
+      server = httpServer;
+      await new Promise<void>((resolve) => { httpServer.listen(0, "127.0.0.1", () => resolve()); });
+      const addr = httpServer.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+
+      const stateRoot = nodePath.join(root, "state");
+      const env = {
+        PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`,
+        HOME: root,
+        TMPDIR: root,
+        OPENRIG_HOME: nodePath.join(root, "home"),
+        OPENRIG_URL: `http://127.0.0.1:${port}`,
+        OPENRIG_NODE_ID: nId,
+        OPENRIG_OCCUPANT_GENERATION: liveGen,
+        OPENROUTER_API_KEY: "sk-or-1609-gm-test",
+        TSX_DISABLE_CACHE: "1",
+      };
+      const child = spawn(
+        process.execPath,
+        [
+          TUI_RUNNER_DIST,
+          "--session-name", sName,
+          "--state-root", stateRoot,
+          "--cwd", root,
+          "--launch-id", "launch-1609-gm",
+          "--model", "openrouter/anthropic/claude-opus-4-6",
+          "--approve",
+        ],
+        { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      const code = await new Promise<number | null>((resolve) => {
+        child.on("exit", (c) => resolve(c));
+        setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 20_000);
+      });
+      expect(code).toBe(0);
+
+      const after = store.getLatestForNode({ nodeId: nId, sessionName: sName });
+      expect(after?.reason).not.toBe("generation_mismatch");
+      expect(after).toMatchObject({
+        state: "idle",
+        reason: "pi_exited",
+        generation: liveGen,
+        generationProvenance: "resolved",
+        stale: false,
+      });
+    } finally {
+      const toClose = server;
+      if (toClose) await new Promise<void>((resolve) => { toClose.close(() => resolve()); });
+      db.close();
+    }
+  }, 30_000);
 });

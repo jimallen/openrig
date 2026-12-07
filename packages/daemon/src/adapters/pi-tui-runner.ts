@@ -177,12 +177,17 @@ export function piTuiActivityLogPath(seatRoot: string): string {
   return nodePath.join(seatRoot, PI_TUI_ACTIVITY_LOG_FILENAME);
 }
 
+export const PI_TUI_ACTIVITY_READ_WINDOW_BYTES = 256 * 1024;
+const MAX_PI_TUI_ACTIVITY_SYNC_BYTES = 4 * 1024 * 1024;
+
 export interface PiTuiActivitySyncState {
   byteOffset: number;
+  discardingOversizedLine: boolean;
+  droppedOversizedLines: number;
 }
 
 export function createPiTuiActivitySyncState(): PiTuiActivitySyncState {
-  return { byteOffset: 0 };
+  return { byteOffset: 0, discardingOversizedLine: false, droppedOversizedLines: 0 };
 }
 
 function resetPiTuiActivityLog(logPath: string): void {
@@ -231,7 +236,9 @@ export async function syncPiTuiActivityLog(opts: {
   postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
   now?: () => string;
 }): Promise<number> {
-  if (!opts.postActivity && !opts.postUrl) return 0;
+  const postUrl = opts.postUrl;
+  const post = opts.postActivity ?? (postUrl ? ((payload: Record<string, unknown>) => defaultPostPiTuiActivity(postUrl, payload)) : null);
+  if (!post) return 0;
   let size: number;
   try {
     const st = fs.lstatSync(opts.activityLogPath);
@@ -243,37 +250,67 @@ export async function syncPiTuiActivityLog(opts: {
   if (size < opts.syncState.byteOffset) {
     // Log was truncated or replaced; reset cursor.
     opts.syncState.byteOffset = 0;
+    opts.syncState.discardingOversizedLine = false;
   }
   if (size === opts.syncState.byteOffset) return 0;
 
-  const toRead = Math.min(size - opts.syncState.byteOffset, 256 * 1024);
-  const buf = Buffer.alloc(toRead);
-  let bytesRead: number;
+  const linesToProcess: string[] = [];
+  let scannedBytes = 0;
+  let fd: number;
   try {
-    const fd = fs.openSync(opts.activityLogPath, "r");
-    try {
-      bytesRead = fs.readSync(fd, buf, 0, toRead, opts.syncState.byteOffset);
-    } finally {
-      fs.closeSync(fd);
-    }
+    fd = fs.openSync(opts.activityLogPath, "r");
   } catch {
     return 0;
   }
-  if (bytesRead <= 0) return 0;
+  try {
+    const buf = Buffer.allocUnsafe(PI_TUI_ACTIVITY_READ_WINDOW_BYTES);
+    while (opts.syncState.byteOffset < size && scannedBytes < MAX_PI_TUI_ACTIVITY_SYNC_BYTES) {
+      const toRead = Math.min(size - opts.syncState.byteOffset, PI_TUI_ACTIVITY_READ_WINDOW_BYTES);
+      const bytesRead = fs.readSync(fd, buf, 0, toRead, opts.syncState.byteOffset);
+      if (bytesRead <= 0) break;
+      scannedBytes += bytesRead;
+      const slice = buf.subarray(0, bytesRead);
 
-  const slice = buf.subarray(0, bytesRead);
-  const lastNewline = slice.lastIndexOf(0x0a);
-  if (lastNewline < 0) return 0;
+      if (opts.syncState.discardingOversizedLine) {
+        const nl = slice.indexOf(0x0a);
+        if (nl < 0) {
+          opts.syncState.byteOffset += bytesRead;
+          continue;
+        }
+        opts.syncState.byteOffset += nl + 1;
+        opts.syncState.discardingOversizedLine = false;
+        continue;
+      }
 
-  const complete = slice.subarray(0, lastNewline).toString("utf8");
-  opts.syncState.byteOffset += lastNewline + 1;
+      const lastNewline = slice.lastIndexOf(0x0a);
+      if (lastNewline < 0) {
+        if (bytesRead >= PI_TUI_ACTIVITY_READ_WINDOW_BYTES) {
+          // A full 256 KiB read window held no newline: drop this oversized line and skip to its next newline.
+          opts.syncState.discardingOversizedLine = true;
+          opts.syncState.droppedOversizedLines += 1;
+          opts.syncState.byteOffset += bytesRead;
+          continue;
+        }
+        // Partial normal line (< 256 KiB) still being written at EOF: wait for newline.
+        break;
+      }
 
-  const post = opts.postActivity ?? ((payload: Record<string, unknown>) => defaultPostPiTuiActivity(opts.postUrl!, payload));
+      const complete = slice.subarray(0, lastNewline).toString("utf8");
+      opts.syncState.byteOffset += lastNewline + 1;
+      for (const rawLine of complete.split("\n")) {
+        const line = rawLine.trim();
+        if (line) linesToProcess.push(line);
+      }
+    }
+  } catch {
+    // Best-effort read; still process any complete lines extracted before the error.
+  } finally {
+    fs.closeSync(fd);
+  }
+
   const now = opts.now ?? (() => new Date().toISOString());
   let posted = 0;
-  for (const rawLine of complete.split("\n")) {
-    const line = rawLine.trim();
-    if (!line) continue;
+  for (const line of linesToProcess) {
     let parsed: unknown;
     try {
       parsed = JSON.parse(line);
