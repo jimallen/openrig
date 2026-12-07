@@ -23,11 +23,15 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionTransport } from "../src/domain/session-transport.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -45,6 +49,9 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 const T0 = 9_000_000;
 const SEAT = "build-impl5@openrig";
@@ -234,6 +241,111 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     expect(returned).toEqual([expect.objectContaining({ id: "replaced-msg", evidence: "target_replaced" })]);
     expect(row("replaced-msg")).toMatchObject({ message_state: "undeliverable", ack_evidence: "target_replaced" });
   });
+
+  it("workspaces-2frq (M8): SessionTransport outbox target check refuses delivery when the seat is gone despite a stale archived binding", async () => {
+    // An archived namesake rig retains a stale tmux binding for SEAT (so resolveGuardTarget still resolves
+    // that archived node once the live rig's node is removed, per #174). The outbox target check in
+    // SessionTransport.attempt must still catch fate.kind === "gone" and refuse without writing to tmux.
+    const archivedRig = composedRigRepo.repository.createRig("openrig");
+    const archivedNode = composedRigRepo.repository.addNode(archivedRig.id, mintLogicalId("build.impl5"), { runtime: "pi" });
+    registry.registerSession(archivedNode.id, mintSessionName(SEAT));
+    registry.updateBinding(archivedNode.id, { tmuxSession: SEAT, tmuxPane: "%9" });
+    db.prepare("UPDATE rigs SET archived_at = '2026-11-01 00:00:00' WHERE id = ?").run(archivedRig.id);
+
+    const ports = testOutboxPorts(db);
+    ports.outbox.record(
+      { outboxId: "m8-replay", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "m8 body" },
+      targetNodeAtAdmission(ports.seatDirectory, SEAT),
+    );
+    expect((await lifecycle().removeNode(mintRigId(liveRigId), "build.impl5")).ok).toBe(true);
+    expect(resolveGuardTarget(db, SEAT)?.nodeId).toBe(archivedNode.id);
+    expect(ports.seatDirectory.fate(SEAT)).toMatchObject({
+      kind: "gone",
+      reason: `seat ${SEAT} was removed from rig openrig`,
+      removedFromRig: "openrig",
+    });
+
+    const tmuxCommands: string[] = [];
+    const tmux = new TmuxAdapter(
+      (command) => { tmuxCommands.push(command); return Promise.resolve(""); },
+      { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/m8", bufferName: () => "inert" },
+    );
+    tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+    const records = new SqliteSessionRecords(db);
+    const transport = new SessionTransport({
+      seatHistory: testSeatHistory(db),
+      seatInventoryFacts: testSeatInventoryFacts(db),
+      seatWriter: new SqliteSeatWriter(db, registry),
+      outboxPorts: ports,
+      host: fixedHostEnvironment(),
+      tmuxAdapter: tmux,
+      rigRepo: composedRigRepo.repository,
+      sessionRecords: records,
+      sleep: () => Promise.resolve(),
+    });
+
+    const result = await transport.send(SEAT, "m8 body", {
+      deliveryId: "m8-replay",
+      actorSession: "exec-cos@openrig",
+      forceTmux: true,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      sent: false,
+      reason: "guard_target_changed",
+      error: "The replay's destination node could not be verified; nothing was sent.",
+    });
+    expect(tmuxCommands).toEqual([]);
+  });
+
+  it("workspaces-2frq (M17): rowsToSend ends a group member whose seat is removed during its async gate read instead of sending it", async () => {
+    // On a static snapshot, groupOf enforces member.seat === head.seat so a live head implies live.length > 0.
+    // Across the async await this.readGate(gate, member) boundary in rowsToSend, however, a concurrent rig remove
+    // turns member's fate to gone (with removedFromRig); the gone branch must end and return the member instead
+    // of bundling it into hop.attempt alongside the head.
+    const admitted = targetNodeAtAdmission(directory(), SEAT);
+    const outbox = new OutboxHandler(db);
+    outbox.record({ outboxId: "grp-head", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "head body" }, admitted);
+    outbox.record({ outboxId: "grp-member", senderSession: "exec-cos@openrig", destinationSession: SEAT, body: "member body" }, admitted);
+    store.adoptClaimed([messageId("grp-head"), messageId("grp-member")]);
+
+    const removeDuringMemberGate: SeatGate = {
+      version: 3,
+      async lookup(_seat, id): Promise<GateLookup> {
+        if (id === messageId("grp-member")) {
+          const removed = await lifecycle().removeNode(mintRigId(liveRigId), "build.impl5");
+          expect(removed.ok).toBe(true);
+        }
+        return { kind: "not_seen" };
+      },
+    };
+    const pump = new MessagePump({
+      store,
+      directory: directory(),
+      held,
+      senders,
+      clock: () => now,
+      log: () => undefined,
+      ports: { gateFor: () => removeDuringMemberGate, hopFor: () => hop },
+    });
+
+    await pump.tick();
+
+    expect(hop.calls).toHaveLength(1);
+    expect(hop.calls[0]?.ids).toEqual([messageId("grp-head")]);
+    expect(returned).toEqual([{
+      id: "grp-member",
+      sender: "exec-cos@openrig",
+      reason: `seat ${SEAT} was removed from rig openrig`,
+      evidence: "seat_gone",
+    }]);
+    expect(row("grp-member")).toMatchObject({
+      message_state: "undeliverable",
+      ack_evidence: "seat_gone",
+      ack_detail: "ret-grp-member",
+      message_closed_reason: `seat ${SEAT} was removed from rig openrig`,
+    });
+  });
 });
 
 describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled by parked-owner-consumer", () => {
@@ -331,6 +443,44 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
       const policy = daemon.deps.watchdogPolicyEngine!.resolvePolicy(PARKED_OWNER_POLICY_NAME)!;
       const archEval = await policy.evaluate(stubOf<PolicyJob>({ jobId: "probe-arch", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("old-rig") } }));
       expect(archEval).toMatchObject({ action: "skip", reason: "no-parked-owner" });
+    } finally {
+      daemon.contextMonitor.stop();
+      daemon.eventLoopMonitor.stop();
+      daemon.db.close();
+    }
+  }, 60_000);
+
+  it("workspaces-2frq (M16): node.launched event re-arms parked-owner-consumer immediately without waiting for a scheduler tick", async () => {
+    const dbPath = process.env.OPENRIG_DB!;
+    const seed = createDb(dbPath);
+    migrate(seed, ALL_MIGRATIONS);
+    seed.exec(`
+      INSERT INTO rigs (id, name, archived_at) VALUES ('r-stop', 'pda-qual', NULL);
+      INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n-stop', 'r-stop', 'dev.a', 'pi');
+      INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-stop', 'n-stop', 'dev-a@pda-qual', 'exited');
+    `);
+    seed.close();
+
+    const daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath });
+    try {
+      const activeAnchors = () => daemon.deps.watchdogJobsRepo!
+        .listActive()
+        .filter((j) => j.policy === PARKED_OWNER_POLICY_NAME)
+        .map((j) => j.targetSession)
+        .sort();
+
+      expect(activeAnchors()).toEqual([]);
+
+      // Launch a running session and emit node.launched WITHOUT invoking watchdogScheduler.runTickNow().
+      daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-stop-2', 'n-stop', 'dev-a@pda-qual', 'running')").run();
+      daemon.deps.eventBus.emit({
+        type: "node.launched",
+        rigId: mintRigId("r-stop"),
+        nodeId: mintNodeId("n-stop"),
+        logicalId: mintLogicalId("dev.a"),
+        sessionName: "dev-a@pda-qual",
+      });
+      expect(activeAnchors()).toEqual([makeRigAnchor("pda-qual")]);
     } finally {
       daemon.contextMonitor.stop();
       daemon.eventLoopMonitor.stop();
