@@ -158,7 +158,7 @@ describe("workflow instances", () => {
     const unrelated = await queueRepo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "unrelated", nudge: false });
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(NOT_JSON, unrelated.qitemId);
     // Bracket access reaches the private method under its real signature: no cast.
-    expect(runtime["closeFailureExceptions"]("inst-x", mintQitemId("packet-x"), "step-x", { actorSession: "ops@rig" }, () => {})).toBe(0);
+    expect(runtime["planFailureExceptionClosures"]("inst-x", mintQitemId("packet-x"), "step-x", { actorSession: "ops@rig" })).toHaveLength(0);
   });
 });
 

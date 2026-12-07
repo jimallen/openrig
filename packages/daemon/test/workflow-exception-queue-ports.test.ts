@@ -73,11 +73,12 @@ describe("workflow exception Queue reads", () => {
     const instanceRead = vi.spyOn(runtime.instanceStore, "getById");
     expect(runtime.reconcileStuckExceptions("a")).toBe(0); expect(stuck).toHaveBeenCalledWith("a"); expect(instanceRead).toHaveBeenCalledWith("missing");
     const closure = vi.spyOn(queueRepo.itemReads, "workflowFailureExceptionIds").mockReturnValue([item.qitemId]);
-    const count = bus.withNotifyEnvelope(register => runtime["closeFailureExceptions"]("a", qitemId("p"), "step", { actorSession: "owner@rig" }, register));
-    expect(count).toBe(1); expect(closure).toHaveBeenCalledWith("a", "p"); expect(queueRepo.getById(item.qitemId)?.state).toBe("done");
+    const planned = runtime["planFailureExceptionClosures"]("a", qitemId("p"), "step", { actorSession: "owner@rig" });
+    runtime["runtimeCommitter"].commitStuckExceptionClosures(() => ({ closures: planned.map((c) => ({ ...c, actorSession: "owner@rig" })) }));
+    expect(planned).toHaveLength(1); expect(closure).toHaveBeenCalledWith("a", "p"); expect(queueRepo.getById(item.qitemId)?.state).toBe("done");
     obligations.mockImplementation(() => { throw new Error("obligation lookup failed"); }); expect(() => runtime.exceptionObligations("a")).toThrow("obligation lookup failed");
     stuck.mockImplementation(() => { throw new Error("stuck lookup failed"); }); expect(() => runtime.reconcileStuckExceptions("a")).toThrow("stuck lookup failed");
-    closure.mockImplementation(() => { throw new Error("closure lookup failed"); }); expect(() => bus.withNotifyEnvelope(register => runtime["closeFailureExceptions"]("a", qitemId("p"), "step", { actorSession: "owner@rig" }, register))).toThrow("closure lookup failed");
+    closure.mockImplementation(() => { throw new Error("closure lookup failed"); }); expect(() => runtime["planFailureExceptionClosures"]("a", qitemId("p"), "step", { actorSession: "owner@rig" })).toThrow("closure lookup failed");
   });
   it("removes the three raw workflow exception scans", () => {
     const source = readFileSync(new URL("../src/domain/workflow-runtime.ts", import.meta.url), "utf8");

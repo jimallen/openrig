@@ -208,8 +208,11 @@ describe("OF-159: workflow runtime exception items", () => {
   });
 
   describe("closeFailureExceptions (redrive of a failed occurrence)", () => {
-    const close = (instanceId: string, packetId: string): number =>
-      db.transaction(() => runtime["closeFailureExceptions"](instanceId, mintQitemId(packetId), "step-1", { actorSession: "ops@r" }, () => {}))();
+    const close = (instanceId: string, packetId: string): number => {
+      const planned = runtime["planFailureExceptionClosures"](instanceId, mintQitemId(packetId), "step-1", { actorSession: "ops@r" });
+      runtime["runtimeCommitter"].commitStuckExceptionClosures(() => ({ closures: planned.map((c) => ({ ...c, actorSession: "ops@r" })) }));
+      return planned.length;
+    };
 
     it("closes the occurrence's readable item and names a damaged one for the same occurrence, which stays open", async () => {
       await item("ex-ok", exceptionTags("i1", "p1"));

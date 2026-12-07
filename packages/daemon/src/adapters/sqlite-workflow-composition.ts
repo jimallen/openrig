@@ -22,6 +22,7 @@ import type { PersistedEvent } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
+import { SqliteWorkflowRuntimeCommitter } from "./sqlite-workflow-runtime-committer.js";
 import { nodeWorkflowGuidanceFiles } from "./node-workflow-guidance-files.js";
 import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
 
@@ -400,11 +401,12 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
   }
 }
 
-export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector" | "guidanceFiles" | "lifecycleFiles"> & {
-  /** The connection the runtime's transaction runs on (eventBus.withNotifyEnvelope). */
+export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector" | "buildRuntimeCommitter" | "guidanceFiles" | "lifecycleFiles"> & {
+  /** The connection the runtime's transaction runs on. */
   db: Database.Database;
   guidanceFiles?: WorkflowRuntimeDeps["guidanceFiles"];
   lifecycleFiles?: WorkflowRuntimeDeps["lifecycleFiles"];
+  buildRuntimeCommitter?: WorkflowRuntimeDeps["buildRuntimeCommitter"];
 };
 
 /**
@@ -454,12 +456,13 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   if (!deps.workflowStepTrails.sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
   }
-  // Role resolution reads the inventory's assigned work inside the runtime's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
+  // Role resolution reads the inventory's assigned work inside the runtime's own transaction (SqliteWorkflowRuntimeCommitter): an inventory on another connection would choose the next owner from pre-transaction counts.
   if (!deps.inventory.sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)");
   }
   // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
   // this one construction, as composeBootstrapOrchestrator does.
   return new WorkflowRuntime({ ...runtimeDeps, guidanceFiles: runtimeDeps.guidanceFiles ?? nodeWorkflowGuidanceFiles, lifecycleFiles: runtimeDeps.lifecycleFiles ?? nodeLifecycleFiles, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db),
-    buildProjector: (...parts) => composeWorkflowProjector(db, ...parts) });
+    buildProjector: (...parts) => composeWorkflowProjector(db, ...parts),
+    buildRuntimeCommitter: runtimeDeps.buildRuntimeCommitter ?? ((parts) => new SqliteWorkflowRuntimeCommitter(db, parts.queueRepo, parts.instanceStore, parts.trailLog, parts.watchdogJobsRepo)) });
 }

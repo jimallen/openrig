@@ -63,9 +63,9 @@ const SANCTIONED: Record<string, { sites: number; why: string }> = {
     sites: 2,
     why: "P34 unified terminal close + optional gate park in SqliteWorkflowProjectionCommitter.commitStepProjection (moved from domain/workflow-projector.ts, workspaces-pocg.9.65)",
   },
-  "domain/workflow-runtime.ts": {
+  "adapters/sqlite-workflow-runtime-committer.ts": {
     sites: 6,
-    why: "entry-gate park; explicit abort closes every live packet; no-successor exception close; packet-addressed route close; route re-park; reconcileStuckExceptions closes only recovered overdue occurrences with no-follow-on (59d252f6; workflow-exception-stuck.test.ts)",
+    why: "entry-gate park; explicit abort closes every live packet; no-successor exception close; packet-addressed route close; route re-park; reconcileStuckExceptions closes only recovered overdue occurrences with no-follow-on (moved from domain/workflow-runtime.ts, workspaces-pocg.9.66)",
   },
 };
 

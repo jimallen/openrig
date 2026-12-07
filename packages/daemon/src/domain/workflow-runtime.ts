@@ -16,13 +16,14 @@ import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation 
 //
 // Pattern mirrors Phase B's ProjectClassifier facade shape.
 
+import { ulid } from "ulid";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { WorkflowSpec } from "./workflow-types.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowStepTrails } from "./workflow-step-trails.js";
 import type { EventBus } from "./event-bus.js";
-import type { PersistedEvent } from "./types.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
+import type { WorkflowRuntimeCommitter } from "./workflow-runtime-committer.js";
 import {
   WorkflowInstanceStore,
   WorkflowInstanceError,
@@ -59,7 +60,6 @@ import {
   WorkflowValidator,
 } from "./workflow-validator.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
-import { disarmAllWorkflowKeepalives, disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "./workflow-keepalive-arming.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import { isUnreadableRowError, UnreadableRowError } from "./unreadable-row.js";
 import {
@@ -109,6 +109,13 @@ export interface WorkflowRuntimeDeps {
   /** workspaces-fs3h: how the runtime builds its projector. composeWorkflowRuntime passes composeWorkflowProjector, which checks the
    *  projector's collaborators against the runtime's connection; it is the one construction of the projector in src. */
   buildProjector: WorkflowProjectorBuilder;
+  /** workspaces-pocg.9.66 (S20 / U9 Slice 3): builds the atomic persistence committer over the runtime's stores. */
+  buildRuntimeCommitter?: (parts: {
+    queueRepo: QueueRepository;
+    instanceStore: WorkflowInstanceStore;
+    trailLog: WorkflowStepTrailLog;
+    watchdogJobsRepo?: WatchdogJobsRepository;
+  }) => WorkflowRuntimeCommitter;
   /** The stored workflow specs the spec cache reads and writes (wired over the runtime's connection where it is composed). */
   workflowSpecs: WorkflowSpecs;
   /** The seat inventory (U12d-3a): role resolution reads the seats of the bound rig. */
@@ -212,6 +219,7 @@ export class WorkflowRuntime {
   private readonly exceptionDial?: WorkflowRuntimeDeps["exceptionDial"];
   private readonly credentialFiles: CredentialFileReader;
   private readonly hostRegistryPath: () => string;
+  private readonly runtimeCommitter: WorkflowRuntimeCommitter;
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
@@ -220,9 +228,8 @@ export class WorkflowRuntime {
     this.ambient = deps.ambient ?? {};
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.rigDirectory = deps.rigDirectory;
-    // workspaces-pocg.9.52: the runtime holds no connection. Its stores, the inventory, the queue reads and the rig directory must all be on
-    // one connection, because the projector and the lifecycle revision run their calls inside this runtime's own transaction
-    // (eventBus.withNotifyEnvelope); composeWorkflowRuntime (adapters/sqlite-workflow-composition.ts) checks it before it builds the runtime.
+    // workspaces-pocg.9.52 / pocg.9.66: the runtime holds no connection and opens no EventBus envelope.
+    // composeWorkflowRuntime (adapters/sqlite-workflow-composition.ts) checks connection identity and wires SqliteWorkflowRuntimeCommitter.
     this.sessionNames = deps.sessionNames;
     this.inventory = deps.inventory;
     this.eventBus = deps.eventBus;
@@ -237,6 +244,20 @@ export class WorkflowRuntime {
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
     this.validator = new WorkflowValidator();
+    this.runtimeCommitter = deps.buildRuntimeCommitter
+      ? deps.buildRuntimeCommitter({
+          queueRepo: this.queueRepo,
+          instanceStore: this.instanceStore,
+          trailLog: this.trailLog,
+          watchdogJobsRepo: this.watchdogJobsRepo,
+        })
+      : {
+          commitInstantiation: () => { throw new Error("WorkflowRuntime: runtimeCommitter port not wired"); },
+          commitStuckExceptionClosures: () => { throw new Error("WorkflowRuntime: runtimeCommitter port not wired"); },
+          commitAbort: () => { throw new Error("WorkflowRuntime: runtimeCommitter port not wired"); },
+          commitResume: () => { throw new Error("WorkflowRuntime: runtimeCommitter port not wired"); },
+          commitRoute: () => { throw new Error("WorkflowRuntime: runtimeCommitter port not wired"); },
+        };
     this.projector = deps.buildProjector(
       this.rigDirectory,
       this.sessionNames,
@@ -785,64 +806,51 @@ export class WorkflowRuntime {
     }
 
     const preallocatedEntryQitemId = newQitemId();
-    let entryQitemId: QitemId | undefined;
-    let entryQitemDestinationSession: string | undefined;
-    let entryQitemNudge: boolean | undefined;
-    let instanceId: string | undefined;
-    this.eventBus.withNotifyEnvelope((register) => {
-      const instance = this.instanceStore.create({
+    const preallocatedInstanceId = ulid();
+    const lifecycleBinding = input.lifecycle
+      ? { ...input.lifecycle.binding, entryQitemId: preallocatedEntryQitemId }
+      : null;
+    const entryGateException =
+      entryGate
+        ? classifyGateTrip({
+            workflowName: specRow.name,
+            instanceId: preallocatedInstanceId,
+            gatedStepId: entryStep.id,
+            gateKind: entryGate.kind,
+            gatePacketId: preallocatedEntryQitemId,
+            parkOn: entryGate.parkOn,
+          })
+        : null;
+    const packetAddressed = specRow.spec.steps.some((step) => step.depends_on !== undefined);
+    const committed = this.runtimeCommitter.commitInstantiation({
+      createInstance: {
+        instanceId: preallocatedInstanceId,
         workflowName: specRow.name,
         workflowVersion: specRow.version,
         createdBySession: input.createdBySession,
         initialFrontier: [],
-        // R2 fix: set durable current_step_id at instantiate so the
-        // projector resolves the correct step on the first project()
-        // call without any trail-based inference.
         currentStepId: entryStep.id,
-        // OPR.0.4.6.FAC1: the resolved rig binding persists with the
-        // instance row (same txn as the entry packet).
         boundRig,
-        lifecycle: input.lifecycle
+        lifecycle: input.lifecycle && lifecycleBinding
           ? {
               ...input.lifecycle,
-              binding: { ...input.lifecycle.binding, entryQitemId: preallocatedEntryQitemId },
+              binding: lifecycleBinding,
             }
           : undefined,
-      });
-      instanceId = instance.instanceId;
-
-      // Create entry qitem in the same txn (gate-aware: a gated entry
-      // rides the shipped human-route / handler-route write path).
-      // OPR.0.4.6.WF5 FR-1 class (c) (guard code-review fold — the entry
-      // twin of the projector's mid-flow stamp): a HUMAN-gated ENTRY
-      // carries the class-(c) exception identity on the WF-2 item
-      // itself, occurrence = the preallocated packet id. Handler-role
-      // entries stay negative.
-      const entryGateQitemId = preallocatedEntryQitemId;
-      const entryGateException =
-        entryGate && entryGateQitemId
-          ? classifyGateTrip({
-              workflowName: specRow.name,
-              instanceId: instance.instanceId,
-              gatedStepId: entryStep.id,
-              gateKind: entryGate.kind,
-              gatePacketId: entryGateQitemId,
-              parkOn: entryGate.parkOn,
-            })
-          : null;
-      const created = this.queueRepo.createWithinTransaction({
-        qitemId: entryGateQitemId,
+      },
+      entryPacket: {
+        qitemId: preallocatedEntryQitemId,
         sourceSession: input.createdBySession,
         destinationSession: entryOwner,
         body: workflowInstantiateBody({
-          binding: instance.lifecycleBinding,
+          binding: lifecycleBinding,
           library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
           spec: specRow.spec,
-          instanceId: instance.instanceId,
+          instanceId: preallocatedInstanceId,
           entryStep,
           rootObjective: input.rootObjective,
           gate: entryGate,
-          packetId: entryGateQitemId,
+          packetId: preallocatedEntryQitemId,
           ownerSession: entryOwner,
         }),
         priority: "routine",
@@ -851,80 +859,49 @@ export class WorkflowRuntime {
           "workflow",
           entryGate ? "gate" : "entry",
           `workflow:${specRow.name}`,
-          `instance:${instance.instanceId}`,
+          `instance:${preallocatedInstanceId}`,
           ...(entryGateException ? workflowExceptionTags(entryGateException.identity).filter((t) => !t.startsWith("workflow:") && !t.startsWith("instance:")) : []),
         ],
         summary: entryGate?.summary ?? undefined,
         evidenceRef: entryGate?.evidenceRef ?? undefined,
-      });
-      entryQitemId = created.qitemId;
-      entryQitemDestinationSession = created.destinationSession;
-      entryQitemNudge = created.nudge;
-      register(created.persistedEvent);
-
-      const packetAddressed = specRow.spec.steps.some((step) => step.depends_on !== undefined);
-      if (packetAddressed) {
-        this.instanceStore.bindFrontierPacket({
-          instanceId: instance.instanceId,
-          packetId: created.qitemId,
-          stepId: entryStep.id,
-        });
-      }
-
-      // OPR.0.4.6.WF2 FR-5 (guard blocker 1): a HUMAN-gated ENTRY parks
-      // in the same txn — the leg-1 blocked_on human-seat shape the
-      // shipped resolve verb acts on (same as the projector's mid-flow
-      // gate park).
-      if (entryGate?.parkOn) {
-        const parked = this.queueRepo.updateWithinTransaction({
-          qitemId: created.qitemId,
-          actorSession: input.createdBySession,
-          state: "blocked",
-          closureReason: "blocked_on",
-          closureTarget: entryGate.parkOn,
-          blockedOn: entryGate.parkOn,
-          transitionNote: `workflow gate: parked on ${entryGate.parkOn} pending sign-off`,
-        });
-        register(parked.persistedEvent);
-      }
-
-      this.instanceStore.updateFrontier(instance.instanceId, [created.qitemId], entryGate ? "waiting" : "active", {
-        // FR-5: guarded even here — the instance was created in this
-        // txn at version 0; uniformity keeps every advance guarded.
-        expectedVersion: instance.version,
-      });
-
-      // FR-3: arm the packet-addressed keepalive (or legacy instance job)
-      // INSIDE the same txn that creates the entry packet. This covers the
-      // commit-then-crash-before-nudge window from the very first step.
-      if (this.watchdogJobsRepo) {
-        ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-          instanceId: instance.instanceId,
-          targetSession: entryOwner,
-          registeredBySession: input.createdBySession,
-          packetId: packetAddressed ? created.qitemId : undefined,
-        });
-      }
-
-      register(
-        this.eventBus.persistWithinTransaction({
-          type: "workflow.instantiated",
-          instanceId: instance.instanceId,
-          workflowName: specRow.name,
-          workflowVersion: specRow.version,
-          createdBy: input.createdBySession,
-        }),
-      );
+      },
+      bindFrontierStepId: packetAddressed ? entryStep.id : undefined,
+      gatePark: entryGate?.parkOn
+        ? {
+            actorSession: input.createdBySession,
+            blockedOn: entryGate.parkOn,
+            transitionNote: `workflow gate: parked on ${entryGate.parkOn} pending sign-off`,
+          }
+        : undefined,
+      initialStatus: entryGate ? "waiting" : "active",
+      keepalive: {
+        targetSession: entryOwner,
+        registeredBySession: input.createdBySession,
+        packetId: packetAddressed ? preallocatedEntryQitemId : undefined,
+      },
+      event: {
+        type: "workflow.instantiated",
+        instanceId: preallocatedInstanceId,
+        workflowName: specRow.name,
+        workflowVersion: specRow.version,
+        createdBy: input.createdBySession,
+      },
     });
-    if (entryQitemId && entryQitemDestinationSession) {
-      await this.queueRepo.maybeNudge(entryQitemId, entryQitemDestinationSession, entryQitemNudge);
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
     }
+    await this.queueRepo.maybeNudge(
+      committed.entryPacket.qitemId,
+      committed.entryPacket.destinationSession,
+      committed.entryPacket.nudge,
+    );
 
-    const finalInstance = this.instanceStore.getByIdOrThrow(instanceId!);
+    const finalInstance = this.instanceStore.getByIdOrThrow(committed.instanceId);
     return {
       instance: finalInstance,
       spec: specRow,
-      entryQitemId: entryQitemId!,
+      entryQitemId: committed.entryPacket.qitemId,
       entryOwnerSession: entryOwner,
       advisories,
       replayed: false,
@@ -938,10 +915,11 @@ export class WorkflowRuntime {
   }
 
   /** Recheck each recorded overdue packet, never a sibling's verdict. The
-   * decision and closure share a transaction; boot repairs a crash after project. */
+   * decision and closure commit atomically through WorkflowRuntimeCommitter; boot repairs a crash after project. */
   reconcileStuckExceptions(instanceId?: string): number {
-    let closed = 0;
-    this.eventBus.withNotifyEnvelope((register) => {
+    let closedCount = 0;
+    const persisted = this.runtimeCommitter.commitStuckExceptionClosures(() => {
+      const closures: Array<{ qitemId: QitemId; actorSession: string; transitionNote: string }> = [];
       const rows = this.queueRepo.itemReads.workflowStuckExceptionCandidates(instanceId);
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
@@ -992,16 +970,20 @@ export class WorkflowRuntime {
             currentStepId: binding?.stepId ?? instance.currentStepId }, [packet], this.now());
           if (verdict.state !== "healthy") continue;
         }
-        const updated = this.queueRepo.updateWithinTransaction({
-          qitemId: row.qitemId, actorSession: instance.createdBySession,
-          state: "done", closureReason: "no-follow-on",
+        closures.push({
+          qitemId: row.qitemId,
+          actorSession: instance.createdBySession,
           transitionNote: `workflow overdue occurrence resolved: instance ${id}, packet ${packetId}; ${live ? `packet is ${packet.state} and no longer overdue` : "packet is no longer an active frontier obligation"}`,
         });
-        register(updated.persistedEvent);
-        closed += 1;
       }
+      closedCount = closures.length;
+      return { closures };
     });
-    return closed;
+    const lastEvent = persisted[persisted.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
+    }
+    return closedCount;
   }
 
   inspect(instanceId: string): {
@@ -1073,7 +1055,7 @@ export class WorkflowRuntime {
         throw new WorkflowProjectorError("abort_reason_required", "workflow abort requires a non-empty reason");
       }
       const closedPacketIds: string[] = [];
-      this.eventBus.withNotifyEnvelope((register) => {
+      const persisted = this.runtimeCommitter.commitAbort(() => {
         const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
         refuseDamagedFrontier(instance);
         if (instance.status === "completed" || instance.status === "aborted") {
@@ -1082,6 +1064,7 @@ export class WorkflowRuntime {
         const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
         const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
         const closedAt = instantOf(this.now());
+        const packets: Array<{ packetId: QitemId; stepId: string; stepRole: string }> = [];
         for (const packetId of instance.currentFrontier) {
           const packet = this.queueRepo.getById(packetId);
           if (!packet) throw new WorkflowProjectorError("packet_not_found", `frontier packet ${packetId} not found`, { instanceId: instance.instanceId, packetId });
@@ -1089,38 +1072,33 @@ export class WorkflowRuntime {
           const stepId = binding?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null);
           if (!stepId) throw new WorkflowProjectorError("frontier_binding_indeterminate", `cannot abort: packet ${packetId} has no step binding`, { instanceId: instance.instanceId, packetId });
           const step = spec?.steps.find((candidate) => candidate.id === stepId);
-          const closed = this.queueRepo.updateWithinTransaction({
-            qitemId: packetId,
-            actorSession: input.actorSession,
-            viaWorkflowVerb: true,
-            state: "canceled",
-            transitionNote: `workflow abort by ${input.actorSession}: ${input.reason}`,
-          });
-          register(closed.persistedEvent);
-          this.trailLog.record({
-            instanceId: instance.instanceId,
-            stepId,
-            stepRole: step?.actor_role ?? "unknown",
-            closedAt,
-            closureReason: "failed",
-            closureEvidence: { abort: { reason: input.reason, actorSession: input.actorSession } },
-            actorSession: input.actorSession,
-            nextQitemId: null,
-            priorQitemId: packetId,
-          });
-          this.instanceStore.removeFrontierBinding(instance.instanceId, packetId);
+          packets.push({ packetId, stepId, stepRole: step?.actor_role ?? "unknown" });
           closedPacketIds.push(packetId);
         }
-        this.instanceStore.updateFrontier(instance.instanceId, [], "aborted", {
-          currentStepId: "clear",
-          completedAt: closedAt,
+        return {
+          instanceId: instance.instanceId,
+          actorSession: input.actorSession,
+          reason: input.reason,
+          closedAt,
           expectedVersion: instance.version,
-          lastContinuationDecision: { action: "abort", actorSession: input.actorSession, reason: input.reason, closedPacketIds },
-        });
-        if (this.watchdogJobsRepo) disarmAllWorkflowKeepalives(this.watchdogJobsRepo, instance.instanceId, `workflow_aborted: ${input.reason}`);
-        register(this.eventBus.persistWithinTransaction({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: `aborted: ${input.reason}` }));
+          packets,
+          event: {
+            type: "workflow.failed",
+            instanceId: instance.instanceId,
+            workflowName: instance.workflowName,
+            reason: `aborted: ${input.reason}`,
+          },
+        };
       });
-      return Promise.resolve({ instanceId: input.instanceId, closedPacketIds, status: "aborted" });
+      const lastEvent = persisted[persisted.length - 1];
+      if (lastEvent) {
+        this.eventBus.notifySubscribers(lastEvent);
+      }
+      return Promise.resolve({
+        instanceId: input.instanceId,
+        closedPacketIds,
+        status: "aborted",
+      });
     } catch (err) {
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
@@ -1181,23 +1159,18 @@ export class WorkflowRuntime {
     if (input.occurrenceId || occurrences.length > 0) {
       return this.resumeFailureOccurrence(input);
     }
-    let result!: {
-      instanceId: string;
-      stepId: string;
-      newPacketId: QitemId;
-      ownerSession: string;
-      resumeCount: number;
-      exceptionItemsClosed: number;
-    };
-    const nudgeTos: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
+    let resolvedInstanceId = input.instanceId;
+    let resolvedStepId = "";
+    let resolvedOwner = "";
+    let resolvedResumeCount = 0;
 
-    this.eventBus.withNotifyEnvelope((register) => {
+    const committed = this.runtimeCommitter.commitResume(() => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
       refuseDamagedFrontier(instance);
       if (instance.status !== "failed") {
         throw new WorkflowProjectorError(
           "instance_not_failed",
-          `instance ${instance.instanceId} is ${instance.status}; resume re-drives FAILED instances only (a waiting instance resumes via the shipped project path; an active instance needs no resume)` ,
+          `instance ${instance.instanceId} is ${instance.status}; resume re-drives FAILED instances only (a waiting instance resumes via the shipped project path; an active instance needs no resume)`,
           { instanceId: instance.instanceId, status: instance.status, expectedStatus: "failed" },
         );
       }
@@ -1232,12 +1205,6 @@ export class WorkflowRuntime {
         );
       }
 
-      // THE ARCH PIN: re-resolve, never copy.
-      // OPR.0.4.6.FAC1 (call-site row 5): resume is the ONE sanctioned
-      // re-resolution point and now runs the full tier stack — a bound
-      // instance's role-only failed step re-resolves capability-aware
-      // against CURRENT inventory (a dead seat is a common CAUSE of the
-      // exception; the redrive picks the seat that is eligible NOW).
       const owner = resolveDefaultOwner(
         spec,
         step,
@@ -1252,165 +1219,104 @@ export class WorkflowRuntime {
         );
       }
 
-      // Fresh frontier packet — the redrive delivery. The --decision
-      // text lands durably in the packet body (the resumer’s
-      // instruction reaches the step owner).
       const redrivePacketId = newQitemId();
-      const created = this.queueRepo.createWithinTransaction({
-        qitemId: redrivePacketId,
-        sourceSession: input.actorSession,
-        destinationSession: owner,
-        body: withWorkflowContinuation({
-          binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
-          body:
-            `WORKFLOW RESUME (redrive)\n` +
-            `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
-            `instance: ${instance.instanceId}\n` +
-            `step: ${step.id} (role ${step.actor_role}) — re-driven from the recorded failure; completed steps are NOT re-run\n` +
-            `resumed by: ${input.actorSession} (redrive #${(instance.resumeCount ?? 0) + 1})\n` +
-            (input.decision ? `decision: ${input.decision}\n` : "") +
-            `history: rig workflow trace ${instance.instanceId}`,
-          instanceId: instance.instanceId,
-          packetId: redrivePacketId,
-          ownerSession: owner,
-          step,
-          contextRefs: specRow.spec.context_refs,
-        }),
-        priority: "routine",
-        tier: "mode2",
-        tags: [
-          "workflow",
-          "resume",
-          `workflow:${instance.workflowName}`,
-          `instance:${instance.instanceId}`,
-        ],
-        chainOfRecord: failedPacketId ? [failedPacketId] : undefined,
-      });
-      register(created.persistedEvent);
-      nudgeTos.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
-      // P34: stage the redrive packet's wake intent inside this transaction.
-      this.queueRepo.stageWakeIntent(
-        created.qitemId,
-        input.actorSession,
-        created.destinationSession,
-        null,
-        created.nudge,
-      );
-
-      // Resolve+resume CLOSES the occurrence: open exception items for
-      // THIS episode close honestly with resume provenance. A later
-      // re-failure mints a NEW packet id = a NEW occurrence (never
-      // hidden behind this resolved past).
-      const exceptionItemsClosed = failedPacketId
-        ? this.closeFailureExceptions(instance.instanceId, failedPacketId, step.id, input, register)
-        : 0;
-
-      // Frontier rebind + status + THE LIVELOCK RAIL: hops_baseline =
-      // hopCount at resume (one fresh bounded window under the same
-      // max_hops), resume_count recorded, version guard held
-      // (concurrent resumes: exactly one commits).
-      this.instanceStore.updateFrontier(instance.instanceId, [created.qitemId], "active", {
-        currentStepId: step.id,
+      const nextResumeCount = (instance.resumeCount ?? 0) + 1;
+      const closeExceptionPackets = failedPacketId
+        ? this.planFailureExceptionClosures(instance.instanceId, failedPacketId, step.id, input)
+        : [];
+      resolvedInstanceId = instance.instanceId;
+      resolvedStepId = step.id;
+      resolvedOwner = owner;
+      resolvedResumeCount = nextResumeCount;
+      return {
+        instanceId: instance.instanceId,
+        actorSession: input.actorSession,
         expectedVersion: instance.version,
-        resumeStamp: {
-          resumeCount: (instance.resumeCount ?? 0) + 1,
+        redrivePacket: {
+          qitemId: redrivePacketId,
+          sourceSession: input.actorSession,
+          destinationSession: owner,
+          body: withWorkflowContinuation({
+            binding: instance.lifecycleBinding,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
+            body:
+              `WORKFLOW RESUME (redrive)\n` +
+              `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
+              `instance: ${instance.instanceId}\n` +
+              `step: ${step.id} (role ${step.actor_role}) — re-driven from the recorded failure; completed steps are NOT re-run\n` +
+              `resumed by: ${input.actorSession} (redrive #${nextResumeCount})\n` +
+              (input.decision ? `decision: ${input.decision}\n` : "") +
+              `history: rig workflow trace ${instance.instanceId}`,
+            instanceId: instance.instanceId,
+            packetId: redrivePacketId,
+            ownerSession: owner,
+            step,
+            contextRefs: specRow.spec.context_refs,
+          }),
+          priority: "routine",
+          tier: "mode2",
+          tags: [
+            "workflow",
+            "resume",
+            `workflow:${instance.workflowName}`,
+            `instance:${instance.instanceId}`,
+          ],
+          chainOfRecord: failedPacketId ? [failedPacketId] : undefined,
+        },
+        closeExceptionPackets,
+        frontierUpdate: {
+          nextFrontier: [redrivePacketId],
+          decideCurrentStepId: () => step.id,
+          resumeCount: nextResumeCount,
           hopsBaseline: instance.hopCount,
         },
-      });
-
-      // Keepalive re-arm for the redriven owner (in-txn, WF-1 FR-3).
-      if (this.watchdogJobsRepo) {
-        ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-          instanceId: instance.instanceId,
-          targetSession: owner,
-          registeredBySession: input.actorSession,
-        });
-      }
-
-      register(
-        this.eventBus.persistWithinTransaction({
+        keepalive: { targetSession: owner },
+        event: {
           type: "workflow.resumed",
           instanceId: instance.instanceId,
           workflowName: instance.workflowName,
           stepId: step.id,
           resumedBy: input.actorSession,
           decision: input.decision ?? null,
-          resumeCount: (instance.resumeCount ?? 0) + 1,
-        }),
-      );
-
-      result = {
-        instanceId: instance.instanceId,
-        stepId: step.id,
-        newPacketId: created.qitemId,
-        ownerSession: owner,
-        resumeCount: (instance.resumeCount ?? 0) + 1,
-        exceptionItemsClosed,
+          resumeCount: nextResumeCount,
+        },
       };
-
-      // P34 (site :791) — NO SEAM ASSERT HERE, deliberately.
-      //
-      // Canonical correction, transition 5764 on qitem-20260809175537-8e25384f:
-      // "Intent goes on :791; the assert runs only where a real source->successor
-      // pair exists." This transaction has no such pair. The N exception closes
-      // above are terminal closes with NO successor of their own (`no-follow-on`),
-      // and the redrive packet's own predecessor — the failed packet — was closed
-      // in an EARLIER transaction, not this one.
-      //
-      // Anchoring the seam on one of those closes against this packet would pair a
-      // close with a successor that is not its own: the assert would pass because
-      // the intent for an UNRELATED successor exists, so it could never fail. That
-      // is the exact pairing 5764 forbids, and a prior revision of this file did
-      // it once rather than N times, which made it no less vacuous.
-      //
-      // The redrive packet's wake is still DURABLE — stageWakeIntent above commits
-      // it atomically with this transaction. What is absent is a paired close for
-      // the seam to roll back against, and inventing one would buy a green check
-      // that asserts nothing.
     });
-    // Closure-assignment cast (the shipped post-commit idiom): TS cannot
-    // track the txn-closure write, so narrow via the cast.
-    const resumeNudge = nudgeTos[0] ?? null;
-    if (resumeNudge) {
-      // P34: deliver via the SHARED staged-intent path (claims + finalizes the
-      // row staged in the txn, so recovery cannot re-send it); falls back to the
-      // best-effort nudge when no intent store is attached.
-      await this.queueRepo.deliverWakeForSuccessor(
-        resumeNudge.qitemId,
-        resumeNudge.session,
-        resumeNudge.nudge,
-        input.actorSession,
-      );
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
     }
-    return result;
+    await this.queueRepo.deliverWakeForSuccessor(
+      committed.createdPacket.qitemId,
+      committed.createdPacket.destinationSession,
+      committed.createdPacket.nudge,
+      input.actorSession,
+    );
+    return {
+      instanceId: resolvedInstanceId,
+      stepId: resolvedStepId,
+      newPacketId: committed.createdPacket.qitemId,
+      ownerSession: resolvedOwner,
+      resumeCount: resolvedResumeCount,
+      exceptionItemsClosed: committed.exceptionItemsClosed,
+    };
   }
 
-  /** Called inside the redrive transaction; only this instance's failed packet is resolved. */
-  private closeFailureExceptions(
+  /** Pure planner for closing open failure exception items belonging to this failed occurrence. */
+  private planFailureExceptionClosures(
     instanceId: string,
     failedPacketId: QitemId,
     stepId: string,
     input: { actorSession: string; decision?: string },
-    register: (event: PersistedEvent) => void,
-  ): number {
+  ): Array<{ qitemId: QitemId; transitionNote: string }> {
     const openItems = this.queueRepo.itemReads.workflowFailureExceptionIds(instanceId, failedPacketId);
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.
     for (const damaged of this.queueRepo.itemReads.damagedTaggedItems({ tags: ["workflow-exception", `instance:${instanceId}`, `occurrence:${failedPacketId}`], states: OPEN_QUEUE_STATES })) {
       console.error(`[workflow-runtime] exception item ${damaged.qitemId} for occurrence ${failedPacketId} left open: its saved tags are not readable JSON (repair or remove the row)`);
     }
-    for (const qitemId of openItems) {
-      const closed = this.queueRepo.updateWithinTransaction({
-        qitemId,
-        actorSession: input.actorSession,
-        state: "done",
-        closureReason: "no-follow-on",
-        transitionNote: `workflow resume: occurrence resolved by ${input.actorSession} redriving step ${stepId}${input.decision ? ` — ${input.decision}` : ""}`,
-      });
-      register(closed.persistedEvent);
-    }
-    return openItems.length;
+    const transitionNote = `workflow resume: occurrence resolved by ${input.actorSession} redriving step ${stepId}${input.decision ? ` — ${input.decision}` : ""}`;
+    return openItems.map((qitemId) => ({ qitemId, transitionNote }));
   }
 
   private async resumeFailureOccurrence(input: {
@@ -1460,16 +1366,12 @@ export class WorkflowRuntime {
       throw new WorkflowProjectorError("failure_occurrence_not_unresolved", `failure occurrence ${input.occurrenceId ?? "(unspecified)"} is not unresolved`, { instanceId: input.instanceId, occurrenceId: input.occurrenceId ?? null });
     }
 
-    let output!: {
-      instanceId: string;
-      stepId: string;
-      newPacketId: QitemId;
-      ownerSession: string;
-      resumeCount: number;
-      exceptionItemsClosed: number;
-    };
-    const wakes: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
-    this.eventBus.withNotifyEnvelope((register) => {
+    let resolvedInstanceId = input.instanceId;
+    let resolvedStepId = occurrence.stepId;
+    let resolvedOwner = "";
+    let resolvedResumeCount = 0;
+
+    const committed = this.runtimeCommitter.commitResume(() => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
       refuseDamagedFrontier(instance);
       if (instance.status === "completed" || instance.status === "aborted") {
@@ -1482,58 +1384,88 @@ export class WorkflowRuntime {
       const owner = resolveDefaultOwner(specRow.spec, step, (session) => nodeRuntimeOf(this.rigDirectory, session, this.sessionNames), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
       if (!owner) throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve owner for failed step "${step.id}"`);
       const redrivePacketId = newQitemId();
-      const created = this.queueRepo.createWithinTransaction({
-        qitemId: redrivePacketId,
-        sourceSession: input.actorSession,
-        destinationSession: owner,
-        body: withWorkflowContinuation({
-          binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
-          body: `WORKFLOW RESUME (packet redrive)\nworkflow: ${instance.workflowName} v${instance.workflowVersion}\ninstance: ${instance.instanceId}\noccurrence: ${occurrence.occurrenceId}\nstep: ${step.id}\n${input.decision ? `decision: ${input.decision}\n` : ""}`,
-          instanceId: instance.instanceId,
-          packetId: redrivePacketId,
-          ownerSession: owner,
-          step,
-          contextRefs: specRow.spec.context_refs,
-        }),
-        priority: "routine",
-        tier: "mode2",
-        tags: ["workflow", "resume", `workflow:${instance.workflowName}`, `instance:${instance.instanceId}`, `occurrence:${occurrence.occurrenceId}`],
-        chainOfRecord: [occurrence.failedPacketId],
-      });
-      register(created.persistedEvent);
-      this.queueRepo.stageWakeIntent(created.qitemId, input.actorSession, created.destinationSession, null, created.nudge);
-      this.instanceStore.bindFrontierPacket({
+      const closeExceptionPackets = this.planFailureExceptionClosures(instance.instanceId, occurrence.failedPacketId, step.id, input);
+      const nextFrontier = [...instance.currentFrontier, redrivePacketId];
+      const nextResumeCount = instance.resumeCount + 1;
+      resolvedInstanceId = instance.instanceId;
+      resolvedStepId = step.id;
+      resolvedOwner = owner;
+      resolvedResumeCount = nextResumeCount;
+      return {
         instanceId: instance.instanceId,
-        packetId: created.qitemId,
-        stepId: occurrence.stepId,
-        branchDrive: occurrence.branchDrive + 1,
-        hopCount: occurrence.hopCount,
-        hopsBaseline: occurrence.hopCount,
-      });
-      this.instanceStore.resolveFailureOccurrence(instance.instanceId, occurrence.occurrenceId, created.qitemId, input.decision);
-      const exceptionItemsClosed = this.closeFailureExceptions(instance.instanceId, occurrence.failedPacketId, step.id, input, register);
-      const nextFrontier = [...instance.currentFrontier, created.qitemId];
-      const bindings = this.instanceStore.listFrontierBindings(instance.instanceId);
-      this.instanceStore.updateFrontier(instance.instanceId, nextFrontier, "active", {
-        currentStepId: bindings.length === 1 ? bindings[0]!.stepId : "clear",
+        actorSession: input.actorSession,
         expectedVersion: instance.version,
-        resumeStamp: { resumeCount: instance.resumeCount + 1, hopsBaseline: instance.hopCount },
-        lastContinuationDecision: { action: "resume_occurrence", occurrenceId: occurrence.occurrenceId, redrivePacketId: created.qitemId, actorSession: input.actorSession, decision: input.decision ?? null },
-      });
-      if (this.watchdogJobsRepo) ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-        instanceId: instance.instanceId,
-        packetId: created.qitemId,
-        targetSession: owner,
-        registeredBySession: input.actorSession,
-      });
-      register(this.eventBus.persistWithinTransaction({ type: "workflow.resumed", instanceId: instance.instanceId, workflowName: instance.workflowName, stepId: step.id, occurrenceId: occurrence.occurrenceId, resumedBy: input.actorSession, decision: input.decision ?? null, resumeCount: instance.resumeCount + 1 }));
-      wakes.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
-      output = { instanceId: instance.instanceId, stepId: step.id, newPacketId: created.qitemId, ownerSession: owner, resumeCount: instance.resumeCount + 1, exceptionItemsClosed };
+        redrivePacket: {
+          qitemId: redrivePacketId,
+          sourceSession: input.actorSession,
+          destinationSession: owner,
+          body: withWorkflowContinuation({
+            binding: instance.lifecycleBinding,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
+            body: `WORKFLOW RESUME (packet redrive)\nworkflow: ${instance.workflowName} v${instance.workflowVersion}\ninstance: ${instance.instanceId}\noccurrence: ${occurrence.occurrenceId}\nstep: ${step.id}\n${input.decision ? `decision: ${input.decision}\n` : ""}`,
+            instanceId: instance.instanceId,
+            packetId: redrivePacketId,
+            ownerSession: owner,
+            step,
+            contextRefs: specRow.spec.context_refs,
+          }),
+          priority: "routine",
+          tier: "mode2",
+          tags: ["workflow", "resume", `workflow:${instance.workflowName}`, `instance:${instance.instanceId}`, `occurrence:${occurrence.occurrenceId}`],
+          chainOfRecord: [occurrence.failedPacketId],
+        },
+        frontierBinding: {
+          stepId: occurrence.stepId,
+          branchDrive: occurrence.branchDrive + 1,
+          hopCount: occurrence.hopCount,
+          hopsBaseline: occurrence.hopCount,
+        },
+        resolveOccurrence: {
+          occurrenceId: occurrence.occurrenceId,
+          decision: input.decision,
+        },
+        closeExceptionPackets,
+        frontierUpdate: {
+          nextFrontier,
+          decideCurrentStepId: (bindings) => bindings.length === 1 ? bindings[0]!.stepId : "clear",
+          resumeCount: nextResumeCount,
+          hopsBaseline: instance.hopCount,
+          lastContinuationDecision: { action: "resume_occurrence", occurrenceId: occurrence.occurrenceId, redrivePacketId, actorSession: input.actorSession, decision: input.decision ?? null },
+        },
+        keepalive: {
+          targetSession: owner,
+          packetId: redrivePacketId,
+        },
+        event: {
+          type: "workflow.resumed",
+          instanceId: instance.instanceId,
+          workflowName: instance.workflowName,
+          stepId: step.id,
+          occurrenceId: occurrence.occurrenceId,
+          resumedBy: input.actorSession,
+          decision: input.decision ?? null,
+          resumeCount: nextResumeCount,
+        },
+      };
     });
-    const nudge = wakes[0] ?? null;
-    if (nudge) await this.queueRepo.deliverWakeForSuccessor(nudge.qitemId, nudge.session, nudge.nudge, input.actorSession);
-    return output;
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
+    }
+    await this.queueRepo.deliverWakeForSuccessor(
+      committed.createdPacket.qitemId,
+      committed.createdPacket.destinationSession,
+      committed.createdPacket.nudge,
+      input.actorSession,
+    );
+    return {
+      instanceId: resolvedInstanceId,
+      stepId: resolvedStepId,
+      newPacketId: committed.createdPacket.qitemId,
+      ownerSession: resolvedOwner,
+      resumeCount: resolvedResumeCount,
+      exceptionItemsClosed: committed.exceptionItemsClosed,
+    };
   }
 
   async route(input: {
@@ -1551,18 +1483,13 @@ export class WorkflowRuntime {
     toSession: string;
     instanceStatus: WorkflowInstance["status"];
   }> {
-    let result!: {
-      instanceId: string;
-      stepId: string | null;
-      closedPacketId: QitemId;
-      newPacketId: QitemId;
-      fromSession: string;
-      toSession: string;
-      instanceStatus: WorkflowInstance["status"];
-    };
-    const nudgeTos: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
+    let resolvedInstanceId = input.instanceId;
+    let resolvedStepId: string | null = null;
+    let resolvedOldPacketId: QitemId | null = null;
+    let resolvedFromSession = "";
+    let resolvedInstanceStatus: WorkflowInstance["status"] = "active";
 
-    this.eventBus.withNotifyEnvelope((register) => {
+    const committed = this.runtimeCommitter.commitRoute(() => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
       refuseDamagedFrontier(instance);
       if (instance.status !== "active" && instance.status !== "waiting") {
@@ -1619,9 +1546,6 @@ export class WorkflowRuntime {
       }
       const fromSession = oldPacket.destinationSession;
 
-      // (7) harness pin: the SAME reconciliation the projector applies
-      // to explicit --next-owner overrides — an explicit route target
-      // never silently defeats a declared pin.
       const specRow = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion);
       const oldBinding = this.instanceStore.getFrontierBinding(instance.instanceId, oldPacketId);
       const selectedStepId = oldBinding?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null);
@@ -1635,191 +1559,114 @@ export class WorkflowRuntime {
         );
       }
 
-      // (3)+(4) close the old packet HONESTLY: handed_off_to with full
-      // provenance in the transition — never a forged completion.
-      const closed = this.queueRepo.updateWithinTransaction({
-        qitemId: oldPacketId,
-        actorSession: input.actorSession,
-        viaWorkflowVerb: true,
-        state: "handed-off",
-        closureReason: "handed_off_to",
-        closureTarget: input.toSession,
-        handedOffTo: input.toSession,
-        transitionNote: `workflow route: ${input.actorSession} re-routed step ${selectedStepId ?? "?"} from ${fromSession} to ${input.toSession}${input.reason ? ` — ${input.reason}` : ""}`,
-      });
-      register(closed.persistedEvent);
-
-      // Recreate the SAME step for the new owner (step identity is the
-      // work's continuity — the qitem id is a storage artifact of the
-      // append-only design). chainOfRecord threads the lineage.
-      // FULL-FIDELITY FIELD CARRY (rev1-r2 BLOCKING fold): the
-      // successor IS the same work item, so it keeps the source
-      // packet's priority/tier/summary/evidenceRef/targetRepo — a
-      // human-gated packet (blocked on a human seat) MUST keep
-      // summary + evidence_ref or the shipped human-park validator
-      // rejects the repark below (human_route_fields_required) and
-      // the waiting-on-human class — the one route most exists for —
-      // becomes un-routable.
       const routedPacketId = newQitemId();
-      const created = this.queueRepo.createWithinTransaction({
-        qitemId: routedPacketId,
-        sourceSession: input.actorSession,
-        destinationSession: input.toSession,
-        body: withWorkflowContinuation({
-          binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
-          body: oldPacket.body,
-          instanceId: instance.instanceId,
-          packetId: routedPacketId,
-          ownerSession: input.toSession,
-          step: step ?? undefined,
-          contextRefs: specRow?.spec.context_refs,
-        }),
-        priority: oldPacket.priority ?? "routine",
-        tier: oldPacket.tier ?? "mode2",
-        // OPR.0.4.6.WF5 (rev1-r2 B1 fold): the successor IS the same work
-        // item — tags carry VERBATIM (+ re-route) so a routed class-(c)
-        // gate item keeps its exception identity on the live frontier
-        // packet (workflow-exception/step:/exception:human_gate_trip/
-        // occurrence:<ORIGINAL gate packet id> — the occurrence is the
-        // EPISODE, which route does not end; chainOfRecord links the
-        // packet lineage). The WF-3 full-fidelity-carry lesson, extended
-        // to the tag dimension.
-        tags: Array.from(
-          new Set([
-            ...(oldPacket.tags ?? []),
-            "workflow",
-            "re-route",
-            `workflow:${instance.workflowName}`,
-            `instance:${instance.instanceId}`,
-          ]),
-        ),
-        chainOfRecord: [oldPacketId],
-        summary: oldPacket.summary ?? undefined,
-        evidenceRef: oldPacket.evidenceRef ?? undefined,
-        targetRepo: oldPacket.targetRepo ?? undefined,
-      });
-      register(created.persistedEvent);
-      nudgeTos.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
-      // P34 (site :992): stage the re-routed packet's wake intent in the same
-      // transaction that closed the old frontier packet.
-      this.queueRepo.stageWakeIntent(
-        created.qitemId,
-        input.actorSession,
-        created.destinationSession,
-        null,
-        created.nudge,
-      );
-
-      // A parked (waiting) frontier packet keeps its park on the
-      // successor — route changes the owner, never the recorded state.
-      // OPR.0.5.1 slice-51-06 D2: summary/evidenceRef are NOT re-supplied
-      // here. The create above (create-side carry) already put them on the
-      // successor, and validateHumanPark evaluates the EFFECTIVE values
-      // (input ?? item), so a human re-park still validates from the
-      // carried fields. Re-supplying them made this a non-park metadata
-      // update, which the D2 guard rejects for a NON-human blocker —
-      // rolling back a valid route with HTTP 500. Dropping the redundant
-      // re-submission keeps the metadata (from create) without tripping D2.
-      if (oldPacket.state === "blocked" && oldPacket.blockedOn) {
-        const reparked = this.queueRepo.updateWithinTransaction({
-          qitemId: created.qitemId,
-          actorSession: input.actorSession,
-          state: "blocked",
-          closureReason: "blocked_on",
-          closureTarget: oldPacket.blockedOn,
-          blockedOn: oldPacket.blockedOn,
-          transitionNote: `workflow route: park preserved (${oldPacket.blockedOn})`,
-          wakeAfterSeconds: step?.re_present_after_seconds,
-          wakeMaxSeconds: step?.re_present_max_seconds,
-          wakeMessage:
-            step?.re_present_after_seconds !== undefined
-              ? workflowWaitWakeMessage({
-                  spec: specRow!.spec,
-                  instance,
-                  step,
-                  packetId: routedPacketId,
-                  ownerSession: input.toSession,
-                  files: this.guidanceFiles,
-                })
-              : undefined,
-        });
-        register(reparked.persistedEvent);
-      }
-
-      // (2)+(5)+(7) frontier REBIND: same step, new packet, version
-      // guard held; NO hop bump (not an advance).
-      const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? created.qitemId : packetId);
-      if (oldBinding) {
-        this.instanceStore.removeFrontierBinding(instance.instanceId, oldPacketId);
-        this.instanceStore.bindFrontierPacket({
-          instanceId: instance.instanceId,
-          packetId: created.qitemId,
-          stepId: oldBinding.stepId,
-          branchDrive: oldBinding.branchDrive,
-          hopCount: oldBinding.hopCount,
-          hopsBaseline: oldBinding.hopsBaseline,
-        });
-      }
-      const rebound = this.instanceStore.listFrontierBindings(instance.instanceId);
-      this.instanceStore.updateFrontier(instance.instanceId, nextFrontier, instance.status, {
-        currentStepId: rebound.length === 1 ? rebound[0]!.stepId : rebound.length > 1 ? "clear" : "preserve",
+      const nextFrontier = instance.currentFrontier.map((packetId) => packetId === oldPacketId ? routedPacketId : packetId);
+      resolvedInstanceId = instance.instanceId;
+      resolvedStepId = selectedStepId;
+      resolvedOldPacketId = oldPacketId;
+      resolvedFromSession = fromSession;
+      resolvedInstanceStatus = instance.status;
+      return {
+        instanceId: instance.instanceId,
+        oldPacketId,
+        actorSession: input.actorSession,
+        toSession: input.toSession,
         expectedVersion: instance.version,
-      });
-
-      // Keepalive re-target IN-TXN (arch n3: covers route's lost-nudge
-      // window — the armed job re-nudges the new owner).
-      if (this.watchdogJobsRepo) {
-        disarmWorkflowKeepalive(
-          this.watchdogJobsRepo,
-          instance.instanceId,
-          `workflow route: re-targeted to ${input.toSession}`,
-          oldBinding ? oldPacketId : undefined,
-        );
-        ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-          instanceId: instance.instanceId,
-          packetId: oldBinding ? created.qitemId : undefined,
-          targetSession: input.toSession,
-          registeredBySession: input.actorSession,
-        });
-      }
-
-      // (6) the shipped event shape {rigName, cause} extended ADDITIVELY.
-      register(
-        this.eventBus.persistWithinTransaction({
+        instanceStatus: instance.status,
+        closeOldPacket: {
+          transitionNote: `workflow route: ${input.actorSession} re-routed step ${selectedStepId ?? "?"} from ${fromSession} to ${input.toSession}${input.reason ? ` — ${input.reason}` : ""}`,
+        },
+        newPacket: {
+          qitemId: routedPacketId,
+          sourceSession: input.actorSession,
+          destinationSession: input.toSession,
+          body: withWorkflowContinuation({
+            binding: instance.lifecycleBinding,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
+            body: oldPacket.body,
+            instanceId: instance.instanceId,
+            packetId: routedPacketId,
+            ownerSession: input.toSession,
+            step: step ?? undefined,
+            contextRefs: specRow?.spec.context_refs,
+          }),
+          priority: oldPacket.priority ?? "routine",
+          tier: oldPacket.tier ?? "mode2",
+          tags: Array.from(
+            new Set([
+              ...(oldPacket.tags ?? []),
+              "workflow",
+              "re-route",
+              `workflow:${instance.workflowName}`,
+              `instance:${instance.instanceId}`,
+            ]),
+          ),
+          chainOfRecord: [oldPacketId],
+          summary: oldPacket.summary ?? undefined,
+          evidenceRef: oldPacket.evidenceRef ?? undefined,
+          targetRepo: oldPacket.targetRepo ?? undefined,
+        },
+        repark: oldPacket.state === "blocked" && oldPacket.blockedOn
+          ? {
+              blockedOn: oldPacket.blockedOn,
+              transitionNote: `workflow route: park preserved (${oldPacket.blockedOn})`,
+              wakeAfterSeconds: step?.re_present_after_seconds,
+              wakeMaxSeconds: step?.re_present_max_seconds,
+              wakeMessage:
+                step?.re_present_after_seconds !== undefined
+                  ? workflowWaitWakeMessage({
+                      spec: specRow!.spec,
+                      instance,
+                      step,
+                      packetId: routedPacketId,
+                      ownerSession: input.toSession,
+                      files: this.guidanceFiles,
+                    })
+                  : undefined,
+            }
+          : undefined,
+        rebindFrontier: oldBinding
+          ? {
+              stepId: oldBinding.stepId,
+              branchDrive: oldBinding.branchDrive,
+              hopCount: oldBinding.hopCount,
+              hopsBaseline: oldBinding.hopsBaseline,
+            }
+          : undefined,
+        nextFrontier,
+        decideCurrentStepId: (rebound) =>
+          rebound.length === 1 ? rebound[0]!.stepId : rebound.length > 1 ? "clear" : "preserve",
+        keepalivePacketScoped: Boolean(oldBinding),
+        event: {
           type: "workflow.routing_table_changed",
-          // OPR.0.4.6.FAC1 (display-only): the instance's actual bound
-          // rig wins over the spec's default label.
           rigName: instance.boundRig ?? specRow?.targetRig ?? "",
           cause: "workflow_route",
           instanceId: instance.instanceId,
           stepId: selectedStepId,
           from: fromSession,
           to: input.toSession,
-        }),
-      );
-
-      result = {
-        instanceId: instance.instanceId,
-        stepId: selectedStepId,
-        closedPacketId: oldPacketId,
-        newPacketId: created.qitemId,
-        fromSession,
-        toSession: input.toSession,
-        instanceStatus: instance.status,
+        },
       };
-
-      // P34 (site :992): the W1 seam, LAST statement of this transaction. Route
-      // always closes the old frontier packet terminally (handed-off) and always
-      // creates its successor, so the pairing here is unconditional.
-      this.queueRepo.assertTerminalClosureHasIntent(oldPacketId, created.qitemId, created.nudge);
     });
-    const n = nudgeTos[0];
-    if (n) {
-      // P34: shared staged-intent delivery (see the resume path above).
-      await this.queueRepo.deliverWakeForSuccessor(n.qitemId, n.session, n.nudge, input.actorSession);
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
     }
-    return result;
+    await this.queueRepo.deliverWakeForSuccessor(
+      committed.createdPacket.qitemId,
+      committed.createdPacket.destinationSession,
+      committed.createdPacket.nudge,
+      input.actorSession,
+    );
+    return {
+      instanceId: resolvedInstanceId,
+      stepId: resolvedStepId,
+      closedPacketId: resolvedOldPacketId!,
+      newPacketId: committed.createdPacket.qitemId,
+      fromSession: resolvedFromSession,
+      toSession: input.toSession,
+      instanceStatus: resolvedInstanceStatus,
+    };
   }
 
   /**

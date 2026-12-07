@@ -20,6 +20,8 @@ import type {
 } from "./workflow-types.js";
 
 export interface CreateWorkflowInstanceInput {
+  /** Optional pre-minted instance id (used by WorkflowRuntime.instantiate so entry packet data is pure before commit). */
+  instanceId?: string;
   workflowName: string;
   workflowVersion: string;
   createdBySession: string;
@@ -80,7 +82,7 @@ export class WorkflowInstanceStore {
   }
 
   create(input: CreateWorkflowInstanceInput): WorkflowInstance {
-    const instanceId = ulid();
+    const instanceId = input.instanceId ?? ulid();
     this.instances.insert({
       instanceId,
       workflowName: input.workflowName,
