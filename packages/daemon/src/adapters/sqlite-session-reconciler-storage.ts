@@ -1,20 +1,39 @@
 import type Database from "better-sqlite3";
+import { logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { nodeId as mintNodeId } from "../domain/node-id.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 import type {
   ReconcileSeatCommitCollaborators,
   ReconcileSeatCommitInput,
   ReconcileSeatCommitResult,
-  SessionReconcilerNodeRow,
+  SessionReconcilerNode,
   SessionReconcilerStorage,
 } from "../domain/session-reconciler.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
+interface SqliteSessionReconcilerNodeRow {
+  readonly id: string;
+  readonly rig_id: string;
+  readonly logical_id: string;
+  readonly runtime: string | null;
+  readonly cwd: string | null;
+}
+
 export class SqliteSessionReconcilerStorage implements SessionReconcilerStorage {
   constructor(private readonly db: Database.Database) {}
 
-  getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined {
-    return this.db
-      .prepare("SELECT id, rig_id, logical_id, runtime, cwd FROM nodes WHERE id = ?")
-      .get(nodeId) as SessionReconcilerNodeRow | undefined;
+  getNodeSummary(nodeId: string): SessionReconcilerNode | undefined {
+    const row = this.db
+      .prepare<[string], SqliteSessionReconcilerNodeRow>("SELECT id, rig_id, logical_id, runtime, cwd FROM nodes WHERE id = ?")
+      .get(nodeId);
+    if (!row) return undefined;
+    return {
+      id: mintNodeId(row.id),
+      rigId: mintRigId(row.rig_id),
+      logicalId: mintLogicalId(row.logical_id),
+      runtime: row.runtime,
+      cwd: row.cwd,
+    };
   }
 
   commitReconciledSeat(

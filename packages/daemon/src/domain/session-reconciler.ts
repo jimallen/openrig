@@ -64,12 +64,12 @@ export interface ReconcileSessionOptions {
 /** What reconciling a session asks of the terminal: the delivery guard, the pane it runs in and what that pane prints, and the session's options. */
 export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "setSessionOption">;
 
-export interface SessionReconcilerNodeRow {
-  id: NodeId;
-  rig_id: RigId;
-  logical_id: LogicalId;
-  runtime: string | null;
-  cwd: string | null;
+export interface SessionReconcilerNode {
+  readonly id: NodeId;
+  readonly rigId: RigId;
+  readonly logicalId: LogicalId;
+  readonly runtime: string | null;
+  readonly cwd: string | null;
 }
 
 export interface ReconcileSeatCommitInput {
@@ -94,7 +94,7 @@ export interface ReconcileSeatCommitResult {
 }
 
 export interface SessionReconcilerStorage {
-  getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined;
+  getNodeSummary(nodeId: string): SessionReconcilerNode | undefined;
   commitReconciledSeat(
     commit: ReconcileSeatCommitInput,
     collaborators: ReconcileSeatCommitCollaborators,
@@ -311,7 +311,7 @@ export class SessionReconciler {
     // 1. Resolve the persisted node for this canonical session name. The
     // session-name mapping is the daemon's own history (bindings + session
     // rows); explicit --rig/--node are authoritative and cross-checked.
-    let nodeRow: { id: NodeId; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
+    let nodeSummary: SessionReconcilerNode | undefined;
     if (opts.rigId && opts.logicalId) {
       const rig = this.rigRepo.getRig(opts.rigId);
       if (!rig) {
@@ -321,7 +321,7 @@ export class SessionReconciler {
       if (!node) {
         return { ok: false, code: "node_not_found", message: `Logical ID "${opts.logicalId}" does not exist in rig "${rig.rig.name}".` };
       }
-      nodeRow = { id: node.id, rig_id: opts.rigId, logical_id: node.logicalId, runtime: node.runtime ?? null, cwd: node.cwd ?? null };
+      nodeSummary = { id: node.id, rigId: opts.rigId, logicalId: node.logicalId, runtime: node.runtime ?? null, cwd: node.cwd ?? null };
       // Cross-check: if the daemon's history maps this session name to a
       // DIFFERENT node, refuse honestly rather than silently re-pointing.
       const mapped = this.resolveNodeIdForSessionName(sessionName);
@@ -356,16 +356,16 @@ export class SessionReconciler {
           message: `No persisted node maps to session "${sessionName}". If this seat was never managed, adopting it is not supported (launch it with rig seat launch); reconcile only re-adopts a previously managed seat. You can disambiguate with --rig <rig> --node <logicalId>.`,
         };
       }
-      const row = this.storage.getNodeSummary(mappedNodeId);
-      if (!row) {
+      const summary = this.storage.getNodeSummary(mappedNodeId);
+      if (!summary) {
         return { ok: false, code: "node_not_found", message: `Persisted node for session "${sessionName}" no longer exists.` };
       }
-      nodeRow = row;
+      nodeSummary = summary;
     }
 
-    const rig = this.rigRepo.getRig(nodeRow.rig_id);
+    const rig = this.rigRepo.getRig(nodeSummary.rigId);
     if (!rig) {
-      return { ok: false, code: "rig_not_found", message: `Rig for node "${nodeRow.logical_id}" no longer exists.` };
+      return { ok: false, code: "rig_not_found", message: `Rig for node "${nodeSummary.logicalId}" no longer exists.` };
     }
 
     // 2. Verify a LIVE tmux session with the canonical name exists (read-only).
@@ -373,7 +373,7 @@ export class SessionReconciler {
       return { ok: false, code: "reconcile_error", message: "tmux adapter unavailable; cannot verify the live session." };
     }
     const guard = this.tmuxAdapter.deliveryGuard;
-    const observedTarget = guard?.target(nodeRow.id);
+    const observedTarget = guard?.target(nodeSummary.id);
     // The classified probe: a host that does not answer is not a session that is gone (OF-177).
     let presence: SessionPresence;
     try {
@@ -403,29 +403,29 @@ export class SessionReconciler {
         paneObservation.ok ? paneObservation.pane : sessionName,
       );
     } catch { paneCommand = null; }
-    if (nodeRow.runtime) {
+    if (nodeSummary.runtime) {
       const expectation: Partial<Record<Runtime, string[]>> = {
         "claude-code": [programOfNative("claude-code"), "node"],
         codex: [programOfNative("codex"), "node"],
         terminal: [],
       };
-      const expected = isRuntime(nodeRow.runtime) ? expectation[nodeRow.runtime] : undefined;
+      const expected = isRuntime(nodeSummary.runtime) ? expectation[nodeSummary.runtime] : undefined;
       if (!paneCommand) {
-        projectionDrift.push(`runtime unverified: pane command unreadable; node declares runtime "${nodeRow.runtime}"`);
+        projectionDrift.push(`runtime unverified: pane command unreadable; node declares runtime "${nodeSummary.runtime}"`);
       } else if (expected && expected.length > 0 && !expected.includes(paneCommand)) {
-        projectionDrift.push(`runtime unverified: pane command "${paneCommand}" does not confirm runtime "${nodeRow.runtime}"`);
+        projectionDrift.push(`runtime unverified: pane command "${paneCommand}" does not confirm runtime "${nodeSummary.runtime}"`);
       }
     }
-    if (nodeRow.cwd) {
-      projectionDrift.push(`cwd unverified: node declares "${nodeRow.cwd}"; the live pane's cwd is not provable without injecting input`);
+    if (nodeSummary.cwd) {
+      projectionDrift.push(`cwd unverified: node declares "${nodeSummary.cwd}"; the live pane's cwd is not provable without injecting input`);
     }
 
     // 4. The DB portion of bind, reconcile-shaped: supersede stale session
     // rows for THIS node, upsert the binding to the live session, register a
     // fresh claimed-session row (status running), emit node.reconciled — one tx.
     try {
-      const resolvedNode = nodeRow;
-      const seatKey = seatId(resolvedNode.rig_id, resolvedNode.logical_id);
+      const resolvedNode = nodeSummary;
+      const seatKey = seatId(resolvedNode.rigId, resolvedNode.logicalId);
       const paneFields = paneBindingFields(
         this.tmuxAdapter ? this.host.hostKind() : undefined,
         paneObservation.ok ? paneObservation.pane : null,
@@ -446,9 +446,9 @@ export class SessionReconciler {
             terminalAddress: null,
           };
       const commitInput: ReconcileSeatCommitInput = {
-        rigId: resolvedNode.rig_id,
+        rigId: resolvedNode.rigId,
         nodeId: resolvedNode.id,
-        logicalId: resolvedNode.logical_id,
+        logicalId: resolvedNode.logicalId,
         seatKey,
         sessionName: mintSessionName(sessionName),
         binding,
@@ -477,11 +477,11 @@ export class SessionReconciler {
       // — nothing that writes into the live pane or the seat's workspace.
       try {
         await this.setRiggedMetadata(sessionName, {
-          nodeId: nodeRow.id,
+          nodeId: nodeSummary.id,
           sessionName,
-          rigId: nodeRow.rig_id,
+          rigId: nodeSummary.rigId,
           rigName: rig.rig.name,
-          logicalId: nodeRow.logical_id,
+          logicalId: nodeSummary.logicalId,
         });
       } catch { /* best-effort */ }
       try {
@@ -492,17 +492,17 @@ export class SessionReconciler {
       // no-launch/no-input contract above; does NOT touch `continuity`
       // (FR-3 captures a token, it does not assert conversation continuity).
       await this.captureResumeTokenOnAdoption({
-        rigId: nodeRow.rig_id, nodeId: nodeRow.id, sessionId, sessionName,
-        runtime: nodeRow.runtime,
+        rigId: nodeSummary.rigId, nodeId: nodeSummary.id, sessionId, sessionName,
+        runtime: nodeSummary.runtime,
       });
 
       return {
         ok: true,
         result: {
-          rigId: nodeRow.rig_id,
+          rigId: nodeSummary.rigId,
           rigName: rig.rig.name,
-          nodeId: nodeRow.id,
-          logicalId: nodeRow.logical_id,
+          nodeId: nodeSummary.id,
+          logicalId: nodeSummary.logicalId,
           sessionName,
           sessionId,
           projectionDrift,

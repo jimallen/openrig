@@ -30,7 +30,7 @@ import {
   type ReconcileSeatCommitCollaborators,
   type ReconcileSeatCommitInput,
   type ReconcileSeatCommitResult,
-  type SessionReconcilerNodeRow,
+  type SessionReconcilerNode,
   type SessionReconcilerStorage,
 } from "../src/domain/session-reconciler.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -73,9 +73,9 @@ class InMemorySessionReconcilerStorage implements SessionReconcilerStorage {
   failEventAppendWith: Error | null = null;
   private seq = 0;
 
-  constructor(private readonly nodes: ReadonlyMap<string, SessionReconcilerNodeRow> = new Map()) {}
+  constructor(private readonly nodes: ReadonlyMap<string, SessionReconcilerNode> = new Map()) {}
 
-  getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined {
+  getNodeSummary(nodeId: string): SessionReconcilerNode | undefined {
     return this.nodes.get(nodeId);
   }
 
@@ -206,18 +206,57 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
     return { rig, node, logical, sessionName: name, seatKey: seatId(rig.id, logical) };
   }
 
-  it("AST boundary: domain/session-reconciler.ts holds zero persistWithinTransaction, runInTransaction, or isConnectionSharedBy identifiers", () => {
+  it("AST boundary: domain/session-reconciler.ts holds zero persistWithinTransaction, runInTransaction, isConnectionSharedBy, or snake_case node-row DTO identifiers (RECON-INV-5)", () => {
     const ids = collectIdentifiers("domain/session-reconciler.ts");
     expect(ids.has("persistWithinTransaction")).toBe(false);
     expect(ids.has("runInTransaction")).toBe(false);
     expect(ids.has("isConnectionSharedBy")).toBe(false);
+    expect(ids.has("SessionReconcilerNodeRow")).toBe(false);
+    expect(ids.has("rig_id")).toBe(false);
+    expect(ids.has("logical_id")).toBe(false);
+    expect(ids.has("SessionReconcilerNode")).toBe(true);
     expect(ids.has("commitReconciledSeat")).toBe(true);
+  });
+
+  it("RECON-INV-5: SqliteSessionReconcilerStorage.getNodeSummary maps SQL columns into camelCase SessionReconcilerNode with zero snake_case keys and drives name-only reconcile", async () => {
+    const { rig, node, logical, sessionName } = seedSeat();
+    const sqliteStorage = new SqliteSessionReconcilerStorage(db);
+    const summary = sqliteStorage.getNodeSummary(node.id);
+    expect(summary).toEqual({
+      id: node.id,
+      rigId: rig.id,
+      logicalId: logical,
+      runtime: "terminal",
+      cwd: "/tmp",
+    });
+    expect(summary && "rig_id" in summary).toBe(false);
+    expect(summary && "logical_id" in summary).toBe(false);
+    expect(sqliteStorage.getNodeSummary("nonexistent-node-id")).toBeUndefined();
+
+    // Name-only reconcileSession (without explicit rigId/logicalId) resolves through storage.getNodeSummary.
+    const host = new HcHostStandIn(() => ["t9"]);
+    const reconciler = composeSessionReconciler(composedRigRepo, {
+      storage: sqliteStorage,
+      sessionNames: new SqliteSessionNameLookup(db),
+      sessionRecords: registry.sessionRecords,
+      eventBus,
+      seatWriter: new SqliteSeatWriter(db, registry),
+      tmuxAdapter: host,
+      host: hostOfAdapter(host),
+    });
+    const outcome = await reconciler.reconcileSession({ sessionName });
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) {
+      expect(outcome.result.rigId).toBe(rig.id);
+      expect(outcome.result.nodeId).toBe(node.id);
+      expect(outcome.result.logicalId).toBe(logical);
+    }
   });
 
   it("in-memory SessionReconcilerStorage: delegates commit through deliveryGuard.reconcileBinding, notifies post-commit, and emits 0 notifications when commit throws", async () => {
     const { rig, node, logical, sessionName } = seedSeat();
     const fakeStorage = new InMemorySessionReconcilerStorage(
-      new Map([[node.id, { id: node.id, rig_id: rig.id, logical_id: logical, runtime: "terminal", cwd: "/tmp" }]]),
+      new Map([[node.id, { id: node.id, rigId: rig.id, logicalId: logical, runtime: "terminal", cwd: "/tmp" }]]),
     );
     const guardOrder: string[] = [];
     const notifySpy = vi.spyOn(eventBus, "notifySubscribers");
@@ -324,7 +363,7 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
 
     const sqliteStorage = new SqliteSessionReconcilerStorage(db);
     const inMemStorage = new InMemorySessionReconcilerStorage(
-      new Map([[node.id, { id: node.id, rig_id: rig.id, logical_id: logical, runtime: "terminal", cwd: "/tmp" }]]),
+      new Map([[node.id, { id: node.id, rigId: rig.id, logicalId: logical, runtime: "terminal", cwd: "/tmp" }]]),
     );
 
     // 1. Accepted commit (resolved pane, no verdict): preserves launchedClaudeHome & launchedCodeMode, emits node.reconciled.
