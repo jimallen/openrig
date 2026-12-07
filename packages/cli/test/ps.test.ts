@@ -29,18 +29,20 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   const logs: string[] = [];
+  const stdout: string[] = [];
+  const stderr: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
     process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    return { logs, exitCode };
+    return { logs, stdout, stderr, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -65,9 +67,14 @@ describe("Ps CLI", () => {
     const deps = { ...runningDeps(port), clientFactory: () => client };
     const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", "--resources", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain("/api/ps/resources");
-    expect(result.exitCode).toBe(2);
-    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
-    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+    expect(result.exitCode).toBe(json ? 1 : 2);
+    if (json) {
+      expect(JSON.parse(result.stdout.join("\n"))).toMatchObject({ ok: false, ...body });
+      expect(result.stderr.join("\n")).toContain(`what to do: ${body.what_to_do}`);
+    } else {
+      expect(result.stdout).toEqual([]);
+      expect(result.stderr.join("\n")).toContain(body.what_to_do);
+    }
   });
   it.each([false, true])("keeps local rig-list refusal guidance (json=%s)", async (json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
@@ -76,9 +83,14 @@ describe("Ps CLI", () => {
     const deps = { ...runningDeps(port), clientFactory: () => client };
     const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain("/api/ps?includeArchived=true");
-    expect(result.exitCode).toBe(2);
-    if (json) expect(JSON.parse(result.logs.join("\n"))).toMatchObject(body);
-    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+    expect(result.exitCode).toBe(json ? 1 : 2);
+    if (json) {
+      expect(JSON.parse(result.stdout.join("\n"))).toMatchObject({ ok: false, ...body });
+      expect(result.stderr.join("\n")).toContain(`what to do: ${body.what_to_do}`);
+    } else {
+      expect(result.stdout).toEqual([]);
+      expect(result.stderr.join("\n")).toContain(body.what_to_do);
+    }
   });
   let server: http.Server;
   let port: number;

@@ -11,7 +11,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
-import { isDaemonResponseError, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -646,6 +646,27 @@ function responseErrorText(data: unknown): string | undefined {
   return typeof reason === "string" && reason ? reason : undefined;
 }
 
+/**
+ * workspaces-ob79.2 F1: emit one shared JSON refusal document + stderr hint when `--json` is set
+ * and a daemon response carries `what_to_do` (including guided 2xx bodies), setting exit 1 on
+ * guided 2xx/3xx/4xx and exit 2 on 5xx. Leaves human mode and unguided responses untouched.
+ */
+function emitPsJsonRefusal(
+  response: { status: number; data: unknown },
+  json: boolean | undefined,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (!json || !printJsonRefusal(response.data, partial)) return false;
+  const code = daemonResponseExitCode(response);
+  process.exitCode = code === 0 ? 1 : code;
+  return true;
+}
+
+function remoteRefusalPartial(hostId: string, status: number): Record<string, unknown> {
+  const failedStep = classifyHttpFailedStep(status);
+  return failedStep !== "none" ? { cross_host: { host: hostId }, failedStep } : { cross_host: { host: hostId } };
+}
+
 function selectFields<T extends object>(entries: readonly T[], fields: string[]): Array<Record<string, unknown>> {
   return entries.map((e) => {
     const record: Record<string, unknown> = Object.fromEntries(Object.entries(e));
@@ -1057,15 +1078,13 @@ Exit codes:
       // (JSON keeps today's default of excluding archived — parity).
       const res = await client.get<PsEntry[]>("/api/ps?includeArchived=true");
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (emitPsJsonRefusal(res, opts.json)) return;
 
       if (isDaemonResponseError(res)) {
-        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
-        else {
-          const reason = responseErrorText(res.data);
-          if (reason !== undefined) console.error(reason);
-          console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
-          printRefusalHint(res.data);
-        }
+        const reason = responseErrorText(res.data);
+        if (reason !== undefined) console.error(reason);
+        console.error(`Failed to fetch rig list from daemon (HTTP ${res.status}). Check daemon status with: rig status`);
+        printRefusalHint(res.data);
         process.exitCode = 2;
         return;
       }
@@ -1222,6 +1241,7 @@ async function handleNodes(
 ): Promise<void> {
   const rigRes = await client.get<PsEntry[]>(psApiPath(opts), requestHeaders ? { headers: requestHeaders } : undefined);
   if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
+  if (emitPsJsonRefusal(rigRes, opts.json)) return;
   if (isDaemonResponseError(rigRes)) {
     const reason = responseErrorText(rigRes.data);
     if (reason !== undefined) console.error(reason);
@@ -1243,7 +1263,9 @@ async function handleNodes(
   const allNodes: NodeEntry[] = [];
   for (const rig of effectiveRigs) {
     const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
-    if (reportGuidedRedirect(nodesRes, Boolean(opts.json))) return;
+    const partial = allNodes.length > 0 ? { entries: allNodes } : undefined;
+    if (reportGuidedRedirect(nodesRes, Boolean(opts.json), partial)) return;
+    if (emitPsJsonRefusal(nodesRes, opts.json, partial)) return;
     if (isDaemonResponseError(nodesRes)) {
       console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${nodesRes.status}). List rigs with: rig ps`);
       printRefusalHint(nodesRes.data);
@@ -1624,15 +1646,13 @@ async function runHttpPs(
     }
 
     const res = await client.get<PsEntry[]>(psApiPath(opts));
+    const remotePartial = remoteRefusalPartial(host.id, res.status);
+    if (reportGuidedRedirect(res, Boolean(opts.json), remotePartial)) return;
+    if (emitPsJsonRefusal(res, opts.json, remotePartial)) return;
     const failedStep = classifyHttpFailedStep(res.status);
     if (failedStep !== "none") {
-      const hint = refusalHintLine(res.data);
-      if (opts.json && hint) {
-        console.log(JSON.stringify({ ok: false, cross_host: { host: host.id }, failedStep, error: `HTTP ${res.status}`, what_to_do: hint.slice("what to do: ".length) }));
-      } else {
-        emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
-        if (!opts.json) printRefusalHint(res.data);
-      }
+      emitCrossHostError(host.id, failedStep, `HTTP ${res.status}`, opts.json);
+      if (!opts.json) printRefusalHint(res.data);
       process.exitCode = 1;
       return;
     }
@@ -1685,6 +1705,7 @@ interface FanOutHostResult {
   rigs?: PsEntry[];
   nodes?: NodeEntry[];
   error?: string;
+  refusal?: unknown;
 }
 
 /** OPR.0.4.4.21 FR-5 — adapter to the intra-P4 shared contract
@@ -1750,10 +1771,17 @@ async function runFanOutPs(
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
         const res = await client.get<unknown>(`/api/ps${psQuery}`);
-        const failedStep = classifyHttpFailedStep(res.status);
-        if (failedStep !== "none") {
-          const hint = refusalHintLine(res.data);
-          return { host: id, ok: false, failedStep, error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}` };
+        const hint = refusalHintLine(res.data);
+        if (isDaemonResponseError(res) || hint !== null) {
+          const rawStep = classifyHttpFailedStep(res.status);
+          const failedStep = rawStep === "none" ? "permission-gate" : rawStep;
+          return {
+            host: id,
+            ok: false,
+            failedStep,
+            error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}`,
+            refusal: hint !== null ? res.data : undefined,
+          };
         }
         const rigs = Array.isArray(res.data) ? res.data.filter(isFanOutRigEntry) : [];
         if (!opts.nodes) {
@@ -1765,9 +1793,17 @@ async function runFanOutPs(
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
           const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
-          if (isDaemonResponseError(nodesRes)) {
-            const hint = refusalHintLine(nodesRes.data);
-            return { host: id, ok: false, failedStep: classifyHttpFailedStep(nodesRes.status), error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}${hint ? `; ${hint}` : ""}` };
+          const nodeHint = refusalHintLine(nodesRes.data);
+          if (isDaemonResponseError(nodesRes) || nodeHint !== null) {
+            const rawStep = classifyHttpFailedStep(nodesRes.status);
+            const failedStep = rawStep === "none" ? "permission-gate" : rawStep;
+            return {
+              host: id,
+              ok: false,
+              failedStep,
+              error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}${nodeHint ? `; ${nodeHint}` : ""}`,
+              refusal: nodeHint !== null ? nodesRes.data : undefined,
+            };
           }
           const parentRigName = rig.rigName ?? rig.name;
           nodes.push(...nodesRes.data.map((n) => ({
@@ -1834,6 +1870,9 @@ async function runFanOutPs(
       hosts: hostStatuses,
     };
     console.log(JSON.stringify(payload));
+    for (const r of results) {
+      if (r.refusal !== undefined) printRefusalHint(r.refusal);
+    }
   } else {
     for (const r of results) {
       if (r.ok) {
@@ -1862,20 +1901,18 @@ interface HostResources {
 
 async function handleResources(client: DaemonClient, json?: boolean, headers?: Record<string, string>, hostId?: string): Promise<void> {
   const response = await client.get<HostResources>("/api/ps/resources", headers ? { headers } : undefined);
-  if (reportGuidedRedirect(response, Boolean(json))) return;
+  const remotePartial = hostId ? remoteRefusalPartial(hostId, response.status) : undefined;
+  if (reportGuidedRedirect(response, Boolean(json), remotePartial)) return;
+  if (emitPsJsonRefusal(response, json, remotePartial)) return;
   if (isDaemonResponseError(response)) {
     if (hostId && response.status !== 404) {
       const failedStep = classifyHttpFailedStep(response.status);
-      const hint = refusalHintLine(response.data);
-      if (json && hint) console.log(JSON.stringify({ ok: false, cross_host: { host: hostId }, failedStep, error: `HTTP ${response.status}`, what_to_do: hint.slice("what to do: ".length) }));
-      else { emitCrossHostError(hostId, failedStep, `HTTP ${response.status}`, json); if (!json) printRefusalHint(response.data); }
+      emitCrossHostError(hostId, failedStep, `HTTP ${response.status}`, json);
+      if (!json) printRefusalHint(response.data);
       return;
     }
-    if (json && refusalHintLine(response.data)) console.log(JSON.stringify(response.data));
-    else {
-      console.error(`Host resource measurements unavailable (HTTP ${response.status}); this host may need a newer daemon.`);
-      printRefusalHint(response.data);
-    }
+    console.error(`Host resource measurements unavailable (HTTP ${response.status}); this host may need a newer daemon.`);
+    printRefusalHint(response.data);
     process.exitCode = 2;
     return;
   }

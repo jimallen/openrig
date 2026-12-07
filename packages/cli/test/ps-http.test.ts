@@ -51,27 +51,34 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
 afterEach(() => { vi.unstubAllEnvs(); process.exitCode = undefined; });
 
 describe("rig ps --host HTTP", () => {
-  it("keeps successful nodes as a bare JSON array when another rig is refused", async () => {
+  it("preserves already-fetched nodes in the ob79 JSON refusal document when another rig is refused", async () => {
     const client = mockClient({ "/api/ps": { status: 200, data: [{ rigId: "good", name: "good" }, { rigId: "denied", name: "denied" }] },
       "/api/rigs/good/nodes": { status: 200, data: [{ logicalId: "dev.ok" }] },
       "/api/rigs/denied/nodes": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
     const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
       hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
     const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--all-rigs", "--json"]); });
-    expect(JSON.parse(output.stdout.join(""))).toEqual([expect.objectContaining({ logicalId: "dev.ok" })]);
+    expect(JSON.parse(output.stdout.join(""))).toMatchObject({
+      ok: false,
+      error: "outside_tailnet",
+      what_to_do: "Connect the violet observatory.",
+      entries: [expect.objectContaining({ logicalId: "dev.ok" })],
+    });
     expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode).toBe(1);
   });
-  it.each([false, true])("keeps nodes rig-list refusal on stderr (json=%s)", async (json) => {
+  it.each([false, true])("keeps nodes rig-list refusal guidance (json=%s)", async (json) => {
     const client = mockClient({ "/api/ps": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
     const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
       hostRegistryLoader: mockRegistry([{ id: "host-b", transport: "http", url: "http://x" }]) };
     const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "r", ...(json ? ["--json"] : [])]); });
     expect(client._calls.map((call) => call.path)).toContain("/api/ps");
     expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
-    expect(process.exitCode).toBe(2);
+    if (json) expect(JSON.parse(output.stdout.join(""))).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+    else expect(output.stdout).toEqual([]);
+    expect(process.exitCode).toBe(json ? 1 : 2);
   });
-  it.each([false, true])("keeps a partial node-list refusal on stderr (json=%s)", async (json) => {
+  it.each([false, true])("keeps a partial node-list refusal guidance (json=%s)", async (json) => {
     const client = mockClient({ "/api/ps": { status: 200, data: [{ rigId: "rig-1", name: "r" }] },
       "/api/rigs/rig-1/nodes": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
     const deps: PsDeps = { lifecycleDeps: {} as PsDeps["lifecycleDeps"], clientFactory: () => client,
@@ -79,8 +86,12 @@ describe("rig ps --host HTTP", () => {
     const output = await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "r", ...(json ? ["--json"] : [])]); });
     expect(client._calls.map((call) => call.path)).toContain("/api/rigs/rig-1/nodes");
     expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
-    if (json) expect(JSON.parse(output.stdout.join(""))).toEqual([]);
-    expect(process.exitCode).toBeUndefined();
+    if (json) {
+      expect(JSON.parse(output.stdout.join(""))).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+      expect(process.exitCode).toBe(1);
+    } else {
+      expect(process.exitCode).toBeUndefined();
+    }
   });
   it.each([false, true])("keeps remote resources refusal guidance (json=%s)", async (json) => {
     const client = mockClient({ "/api/ps/resources": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });
