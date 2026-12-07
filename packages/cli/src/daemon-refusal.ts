@@ -65,7 +65,7 @@ export type DaemonResponseClass =
   | { kind: "client_error"; status: number; hint: string | null }
   | { kind: "server_error"; status: number; hint: string | null };
 
-function decodeRefusalPayload(data: unknown): unknown {
+export function decodeRefusalPayload(data: unknown): unknown {
   if (typeof data !== "string") return data;
   const trimmed = data.trim();
   if (!trimmed.startsWith("{")) return data;
@@ -175,13 +175,15 @@ export function printJsonRefusal(
   partial: Record<string, unknown> = {},
   write: (line: string) => void = (line) => { console.log(line); },
 ): boolean {
-  if (refusalHintLine(body) === null) return false;
-  const refusal = body as Record<string, unknown>;
-  const error = typeof refusal["error"] === "string" && refusal["error"].trim() !== ""
-    ? refusal["error"] : "daemon_refusal";
-  const document: JsonRefusalDocument = { ...partial, ...refusal, ok: false, error, what_to_do: refusal["what_to_do"] as string };
+  const payload = decodeRefusalPayload(body);
+  if (!isRecord(payload)) return false;
+  const whatToDo = payload["what_to_do"];
+  if (typeof whatToDo !== "string" || whatToDo.trim() === "") return false;
+  const error = typeof payload["error"] === "string" && payload["error"].trim() !== ""
+    ? payload["error"] : "daemon_refusal";
+  const document: JsonRefusalDocument = { ...partial, ...payload, ok: false, error, what_to_do: whatToDo };
   write(JSON.stringify(document));
-  printRefusalHint(body);
+  printRefusalHint(payload);
   process.exitCode = 1;
   return true;
 }

@@ -78,6 +78,9 @@ describe("rig create", () => {
     if (json) {
       expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, ...body });
       expect(stderr.join("\n")).toContain(`what to do: ${body.what_to_do}`);
+    } else {
+      expect(stdout).toEqual([]);
+      expect(stderr.join("\n")).toContain(body.what_to_do);
     }
     expect(exitCode).toBe(1);
   });

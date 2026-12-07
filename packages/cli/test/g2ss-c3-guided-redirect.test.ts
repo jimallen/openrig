@@ -75,15 +75,22 @@ it.each([301, 303, 307, 308])("mode defaults reports guided HTTP %s", async (sta
   } finally { await daemon.close(); }
 }, 20_000);
 
-it.each([false, true])("mode set keeps guided 201 defaults behavior (json=%s)", async (json) => {
+it.each([false, true])("mode set handles guided 201 defaults behavior (json=%s)", async (json) => {
   const daemon = await guidedRefusalDaemon({ responses: {
     [defaultsTarget]: { status: 201, body: { ...defaults, ...GUIDED_REFUSAL } },
     [setTarget]: { status: 200, body: { binding } },
   } });
   try {
     const result = await daemon.run(["mode", "set", "desk", "--scope", "global_host", "--confirm"], undefined, { json });
-    expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget, setTarget]);
-    expect(result.exit).toBe(0);
-    expect(result.stderr).not.toContain(GUIDED_REFUSAL.what_to_do);
+    if (json) {
+      expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget]);
+      expect(result.exit).toBe(1);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    } else {
+      expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget, setTarget]);
+      expect(result.exit).toBe(0);
+      expect(result.stderr).not.toContain(GUIDED_REFUSAL.what_to_do);
+    }
   } finally { await daemon.close(); }
 }, 20_000);

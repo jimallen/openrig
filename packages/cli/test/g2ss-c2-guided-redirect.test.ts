@@ -203,16 +203,22 @@ it.each([
 }, 20_000);
 
 it.each([
-  { name: "project", args: ["project", "lease-show"], target: "GET /api/projects/lease" },
-  { name: "view", args: ["view", "list"], target: "GET /api/views/list" },
-  { name: "terminal", args: ["terminal", "status"], target: "GET /api/terminal/status" },
-])("$name keeps guided 201 output unchanged", async ({ args, target }) => {
+  { name: "project", args: ["project", "lease-show"], target: "GET /api/projects/lease", refuses2xx: false },
+  { name: "view", args: ["view", "list"], target: "GET /api/views/list", refuses2xx: false },
+  { name: "terminal", args: ["terminal", "status"], target: "GET /api/terminal/status", refuses2xx: true },
+])("$name handles guided 201 output per contract", async ({ args, target, refuses2xx }) => {
   const daemon = await guidedRefusalDaemon({ responses: { [target]: { status: 201, body: GUIDED_REFUSAL } } });
   try {
     const result = await daemon.run(args);
     expect(daemon.requests).toEqual(["GET /healthz", target]);
-    expect(result.exit).toBe(0);
-    expect(JSON.parse(result.stdout)).toEqual(GUIDED_REFUSAL);
-    expect(result.stderr).not.toContain(GUIDED_REFUSAL.what_to_do);
+    if (refuses2xx) {
+      expect(result.exit).toBe(1);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    } else {
+      expect(result.exit).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual(GUIDED_REFUSAL);
+      expect(result.stderr).not.toContain(GUIDED_REFUSAL.what_to_do);
+    }
   } finally { await daemon.close(); }
 }, 20_000);

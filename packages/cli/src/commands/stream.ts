@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonServerError, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -36,7 +36,7 @@ async function withClient<T>(
 
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
-  if (json && isNonSuccessStatus(status) && printJsonRefusal(body)) return;
+  if (json && printJsonRefusal(body)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -199,12 +199,23 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
           });
           if (!res.ok) {
             const rawBody = await res.text().catch(() => "");
-            let parsedBody: unknown = rawBody;
-            try { parsedBody = JSON.parse(rawBody); } catch { /* Non-JSON error body. */ }
-            if (reportGuidedRedirect({ status: res.status, data: parsedBody }, Boolean(opts.json))) return;
-            if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(parsedBody)) return;
+            if (reportGuidedRedirect({ status: res.status, data: rawBody }, Boolean(opts.json))) return;
+            if (opts.json && printJsonRefusal(rawBody)) return;
             console.error(`Watch failed (HTTP ${res.status})`);
             process.exitCode = isDaemonServerError({ status: res.status, data: null }) ? 2 : 1;
+            return;
+          }
+          const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+          if (opts.json && !contentType.includes("text/event-stream")) {
+            const rawBody = await res.text().catch(() => "");
+            if (printJsonRefusal(rawBody)) return;
+            const replay = new ReadableStream<Uint8Array>({
+              start(controller) {
+                if (rawBody.length > 0) controller.enqueue(new TextEncoder().encode(rawBody));
+                controller.close();
+              },
+            });
+            await consumeWatch(replay, true);
             return;
           }
           if (!res.body) {

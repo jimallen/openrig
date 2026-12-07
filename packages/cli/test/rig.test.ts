@@ -136,6 +136,10 @@ describe("rig spec", () => {
     if (json) {
       expect(JSON.parse(stdout.join("\n"))).toEqual({ ok: false, error: "outside_tailnet", what_to_do: "Connect to the same tailnet." });
       expect(stderr.join("\n")).toContain("what to do: Connect to the same tailnet.");
+    } else {
+      expect(stdout).toEqual([]);
+      expect(stderr.join("\n")).toContain("outside_tailnet");
+      expect(stderr.join("\n")).toContain("what to do: Connect to the same tailnet.");
     }
   });
 

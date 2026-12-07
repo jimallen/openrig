@@ -5,7 +5,7 @@ import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { resolveDefaultAgentRef } from "./topology-default-agent.js";
+import { reportDefaultAgentResolutionError, resolveDefaultAgentRef } from "./topology-default-agent.js";
 
 interface RigNode {
   rigName: string;
@@ -151,7 +151,7 @@ Examples:
         try {
           agentRef = await resolveDefaultAgentRef(client);
         } catch (err) {
-          console.error(err instanceof Error ? err.message : String(err));
+          reportDefaultAgentResolutionError(err, Boolean(opts.json));
           process.exitCode = 1;
           return;
         }
