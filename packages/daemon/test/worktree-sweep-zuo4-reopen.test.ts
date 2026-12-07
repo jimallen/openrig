@@ -148,6 +148,74 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     expect(maxInFlightLsof).toBe(1);
   });
 
+  it("F1 serialization recovery: on one shared darwinLsofCwds instance, a second call still runs and succeeds after (1) io.run rejection and (2) failed/timed-out ({ ok: false }) probe", async () => {
+    const script: Array<() => Promise<CommandRun>> = [];
+    const pushSuccessProbe = (): void => {
+      script.push(
+        () => Promise.resolve(ok("  400\n")),
+        () => Promise.resolve(ok("p400\nfcwd\nn/Users/jima\n")),
+        () => Promise.resolve(ok("  400\n")),
+      );
+    };
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      run: () => {
+        const next = script.shift();
+        if (!next) return Promise.reject(new Error("unexpected extra io.run call"));
+        return next();
+      },
+    };
+    const readCwds = darwinLsofCwds(io);
+
+    // (1a) Sequential recovery after io.run rejects: tail must not stay rejected or leak unhandledRejection across a macrotask turn
+    script.push(() => Promise.reject(new Error("simulated-io-reject-sequential")));
+    pushSuccessProbe();
+    await expect(readCwds()).rejects.toThrow("simulated-io-reject-sequential");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await readCwds()).toEqual({ ok: true, cwds: ["/Users/jima"] });
+
+    // (1b) Overlapping recovery: queued second call runs and succeeds after first call rejects
+    script.push(async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      throw new Error("simulated-io-reject-overlapping");
+    });
+    pushSuccessProbe();
+    const firstRejecting = readCwds();
+    const secondAfterReject = readCwds();
+    await expect(firstRejecting).rejects.toThrow("simulated-io-reject-overlapping");
+    expect(await secondAfterReject).toEqual({ ok: true, cwds: ["/Users/jima"] });
+
+    // (2a) Sequential recovery after a timed-out probe ({ ok: false })
+    script.push(
+      () => Promise.resolve(ok("  400\n")),
+      () => Promise.resolve({ code: null, stdout: "", stderr: "", error: "inspection-timeout" }),
+    );
+    pushSuccessProbe();
+    const timedOut = await readCwds();
+    expect(timedOut.ok).toBe(false);
+    if (!timedOut.ok) expect(timedOut.reason).toContain("inspection-timeout");
+    expect(await readCwds()).toEqual({ ok: true, cwds: ["/Users/jima"] });
+
+    // (2b) Overlapping recovery: queued second call runs and succeeds after first probe returns { ok: false }
+    script.push(
+      () => Promise.resolve(ok("  400\n")),
+      async () => {
+        await new Promise((r) => setTimeout(r, 15));
+        return { code: 2, stdout: "", stderr: "lsof failed", error: null };
+      },
+    );
+    pushSuccessProbe();
+    const firstFailed = readCwds();
+    const secondAfterFail = readCwds();
+    const firstFailedRes = await firstFailed;
+    expect(firstFailedRes.ok).toBe(false);
+    if (!firstFailedRes.ok) expect(firstFailedRes.reason).toContain("lsof exited 2");
+    expect(await secondAfterFail).toEqual({ ok: true, cwds: ["/Users/jima"] });
+
+    expect(script).toHaveLength(0);
+  });
+
   describe("hypothesis (b) real stubbed concurrent runner: sibling sweep's live lsof child under daemon pid", () => {
     let dir: string;
     const stub = (name: string, body: string): void => {
@@ -270,6 +338,35 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
       readNode: (p) => fakeNodes.get(p) ?? null,
     }).kind).toBe("own_probe_process");
 
+    // F2 negative control: a live lsof or ps child of the daemon (ppid in openrigRootPids) whose pid
+    // is NOT in ownProbePids MUST classify as unclassified (fail closed) — never inferred from parent alone.
+    expect(classifyUnreadableCwdProcess({
+      pid: 23790,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([99999]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+    expect(classifyUnreadableCwdProcess({
+      pid: 23791,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([99999]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+    expect(classifyUnreadableCwdProcess({
+      pid: 23790,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+
     // Linux EACCES ignores both snapshotProvesUidPresent and ownProbePids
     expect(classifyUnreadableCwdProcess({
       pid: 23790,
@@ -361,6 +458,30 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
       expect(res.reason).toContain("lsof gave no cwd for 1 running process(es) of this uid (pid 23789)");
       expect(res.reason).toContain("state=S+");
       expect(res.reason).toContain("comm=claude");
+    }
+  });
+
+  it("F2 end-to-end negative control: live lsof/ps child under daemon pid NOT in ownProbePids fails closed through darwinLsofCwds", async () => {
+    const psSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+      `${String(process.pid).padStart(5)}     1   501 Ss   /usr/local/bin/node`,
+      `23790 ${String(process.pid).padStart(5)}   501 R    /usr/sbin/lsof`,
+      `23791 ${String(process.pid).padStart(5)}   501 R    /bin/ps`,
+    ].join("\n") + "\n";
+    const psQueue = [ok("  400\n23790\n23791\n"), ok("  400\n23790\n23791\n"), ok("  400\n23790\n23791\n"), ok(psSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      ownProbePids: () => new Set([88888]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.reason).toContain("pid 23790, 23791");
     }
   });
 });
