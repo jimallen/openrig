@@ -50,17 +50,19 @@ import ts from "typescript";
 // SqliteRigRepositoryRecords); the two decision readers keep parseSqliteUtcMs on the text. PENDING_LENGTH 9 -> 8.
 // workspaces-pocg.15 slice Session times: createdAt, lastSeenAt and startupCompletedAt are TimeText (nullable for the last two), the stored
 // text verbatim (timeTextOf in SqliteSessionRecords); the two text readers compare it as text, as the base. PENDING_LENGTH 8 -> 5.
+// workspaces-pocg.15 slice SliceRecord.lastActivityAt + OpenToolCall.startedAt (CoS go 2026-12-07 03:58Z): SliceRecord.lastActivityAt becomes
+// Instant | null (computed via instantOf(new Date(maxMs)) in SliceIndexer.computeLastActivity, never raw DB text — corrects the 2026-11-30
+// StoredTime note) and OpenToolCall.startedAt becomes Instant (minted via instantOf at the CodexRolloutOpenCalls adapter and openToolCallsIn).
+// PENDING_LENGTH 5 -> 3.
 const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
 // with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 5;
+const PENDING_LENGTH = 3;
 const PENDING: readonly string[] = [
-  "agent-activity-store.ts#OpenToolCall.startedAt",
   "agent-activity.ts#AgentActivity.eventAt",
   "agent-activity.ts#AgentActivity.sampledAt",
   "rig-event-log.ts#StoredEvent.createdAt",
-  "slices/slice-indexer.ts#SliceRecord.lastActivityAt", // base debt unchanged at 9f3b0bba0 and 4e8d3c016, newly reachable through SliceIndex; CoS ruling 2026-11-30 02:19Z; workspaces-pocg.15 converts it
 ];
 
 type Sources = { adapters: Record<string, string>; domain: Record<string, string> };

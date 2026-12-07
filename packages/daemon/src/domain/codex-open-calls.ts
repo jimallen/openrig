@@ -6,6 +6,7 @@
  * rollout are which event is the adapter's translation (adapters/codex-rollout-open-calls.ts), so no Codex wire label lives here.
  */
 import type { OpenToolCall } from "./agent-activity-store.js";
+import type { Instant } from "./time-values.js";
 
 /** The port the seat status reads a Codex seat's open calls through; the rollout adapter implements it. */
 export interface SeatOpenCallsSource {
@@ -16,7 +17,7 @@ export interface SeatOpenCallsSource {
 export type SeatTurnEvent =
   | { kind: "turn_started" }
   | { kind: "turn_ended" }
-  | { kind: "call_started"; callId: string; tool: string; at: string }
+  | { kind: "call_started"; callId: string; tool: string; at: Instant }
   | { kind: "call_ended"; callId: string };
 
 /**

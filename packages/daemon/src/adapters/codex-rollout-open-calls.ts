@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { OpenToolCall } from "../domain/agent-activity-store.js";
 import { openCallsIn, type SeatOpenCallsSource, type SeatTurnEvent } from "../domain/codex-open-calls.js";
 import type { SessionName } from "../domain/session-name.js";
+import { instantOf } from "../domain/time-values.js";
 
 /** How much of a rollout's end is read. A turn's start and its open calls are near the end; a call older than the window is not shown, which
  *  reads as today's "turn running" line, never a wrong tool. */
@@ -26,8 +27,9 @@ export function codexRolloutEvent(line: string): SeatTurnEvent | null {
   if (record.type === "event_msg") return kind === "task_started" ? { kind: "turn_started" } : kind === "task_complete" ? { kind: "turn_ended" } : null;
   if (record.type !== "response_item" || typeof payload?.call_id !== "string" || !payload.call_id) return null;
   if (kind === "custom_tool_call" || kind === "function_call") {
-    if (typeof record.timestamp !== "string" || !Number.isFinite(Date.parse(record.timestamp))) return null;
-    return { kind: "call_started", callId: payload.call_id, tool: typeof payload.name === "string" && payload.name ? payload.name : "a tool", at: record.timestamp };
+    const ms = typeof record.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
+    if (!Number.isFinite(ms)) return null;
+    return { kind: "call_started", callId: payload.call_id, tool: typeof payload.name === "string" && payload.name ? payload.name : "a tool", at: instantOf(new Date(ms)) };
   }
   return kind === "custom_tool_call_output" || kind === "function_call_output" ? { kind: "call_ended", callId: payload.call_id } : null;
 }

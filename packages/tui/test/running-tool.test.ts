@@ -18,6 +18,7 @@ import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
 import { localClock, localPostureLine, type PostureLinePart } from "../src/time.js";
 import { deriveSeatPosture, formatPostureTime, withTerminalStatus } from "../../daemon/src/domain/seat-posture.js";
+import { parseInstant } from "../../daemon/src/domain/time-values.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { servedNodes } from "./helpers/served-seat-status.js";
@@ -222,7 +223,7 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
 
   it("DST: a tool start before the fall-back reads in its own offset, though a later instant prints the same UTC token", () => {
     const p = deriveSeatPosture({ state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: FALL_LATER, evidence: null, eventAt: FALL_LATER,
-      rawEvent: "PreToolUse", rawSubtype: "Read", stale: true }, "claude-code", new Date(FALL_NOW), [{ callId: "call-1", tool: "Bash", startedAt: FALL_START }]);
+      rawEvent: "PreToolUse", rawSubtype: "Read", stale: true }, "claude-code", new Date(FALL_NOW), [{ callId: "call-1", tool: "Bash", startedAt: parseInstant(FALL_START) }]);
     expect(p.line).toBe("unknown: Bash started 11-01 08:11Z, 51 h 49 min ago, no end recorded");
     expect(localPostureLine(p.line, p.lineParts, p, "America/Los_Angeles", FALL_NOW)).toBe("unknown: Bash started 11-01 01:11 PDT, 51 h 49 min ago, no end recorded");
   });

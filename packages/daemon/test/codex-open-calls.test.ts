@@ -32,6 +32,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -99,7 +100,7 @@ describe("a rollout's open calls", () => {
 
 // o9o.31 review FIX 5: the domain folds events and knows no Codex label; FIX 4: an end recorded before its start still ends the call.
 describe("the domain fold of a seat's turn events", () => {
-  const started = (callId: string, s: number): SeatTurnEvent => ({ kind: "call_started", callId, tool: "exec", at: at(s * SEC) });
+  const started = (callId: string, s: number): SeatTurnEvent => ({ kind: "call_started", callId, tool: "exec", at: instantOf(new Date(T0 + s * SEC)) });
 
   it("an end recorded before its start ends the call", () => {
     expect(openCallsIn([{ kind: "turn_started" }, { kind: "call_ended", callId: "c1" }, started("c1", 1)])).toEqual([]);

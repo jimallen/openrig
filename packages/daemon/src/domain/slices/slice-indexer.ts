@@ -1,7 +1,7 @@
 import type { QueueItems } from "../queue-items.js";
 import type { SliceIndex, SliceIndexes } from "./slice-indexes.js";
 import { belongsToProject } from "../workspace/project-catalog.js";
-import { compareStoredInstants } from "../time-values.js";
+import { compareStoredInstants, instantOf, type Instant } from "../time-values.js";
 // Slice Story View v0 — slice indexer.
 //
 // Reads slice folders from a configured filesystem root. The default
@@ -90,7 +90,7 @@ export interface SliceRecord {
   proofPacket: SliceProofPacket | null;
   proofAmbiguity?: SliceProofAmbiguity;
   /** Max of slice folder mtimes + matched qitem ts_updated values. */
-  lastActivityAt: string | null;
+  lastActivityAt: Instant | null;
   /** Sources cited in frontmatter (e.g. PRDs, planner-briefs). */
   files: string[];
   /** Parsed `workflow_spec: <name>@<version>` frontmatter declaration; null when absent or malformed. */
@@ -114,7 +114,7 @@ export interface SliceListEntry {
   qitemCount: number;
   hasProofPacket: boolean;
   proofAmbiguity?: SliceProofAmbiguity;
-  lastActivityAt: string | null;
+  lastActivityAt: Instant | null;
   /** PL-007 — absolute filesystem path of the slice folder. UI resolves
    *  workspace kind by matching this against RigSpec.workspace.repos[].path
    *  / knowledgeRoot. Always populated by toListEntry. */
@@ -1094,23 +1094,26 @@ export class SliceIndexer implements SliceIndex {
     };
   }
 
-  private computeLastActivity(slicePath: string, qitemIds: string[], proofPacket: SliceProofPacket | null): string | null {
+  private computeLastActivity(slicePath: string, qitemIds: string[], proofPacket: SliceProofPacket | null): Instant | null {
     let maxMs = 0;
     const sliceMtime = this.files.statMtimeMs(slicePath);
-    if (sliceMtime !== null) maxMs = Math.max(maxMs, sliceMtime);
+    if (sliceMtime !== null && Number.isFinite(sliceMtime)) maxMs = Math.max(maxMs, sliceMtime);
     if (qitemIds.length > 0) {
       try {
         const latest = this.queueItems.sliceMemberLatestUpdate(qitemIds.map(mintQitemId));
-        if (latest !== null) maxMs = Math.max(maxMs, Date.parse(latest));
+        if (latest !== null) {
+          const ms = Date.parse(latest);
+          if (Number.isFinite(ms)) maxMs = Math.max(maxMs, ms);
+        }
       } catch {
         // ignore (queue_items absent)
       }
     }
     if (proofPacket) {
       const ms = Date.parse(proofPacket.mtime);
-      if (!Number.isNaN(ms)) maxMs = Math.max(maxMs, ms);
+      if (Number.isFinite(ms)) maxMs = Math.max(maxMs, ms);
     }
-    return maxMs > 0 ? new Date(maxMs).toISOString() : null;
+    return maxMs > 0 ? instantOf(new Date(maxMs)) : null;
   }
 
   private listSliceFiles(slicePath: string): string[] {

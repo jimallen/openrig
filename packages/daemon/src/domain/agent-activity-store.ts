@@ -8,7 +8,7 @@ import { isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { storedInstantMs } from "./time-values.js";
+import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
@@ -516,7 +516,7 @@ export interface OpenToolCall {
   tool: string;
   callId: string;
   /** The start's eventAt: the relay's stamp, a few tens of ms after the hook fired (measured). */
-  startedAt: string;
+  startedAt: Instant;
 }
 
 /** Events that end a turn: what is still open at one of them never ends with a hook (an interrupted call fires none). Pi runs
@@ -538,12 +538,18 @@ export const ACTIVITY_SCAN_ROWS = 200;
  *  whole before deciding, because an async start can arrive after its own end. A start stamped before the boundary is not counted. */
 export function openToolCallsIn(newestFirst: Array<{ activity?: AgentActivity } | null>): OpenToolCall[] {
   const seen = new Set<string>();
-  return turnCalls(newestFirst).open
+  const calls: OpenToolCall[] = [];
+  for (const a of turnCalls(newestFirst).open) {
     // An AskUserQuestion call is a question to the human, reported by its PermissionRequest; it is never the running tool.
-    .filter((a) => a.rawSubtype !== QUESTION_DIALOG_TOOL)
-    .filter((a) => (seen.has(a.toolCallId!) ? false : (seen.add(a.toolCallId!), true)))
-    .map((a) => ({ tool: a.rawSubtype ?? "tool", callId: a.toolCallId!, startedAt: a.eventAt! }))
-    .sort((x, y) => Date.parse(x.startedAt) - Date.parse(y.startedAt));
+    if (a.rawSubtype === QUESTION_DIALOG_TOOL) continue;
+    const callId = a.toolCallId;
+    if (!callId || seen.has(callId)) continue;
+    const ms = a.eventAt ? Date.parse(a.eventAt) : Number.NaN;
+    if (!Number.isFinite(ms)) continue;
+    seen.add(callId);
+    calls.push({ tool: a.rawSubtype ?? "tool", callId, startedAt: instantOf(new Date(ms)) });
+  }
+  return calls.sort((x, y) => Date.parse(x.startedAt) - Date.parse(y.startedAt));
 }
 
 /** workspaces-o9o.4 F3: the AskUserQuestion calls of the current turn (the same turn the open-call read uses), by call id. */
