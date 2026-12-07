@@ -339,13 +339,41 @@ describe("MH-3 C1 — pure helpers", () => {
     expect(crossHostProvenanceTags(undefined)).toContain(CROSS_HOST_TAG);
   });
 
-  it("isSqliteQitemPrimaryKeyConflict: true for PK/UNIQUE constraint on qitem_id, false otherwise", () => {
-    const byCode = Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_PRIMARYKEY" });
-    expect(isSqliteQitemPrimaryKeyConflict(byCode)).toBe(true);
-    const byUnique = Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_UNIQUE" });
+  it("isSqliteQitemPrimaryKeyConflict: true only for PK/UNIQUE conflict on queue_items.qitem_id, false for other constraints or messages", () => {
+    const byPk = Object.assign(new Error("UNIQUE constraint failed: queue_items.qitem_id"), {
+      code: "SQLITE_CONSTRAINT_PRIMARYKEY",
+    });
+    expect(isSqliteQitemPrimaryKeyConflict(byPk)).toBe(true);
+    const byUnique = Object.assign(new Error("UNIQUE constraint failed: queue_items.qitem_id"), {
+      code: "SQLITE_CONSTRAINT_UNIQUE",
+    });
     expect(isSqliteQitemPrimaryKeyConflict(byUnique)).toBe(true);
     const byMsg = new Error("UNIQUE constraint failed: queue_items.qitem_id");
     expect(isSqliteQitemPrimaryKeyConflict(byMsg)).toBe(true);
+
+    // Negative controls: other columns, missing column target, and other SQLITE_CONSTRAINT_* codes must be false.
+    expect(isSqliteQitemPrimaryKeyConflict(Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_PRIMARYKEY" }))).toBe(false);
+    expect(isSqliteQitemPrimaryKeyConflict(Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_UNIQUE" }))).toBe(false);
+    expect(
+      isSqliteQitemPrimaryKeyConflict(
+        Object.assign(new Error("UNIQUE constraint failed: queue_items.body"), { code: "SQLITE_CONSTRAINT_UNIQUE" }),
+      ),
+    ).toBe(false);
+    expect(
+      isSqliteQitemPrimaryKeyConflict(
+        Object.assign(new Error("NOT NULL constraint failed: queue_items.body"), { code: "SQLITE_CONSTRAINT_NOTNULL" }),
+      ),
+    ).toBe(false);
+    expect(
+      isSqliteQitemPrimaryKeyConflict(
+        Object.assign(new Error("FOREIGN KEY constraint failed"), { code: "SQLITE_CONSTRAINT_FOREIGNKEY" }),
+      ),
+    ).toBe(false);
+    expect(
+      isSqliteQitemPrimaryKeyConflict(
+        Object.assign(new Error("CHECK constraint failed: body_nonempty"), { code: "SQLITE_CONSTRAINT_CHECK" }),
+      ),
+    ).toBe(false);
     expect(isSqliteQitemPrimaryKeyConflict(new Error("some other error"))).toBe(false);
     expect(isSqliteQitemPrimaryKeyConflict("not an error")).toBe(false);
   });

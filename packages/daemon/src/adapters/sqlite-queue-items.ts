@@ -40,16 +40,19 @@ interface QueueItemRow {
   target_repo: string | null;
 }
 
+const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
+
 /**
- * OPR.0.4.6.MH3 Q-a / workspaces-pocg.9.54 (S11): translate SQLite PRIMARY KEY / UNIQUE
- * conflicts on `queue_items.qitem_id` at the adapter edge so the domain never inspects
- * better-sqlite3 error codes or table/column names.
+ * OPR.0.4.6.MH3 Q-a / workspaces-pocg.9.54 (S11): translate ONLY SQLite PRIMARY KEY / UNIQUE
+ * conflicts targeting `queue_items.qitem_id` at the adapter edge so the domain never inspects
+ * better-sqlite3 error codes or table/column names, while other constraint failures (UNIQUE on
+ * another column, NOT NULL, FOREIGN KEY, CHECK) propagate unchanged.
  */
 export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
+  if (!QITEM_ID_UNIQUE_CONFLICT_RE.test(err.message)) return false;
   const code = "code" in err && typeof err.code === "string" ? err.code : "";
-  if (code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE") return true;
-  return /UNIQUE constraint failed: queue_items\.qitem_id/.test(err.message);
+  return code === "" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE";
 }
 
 const compactQueueColumns = "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
