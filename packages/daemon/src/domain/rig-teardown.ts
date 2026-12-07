@@ -17,11 +17,30 @@ import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
+export type TeardownSessionWrites = Pick<SessionRecords, "markIntentionallyStopped" | "clearBinding">;
+
+export type TeardownSessionCheckAndWrites = Pick<SessionRecords, "bindingOf" | "markIntentionallyStopped" | "clearBinding">;
+
+export interface StoppedSeatCommit {
+  readonly sessionId: string;
+  readonly nodeId: NodeId;
+}
+
+export interface AlreadyStoppedSeatCommit {
+  readonly rigId: RigId;
+  readonly sessionId: string;
+  readonly nodeId: NodeId;
+  readonly expectedBinding: ReturnType<SessionRecords["bindingOf"]>;
+}
+
 export interface RigTeardownStorage {
   sharesConnectionWith(handle: unknown): boolean;
   isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
   isRigArchived(rigId: RigId): boolean;
-  runInTransaction<T>(fn: () => T): T;
+  /** Atomically mark the killed session intentionally stopped and clear its node binding. */
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void;
+  /** Atomically mark an already-ended session intentionally stopped and clear its binding if neither changed during probe. */
+  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean;
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }>;
   otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }>;
   distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }>;
@@ -369,10 +388,10 @@ export class RigTeardownOrchestrator {
 
   /** Atomically record the supported stop and clear its binding. */
   private atomicNodeCleanup(session: LatestNodeSession): void {
-    this.deps.storage.runInTransaction(() => {
-      this.sessionRecords.markIntentionallyStopped(session.sessionId);
-      this.sessionRecords.clearBinding(session.nodeId);
-    });
+    this.deps.storage.commitStoppedSeat(
+      { sessionId: session.sessionId, nodeId: session.nodeId },
+      this.sessionRecords,
+    );
   }
 
   /** An explicit down also covers already-detached seats, but neither a stale
@@ -387,14 +406,10 @@ export class RigTeardownOrchestrator {
       } catch {
         continue;
       }
-      this.deps.storage.runInTransaction(() => {
-        // A launch may have rebound the node while the absence probe awaited.
-        if (this.deps.storage.unstoppedLatestEndedSessionsOfRig(rigId).some(current => current.id === row.id)
-          && JSON.stringify(this.sessionRecords.bindingOf(row.nodeId)) === JSON.stringify(binding)) {
-          this.sessionRecords.markIntentionallyStopped(row.id);
-          this.sessionRecords.clearBinding(row.nodeId);
-        }
-      });
+      this.deps.storage.commitAlreadyStoppedSeatIfUnchanged(
+        { rigId, sessionId: row.id, nodeId: row.nodeId, expectedBinding: binding },
+        this.sessionRecords,
+      );
     }
   }
 

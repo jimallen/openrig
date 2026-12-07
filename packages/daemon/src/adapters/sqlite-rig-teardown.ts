@@ -3,7 +3,14 @@ import type Database from "better-sqlite3";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import type { RigTeardownFiles, RigTeardownStorage } from "../domain/rig-teardown.js";
+import type {
+  AlreadyStoppedSeatCommit,
+  RigTeardownFiles,
+  RigTeardownStorage,
+  StoppedSeatCommit,
+  TeardownSessionCheckAndWrites,
+  TeardownSessionWrites,
+} from "../domain/rig-teardown.js";
 
 export class SqliteRigTeardownStorage implements RigTeardownStorage {
   constructor(private readonly db: Database.Database) {}
@@ -17,43 +24,61 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
   }
 
   isRigArchived(rigId: RigId): boolean {
-    const row = this.db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null };
-    return row.archived_at !== null;
+    const row = this.db.prepare<[RigId], { archived_at: string | null }>("SELECT archived_at FROM rigs WHERE id = ?").get(rigId);
+    return (row?.archived_at ?? null) !== null;
   }
 
-  runInTransaction<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
+  commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {
+    this.db.transaction(() => {
+      sessions.markIntentionallyStopped(input.sessionId);
+      sessions.clearBinding(input.nodeId);
+    })();
+  }
+
+  commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean {
+    return this.db.transaction(() => {
+      // A launch may have rebound the node while the absence probe awaited.
+      if (
+        this.unstoppedLatestEndedSessionsOfRig(input.rigId).some((current) => current.id === input.sessionId)
+        && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
+      ) {
+        sessions.markIntentionallyStopped(input.sessionId);
+        sessions.clearBinding(input.nodeId);
+        return true;
+      }
+      return false;
+    })();
   }
 
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
-    const rows = this.db.prepare(`
+    const rows = this.db.prepare<[RigId], { id: string; node_id: NodeId; session_name: SessionName }>(`
       SELECT s.id, s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.status IN ('exited', 'detached')
         AND s.intentionally_stopped = 0
         AND s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = n.id
           ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
-    `).all(rigId) as Array<{ id: string; node_id: NodeId; session_name: SessionName }>;
+    `).all(rigId);
     return rows.map((row) => ({ id: row.id, nodeId: row.node_id, sessionName: row.session_name }));
   }
 
   otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }> {
-    const rows = this.db.prepare(`
+    const rows = this.db.prepare<[RigId], { rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>(`
       SELECT n.rig_id, n.runtime, n.cwd,
         (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
       FROM nodes n
       JOIN rigs r ON r.id = n.rig_id
       WHERE r.archived_at IS NULL AND r.id <> ? AND n.cwd IS NOT NULL
-    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>;
+    `).all(rigId);
     return rows.map((row) => ({ rigId: row.rig_id, runtime: row.runtime, cwd: row.cwd, sessionName: row.session_name }));
   }
 
   distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }> {
-    const rows = this.db.prepare(`
+    const rows = this.db.prepare<[RigId], { runtime: string | null; cwd: string | null; session_name: SessionName | null }>(`
       SELECT n.runtime, n.cwd,
         (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
       FROM nodes n
       WHERE n.rig_id = ?
-    `).all(rigId) as Array<{ runtime: string | null; cwd: string | null; session_name: SessionName | null }>;
+    `).all(rigId);
     return rows.map((row) => ({ runtime: row.runtime, cwd: row.cwd, sessionName: row.session_name }));
   }
 }
