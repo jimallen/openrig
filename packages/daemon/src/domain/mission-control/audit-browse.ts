@@ -15,16 +15,16 @@ import {
   MISSION_CONTROL_VERBS,
   missionControlActionView,
 } from "./mission-control-action-log.js";
-import type { StoredTime } from "../time-values.js";
+import type { StoredTime, TimeText } from "../time-values.js";
 
 export interface AuditQueryInput {
   qitemId?: string;
   actionVerb?: string;
   actorSession?: string;
   /** ISO timestamp; rows with acted_at >= since are included. */
-  since?: string;
+  since?: TimeText;
   /** ISO timestamp; rows with acted_at <= until are included. */
-  until?: string;
+  until?: TimeText;
   /** Default 50; capped at 200. */
   limit?: number;
   /** Pagination cursor: returns rows whose action_id < beforeId. */

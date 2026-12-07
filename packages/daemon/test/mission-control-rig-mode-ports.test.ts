@@ -30,7 +30,7 @@ import {
   type MissionControlVerb,
   type StoredMissionControlAction,
 } from "../src/domain/mission-control/mission-control-action-log.js";
-import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -130,7 +130,7 @@ describe("the audit browse over a fake search (verb check, page clamp)", () => {
   });
   it("hands every filter through unchanged", () => {
     const { seen, port } = spy();
-    new MissionControlAuditBrowse(port).query({ qitemId: "q-1", actionVerb: "approve", actorSession: "a@r", since: "s", until: "u", beforeId: "b", scopeTier: "t", scopeId: "i", scopePath: "p", approvalScope: "x" });
+    new MissionControlAuditBrowse(port).query({ qitemId: "q-1", actionVerb: "approve", actorSession: "a@r", since: timeTextOf("s"), until: timeTextOf("u"), beforeId: "b", scopeTier: "t", scopeId: "i", scopePath: "p", approvalScope: "x" });
     expect(seen[0]).toEqual({ qitemId: "q-1", actionVerb: "approve", actorSession: "a@r", since: "s", until: "u", beforeId: "b", scopeTier: "t", scopeId: "i", scopePath: "p", approvalScope: "x", limit: 50 });
   });
 });

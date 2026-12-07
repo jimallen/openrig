@@ -1,6 +1,6 @@
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
-import { storedTimeOf, type StoredTime } from "./time-values.js";
+import { storedTimeOf, type StoredTime, type TimeText } from "./time-values.js";
 
 export interface StreamItem {
   streamItemId: string;
@@ -38,8 +38,8 @@ export interface StreamListOptions {
   sourceSession?: string;
   hintDestination?: string;
   hintTag?: string;
-  since?: string;
-  until?: string;
+  since?: TimeText;
+  until?: TimeText;
   includeArchived?: boolean;
   direction?: "chronological" | "latest";
 }

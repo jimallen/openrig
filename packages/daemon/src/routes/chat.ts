@@ -5,6 +5,7 @@ import type { ChatMessage, ChatMessages } from "../domain/chat-repository.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 /** Render control characters (newline, ESC, DEL and the C1 range, whose U+009B
  *  is a single-byte CSI) as visible \x0a / \x1b / \x9b text so a rejected value
@@ -80,7 +81,8 @@ export function chatRoutes(): Hono {
 
     const topic = c.req.query("topic");
     const after = c.req.query("after");
-    const since = c.req.query("since");
+    const rawSince = c.req.query("since");
+    const since = rawSince === undefined ? undefined : timeTextOf(rawSince);
     const sender = c.req.query("sender");
     const chatRepo = getChatRepo(c);
     // An unparseable since silently matches no rows (julianday returns NULL),

@@ -8,7 +8,7 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { StreamStore, type StreamEmitInput, type StreamItems, type StreamListQuery, type StoredStreamItem } from "../src/domain/stream-store.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 
@@ -82,9 +82,9 @@ describe.each(["memory", "sqlite"] as const)("stream contract: %s", (kind) => {
       expect(seen.map((event) => event.type)).toEqual(["stream.emitted", "stream.emitted", "stream.emitted"]);
       expect(store.getById("missing")).toBeNull();
       expect(store.list({ hintTag: "red" }).map((row) => row.body)).toEqual(["first", "third"]);
-      expect(store.list({ since: "not-a-date" })).toEqual([]);
-      expect(store.list({ until: "not-a-date" })).toHaveLength(3);
-      expect(store.list({ since: "", until: "" })).toHaveLength(3);
+      expect(store.list({ since: timeTextOf("not-a-date") })).toEqual([]);
+      expect(store.list({ until: timeTextOf("not-a-date") })).toHaveLength(3);
+      expect(store.list({ since: timeTextOf(""), until: timeTextOf("") })).toHaveLength(3);
       expect(store.list({ sourceSession: "alice", hintDestination: "bob", afterSortKey: first.streamSortKey }).map((row) => row.body)).toEqual(["second"]);
       expect(store.list({ direction: "latest", limit: 2 }).map((row) => row.body)).toEqual(["second", "third"]);
       expect(store.archive("one")).toBe(true);
@@ -191,8 +191,8 @@ it("retains the lexical behavior of malformed time filter bounds", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
-    expect(store.list({ since: "not-a-date" })).toEqual([]);
-    expect(store.list({ until: "not-a-date" })).toHaveLength(1);
-    expect(store.list({ since: "", until: "" })).toHaveLength(1);
+    expect(store.list({ since: timeTextOf("not-a-date") })).toEqual([]);
+    expect(store.list({ until: timeTextOf("not-a-date") })).toHaveLength(1);
+    expect(store.list({ since: timeTextOf(""), until: timeTextOf("") })).toHaveLength(1);
   } finally { db.close(); }
 });

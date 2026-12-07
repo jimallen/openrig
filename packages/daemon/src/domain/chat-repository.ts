@@ -1,5 +1,5 @@
 import type { RigId } from "./rig-id.js";
-import type { StoredTime } from "./time-values.js";
+import type { StoredTime, TimeText } from "./time-values.js";
 
 export interface ChatMessage {
   id: string;
@@ -15,7 +15,7 @@ export interface HistoryOptions {
   topic?: string;
   limit?: number;
   after?: string;
-  since?: string;
+  since?: TimeText;
   sender?: string;
 }
 

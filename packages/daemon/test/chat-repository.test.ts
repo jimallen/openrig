@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { timeTextOf } from "../src/domain/time-values.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -56,10 +57,10 @@ describe("SqliteChatMessages", () => {
     stamp.run("2026-09-30 11:00:00", boundary.id);
     stamp.run("2026-09-30 11:00:01", late.id);
     for (const since of ["2026-09-30T11:00:00Z", "2026-09-30 11:00:00", "2026-09-30T07:00:00-04:00"]) {
-      expect(chatRepo.history(mintRigId(rigId), { since }).map(m => m.body)).toEqual(["at cutoff", "after cutoff"]);
+      expect(chatRepo.history(mintRigId(rigId), { since: timeTextOf(since) }).map(m => m.body)).toEqual(["at cutoff", "after cutoff"]);
     }
-    expect(chatRepo.history(mintRigId(rigId), { since: "2026-09-30T11:00:00.500Z" }).map(m => m.body)).toEqual(["after cutoff"]);
-    expect(chatRepo.history(mintRigId(rigId), { since: "2026-09-30T11:00:00Z", sender: "alice", after: early.id, limit: 1 }).map(m => m.body)).toEqual(["at cutoff"]);
+    expect(chatRepo.history(mintRigId(rigId), { since: timeTextOf("2026-09-30T11:00:00.500Z") }).map(m => m.body)).toEqual(["after cutoff"]);
+    expect(chatRepo.history(mintRigId(rigId), { since: timeTextOf("2026-09-30T11:00:00Z"), sender: "alice", after: early.id, limit: 1 }).map(m => m.body)).toEqual(["at cutoff"]);
   });
 
   it("send persists with ULID", () => {
@@ -103,7 +104,7 @@ describe("SqliteChatMessages", () => {
     const stamp = db.prepare("UPDATE chat_messages SET created_at = ? WHERE id = ?");
     sent.forEach((m, i) => stamp.run(`2026-09-30 11:00:0${i}`, m.id));
 
-    expect(chatRepo.history(mintRigId(rigId), { since: "2026-09-30T11:00:01Z", limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
+    expect(chatRepo.history(mintRigId(rigId), { since: timeTextOf("2026-09-30T11:00:01Z"), limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
   });
 
   it("history --topic returns messages between topic marker and next topic marker", () => {
@@ -175,7 +176,7 @@ describe("SqliteChatMessages", () => {
 
   it("history --since returns only newer messages", () => {
     // Use a past timestamp to ensure messages created "now" are after it
-    const pastCutoff = "2020-01-01T00:00:00Z";
+    const pastCutoff = timeTextOf("2020-01-01T00:00:00Z");
     chatRepo.send(mintRigId(rigId), "alice", "msg after cutoff");
     chatRepo.send(mintRigId(rigId), "bob", "also after cutoff");
 
@@ -183,7 +184,7 @@ describe("SqliteChatMessages", () => {
     expect(result).toHaveLength(2);
 
     // Use a future timestamp to ensure nothing matches
-    const futureCutoff = "2099-01-01T00:00:00Z";
+    const futureCutoff = timeTextOf("2099-01-01T00:00:00Z");
     const futureResult = chatRepo.history(mintRigId(rigId), { since: futureCutoff });
     expect(futureResult).toHaveLength(0);
   });

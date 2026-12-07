@@ -5,6 +5,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { StreamStore } from "../domain/stream-store.js";
 import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
+import { timeTextOf, type TimeText } from "../domain/time-values.js";
 
 const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -110,21 +111,23 @@ export function streamRoutes(): Hono {
     const hintTag = c.req.query("hintTag") || undefined;
     const sinceInput = c.req.query("since") || undefined;
     const untilInput = c.req.query("until") || undefined;
-    let since: string | undefined;
-    let until: string | undefined;
+    let since: TimeText | undefined;
+    let until: TimeText | undefined;
     if (sinceInput) {
       if (hasSubMillisecondPrecision(sinceInput)) {
         return c.json({ error: "since must use at most millisecond precision" }, 400);
       }
-      since = normalizeIsoTimestamp(sinceInput) ?? undefined;
-      if (!since) return c.json({ error: "since must be a valid ISO timestamp" }, 400);
+      const normalized = normalizeIsoTimestamp(sinceInput);
+      if (!normalized) return c.json({ error: "since must be a valid ISO timestamp" }, 400);
+      since = timeTextOf(normalized);
     }
     if (untilInput) {
       if (hasSubMillisecondPrecision(untilInput)) {
         return c.json({ error: "until must use at most millisecond precision" }, 400);
       }
-      until = normalizeIsoTimestamp(untilInput) ?? undefined;
-      if (!until) return c.json({ error: "until must be a valid ISO timestamp" }, 400);
+      const normalized = normalizeIsoTimestamp(untilInput);
+      if (!normalized) return c.json({ error: "until must be a valid ISO timestamp" }, 400);
+      until = timeTextOf(normalized);
     }
     if (since && until && since > until) {
       return c.json({ error: "since must not be after until" }, 400);

@@ -33,6 +33,7 @@ import {
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
 import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, resolveActorWithDeferral, resolveRecordedProvenance, RELAY_HEADER } from "./require-sender-identity.js";
 import { relayedActorToSend } from "../domain/seat-identity/relayed-actor.js";
+import { timeTextOf } from "../domain/time-values.js";
 import { RESERVED_HOST_IDS } from "../domain/hosts/hosts-registry-reader.js";
 import { requestPeer } from "../middleware/peer-trust-gate.js";
 import { isAnotherHost } from "../domain/remote-write-policy.js";
@@ -316,8 +317,10 @@ export function missionControlRoutes(): Hono {
     const qitemId = c.req.query("qitem_id") || undefined;
     const actionVerb = c.req.query("action_verb") || undefined;
     const actorSession = c.req.query("actor_session") || undefined;
-    const since = c.req.query("since") || undefined;
-    const until = c.req.query("until") || undefined;
+    const rawSince = c.req.query("since") || undefined;
+    const rawUntil = c.req.query("until") || undefined;
+    const since = rawSince ? timeTextOf(rawSince) : undefined;
+    const until = rawUntil ? timeTextOf(rawUntil) : undefined;
     const limit = c.req.query("limit") ? Number.parseInt(c.req.query("limit")!, 10) : undefined;
     const beforeId = c.req.query("before_id") || undefined;
     // OPR.0.4.4.19 FR-9 — scope-approval target filters (pinned

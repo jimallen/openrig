@@ -1,4 +1,5 @@
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -167,8 +168,8 @@ describe("StreamStore", () => {
     const options = {
       sourceSession: "alice@rig",
       hintTag: "review",
-      since: "2026-08-03T09:00:00.000Z",
-      until: "2026-08-03T10:00:00.000Z",
+      since: timeTextOf("2026-08-03T09:00:00.000Z"),
+      until: timeTextOf("2026-08-03T10:00:00.000Z"),
     };
     expect(store.list(options).map((item) => item.body)).toEqual(["lower-bound", "upper-bound"]);
     expect(store.list({ ...options, afterSortKey: lower.streamSortKey }).map((item) => item.body)).toEqual([
@@ -199,16 +200,16 @@ describe("StreamStore", () => {
     expect(store.list({
       sourceSession: "alice@rig",
       hintTag: "context",
-      since: "2026-08-03T09:00:00.000Z",
-      until: "2026-08-03T09:04:00.000Z",
+      since: timeTextOf("2026-08-03T09:00:00.000Z"),
+      until: timeTextOf("2026-08-03T09:04:00.000Z"),
       direction: "latest",
       limit: 2,
     }).map((item) => item.body)).toEqual(["matching-3", "matching-4"]);
     expect(store.list({
       sourceSession: "alice@rig",
       hintTag: "context",
-      since: "2026-08-03T09:00:00.000Z",
-      until: "2026-08-03T09:04:00.000Z",
+      since: timeTextOf("2026-08-03T09:00:00.000Z"),
+      until: timeTextOf("2026-08-03T09:04:00.000Z"),
       direction: "latest",
       includeArchived: true,
       limit: 2,

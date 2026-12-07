@@ -71,7 +71,7 @@ describe.each(["sqlite", "fake"] as const)("chat messages contract (%s)", (kind)
     if (sqlite) sqlite.prepare("UPDATE chat_messages SET created_at = ?").run("2026-01-01 10:00:00");
     expect(chat.timestampParses("2026-01-01T11:00:00+01:00")).toBe(true);
     expect(chat.timestampParses("not-a-date")).toBe(false);
-    expect(chat.history(a, { since: "2026-01-01T11:00:00+01:00" })).toHaveLength(4);
+    expect(chat.history(a, { since: timeTextOf("2026-01-01T11:00:00+01:00") })).toHaveLength(4);
     expect(chat.topicStarted(a, "first")).toBe(true);
     expect(chat.history(a, { topic: "first" }).map(m => m.id)).toEqual([topic.id, entry.id]);
     expect(chat.history(a, { after: entry.id, limit: 1 }).map(m => m.topic)).toEqual(["second"]);

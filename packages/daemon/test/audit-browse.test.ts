@@ -6,7 +6,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import {
   MissionControlAuditBrowse,
   MissionControlAuditQueryError,
@@ -68,21 +68,21 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   });
 
   it("filter by since (acted_at >= since)", () => {
-    const result = audit.query({ since: "2026-05-04T03:02:00.000Z" });
+    const result = audit.query({ since: timeTextOf("2026-05-04T03:02:00.000Z") });
     expect(result.rows).toHaveLength(2);
     expect(result.rows.every((r) => r.actedAt.text >= "2026-05-04T03:02:00.000Z")).toBe(true);
   });
 
   it("filter by until (acted_at <= until)", () => {
-    const result = audit.query({ until: "2026-05-04T03:01:00.000Z" });
+    const result = audit.query({ until: timeTextOf("2026-05-04T03:01:00.000Z") });
     expect(result.rows).toHaveLength(2);
     expect(result.rows.every((r) => r.actedAt.text <= "2026-05-04T03:01:00.000Z")).toBe(true);
   });
 
   it("filter by since AND until (range)", () => {
     const result = audit.query({
-      since: "2026-05-04T03:01:00.000Z",
-      until: "2026-05-04T03:02:00.000Z",
+      since: timeTextOf("2026-05-04T03:01:00.000Z"),
+      until: timeTextOf("2026-05-04T03:02:00.000Z"),
     });
     expect(result.rows).toHaveLength(2);
   });

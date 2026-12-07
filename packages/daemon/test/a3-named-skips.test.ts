@@ -23,7 +23,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
@@ -93,7 +93,7 @@ describe("audit browse scope filters", () => {
     damage(theirs.actionId);
     damage(early.actionId);
 
-    expect(browse.query({ scopeTier: "mission", actorSession: "alice@r", since: "2026-05-03T00:00:00.000Z" }).unreadableAuditNotes).toEqual([mine.actionId]);
+    expect(browse.query({ scopeTier: "mission", actorSession: "alice@r", since: timeTextOf("2026-05-03T00:00:00.000Z") }).unreadableAuditNotes).toEqual([mine.actionId]);
     expect(browse.query({ scopeTier: "mission", actorSession: "carol@r" }).unreadableAuditNotes, "no row of that actor").toBeUndefined();
     // The cursor is insertion order (rowid): `mine` was recorded first, `early` last.
     expect(browse.query({ scopeTier: "mission", beforeId: early.actionId, actorSession: "alice@r" }).unreadableAuditNotes, "only rows before the cursor").toEqual([mine.actionId]);
