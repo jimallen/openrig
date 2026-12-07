@@ -1,0 +1,366 @@
+// workspaces-zuo4 (reopen at release-7 a9c5080ba): live stu sweeps at 00:56:03-05Z all failed with
+// "lsof gave no cwd for 1 running process(es) of this uid (pid 23789)" where pid 23789 was gone by 00:56:24Z.
+// Pins:
+//   (a) a pid that exits (or changes uid) before the classification ps snapshot is not a live process of this uid,
+//       while an empty/failed/uid-absent ps snapshot still fails closed;
+//   (b) concurrent sweeps on a shared darwinLsofCwds port serialize so they do not overlap, and active lsof/ps probe
+//       children tracked by darwin-lsof-cwds are classified as own_probe_process (never seat/live non-probe commands);
+//   (c) unrelated macOS ps rows with empty comm= do not poison the entire ps -A table, while a non-zombie target with
+//       empty comm= still fails closed;
+//   (d) genuine unclassified live processes still fail closed and carry concise read-only state/comm/reason diagnostics
+//       (no command arguments or environment).
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { darwinLsofCwds, nodeLsofCwdsIo, systemCommandRunner, type CommandRun, type LsofCwdsIo } from "../src/adapters/darwin-lsof-cwds.js";
+import { classifyUnreadableCwdProcess, isZombieProcessState, parsePsProcessTable } from "../src/domain/worktree-process-classification.js";
+import { sweepRepo, type RepoListing, type SweepRepo } from "../src/domain/worktree-sweep.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+
+const ok = (stdout: string, code = 0): CommandRun => ({ code, stdout, stderr: "", error: null });
+
+const REPO: SweepRepo = {
+  mainWorktree: "/Users/jima/Code/cel-identity",
+  commonDir: "/Users/jima/Code/cel-identity/.git",
+  mergeTarget: "origin/main",
+};
+
+const SAMPLE_LISTING: RepoListing = {
+  trees: [
+    {
+      path: "/Users/jima/Code/cel-identity/.rig-worktrees/build-impl2-cid-1f5",
+      branch: "cid-1f5",
+      head: "abcdef1",
+      prunable: false,
+      locked: false,
+      dirtyEntries: 0,
+      ownerMarker: "session=build-impl2@cel-identity\n",
+      factError: null,
+    },
+  ],
+  rigWorktreeEntries: ["/Users/jima/Code/cel-identity/.rig-worktrees/build-impl2-cid-1f5"],
+};
+
+const EMPTY_LIVE = { sessions: new Set<string>(), nodeIds: new Set<string>() };
+
+describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, empty-comm resilience, and fail-closed diagnostics", () => {
+  it("hypothesis (a) control: pid 23789 in ps before/after, omitted in bulk lsof, gone before still recheck succeeds", async () => {
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n")];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res).toEqual({ ok: true, cwds: ["/Users/jima"] });
+  });
+
+  it("hypothesis (a) RED at a9c5080ba: pid 23789 still in ownPids recheck but gone in ps -A snapshot does not make trees UNREADABLE", async () => {
+    const psSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+    ].join("\n") + "\n";
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(psSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const cwds = await darwinLsofCwds(io)();
+    expect(cwds).toEqual({ ok: true, cwds: ["/Users/jima"] });
+    const swept = sweepRepo(REPO, SAMPLE_LISTING, EMPTY_LIVE, cwds);
+    expect(swept.rows).toHaveLength(1);
+    expect(swept.rows[0]?.cls).toBe("OWNER_STOPPED");
+  });
+
+  it("fail-closed control: pid 23789 with mismatched uid in ps -A snapshot (non-system ancestry) still fails closed", async () => {
+    const psSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+      "23789   400     0 Z    <defunct>",
+    ].join("\n") + "\n";
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(psSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain("pid 23789");
+  });
+
+  it("fail-closed control: ps -A snapshot with zero processes of currentUid never treats missing pid 23789 as exited", async () => {
+    const psSnapshotOnlyRoot = "    1     0     0 Ss   /sbin/launchd\n";
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(psSnapshotOnlyRoot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain("pid 23789");
+  });
+
+  it("fail-closed control: Linux EACCES with missing readNode never treats pid as exited", () => {
+    const verdict = classifyUnreadableCwdProcess({
+      pid: 23789,
+      errorCode: "EACCES",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      readNode: () => null,
+    });
+    expect(verdict.kind).toBe("unclassified");
+  });
+
+  it("hypothesis (b) RED at a9c5080ba: concurrent sweeps on a shared darwinLsofCwds instance serialize (max 1 in-flight lsof)", async () => {
+    let inFlightLsof = 0;
+    let maxInFlightLsof = 0;
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      run: async (cmd) => {
+        if (cmd === "ps") return ok("  400\n");
+        inFlightLsof += 1;
+        maxInFlightLsof = Math.max(maxInFlightLsof, inFlightLsof);
+        await new Promise((r) => setTimeout(r, 40));
+        inFlightLsof -= 1;
+        return ok("p400\nfcwd\nn/Users/jima\n");
+      },
+    };
+    const readCwds = darwinLsofCwds(io);
+    const results = await Promise.all([readCwds(), readCwds(), readCwds()]);
+    expect(results).toEqual([
+      { ok: true, cwds: ["/Users/jima"] },
+      { ok: true, cwds: ["/Users/jima"] },
+      { ok: true, cwds: ["/Users/jima"] },
+    ]);
+    expect(maxInFlightLsof).toBe(1);
+  });
+
+  describe("hypothesis (b) real stubbed concurrent runner: sibling sweep's live lsof child under daemon pid", () => {
+    let dir: string;
+    const stub = (name: string, body: string): void => {
+      const p = path.join(dir, name);
+      writeFileSync(p, `#!/bin/sh\n${body}\n`);
+      chmodSync(p, 0o755);
+    };
+    beforeAll(() => {
+      dir = mkdtempSync(path.join(tmpdir(), "zuo4-r2-"));
+    });
+    afterAll(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    it("RED at a9c5080ba: real concurrent systemCommandRunner lsof child pid is tracked as own probe and does not poison sibling sweep", async () => {
+      const pidFile = path.join(dir, "slow-lsof.pid");
+      const readyFile = path.join(dir, "slow-lsof.ready");
+      stub(
+        "lsof",
+        [
+          `echo "$$" > "${pidFile}"`,
+          `printf 'ready' > "${readyFile}"`,
+          `/bin/sleep 0.35`,
+          `printf 'p400\\nfcwd\\nn/Users/jima\\n'`,
+        ].join("\n"),
+      );
+      stub("ps", `printf '400\\n'`);
+
+      const runner = systemCommandRunner(dir, 5_000);
+      const siblingRun = runner("lsof", ["-a", "-u", "501", "-d", "cwd", "-Fpn"]);
+      // Wait until the real child process is live and has written its PID.
+      const bound = waitBound(2_000);
+      while (!existsSync(readyFile)) {
+        if (bound.expired()) throw waitTimedOut("slow lsof stub never wrote readyFile", bound);
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      const siblingPid = Number(readFileSync(pidFile, "utf8").trim());
+      expect(siblingPid).toBeGreaterThan(0);
+
+      // Build a second sweep adapter using nodeLsofCwdsIo's live ownProbePids (via spread) while its own
+      // ps/lsof fixture sees `siblingPid` running under process.pid (the daemon) with no cwd in lsof.
+      const baseIo = nodeLsofCwdsIo(() => new Set([process.pid]));
+      expect(baseIo.ownProbePids?.().has(siblingPid)).toBe(true);
+      const psSnapshot = [
+        "    1     0     0 Ss   /sbin/launchd",
+        `  400     1   501 Ss   /bin/zsh`,
+        `${String(process.pid).padStart(5)}     1   501 Ss   /usr/local/bin/node`,
+        `${String(siblingPid).padStart(5)} ${String(process.pid).padStart(5)}   501 R    /usr/sbin/lsof`,
+      ].join("\n") + "\n";
+      const psQueue = [
+        ok(`  400\n${siblingPid}\n`),
+        ok(`  400\n${siblingPid}\n`),
+        ok(`  400\n${siblingPid}\n`),
+        ok(psSnapshot),
+      ];
+      const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+      const sweepAIo: LsofCwdsIo = {
+        ...baseIo,
+        platform: "darwin",
+        uid: 501,
+        details: undefined,
+        run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+      };
+
+      const resA = await darwinLsofCwds(sweepAIo)();
+      await siblingRun;
+      expect(resA).toEqual({ ok: true, cwds: ["/Users/jima"] });
+      // After the sibling probe exits, its PID is removed from activeDarwinProbePids.
+      expect(baseIo.ownProbePids?.().has(siblingPid)).toBe(false);
+    });
+  });
+
+  it("fail-closed controls on ownProbePids and snapshotProvesUidPresent: rejects non-probe commands, root pids, and Linux EACCES", () => {
+    const fakeNodes = new Map([
+      [1, { pid: 1, ppid: 0, uid: 0, state: "Ss", command: "launchd" }],
+      [100, { pid: 100, ppid: 1, uid: 501, state: "Ss", command: "node" }],
+      [23789, { pid: 23789, ppid: 100, uid: 501, state: "S+", command: "claude" }],
+      [23790, { pid: 23790, ppid: 100, uid: 501, state: "R", command: "lsof" }],
+      [23791, { pid: 23791, ppid: 100, uid: 501, state: "R", command: "ps" }],
+    ]);
+    // PID reuse / spoofing: pid in ownProbePids but command is claude -> MUST fail closed
+    expect(classifyUnreadableCwdProcess({
+      pid: 23789,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([23789]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+
+    // openrigRootPids takes precedence even if pid appears in ownProbePids
+    expect(classifyUnreadableCwdProcess({
+      pid: 23790,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100, 23790]),
+      ownProbePids: new Set([23790]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+
+    // Active lsof/ps child of daemon pid IS classified as own_probe_process
+    expect(classifyUnreadableCwdProcess({
+      pid: 23790,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([23790]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("own_probe_process");
+    expect(classifyUnreadableCwdProcess({
+      pid: 23791,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([23791]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("own_probe_process");
+
+    // Linux EACCES ignores both snapshotProvesUidPresent and ownProbePids
+    expect(classifyUnreadableCwdProcess({
+      pid: 23790,
+      errorCode: "EACCES",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      ownProbePids: new Set([23790]),
+      snapshotProvesUidPresent: true,
+      readNode: (p) => fakeNodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+    expect(classifyUnreadableCwdProcess({
+      pid: 99998,
+      errorCode: "EACCES",
+      currentUid: 501,
+      openrigRootPids: new Set([100]),
+      snapshotProvesUidPresent: true,
+      readNode: () => null,
+    }).kind).toBe("unclassified");
+
+    // BSD zombie state modifiers A and V accepted; non-Z states still rejected
+    expect(isZombieProcessState("ZV")).toBe(true);
+    expect(isZombieProcessState("ZA")).toBe(true);
+    expect(isZombieProcessState("EV")).toBe(false);
+    expect(isZombieProcessState("SA")).toBe(false);
+  });
+
+  it("hardening RED at a9c5080ba: unrelated macOS ps -A row with empty comm= does not poison zombie classification, while empty-comm live target still fails closed", async () => {
+    const snapshotWithEmptyUnrelated = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+      "99998     1     0 E",
+      "99999     1     0 E    ",
+      "23789   400   501 Z    <defunct>",
+    ].join("\n") + "\n";
+    const parsed = parsePsProcessTable(snapshotWithEmptyUnrelated);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.nodes.get(99998)).toEqual({ pid: 99998, ppid: 1, uid: 0, state: "E", command: "" });
+      expect(parsed.nodes.get(99999)).toEqual({ pid: 99999, ppid: 1, uid: 0, state: "E", command: "" });
+      expect(parsed.nodes.get(23789)?.state).toBe("Z");
+    }
+
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(snapshotWithEmptyUnrelated)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    expect(await darwinLsofCwds(io)()).toEqual({ ok: true, cwds: ["/Users/jima"] });
+
+    // Negative control: a live non-zombie process of this uid with empty comm= STILL fails closed!
+    const snapshotEmptyTarget = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+      "23789     1   501 S    ",
+    ].join("\n") + "\n";
+    const psQueue2 = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(snapshotEmptyTarget)];
+    const lsofQueue2 = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io2: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue2.shift() ?? ok("")) : (lsofQueue2.shift() ?? ok(""))),
+    };
+    const res2 = await darwinLsofCwds(io2)();
+    expect(res2.ok).toBe(false);
+    if (!res2.ok) expect(res2.reason).toContain("pid 23789");
+  });
+
+  it("diagnostic honesty RED at a9c5080ba: genuine unclassified live process fails closed AND names read-only state/comm/reason (never args or env)", async () => {
+    const psSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1   501 Ss   /bin/zsh",
+      "23789   400   501 S+   /usr/local/bin/claude",
+    ].join("\n") + "\n";
+    const psQueue = [ok("  400\n23789\n"), ok("  400\n23789\n"), ok("  400\n23789\n"), ok(psSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.reason).toContain("lsof gave no cwd for 1 running process(es) of this uid (pid 23789)");
+      expect(res.reason).toContain("state=S+");
+      expect(res.reason).toContain("comm=claude");
+    }
+  });
+});

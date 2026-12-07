@@ -31,8 +31,13 @@ export interface LsofCwdsIo {
   uid: number;
   run(command: "lsof" | "ps", args: readonly string[]): Promise<CommandRun>;
   openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
+  /** PIDs of live `lsof`/`ps` probe children currently spawned by OpenRig's darwin cwd adapter. */
+  ownProbePids?(): ReadonlySet<number>;
   details?: typeof processDetails;
 }
+
+/** Active child PIDs currently running via `systemCommandRunner` across all darwin cwd probes in this daemon. */
+const activeDarwinProbePids = new Set<number>();
 
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -41,19 +46,26 @@ export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 export const COMMAND_TIMEOUT_MS = 15_000;
 
 /** Runs lsof or ps by name from `searchPath`. Each command is its own literal call, so no computed program is ever started. */
-export function systemCommandRunner(searchPath: string = SYSTEM_PATH, timeoutMs: number = COMMAND_TIMEOUT_MS): LsofCwdsIo["run"] {
+export function systemCommandRunner(
+  searchPath: string = SYSTEM_PATH,
+  timeoutMs: number = COMMAND_TIMEOUT_MS,
+  trackedProbePids: Set<number> = activeDarwinProbePids,
+): LsofCwdsIo["run"] {
   return (command, args) =>
     new Promise((resolve) => {
       const options = { env: { PATH: searchPath, LC_ALL: "C" }, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" as const, timeout: timeoutMs, killSignal: "SIGKILL" as const };
+      const tracked: { pid: number | undefined } = { pid: undefined };
       const done = (err: Error | null, stdout: string, stderr: string): void => {
+        if (typeof tracked.pid === "number" && tracked.pid > 0) trackedProbePids.delete(tracked.pid);
         if (!err) return resolve({ code: 0, stdout, stderr, error: null });
         if ((err as Error & { killed?: boolean }).killed) return resolve({ code: null, stdout, stderr, error: "inspection-timeout" });
         const code = (err as Error & { code?: unknown }).code;
         if (typeof code === "number") return resolve({ code, stdout, stderr, error: null });
         resolve({ code: null, stdout, stderr, error: typeof code === "string" ? `${code}: ${err.message}` : err.message });
       };
-      if (command === "lsof") execFile("lsof", [...args], options, done);
-      else execFile("ps", [...args], options, done);
+      const child = command === "lsof" ? execFile("lsof", [...args], options, done) : execFile("ps", [...args], options, done);
+      tracked.pid = child.pid;
+      if (typeof tracked.pid === "number" && tracked.pid > 0) trackedProbePids.add(tracked.pid);
     });
 }
 
@@ -62,6 +74,7 @@ export const nodeLsofCwdsIo = (openrigRootPids?: LsofCwdsIo["openrigRootPids"]):
   uid: typeof process.getuid === "function" ? process.getuid() : -1,
   run: systemCommandRunner(),
   openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
+  ownProbePids: () => new Set(activeDarwinProbePids),
   details: processDetails,
 });
 
@@ -135,12 +148,21 @@ async function lsofCwds(io: LsofCwdsIo, select: readonly string[]): Promise<{ ok
 export const RETRY_PIDS_MAX = 200;
 
 export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise<ProcessCwds> {
-  return async () => {
+  let tail: Promise<void> = Promise.resolve();
+  const runOnce = async (): Promise<ProcessCwds> => {
     if (io.platform !== "darwin") return { ok: false, reason: `process cwds are read with lsof on macOS only; ${io.platform} is unsupported` };
+    const seenProbePids = new Set<number>();
+    const sampleOwnProbes = (): void => {
+      const current = io.ownProbePids?.();
+      if (current) for (const pid of current) seenProbePids.add(pid);
+    };
+    sampleOwnProbes();
     const before = await ownPids(io);
     if (!before.ok) return { ok: false, reason: before.reason };
+    sampleOwnProbes();
     const first = await lsofCwds(io, ["-u", String(io.uid)]);
     if (!first.ok) return { ok: false, reason: first.reason };
+    sampleOwnProbes();
     const after = await ownPids(io);
     if (!after.ok) return { ok: false, reason: after.reason };
 
@@ -155,9 +177,11 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
       if (!still.ok) return { ok: false, reason: still.reason };
       missing = missing.filter((pid) => still.pids.has(pid) && !cwds.has(pid));
       if (missing.length > 0) {
-        const unclassified = await filterUnclassifiedMissingPids(io, missing);
-        if (unclassified.length > 0) {
-          return { ok: false, reason: `lsof gave no cwd for ${unclassified.length} running process(es) of this uid (pid ${unclassified.slice(0, 5).join(", ")}${unclassified.length > 5 ? ", ..." : ""})` };
+        sampleOwnProbes();
+        const filtered = await filterUnclassifiedMissingPids(io, missing, seenProbePids);
+        if (filtered.unclassified.length > 0) {
+          const base = `lsof gave no cwd for ${filtered.unclassified.length} running process(es) of this uid (pid ${filtered.unclassified.slice(0, 5).join(", ")}${filtered.unclassified.length > 5 ? ", ..." : ""})`;
+          return { ok: false, reason: filtered.detail ? `${base}: ${filtered.detail}` : base };
         }
       }
     }
@@ -169,31 +193,67 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
     });
     return { ok: true, cwds: [...cwds.values()], processes };
   };
+  return () => {
+    const result = tail.then(runOnce, runOnce);
+    tail = result.then(() => undefined, () => undefined);
+    return result;
+  };
 }
 
 /** Fail-closed classification of still-missing darwin PIDs using read-only `ps` metadata and the shared c29b/zuo4 domain rule. */
-async function filterUnclassifiedMissingPids(io: LsofCwdsIo, missing: readonly string[]): Promise<string[]> {
-  let rootPids: ReadonlySet<number> | null;
+async function filterUnclassifiedMissingPids(
+  io: LsofCwdsIo,
+  missing: readonly string[],
+  seenProbePids: ReadonlySet<number>,
+): Promise<{ unclassified: string[]; detail: string | null }> {
+  let rootPids: ReadonlySet<number>;
   try {
     rootPids = io.openrigRootPids ? await io.openrigRootPids() : new Set<number>();
   } catch {
-    return [...missing];
+    return { unclassified: [...missing], detail: "openrigRootPids lookup failed" };
   }
   const snapshot = await io.run("ps", ["-A", "-ww", "-o", "pid=,ppid=,uid=,state=,comm="]);
-  if (snapshot.error !== null || snapshot.code !== 0) return [...missing];
+  if (snapshot.error !== null || snapshot.code !== 0) {
+    return { unclassified: [...missing], detail: failure("ps snapshot", snapshot) };
+  }
   const parsed = parsePsProcessTable(snapshot.stdout);
-  if (!parsed.ok) return [...missing];
+  if (!parsed.ok) {
+    return { unclassified: [...missing], detail: `ps snapshot: ${parsed.reason}` };
+  }
+  const probePids = new Set<number>(seenProbePids);
+  const currentProbes = io.ownProbePids?.();
+  if (currentProbes) for (const pid of currentProbes) probePids.add(pid);
+  const snapshotProvesUidPresent = [...parsed.nodes.values()].some((node) => node.uid === io.uid);
   const unclassified: string[] = [];
+  const diagnostics: string[] = [];
   for (const pid of missing) {
+    const numPid = Number(pid);
     const verdict = classifyUnreadableCwdProcess({
-      pid: Number(pid),
+      pid: numPid,
       errorCode: "LSOF_NO_CWD",
       currentUid: io.uid,
       openrigRootPids: rootPids,
+      ownProbePids: probePids,
+      snapshotProvesUidPresent,
       readNode: (p) => parsed.nodes.get(p) ?? null,
     });
-    if (verdict.kind === "exited_zombie_process" || verdict.kind === "unrelated_system_process") continue;
+    if (
+      verdict.kind === "exited_process"
+      || verdict.kind === "exited_zombie_process"
+      || verdict.kind === "own_probe_process"
+      || verdict.kind === "unrelated_system_process"
+    ) {
+      continue;
+    }
     unclassified.push(pid);
+    if (diagnostics.length < 3) {
+      const node = parsed.nodes.get(numPid);
+      diagnostics.push(
+        node
+          ? `pid ${pid} [state=${node.state ?? "?"} comm=${node.command || "<empty>"}]: ${verdict.reason}`
+          : `pid ${pid}: ${verdict.reason}`,
+      );
+    }
   }
-  return unclassified;
+  return { unclassified, detail: diagnostics.length > 0 ? diagnostics.join("; ") : null };
 }

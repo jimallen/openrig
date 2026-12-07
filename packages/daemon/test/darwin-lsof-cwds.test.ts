@@ -103,7 +103,10 @@ describe("darwin lsof cwds (the port)", () => {
 
   it("one still running and still without a cwd makes the answer a named failure, never a smaller table", async () => {
     const io = fakeIo({ ps: [["10", "11"], ["10", "11"], ["10", "11"]], lsof: [ok("p10\nn/a\n"), ok("", 1)] });
-    expect(await darwinLsofCwds(io)()).toEqual({ ok: false, reason: "lsof gave no cwd for 1 running process(es) of this uid (pid 11)" });
+    expect(await darwinLsofCwds(io)()).toEqual({
+      ok: false,
+      reason: "lsof gave no cwd for 1 running process(es) of this uid (pid 11): ps snapshot: ps process table line 1 is malformed",
+    });
   });
 
   it("a retry the retry cap cannot hold is a named failure", async () => {

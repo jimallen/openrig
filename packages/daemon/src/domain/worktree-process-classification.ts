@@ -48,10 +48,15 @@ export interface ProcessAncestryNode {
 export type UnreadableCwdVerdict =
   | { readonly kind: "unrelated_system_process"; readonly reason: string }
   | { readonly kind: "exited_zombie_process"; readonly reason: string }
+  | { readonly kind: "exited_process"; readonly reason: string }
+  | { readonly kind: "own_probe_process"; readonly reason: string }
   | { readonly kind: "unclassified"; readonly reason: string };
 
 /** Kernel zombie state in BSD `ps -o state=`: primary state char is strictly `Z`, followed only by valid BSD state modifiers. */
-const ZOMBIE_STATE_RE = /^Z[+<>ELNSWsX]*$/;
+const ZOMBIE_STATE_RE = /^Z[+<>AELNSVWsX]*$/;
+
+/** Closed set of probe executables spawned by OpenRig's darwin cwd adapter (`darwin-lsof-cwds.ts`). */
+const OWN_PROBE_COMMANDS: ReadonlySet<string> = new Set(["lsof", "ps"]);
 
 export function isZombieProcessState(state: string | undefined): boolean {
   return typeof state === "string" && ZOMBIE_STATE_RE.test(state);
@@ -83,21 +88,23 @@ export function parseLinuxProcStat(raw: string): { pid: number; comm: string; pp
 
 /** Parse `ps -A -ww -o pid=,ppid=,uid=,state=,comm=` output strictly (macOS/BSD).
  *  `comm=` is last because macOS executable paths may contain spaces (e.g. `Herdr Core.app`, `iOS 27.2.simruntime`).
- *  Any malformed line, duplicate PID, or empty table fails closed. */
+ *  An unrelated exiting/kernel row with empty `comm=` parses with `command: ""` (never poisoning the whole table;
+ *  non-zombie targets with empty `command` still fail closed). Any malformed line, duplicate PID, or empty table fails closed. */
 export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<number, ProcessAncestryNode> } | { ok: false; reason: string } {
   const nodes = new Map<number, ProcessAncestryNode>();
   const lines = stdout.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
   for (const [i, line] of lines.entries()) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
     if (!m) return { ok: false, reason: `ps process table line ${i + 1} is malformed` };
     const pid = Number(m[1]);
     const ppid = Number(m[2]);
     const uid = Number(m[3]);
     const state = m[4]!;
-    const command = posixBasename(m[5]!);
-    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid) || uid < 0 || !command) {
+    const rawComm = (m[5] ?? "").trim();
+    const command = rawComm ? posixBasename(rawComm) : "";
+    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid) || uid < 0) {
       return { ok: false, reason: `ps process table line ${i + 1} has invalid fields` };
     }
     if (nodes.has(pid)) return { ok: false, reason: `ps process table line ${i + 1}: pid ${pid} listed twice` };
@@ -113,6 +120,10 @@ export interface ClassifyUnreadableCwdInput {
   readonly errorCode: string | undefined;
   readonly currentUid: number;
   readonly openrigRootPids: ReadonlySet<number>;
+  /** PIDs of live `lsof`/`ps` probe children spawned by OpenRig's darwin cwd adapter (`LSOF_NO_CWD` only). */
+  readonly ownProbePids?: ReadonlySet<number>;
+  /** True only when the `ps -A` snapshot parsed cleanly and proved at least one process of `currentUid` is present (`LSOF_NO_CWD` only). */
+  readonly snapshotProvesUidPresent?: boolean;
   readNode(pid: number): ProcessAncestryNode | null;
 }
 
@@ -126,8 +137,20 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
   }
   if (input.errorCode === "LSOF_NO_CWD") {
     const target = input.readNode(input.pid);
+    if (input.snapshotProvesUidPresent === true && target === null) {
+      return { kind: "exited_process", reason: `pid ${input.pid} is no longer present in ps snapshot` };
+    }
     if (target && target.pid === input.pid && target.uid === input.currentUid && isZombieProcessState(target.state)) {
-      return { kind: "exited_zombie_process", reason: `pid ${input.pid} (${target.command}) is an exited zombie (state ${target.state}) with no cwd` };
+      return { kind: "exited_zombie_process", reason: `pid ${input.pid} (${target.command || "<empty>"}) is an exited zombie (state ${target.state}) with no cwd` };
+    }
+    if (
+      input.ownProbePids?.has(input.pid)
+      && target
+      && target.pid === input.pid
+      && target.uid === input.currentUid
+      && OWN_PROBE_COMMANDS.has(target.command)
+    ) {
+      return { kind: "own_probe_process", reason: `pid ${input.pid} (${target.command}) is an active OpenRig sweep probe child` };
     }
   }
   const visited = new Set<number>();
