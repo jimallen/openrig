@@ -21,7 +21,7 @@ import {
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { identityRoutingHint, resolveIdentitySource } from "./whoami.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
@@ -254,7 +254,7 @@ async function readSelfSeatId(client: DaemonClient, deps: HealthDeps, json: bool
       message: "The daemon could not resolve the current seat identity.",
       nextInspection: "rig whoami --json",
       details: response.data,
-      ...(response.status === 404 ? { hint: await identityRoutingHint(client) } : {}),
+      ...(response.status === 404 && refusalHintLine(decodeRefusalPayload(response.data)) === null ? { hint: await identityRoutingHint(client) } : {}),
     }, json);
     return null;
   }

@@ -579,6 +579,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         // older daemon), that is a note, not a failure. Naming --provider claude makes it count.
         const implicit = opts.provider === undefined;
         const notApplicable = ({ provider, answer }: (typeof answered)[number]): boolean => {
+          if (isGuidedRedirect(answer) || refusalHintLine(answer.data) !== null) return false;
           if (!implicit || provider !== "claude") return false;
           if (answer.status === 400 || answer.status === 404) return true;
           const reason = answer.status === 200 ? answer.data?.refresh?.reason : undefined;

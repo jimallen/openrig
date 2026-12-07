@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { addHumanFragment } from "@openrig/daemon/gateway-human-registry";
@@ -322,5 +323,89 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
       }
     },
     120_000,
+  );
+
+  it(
+    "N1: bare provider status --refresh does not dismiss a guided 400/404 Claude refusal as not applicable",
+    async () => {
+      const daemon = await guidedRefusalDaemon();
+      let claudeStatus = 404;
+      const requests: string[] = [];
+      const server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          const raw = Buffer.concat(chunks).toString("utf8");
+          requests.push(`${req.method} ${req.url}`);
+          if (req.url === "/healthz") {
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ ok: true }));
+            return;
+          }
+          if (req.method === "POST" && req.url === "/api/provider/usage/refresh") {
+            const parsed: unknown = raw ? JSON.parse(raw) : {};
+            const provider = typeof parsed === "object" && parsed !== null && "provider" in parsed ? parsed.provider : undefined;
+            if (provider === "claude") {
+              res.writeHead(claudeStatus, { "content-type": "application/json" });
+              res.end(JSON.stringify(GUIDED_REFUSAL));
+              return;
+            }
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ refresh: { outcome: "ok" } }));
+            return;
+          }
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ accounts: [], bindings: [], signals: [], asOf: "2026-12-07T00:00:00Z" }));
+        });
+      });
+      await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Expected loopback listener");
+      const url = `http://127.0.0.1:${address.port}`;
+      try {
+        for (const status of [400, 404] as const) {
+          claudeStatus = status;
+          const before = requests.length;
+          const result = await daemon.run(["provider", "status", "--refresh"], undefined, { env: { OPENRIG_URL: url } });
+          const seen = requests.slice(before);
+          const label = `bare provider status --refresh claude guided ${status}`;
+          expect(seen, label).toContain("POST /api/provider/usage/refresh");
+          expect(seen, label).not.toContain("GET /api/provider/status");
+          expect(result.exit, label).toBe(1);
+          expect(JSON.parse(result.stdout), label).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+          expect(result.stderr, label).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+          expect(result.stderr, label).not.toContain("no Claude usage refresh");
+        }
+      } finally {
+        await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+        await daemon.close();
+      }
+    },
+    30_000,
+  );
+
+  it(
+    "N2: human-mode health emits a guided whoami 404 refusal without calling identityRoutingHint (/healthz)",
+    async () => {
+      const responses: Record<string, Answer> = {
+        "GET /api/whoami?sessionName=ob79%40stub&compact=1": { status: 404, body: GUIDED_REFUSAL },
+      };
+      const daemon = await guidedRefusalDaemon({ responses });
+      try {
+        const before = daemon.requests.length;
+        const result = await daemon.run(["health"], undefined, { json: false });
+        const seen = daemon.requests.slice(before);
+        const whoamiIndex = seen.indexOf("GET /api/whoami?sessionName=ob79%40stub&compact=1");
+        expect(whoamiIndex).toBeGreaterThanOrEqual(0);
+        expect(seen.slice(whoamiIndex + 1)).not.toContain("GET /healthz");
+        expect(seen).not.toContain("GET /api/health");
+        expect(result.exit).toBe(1);
+        expect(result.stdout.trim()).toBe("");
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      } finally {
+        await daemon.close();
+      }
+    },
+    30_000,
   );
 });
