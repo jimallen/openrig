@@ -8,6 +8,7 @@ import { formatDaemonHostForUrl } from "../client.js";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { NO_HOME_DAEMON_URL, resolveHomeDaemon } from "../home-daemon-address.js";
 import { DEFAULT_HOST } from "../daemon-lifecycle.js";
+import { printJsonRefusal } from "../daemon-refusal.js";
 
 // `rig crash-cart --json` — the daemon-DOWN recovery verdict emit (plan c015d9ed §C3, coupling ruling
 // option A). Prints ONE JSON = the 3-state detector verdict + (on DOWN) the discovery — READ-ONLY, a
@@ -21,9 +22,15 @@ import { DEFAULT_HOST } from "../daemon-lifecycle.js";
 
 export type DaemonState = "up" | "down" | "unverified";
 
+interface CrashCartGuidance {
+  status: number;
+  error: string;
+  whatToDo: string;
+}
+
 export interface CrashCartEmit {
   state: DaemonState;
-  evidence?: { pidState: string; probeResult: string; failedSignal: string; guidance?: { status: number; error: string; whatToDo: string } };
+  evidence?: { pidState: string; probeResult: string; failedSignal: string; guidance?: CrashCartGuidance };
   discovery?: unknown;
   refusal?: string;
 }
@@ -93,7 +100,7 @@ export function crashCartDaemonTarget(
   return { openrigUrl, fetch: guarded };
 }
 
-async function realEmit(): Promise<CrashCartEmit> {
+async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance?: CrashCartGuidance }> {
   const cc = await import("@openrig/daemon/crash-cart");
   const home = openrigHome();
   // workspaces-o9o.181: the one resolver says which daemon this home means (OPENRIG_URL, its daemon.json, its configured
@@ -108,7 +115,8 @@ async function realEmit(): Promise<CrashCartEmit> {
     probeHealthz: probeClassified,
     openrigUrl,
   };
-  return cc.emitCrashCartState({
+  let discoveryGuidance: CrashCartGuidance | undefined;
+  const result = await cc.emitCrashCartState({
     resolveState: () =>
       cc.resolveDaemonState({ ...detectDeps, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), maxProbes: 3, retryDelayMs: 400 }),
     assembleEvidence: (probe) => {
@@ -130,7 +138,10 @@ async function realEmit(): Promise<CrashCartEmit> {
         isProcessAlive: cc.isProcessAlive,
         probeHealthz: async (url) => {
           const probe = await probeClassified(url);
-          if (probe.result === "guided") throw new cc.DaemonLiveError(`a daemon answered ${url}: ${probe.guidance?.error ?? "guided refusal"} — refusing the direct read${probe.guidance ? `; what to do: ${probe.guidance.whatToDo}` : ""}`);
+          if (probe.result === "guided") {
+            if (probe.guidance) discoveryGuidance = probe.guidance;
+            throw new cc.DaemonLiveError(`a daemon answered ${url}: ${probe.guidance?.error ?? "guided refusal"} — refusing the direct read${probe.guidance ? `; what to do: ${probe.guidance.whatToDo}` : ""}`);
+          }
           return probe.result === "answered";
         },
         copyFile: copyFileSync,
@@ -145,6 +156,9 @@ async function realEmit(): Promise<CrashCartEmit> {
       return discovery;
     },
   });
+  const guidance = result.evidence?.guidance
+    ?? (result.state === "down" && typeof result.refusal === "string" ? discoveryGuidance : undefined);
+  return { result, guidance };
 }
 
 export function crashCartCommand(deps?: Partial<CrashCartCommandDeps>): Command {
@@ -153,9 +167,16 @@ export function crashCartCommand(deps?: Partial<CrashCartCommandDeps>): Command 
   );
   cmd.option("--json", "emit JSON (the default machine-readable form)");
   cmd.action(async () => {
-    const emit = deps?.emit ?? realEmit;
     const write = deps?.write ?? ((line: string) => process.stdout.write(line + "\n"));
-    const result = await emit();
+    const { result, guidance } = deps?.emit
+      ? await deps.emit().then((emitted) => ({ result: emitted, guidance: emitted.evidence?.guidance }))
+      : await realEmitWithGuidance();
+    // workspaces-ob79.6: guided /healthz refusals (primary probe or discovery-guard race) emit the
+    // shared ob79 refusal document additively over CrashCartEmit via printJsonRefusal (stdout JSON
+    // preserving state + evidence.guidance/refusal verbatim, stderr hint, exitCode=1).
+    if (guidance && printJsonRefusal({ error: guidance.error, what_to_do: guidance.whatToDo }, { ...result }, write)) {
+      return;
+    }
     // Rail 3: the JSON is the truth (verdict + discovery, or a structured refusal). Always printed.
     write(JSON.stringify(result));
     // A non-zero exit is a HINT only (not-cleanly-up); the JSON remains the contract.

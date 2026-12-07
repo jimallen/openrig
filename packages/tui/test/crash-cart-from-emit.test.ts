@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { crashCartRenderOpts, probeCrashCart, type CrashCartEmit } from "../src/crash-cart/from-emit.js";
+import { crashCartActionOpts, crashCartRenderOpts, probeCrashCart, type CrashCartEmit } from "../src/crash-cart/from-emit.js";
 
 // Crash-cart C3 unit-C — map the `rig crash-cart --json` verdict → the renderScreen daemon-down opts.
 // DOWN+discovery → the cockpit; UNVERIFIED+evidence → the cannot-verify screen; UP → normal TUI. Rail 3:
@@ -65,5 +65,48 @@ describe("guided crash-cart health probe", () => {
     const result = crashCartRenderOpts(emit);
     expect(result).toMatchObject({ refusal: { method: "GET", route: "/healthz", status: 403, error: "outside_tailnet", whatToDo: "Connect to the network" } });
     expect(result.daemonState).toBeUndefined();
+  });
+
+  it("parses the additive ob79 primary guided refusal shape from rig crash-cart --json", async () => {
+    const payload = JSON.stringify({
+      state: "unverified",
+      evidence: {
+        pidState: "alive (pid 42)",
+        probeResult: "guided",
+        failedSignal: "healthz guided (HTTP 403) at http://127.0.0.1:7433/healthz",
+        guidance: { status: 403, error: "outside_tailnet", whatToDo: "Connect to the trusted tailnet." },
+      },
+      ok: false,
+      error: "outside_tailnet",
+      what_to_do: "Connect to the trusted tailnet.",
+    });
+    const result = await probeCrashCart(() => Promise.resolve(payload));
+    expect(result).toMatchObject({
+      refusal: { method: "GET", route: "/healthz", status: 403, error: "outside_tailnet", whatToDo: "Connect to the trusted tailnet." },
+    });
+    expect(result.daemonState).toBeUndefined();
+    expect(result.crashCart).toBeUndefined();
+  });
+
+  it("parses the additive ob79 discovery-guard guided refusal shape from rig crash-cart --json without rendering a cockpit", async () => {
+    const payload = JSON.stringify({
+      state: "down",
+      refusal: "a daemon answered http://127.0.0.1:19092/healthz: outside_tailnet — refusing the direct read; what to do: Connect to the trusted tailnet.",
+      ok: false,
+      error: "outside_tailnet",
+      what_to_do: "Connect to the trusted tailnet.",
+    });
+    const result = await probeCrashCart(() => Promise.resolve(payload));
+    expect(result.daemonState).toBeUndefined();
+    expect(result.crashCart).toBeUndefined();
+    if (result.refusal) {
+      expect(result.refusal).toMatchObject({ method: "GET", route: "/healthz", error: "outside_tailnet", whatToDo: "Connect to the trusted tailnet." });
+    } else {
+      expect(result.unavailable).toContain("outside_tailnet");
+      expect(result.unavailable).toContain("Connect to the trusted tailnet.");
+    }
+    const actionOpts = crashCartActionOpts(result);
+    expect(actionOpts.unavailable).toContain("outside_tailnet");
+    expect(actionOpts.unavailable).toContain("what to do: Connect to the trusted tailnet.");
   });
 });

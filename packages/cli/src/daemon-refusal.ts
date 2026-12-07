@@ -147,13 +147,17 @@ export function reportGuidedRedirect(
 }
 
 /** Emit the JSON-mode guided refusal once; callers return when this reports a refusal. */
-export function printJsonRefusal(body: unknown, partial: Record<string, unknown> = {}): boolean {
+export function printJsonRefusal(
+  body: unknown,
+  partial: Record<string, unknown> = {},
+  write: (line: string) => void = (line) => { console.log(line); },
+): boolean {
   if (refusalHintLine(body) === null) return false;
   const refusal = body as Record<string, unknown>;
   const error = typeof refusal["error"] === "string" && refusal["error"].trim() !== ""
     ? refusal["error"] : "daemon_refusal";
   const document: JsonRefusalDocument = { ...partial, ...refusal, ok: false, error, what_to_do: refusal["what_to_do"] as string };
-  console.log(JSON.stringify(document));
+  write(JSON.stringify(document));
   printRefusalHint(body);
   process.exitCode = 1;
   return true;

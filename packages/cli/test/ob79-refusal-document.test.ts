@@ -61,6 +61,23 @@ describe("guided daemon refusal JSON contract", () => {
     expect(partial.ok).toBe(true);
   });
 
+  it("writes the refusal document through a custom writer when supplied without calling console.log", () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const write = vi.fn<(line: string) => void>();
+    expect(refusal.printJsonRefusal({ error: "outside_tailnet", what_to_do: "Join tailnet." }, { state: "unverified" }, write)).toBe(true);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(write.mock.calls[0]?.[0]))).toEqual({
+      state: "unverified",
+      ok: false,
+      error: "outside_tailnet",
+      what_to_do: "Join tailnet.",
+    });
+    expect(stderr).toHaveBeenCalledWith("what to do: Join tailnet.");
+    expect(process.exitCode).toBe(1);
+  });
+
   it("keeps daemon details and uses a refusal code when none was supplied", () => {
     const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});

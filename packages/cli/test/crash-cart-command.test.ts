@@ -1,10 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import { crashCartCommand, type CrashCartEmit } from "../src/commands/crash-cart.js";
 import { must } from "./helpers/must.js";
+import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
+import { crashCartActionOpts, probeCrashCart } from "../../tui/src/crash-cart/from-emit.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
@@ -145,5 +148,222 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
     const { write, done } = run(() => Promise.resolve({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "healthz timed out" } }));
     await done;
     expect((JSON.parse(must(write.mock.calls[0], "the written line")[0]) as { evidence: { probeResult: string } }).evidence.probeResult).toBe("timeout");
+  });
+});
+
+describe("workspaces-ob79.6 — additive ob79 refusal document contract", () => {
+  it.each([200, 201, 302, 403, 503])(
+    "real built CLI emits additive refusal document + stderr hint + exit 1 on guided HTTP %i /healthz and TUI from-emit parses it",
+    async (status) => {
+      const daemon = await guidedRefusalDaemon({ responses: { "GET /healthz": { status, body: GUIDED_REFUSAL } } });
+      try {
+        const result = await daemon.run(["crash-cart"]);
+        expect(result.exit).toBe(1);
+        expect(daemon.requests).toEqual(["GET /healthz"]);
+        const parsed: unknown = JSON.parse(result.stdout);
+        expect(parsed).toMatchObject({
+          ok: false,
+          error: GUIDED_REFUSAL.error,
+          what_to_do: GUIDED_REFUSAL.what_to_do,
+          state: "unverified",
+          evidence: {
+            probeResult: "guided",
+            guidance: { status, error: GUIDED_REFUSAL.error, whatToDo: GUIDED_REFUSAL.what_to_do },
+          },
+        });
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+
+        // Pin TUI read: from-emit.ts parses the exact stdout document cleanly.
+        const tuiOpts = await probeCrashCart(() => Promise.resolve(result.stdout));
+        expect(tuiOpts).toMatchObject({
+          refusal: { method: "GET", route: "/healthz", status, error: GUIDED_REFUSAL.error, whatToDo: GUIDED_REFUSAL.what_to_do },
+        });
+        expect(tuiOpts.daemonState).toBeUndefined();
+        expect(tuiOpts.crashCart).toBeUndefined();
+      } finally {
+        await daemon.close();
+      }
+    },
+  );
+
+  it("matches printJsonRefusal fallback error 'daemon_refusal' when guided error is blank", async () => {
+    const previousExit = process.exitCode;
+    process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await crashCartCommand({
+        emit: () => Promise.resolve({
+          state: "unverified",
+          evidence: {
+            pidState: "alive (pid 7)",
+            probeResult: "guided",
+            failedSignal: "healthz guided (HTTP 403)",
+            guidance: { status: 403, error: "   ", whatToDo: "Connect to the trusted tailnet." },
+          },
+        }),
+        write,
+      }).parseAsync(["--json"], { from: "user" });
+      expect(write).toHaveBeenCalledTimes(1);
+      const line = must(write.mock.calls[0], "written line")[0];
+      const parsed: unknown = JSON.parse(line);
+      expect(parsed).toMatchObject({
+        ok: false,
+        error: "daemon_refusal",
+        what_to_do: "Connect to the trusted tailnet.",
+        state: "unverified",
+        evidence: {
+          probeResult: "guided",
+          guidance: { status: 403, error: "   ", whatToDo: "Connect to the trusted tailnet." },
+        },
+      });
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(stderr).toHaveBeenCalledWith("what to do: Connect to the trusted tailnet.");
+      expect(process.exitCode).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      process.exitCode = previousExit;
+    }
+  });
+
+  it("discovery-guard guided refusal on OPENRIG_URL emits additive refusal document + stderr hint and TUI from-emit parses it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-ob796-guard-"));
+    const previousExit = process.exitCode;
+    process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }))
+      .mockResolvedValue(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." }), { status: 403 }));
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091");
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      expect(write).toHaveBeenCalledTimes(1);
+      const line = must(write.mock.calls[0], "written line")[0];
+      const parsed: unknown = JSON.parse(line);
+      expect(parsed).toMatchObject({
+        ok: false,
+        error: "outside_tailnet",
+        what_to_do: "Connect to the trusted tailnet.",
+        state: "down",
+      });
+      expect(parsed).toHaveProperty("refusal", expect.stringContaining("outside_tailnet"));
+      expect(parsed).toHaveProperty("refusal", expect.stringContaining("Connect to the trusted tailnet."));
+      expect(parsed).not.toHaveProperty("discovery");
+      expect(stderr).toHaveBeenCalledTimes(1);
+      expect(stderr).toHaveBeenCalledWith("what to do: Connect to the trusted tailnet.");
+      expect(process.exitCode).toBe(1);
+
+      // Pin TUI read: from-emit.ts parses the exact discovery-guard stdout document without fabricating a cockpit.
+      const tuiOpts = await probeCrashCart(() => Promise.resolve(line));
+      expect(tuiOpts.daemonState).toBeUndefined();
+      expect(tuiOpts.crashCart).toBeUndefined();
+      const actionOpts = crashCartActionOpts(tuiOpts);
+      expect(actionOpts.unavailable).toContain("outside_tailnet");
+      expect(actionOpts.unavailable).toContain("what to do: Connect to the trusted tailnet.");
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      process.exitCode = previousExit;
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("real built CLI emits additive refusal document + stderr hint on discovery-guard guided refusal at recorded daemon.json address", async () => {
+    const deadPort = await claimTestPort();
+    const daemon = await guidedRefusalDaemon({ responses: { "GET /healthz": { status: 403, body: GUIDED_REFUSAL } } });
+    try {
+      const recordedPort = Number(new URL(daemon.url).port);
+      writeFileSync(
+        join(daemon.home, "daemon.json"),
+        JSON.stringify({ pid: 2147483647, port: recordedPort, host: "127.0.0.1", db: join(daemon.home, "absent.sqlite") }),
+        { mode: 0o600 },
+      );
+      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+        !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
+      Object.assign(env, {
+        HOME: daemon.home,
+        OPENRIG_HOME: daemon.home,
+        OPENRIG_URL: `http://127.0.0.1:${deadPort}`,
+      });
+      const child = spawn(
+        process.execPath,
+        [join(process.cwd(), "dist", "bin-wrapper.js"), "crash-cart", "--json"],
+        { env, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+      const status = await new Promise<number | null>((resolve, reject) => {
+        const timer = setTimeout(() => { child.kill(); }, 15_000);
+        child.once("error", (error) => { clearTimeout(timer); reject(error); });
+        child.once("close", (code) => { clearTimeout(timer); resolve(code); });
+      });
+      expect(status).toBe(1);
+      const parsed: unknown = JSON.parse(stdout);
+      expect(parsed).toMatchObject({
+        ok: false,
+        error: GUIDED_REFUSAL.error,
+        what_to_do: GUIDED_REFUSAL.what_to_do,
+        state: "down",
+      });
+      expect(parsed).toHaveProperty("refusal", expect.stringContaining(GUIDED_REFUSAL.error));
+      expect(parsed).toHaveProperty("refusal", expect.stringContaining(GUIDED_REFUSAL.what_to_do));
+      expect(parsed).not.toHaveProperty("discovery");
+      expect(stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      expect(daemon.requests).toEqual(["GET /healthz"]);
+
+      // Pin TUI read on the real built CLI discovery-guard stdout.
+      const tuiOpts = await probeCrashCart(() => Promise.resolve(stdout));
+      expect(tuiOpts.daemonState).toBeUndefined();
+      expect(tuiOpts.crashCart).toBeUndefined();
+      const actionOpts = crashCartActionOpts(tuiOpts);
+      expect(actionOpts.unavailable).toContain(GUIDED_REFUSAL.error);
+      expect(actionOpts.unavailable).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    } finally {
+      await daemon.close();
+    }
+  });
+
+  it("leaves unguided HTTP 500 and non-guided refusals free of ok/error/what_to_do and stderr hints", async () => {
+    const home = mkdtempSync(join(tmpdir(), "crash-cart-ob796-neg-"));
+    const previousExit = process.exitCode;
+    process.exitCode = undefined;
+    const write = vi.fn<(line: string) => void>();
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetch = vi.fn(() => Promise.resolve(new Response("{}", { status: 500 })));
+    vi.stubEnv("OPENRIG_HOME", home);
+    vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091");
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await crashCartCommand({ write }).parseAsync(["--json"], { from: "user" });
+      const unguided: unknown = JSON.parse(must(write.mock.calls[0], "unguided line")[0]);
+      expect(unguided).toMatchObject({ state: "unverified", evidence: { probeResult: "not-openrig" } });
+      expect(unguided).not.toHaveProperty("ok");
+      expect(unguided).not.toHaveProperty("error");
+      expect(unguided).not.toHaveProperty("what_to_do");
+      expect(stderr).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+
+      const writeRefusal = vi.fn<(line: string) => void>();
+      await crashCartCommand({
+        emit: () => Promise.resolve({ state: "down", refusal: "a daemon answered /healthz — refusing" }),
+        write: writeRefusal,
+      }).parseAsync(["--json"], { from: "user" });
+      const plainRefusal: unknown = JSON.parse(must(writeRefusal.mock.calls[0], "plain refusal line")[0]);
+      expect(plainRefusal).toEqual({ state: "down", refusal: "a daemon answered /healthz — refusing" });
+      expect(stderr).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+      process.exitCode = previousExit;
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
