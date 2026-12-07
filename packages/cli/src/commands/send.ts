@@ -648,6 +648,11 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         throw err;
       }
 
+      // S3 wave-1 fix (r2 F2) & ob79.2 F1: guided refusal checks run BEFORE
+      // outcome === "retained" and any output encoding or routing.
+      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
+
       if (res.data["outcome"] === "retained") {
         const messageId = typeof res.data["messageId"] === "string" ? res.data["messageId"] : "";
         const warning = typeof res.data["warning"] === "string" ? res.data["warning"] : "";
@@ -655,11 +660,6 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
         if (!opts.json && opts.replaceKey !== undefined) for (const line of replaceKeyLines(res.data, session, opts.replaceKey)) console.log(line);
         return;
       }
-
-      // S3 wave-1 fix (r2 F2): effect classification runs BEFORE any output
-      // encoding or routing, so the human and JSON encoders render the same
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && printJsonRefusal(res.data)) return;
 
       // effect truth — no path may report sent/delivered from the transport
       // return alone when --verify asked for consumption.
@@ -1278,7 +1278,7 @@ async function runHttpHostSend(
   const effectUnconfirmed = effect !== undefined && !effect.checked && !effect.whatToDo;
   const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
-  if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
+  if (opts.json && printJsonRefusal(result.data)) return;
   if (opts.json) {
     console.log(JSON.stringify({
       cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" },

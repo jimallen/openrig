@@ -2,7 +2,7 @@ import { networkInterfaces } from "node:os";
 import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import type { Read } from "@openrig/daemon/worktree-removal";
 import { DaemonClient, localDaemonUrl } from "./client.js";
-import { refusalHintLine } from "./daemon-refusal.js";
+import { asPlainRecord, refusalHintLine } from "./daemon-refusal.js";
 
 export interface WorktreeSeatInventory {
   read(): Promise<Read<{ sessions: readonly string[]; nodeIds: readonly string[] }>>;
@@ -33,19 +33,19 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
         }
         const response = await deps.request(url.origin);
         const hint = refusalHintLine(response.data);
-        if (hint !== null && typeof response.data === "object" && response.data !== null && !Array.isArray(response.data)) {
-          lastRefusalBody = response.data as Record<string, unknown>;
+        const dataRecord = asPlainRecord(response.data);
+        if (hint !== null && dataRecord !== null) {
+          lastRefusalBody = dataRecord;
         }
-        if (hint !== null || response.status !== 200 || typeof response.data !== "object" || response.data === null || Array.isArray(response.data)) {
+        if (hint !== null || response.status !== 200 || dataRecord === null) {
           const error = `seat inventory unavailable (HTTP ${response.status})`;
           return { ok: false, error: hint === null ? error : `${error}\n${hint}` };
         }
-        const data = response.data as Record<string, unknown>;
-        if (!Array.isArray(data.sessions) || !data.sessions.every((x: unknown) => typeof x === "string")
-          || !Array.isArray(data.nodeIds) || !data.nodeIds.every((x: unknown) => typeof x === "string")) {
+        if (!Array.isArray(dataRecord["sessions"]) || !dataRecord["sessions"].every((x: unknown) => typeof x === "string")
+          || !Array.isArray(dataRecord["nodeIds"]) || !dataRecord["nodeIds"].every((x: unknown) => typeof x === "string")) {
           return { ok: false, error: "seat inventory response is malformed" };
         }
-        return { ok: true, value: { sessions: data.sessions, nodeIds: data.nodeIds } };
+        return { ok: true, value: { sessions: dataRecord["sessions"], nodeIds: dataRecord["nodeIds"] } };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }

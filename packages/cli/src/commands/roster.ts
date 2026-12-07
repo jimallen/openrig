@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { ConfigStore } from "../config-store.js";
-import { printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { parseSubprocessGuidedRefusal, printJsonRefusal } from "../daemon-refusal.js";
 
 type Row = Record<string, unknown>;
 type Reference = { seat: string; host: string };
@@ -75,20 +75,8 @@ export function readRosters(folder: string): { rosters: Roster[]; warnings: stri
 // Reuse ps's local routing and observation-only HTTP fan-out, including its partial failures.
 // Explicit fields keep native transcripts, resume tokens and fresh pane captures out of this read.
 const fields = "rigId,logicalId,canonicalSessionName,hostSelfId,runtime,model,sessionStatus,agentActivity";
-function extractGuidedRefusal(stdout: string, stderr: string): Record<string, unknown> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(stdout);
-    if (refusalHintLine(parsed) !== null && object(parsed)) return parsed;
-  } catch { /* non-JSON stdout */ }
-  const match = /^what to do:\s*(.+)$/m.exec(stderr);
-  if (match?.[1]?.trim()) {
-    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
-    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
-  }
-  return undefined;
-}
 
-export async function readRosterInventory(): Promise<RosterInventory> {
+export async function readRosterInventory(opts: { stopOnRefusal?: boolean } = {}): Promise<RosterInventory> {
   const nodes: Row[] = [], sources: Row[] = [];
   let refusal: Record<string, unknown> | undefined;
   for (const remote of [false, true]) {
@@ -99,12 +87,14 @@ export async function readRosterInventory(): Promise<RosterInventory> {
         timeout: 45_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => done({ error, stdout, stderr }));
     });
     const scope = remote ? "registered-hosts" : "configured-daemon";
-    const guided = extractGuidedRefusal(result.stdout, result.stderr);
-    if (guided) {
-      refusal = guided;
-      const errText = typeof guided["error"] === "string" && guided["error"] ? guided["error"] : "daemon_refusal";
-      sources.push({ scope, status: "unavailable", error: errText });
-      break;
+    if (opts.stopOnRefusal) {
+      const guided = parseSubprocessGuidedRefusal(result.stdout, result.stderr);
+      if (guided) {
+        refusal = guided;
+        const errText = typeof guided["error"] === "string" && guided["error"] ? guided["error"] : "daemon_refusal";
+        sources.push({ scope, status: "unavailable", error: errText });
+        break;
+      }
     }
     try {
       const data: unknown = JSON.parse(result.stdout);
@@ -165,7 +155,9 @@ export function rosterCommand(deps: Deps = {}): Command {
           result = { folder, error: selected.length ? `Ambiguous roster id: ${query}` : `Roster not found: ${query}; use rig roster list`, warnings };
           process.exitCode = 1;
         } else {
-          const inventory = await (deps.inventory ?? readRosterInventory)();
+          const inventory = deps.inventory
+            ? await deps.inventory()
+            : await readRosterInventory({ stopOnRefusal: Boolean(opts.json) });
           const matches = selected.flatMap(r => r.members.filter(m => verb === "show" ||
             [m.seat, ...m.capabilities].some(s => s.toLowerCase().includes(query.toLowerCase())))
             .map(m => ({ roster: { id: r.id, name: r.name, purpose: r.purpose, curator: r.curator }, ...enrichRosterMember(m, inventory) })));

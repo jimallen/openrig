@@ -3,6 +3,7 @@ import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { parseSubprocessGuidedRefusal } from "../src/daemon-refusal.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
 type Answer = { status: number; body: unknown };
@@ -126,7 +127,7 @@ async function runCliProcess(
   home: string,
   url: string,
   args: string[],
-  opts: { omitOpenrigUrl?: boolean; extraEnv?: Record<string, string> } = {},
+  opts: { omitOpenrigUrl?: boolean; extraEnv?: Record<string, string>; json?: boolean } = {},
 ) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -146,7 +147,8 @@ async function runCliProcess(
     ...(opts.extraEnv ?? {}),
   });
   const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
-  const child = spawn(process.execPath, [cli, ...args, "--json"], {
+  const argv = opts.json === false ? [cli, ...args] : [cli, ...args, "--json"];
+  const child = spawn(process.execPath, argv, {
     cwd: home,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -192,6 +194,14 @@ const rows: Row[] = [
     forbidAfterTarget: (requests) => {
       expect(requests).toEqual(["GET /healthz"]);
     },
+  },
+  {
+    name: "host doctor /api/ps",
+    args: ["host", "doctor", "ob79"],
+    target: "GET /api/ps",
+    statuses: [200, 201, 302, 403, 503],
+    host: true,
+    responses: { "GET /healthz": { status: 200, body: { status: "ok", hostId: "h1" } } },
   },
   {
     name: "preflight",
@@ -351,4 +361,205 @@ describe("workspaces-ob79.2 Slice C: --json guided refusal document across core 
     },
     20_000,
   );
+});
+
+describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & non-refusal, F3 shared parser", () => {
+  it.each([200, 201, 403])(
+    "F1: send --json emits guided refusal even when body carries outcome:'retained' (HTTP %i)",
+    async (status) => {
+      const body = { outcome: "retained", messageId: "m-ret-1", warning: "queued", ...GUIDED_REFUSAL };
+      const daemon = await guidedRefusalDaemon({ responses: { "POST /api/transport/send": { status, body } } });
+      try {
+        const result = await runCliProcess(daemon.home, daemon.url, ["send", "worker@ob79", "hello"]);
+        expect(daemon.requests).toContain("POST /api/transport/send");
+        expect(result.exit).toBe(1);
+        const parsed: unknown = JSON.parse(result.stdout);
+        expect(parsed).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      } finally {
+        await daemon.close();
+      }
+    },
+    20_000,
+  );
+
+  it("F2 (kills M4): proof show in human mode does NOT emit a JSON refusal document on stdout", async () => {
+    const daemon = await guidedRefusalDaemon({
+      responses: { "GET /api/proof": { status: 403, body: GUIDED_REFUSAL } },
+    });
+    try {
+      const result = await runCliProcess(daemon.home, daemon.url, ["proof", "show"], { json: false });
+      expect(daemon.requests).toContain("GET /api/proof");
+      expect(result.exit).toBe(1);
+      expect(result.stdout.trim()).toBe("");
+      expect(result.stderr).toContain(GUIDED_REFUSAL.error);
+      expect(result.stderr).not.toContain("what to do:");
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it("F2: startup-proof submit in human mode keeps base behavior on HTTP 403 (no extra what to do:) and HTTP 200 (exits 0)", async () => {
+    const daemon403 = await guidedRefusalDaemon({
+      responses: { "POST /api/activity/hooks": { status: 403, body: GUIDED_REFUSAL } },
+    });
+    try {
+      const r403 = await runCliProcess(
+        daemon403.home,
+        daemon403.url,
+        ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
+        { json: false },
+      );
+      expect(r403.exit).toBe(1);
+      expect(r403.stdout.trim()).toBe("");
+      expect(r403.stderr).toContain("startup_proof rejected: 403");
+      expect(r403.stderr).not.toContain("what to do:");
+    } finally {
+      await daemon403.close();
+    }
+
+    const daemon200 = await guidedRefusalDaemon({
+      responses: {
+        "POST /api/activity/hooks": {
+          status: 200,
+          body: { oriented: true, nodeId: "n1", challengeId: "ch-1", ...GUIDED_REFUSAL },
+        },
+      },
+    });
+    try {
+      const r200 = await runCliProcess(
+        daemon200.home,
+        daemon200.url,
+        ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
+        { json: false },
+      );
+      expect(r200.exit).toBe(0);
+      expect(r200.stdout).toContain("startup_proof: true");
+      expect(r200.stderr).toBe("");
+    } finally {
+      await daemon200.close();
+    }
+  }, 20_000);
+
+  it("F2: heartbeat --nudge in human mode runs all targets (no early break) and does not force --json on child send", async () => {
+    const daemonFail = await guidedRefusalDaemon({
+      responses: { "POST /api/transport/send": { status: 403, body: GUIDED_REFUSAL } },
+    });
+    try {
+      await setupHeartbeatFixture(daemonFail.home);
+      const rFail = await runCliProcess(daemonFail.home, daemonFail.url, ["heartbeat", "--nudge"], {
+        json: false,
+        extraEnv: { OPENRIG_SHARED_DOCS_ROOT: join(daemonFail.home, "shared-docs") },
+      });
+      // Four stalled items across two queue files in the fixture: human mode must attempt all 4 (no early break).
+      expect(daemonFail.requests.filter((r) => r === "POST /api/transport/send")).toHaveLength(4);
+      expect(() => { JSON.parse(rFail.stdout); }).toThrow();
+    } finally {
+      await daemonFail.close();
+    }
+
+    const daemonOk = await guidedRefusalDaemon({
+      responses: {
+        "POST /api/transport/send": {
+          status: 200,
+          body: { ok: true, outcome: "delivered", messageId: "m-ok-1", target: "dev-impl@demo" },
+        },
+      },
+    });
+    try {
+      await setupHeartbeatFixture(daemonOk.home);
+      const rOk = await runCliProcess(daemonOk.home, daemonOk.url, ["heartbeat", "--nudge"], {
+        json: false,
+        extraEnv: { OPENRIG_SHARED_DOCS_ROOT: join(daemonOk.home, "shared-docs") },
+      });
+      expect(rOk.exit).toBe(0);
+      expect(daemonOk.requests.filter((r) => r === "POST /api/transport/send")).toHaveLength(4);
+      // Human send output, not raw JSON object from `rig send --json`.
+      expect(rOk.stdout).not.toContain('{"ok":true');
+    } finally {
+      await daemonOk.close();
+    }
+  }, 20_000);
+
+  it("F2: roster show in human mode still runs the --all-hosts pass after a local refusal", async () => {
+    const daemon = await guidedRefusalDaemon({
+      responses: { "GET /api/ps": { status: 403, body: GUIDED_REFUSAL } },
+    });
+    try {
+      await setupRosterFixture(daemon.home);
+      await writeFile(
+        join(daemon.home, "hosts.yaml"),
+        `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
+      );
+      const res = await runCliProcess(
+        daemon.home,
+        daemon.url,
+        ["roster", "show", "team", "--folder", join(daemon.home, "rosters")],
+        { json: false },
+      );
+      // Local ps + remote --all-hosts pass must both run in human mode.
+      expect(daemon.requests.filter((r) => r === "GET /api/ps").length).toBeGreaterThanOrEqual(2);
+      expect(() => { JSON.parse(res.stdout); }).toThrow();
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it("F2: host doctor in human mode does not short-circuit on HTTP 200 /healthz carrying what_to_do", async () => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        "GET /healthz": { status: 200, body: { status: "ok", hostId: "h1", ...GUIDED_REFUSAL } },
+        "GET /api/ps": { status: 200, body: [] },
+      },
+    });
+    try {
+      await writeFile(
+        join(daemon.home, "hosts.yaml"),
+        `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
+      );
+      const res = await runCliProcess(daemon.home, daemon.url, ["host", "doctor", "ob79"], { json: false });
+      expect(daemon.requests).toContain("GET /healthz");
+      expect(daemon.requests).toContain("GET /api/ps");
+      expect(res.exit).toBe(0);
+      expect(res.stdout).not.toContain("daemon reachable but refused this host");
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it("F2: non-refusal --json responses succeed cleanly with exit 0 and empty stderr", async () => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        "GET /api/proof": PROOF_VIEW_OK,
+        "GET /api/gateway/slack/status": { status: 200, body: { enabled: false, configured: false } },
+      },
+    });
+    try {
+      const proofRes = await runCliProcess(daemon.home, daemon.url, ["proof", "show"]);
+      expect(proofRes.exit).toBe(0);
+      expect(proofRes.stderr).not.toContain("what to do:");
+      const proofParsed: unknown = JSON.parse(proofRes.stdout);
+      expect(proofParsed).toMatchObject({ scope: "01-slice" });
+      expect(proofParsed).not.toHaveProperty("ok", false);
+
+      const slackRes = await runCliProcess(daemon.home, daemon.url, ["slack", "status"]);
+      expect(slackRes.exit).toBe(0);
+      expect(slackRes.stderr).not.toContain("what to do:");
+      const slackParsed: unknown = JSON.parse(slackRes.stdout);
+      expect(slackParsed).toHaveProperty("config");
+      expect(slackParsed).not.toHaveProperty("ok", false);
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it("F3: daemon-refusal exports one shared parseSubprocessGuidedRefusal helper (incl. 2xx JSON refusal)", () => {
+    expect(parseSubprocessGuidedRefusal(JSON.stringify({ ok: true, ...GUIDED_REFUSAL }), "")).toEqual({ ok: true, ...GUIDED_REFUSAL });
+    expect(parseSubprocessGuidedRefusal(JSON.stringify({ ok: false, ...GUIDED_REFUSAL }), "")).toEqual({ ok: false, ...GUIDED_REFUSAL });
+    expect(parseSubprocessGuidedRefusal("not json", `blocked\nwhat to do: ${GUIDED_REFUSAL.what_to_do}\n`)).toEqual({
+      error: "blocked",
+      what_to_do: GUIDED_REFUSAL.what_to_do,
+    });
+    expect(parseSubprocessGuidedRefusal(JSON.stringify({ ok: true }), "")).toBeUndefined();
+  });
 });

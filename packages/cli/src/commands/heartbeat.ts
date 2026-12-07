@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolveSharedDocsRoot as sharedDocsRootByRule } from "../openrig-compat.js";
-import { printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { parseSubprocessGuidedRefusal, printJsonRefusal } from "../daemon-refusal.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { Command } from "commander";
@@ -151,8 +151,9 @@ to stalled/unproven owners; it does not modify queue files or reroute work.`);
 
       let nudgeRefusal: Record<string, unknown> | undefined;
       if (opts.nudge) {
-        const send = deps.send ?? defaultSend;
-        const nudged = await sendHeartbeatNudgesWithRefusal(result.items, send);
+        const jsonMode = Boolean(opts.json);
+        const send = deps.send ?? ((session: string, text: string) => defaultSend(session, text, jsonMode));
+        const nudged = await sendHeartbeatNudgesWithRefusal(result.items, send, { stopOnRefusal: jsonMode });
         result.nudgeResults = nudged.results;
         nudgeRefusal = nudged.refusal;
       }
@@ -280,6 +281,7 @@ export async function sendHeartbeatNudges(
 async function sendHeartbeatNudgesWithRefusal(
   items: HeartbeatItem[],
   send: (session: string, text: string) => Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }>,
+  opts: { stopOnRefusal?: boolean } = {},
 ): Promise<{ results: HeartbeatNudgeResult[]; refusal?: Record<string, unknown> }> {
   const targets = items.filter((item): item is HeartbeatItem & { executionState: "stalled" | "unproven" } =>
     item.executionState === "stalled" || item.executionState === "unproven"
@@ -298,7 +300,7 @@ async function sendHeartbeatNudgesWithRefusal(
     ].join(" ");
     const outcome = await send(item.session, text);
     results.push({ id: item.id, session: item.session, executionState: item.executionState, ok: outcome.ok, message: outcome.message });
-    if (outcome.refusal) {
+    if (opts.stopOnRefusal && outcome.refusal) {
       refusal = outcome.refusal;
       break;
     }
@@ -527,29 +529,17 @@ function printHumanHeartbeat(result: HeartbeatResult): void {
   }
 }
 
-function parseRefusalFromSendOutput(stdout: string, stderr: string): Record<string, unknown> | undefined {
-  try {
-    const parsed: unknown = JSON.parse(stdout);
-    if (refusalHintLine(parsed) !== null && typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch { /* non-JSON stdout */ }
-  const match = /^what to do:\s*(.+)$/m.exec(stderr);
-  if (match?.[1]?.trim()) {
-    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
-    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
-  }
-  return undefined;
-}
-
-function defaultSend(session: string, text: string): Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }> {
+function defaultSend(session: string, text: string, json = false): Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }> {
   return new Promise((resolve) => {
     const cliEntry = fileURLToPath(new URL("../index.js", import.meta.url));
-    execFile(process.execPath, [cliEntry, "send", session, text, "--json"], { timeout: 10_000 }, (error, stdout, stderr) => {
-      const refusal = parseRefusalFromSendOutput(stdout, stderr);
-      if (refusal) {
-        resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
-        return;
+    const args = json ? [cliEntry, "send", session, text, "--json"] : [cliEntry, "send", session, text];
+    execFile(process.execPath, args, { timeout: 10_000 }, (error, stdout, stderr) => {
+      if (json) {
+        const refusal = parseSubprocessGuidedRefusal(stdout, stderr);
+        if (refusal) {
+          resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
+          return;
+        }
       }
       if (error) {
         resolve({ ok: false, message: (stderr || error.message).trim() });

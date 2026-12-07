@@ -146,6 +146,29 @@ export function reportGuidedRedirect(
   return true;
 }
 
+/** Narrows an unknown value to a plain object record without type assertions. */
+export function asPlainRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return Object.fromEntries(Object.entries(value));
+}
+
+/** Extract a guided refusal body from a CLI subprocess's stdout JSON or stderr `what to do:` line. */
+export function parseSubprocessGuidedRefusal(stdout: string, stderr: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (refusalHintLine(parsed) !== null) {
+      const rec = asPlainRecord(parsed);
+      if (rec !== null) return rec;
+    }
+  } catch { /* non-JSON stdout */ }
+  const match = /^what to do:\s*(.+)$/m.exec(stderr);
+  if (match?.[1]?.trim()) {
+    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
+    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
+  }
+  return undefined;
+}
+
 /** Emit the JSON-mode guided refusal once; callers return when this reports a refusal. */
 export function printJsonRefusal(
   body: unknown,

@@ -5,7 +5,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { shellWord } from "@openrig/daemon/command-text";
 import { connectionErrorCode, formatDaemonHostForUrl, requestProvablyNotSent } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 
 export interface StartupProofDeps {
@@ -90,6 +90,7 @@ export function resolveStartupProofEndpoint(deps: StartupProofDeps = {}): Endpoi
 export async function submitStartupProof(
   input: { challengeId: string; answer: string },
   deps: StartupProofDeps = {},
+  opts?: { json?: boolean },
 ): Promise<StartupProofSubmitResult> {
   const env = deps.env ?? process.env;
   const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection, { trustLoopback: true });
@@ -140,15 +141,16 @@ export async function submitStartupProof(
   } catch {
     parsed = { ok: false, error: text };
   }
-  if (refusalHintLine(parsed) !== null) {
-    const message = typeof parsed === "object" && parsed && "error" in parsed
-      ? String((parsed as { error?: unknown }).error)
+  const parsedRecord = asPlainRecord(parsed);
+  if (opts?.json && refusalHintLine(parsed) !== null) {
+    const message = parsedRecord && "error" in parsedRecord
+      ? String(parsedRecord["error"])
       : text;
     throw new StartupProofRefusalError(`startup_proof rejected: ${res.status} ${message}`, parsed);
   }
   if (!res.ok) {
-    const message = typeof parsed === "object" && parsed && "error" in parsed
-      ? String((parsed as { error?: unknown }).error)
+    const message = parsedRecord && "error" in parsedRecord
+      ? String(parsedRecord["error"])
       : text;
     throw new Error(`startup_proof rejected: ${res.status} ${message}`);
   }
@@ -166,7 +168,7 @@ export function startupProofCommand(depsOverride?: StartupProofDeps): Command {
     .option("--json", "Print raw JSON response")
     .action(async (opts: { challengeId: string; answer: string; json?: boolean }) => {
       try {
-        const result = await submitStartupProof({ challengeId: opts.challengeId, answer: opts.answer }, depsOverride);
+        const result = await submitStartupProof({ challengeId: opts.challengeId, answer: opts.answer }, depsOverride, { json: Boolean(opts.json) });
         if (opts.json) {
           console.log(JSON.stringify(result));
         } else {
@@ -175,11 +177,7 @@ export function startupProofCommand(depsOverride?: StartupProofDeps): Command {
           console.log(`challenge_id: ${result.challengeId}`);
         }
       } catch (err) {
-        if (err instanceof StartupProofRefusalError) {
-          if (opts.json && printJsonRefusal(err.refusalBody)) return;
-          console.error(err.message);
-          printRefusalHint(err.refusalBody);
-          process.exitCode = 1;
+        if (err instanceof StartupProofRefusalError && opts.json && printJsonRefusal(err.refusalBody)) {
           return;
         }
         console.error(err instanceof Error ? err.message : String(err));

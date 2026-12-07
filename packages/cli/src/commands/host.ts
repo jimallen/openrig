@@ -19,7 +19,7 @@ import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTar
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -217,22 +217,27 @@ export async function doctorLegs(
   // http transport
   try {
     const health = await deps.httpGet(`${host.url}/healthz`);
-    let parsedHealth: unknown = null;
-    try { parsedHealth = JSON.parse(health.body); } catch { /* Older daemons may not return JSON. */ }
-    const guidedHint = refusalHintLine(parsedHealth);
-    if (guidedHint !== null && typeof parsedHealth === "object" && parsedHealth !== null && !Array.isArray(parsedHealth)) {
-      onHealthRefusal?.(parsedHealth as Record<string, unknown>);
-      rows.push({
-        step: "transport-reachability",
-        status: "fail",
-        detail: `daemon reachable but refused this host (HTTP ${health.status})`,
-        fix: guidedHint.slice("what to do: ".length),
-      });
-      return rows;
+    if (onHealthRefusal) {
+      let parsedHealth: unknown = null;
+      try { parsedHealth = JSON.parse(health.body); } catch { /* Older daemons may not return JSON. */ }
+      const guidedHint = refusalHintLine(parsedHealth);
+      const refusalRecord = guidedHint !== null ? asPlainRecord(parsedHealth) : null;
+      if (guidedHint !== null && refusalRecord !== null) {
+        onHealthRefusal(refusalRecord);
+        rows.push({
+          step: "transport-reachability",
+          status: "fail",
+          detail: `daemon reachable but refused this host (HTTP ${health.status})`,
+          fix: guidedHint.slice("what to do: ".length),
+        });
+        return rows;
+      }
     }
     if (health.status === 401 || health.status === 403) {
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
-      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
+      let hint: string | null = null;
+      try { hint = refusalHintLine(JSON.parse(health.body)); } catch { /* Older daemons may not return JSON. */ }
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? hint.slice("what to do: ".length) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
@@ -288,6 +293,22 @@ export async function doctorLegs(
   });
   try {
     const ps = await deps.httpGet(`${host.url}/api/ps`);
+    if (onHealthRefusal) {
+      let parsedPs: unknown = null;
+      try { parsedPs = JSON.parse(ps.body); } catch { /* non-JSON body */ }
+      const guidedPsHint = refusalHintLine(parsedPs);
+      const refusalPsRecord = guidedPsHint !== null ? asPlainRecord(parsedPs) : null;
+      if (guidedPsHint !== null && refusalPsRecord !== null) {
+        onHealthRefusal(refusalPsRecord);
+        rows.push({
+          step: "remote-identity",
+          status: "fail",
+          detail: `/api/ps refused this host (HTTP ${ps.status})`,
+          fix: guidedPsHint.slice("what to do: ".length),
+        });
+        return rows;
+      }
+    }
     rows.push(ps.status >= 200 && ps.status < 300
       ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
       : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });
@@ -759,7 +780,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       }
 
       let healthRefusal: Record<string, unknown> | null = null;
-      const rows = await doctorLegs(resolved.host, deps, (body) => { healthRefusal = body; });
+      const rows = await doctorLegs(resolved.host, deps, opts.json ? (body) => { healthRefusal = body; } : undefined);
       if (opts.json && healthRefusal !== null && printJsonRefusal(healthRefusal, { rows })) return;
       if (opts.posture) {
         rows.push(...await postureCheck(resolved.host, deps, { publicAddr: opts.publicAddr }));
