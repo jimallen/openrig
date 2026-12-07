@@ -128,7 +128,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
   it("uses the injected Queue session-pair port for topology, including withIndexer and failure", () => {
     writeSliceFolder(slicesRoot, "ported-topology", { slice: "ported-topology", "rail-item": "PL-test" });
     insertQitem(db, "q-ported", "ported-topology work");
-    const pairs = { sharesConnectionWith: (handle: unknown) => handle === db, storySnapshotsOf: () => [],
+    const pairs = { storySnapshotsOf: () => [],
       sessionPairsOf: () => [{ sourceSession: "alice@fake-rig", destinationSession: "bob@fake-rig" },
         { sourceSession: "alice@fake-rig", destinationSession: "carol@fake-rig" }] };
     const reader = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: pairs, transitions: sqliteQueuePorts(db).transitions,
@@ -150,7 +150,7 @@ describe("PL-slice-story-view-v1 SliceDetailProjector — bound workflow_instanc
     insertQitem(db, "q-story", "ported-story actual row");
     bindInstance("inst-story", ["q-story"], "step-a");
     let summary: string | null = null;
-    const items = { sharesConnectionWith: (handle: unknown) => handle === db, sessionPairsOf: () => [],
+    const items = { sessionPairsOf: () => [],
       storySnapshotsOf: () => [{ qitemId: mintQitemId("q-story"), createdAt: { at: null, text: "bad-created" },
         sourceSession: "fake@source", destinationSession: "fake@destination", state: "blocked", tier: null,
         body: "x".repeat(120), summary }] };

@@ -5,6 +5,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
@@ -17,7 +18,11 @@ function queueSchema(db: ReturnType<typeof createDb>) { db.exec("CREATE TABLE qu
 function transitionSchema(db: ReturnType<typeof createDb>) { db.exec("CREATE TABLE queue_transitions (transition_id INTEGER, qitem_id TEXT, transition_note TEXT)"); }
 const job: PolicyJob = { jobId: "job", policy: "idle-gate-qitem", target: { session: "seat@rig" }, intervalSeconds: 30, activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null, lastFireAt: null, lastEvaluationMatchesLastFire: true, registeredBySession: "ops@rig", registeredAt: null, watchedFilePath: null, thresholdBytes: null, requiresJobId: null, lastFiredGeneration: null, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false };
 const idle = { seatNodeId: nodeId("node"), activity: "idle-at-prompt" as const, needsInput: { count: 0, reason: null }, needsInputEvidence: null, decidedBy: "lifecycle-hooks" as const, seq: 1, changedAt: "2026-01-01T00:00:00Z", rungs: [], lastSwap: null };
-const watchdog = (db: ReturnType<typeof createDb>) => ({ sharesConnectionWith: (handle: unknown) => handle === db, conditionReceiptOf: () => null });
+const watchdog = (db: ReturnType<typeof createDb>) => {
+  const fake = { conditionReceiptOf: () => null };
+  bindSqliteConnection(fake, db);
+  return fake;
+};
 describe("idle gate Queue ports", () => {
   it("returns pending and blocked destination candidates in instant and ID order", () => {
     const { db, items } = fixture(); queueSchema(db);

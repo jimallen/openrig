@@ -10,6 +10,7 @@ import type { QueueItems } from "../src/domain/queue-items.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 
 describe("queue listings on stores with and without target repository", () => {
   it.each([false, true].flatMap(hasTargetRepo => [false, true].map(compact => ({ hasTargetRepo, compact }))))(
@@ -135,6 +136,7 @@ it.each(["list", "listAttention"] as const)("uses the QueueItems fake for %s sel
       const value: unknown = Reflect.get(target, property, receiver);
       return value;
     } });
+    bindSqliteConnection(ports.items, db);
     const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
     const selected = site === "list" ? repo.list() : repo.listAttention();
     expect(selected.map(row => row.body)).toEqual(["fake result body"]);

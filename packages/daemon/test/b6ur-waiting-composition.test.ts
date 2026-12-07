@@ -8,6 +8,7 @@ import { recoveryOwnerFromFacts } from "../src/domain/queue-owner.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sqliteQueuePorts, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 
 describe("b6ur recovery owner boundary", () => {
   it("resolves only a bound node with an existing parent session", () => {
@@ -29,7 +30,9 @@ describe("b6ur waiting-view composition", () => {
     try {
       migrate(db, ALL_MIGRATIONS);
       const recoveryOwner = vi.fn(() => "injected-lead@r");
-      const ports = { ...sqliteQueuePorts(db), recoveryOwner: { sharesConnectionWith: (handle: unknown) => handle === db, resolve: recoveryOwner } };
+      const fakeRecoveryOwner = { resolve: recoveryOwner };
+      bindSqliteConnection(fakeRecoveryOwner, db);
+      const ports = { ...sqliteQueuePorts(db), recoveryOwner: fakeRecoveryOwner };
       const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       const view = repo.waitingView(item.qitemId);

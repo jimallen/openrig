@@ -60,7 +60,6 @@ class FakeActionStore implements MissionControlActionStore {
   listForQitem(id: string, limit: number): StoredMissionControlAction[] { return this.newestFirst().filter((e) => e.qitemId === id).slice(0, limit); }
   listForActor(actor: string, limit: number): StoredMissionControlAction[] { return this.newestFirst().filter((e) => e.actorSession === actor).slice(0, limit); }
   countAll(): number { return this.entries.length; }
-  sharesConnectionWith(): boolean { return false; }
 }
 
 class FakeBindingStore implements RigModeBindingStore {
