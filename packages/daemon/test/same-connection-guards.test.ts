@@ -1409,6 +1409,55 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     expect(() => composeSessionReconciler(rig, partial<Parameters<typeof composeSessionReconciler>[1]>({ ...base, ...overrides }))).toThrow(expected);
   });
 
+  it("composeRestoreOrchestrator preserves refusal order around composedRigRepo (personaLaunchWriter -> rigRepo -> nativePermissions)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const restoreBase = {
+      ...base,
+      outboxPorts: testOutboxPorts(db),
+      startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    };
+    expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...restoreBase, personaLaunchWriter: new SqlitePersonaLaunchWriter(other), composedRigRepo: foreign.composedRigRepo,
+    })))).toThrow("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+    expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...restoreBase, composedRigRepo: foreign.composedRigRepo, nativePermissions: foreign.nativePermissions,
+    })))).toThrow("RestoreOrchestrator: rigRepo must share the same db handle");
+  });
+
+  it("composeRigInstantiator preserves refusal order around composedRigRepo (rigRepo -> sessionRegistry)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const preflight = composeRigSpecPreflight(base.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
+      ...base, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight,
+      composedRigRepo: foreign.composedRigRepo, sessionRegistry: foreign.sessionRegistry,
+    }))).toThrow("RigInstantiator: rigRepo must share the same db handle");
+  });
+
+  it("composePodRigInstantiator preserves refusal order around composedRigRepo (projectionManifest -> rigRepo -> sessionRegistry)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const podBase = {
+      ...base,
+      nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    };
+    expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...podBase, projectionManifest: new SqliteProjectionManifest(other), composedRigRepo: foreign.composedRigRepo,
+    })))).toThrow("PodRigInstantiator: projectionManifest must share the same db handle");
+    expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...podBase, composedRigRepo: foreign.composedRigRepo, sessionRegistry: foreign.sessionRegistry,
+    })))).toThrow("PodRigInstantiator: rigRepo must share the same db handle");
+  });
+
   it("preserves the exact composedRigRepo.repository instance (does not substitute a fresh same-db RigRepository)", () => {
     const db = database();
     const deps = on(db);
@@ -1416,13 +1465,23 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     Object.defineProperty(deps.composedRigRepo.repository, marker, { value: true });
     const reconciler = composeSessionReconciler(deps.composedRigRepo, partial<Parameters<typeof composeSessionReconciler>[1]>(deps));
     expect(Reflect.get(Reflect.get(reconciler, "rigRepo"), marker)).toBe(true);
+    const composedRestore = composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...deps,
+      outboxPorts: testOutboxPorts(db),
+      startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    })));
+    expect(Reflect.get(Reflect.get(composedRestore.orchestrator, "rigRepo"), marker)).toBe(true);
     const store = new SqliteRigMaterializationStore(db, deps.composedRigRepo);
     expect(Reflect.get(Reflect.get(store, "rigs"), marker)).toBe(true);
     const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
     const rigInst = composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }));
     expect(Reflect.get(Reflect.get(rigInst, "rigRepo"), marker)).toBe(true);
+    expect(Reflect.get(Reflect.get(Reflect.get(rigInst, "materialization"), "rigs"), marker)).toBe(true);
     const podInst = podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }) })));
     expect(Reflect.get(Reflect.get(Reflect.get(podInst, "deps"), "rigRepo"), marker)).toBe(true);
+    expect(Reflect.get(Reflect.get(Reflect.get(Reflect.get(podInst, "deps"), "materialization"), "rigs"), marker)).toBe(true);
   });
 });
 
