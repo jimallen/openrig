@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +12,13 @@ const moduleUrl = new URL("../src/node-launchd-daemon.ts", import.meta.url).href
 let root: string;
 let fake: string;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), "launchd-probe-")); fake = join(root, "launchctl"); });
-afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+afterEach(() => { rmSync(fake, { force: true }); rmdirSync(root); });
+
+function runChildProgram(program: string) {
+  return spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], {
+    cwd: repo, env: { ...process.env, FAKE_LAUNCHCTL: fake }, encoding: "utf8", timeout: 20_000,
+  });
+}
 
 function startWithFake(script: string) {
   writeFileSync(fake, `#!/bin/sh\n${script}\n`, { mode: 0o700 });
@@ -32,9 +38,7 @@ function startWithFake(script: string) {
       process.exitCode = 1;
     }
   `;
-  return spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], {
-    cwd: repo, env: { ...process.env, FAKE_LAUNCHCTL: fake }, encoding: "utf8", timeout: 20_000,
-  });
+  return runChildProgram(program);
 }
 
 describe("launchd probe diagnostics", () => {
@@ -58,7 +62,7 @@ function runSupervisorProbeScenario(opts: {
   supervisorErrno: "EPERM" | "ESRCH" | "EINVAL";
   publishHealthyDaemonAfterMs: number | null;
 }) {
-  const home = join(root, "openrig-home");
+  const home = mkdtempSync(join(tmpdir(), "launchd-eperm-"));
   const program = `
     import child from "node:child_process";
     import fs from "node:fs";
@@ -150,12 +154,11 @@ function runSupervisorProbeScenario(opts: {
       server.close();
     }
   `;
-  return spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], {
-    cwd: repo,
-    env: { ...process.env },
-    encoding: "utf8",
-    timeout: 20_000,
-  });
+  try {
+    return runChildProgram(program);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
 
 describe("workspaces-8idl: launchd supervisor kill(pid, 0) EPERM vs ESRCH adapter path", () => {
