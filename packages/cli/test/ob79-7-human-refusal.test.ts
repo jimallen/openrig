@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -307,6 +308,71 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           expect(daemon.requests).toEqual(["GET /healthz"]);
           expect(existsSync(sentinel)).toBe(true);
         } finally {
+          await daemon.close();
+        }
+      },
+      20_000,
+    );
+
+    it.each([200, 307, 403, 503] as const)(
+      "subprocess rig destroy with live daemon.json PID refuses guided HTTP %s /healthz without sending SIGTERM or probing twice",
+      async (status) => {
+        const daemon = await guidedRefusalDaemon({
+          responses: {
+            "GET /healthz": {
+              status,
+              body: guidedBodyFor(status, status === 200 ? { status: "ok" } : undefined),
+              headers: headersFor(status),
+            },
+            "GET /redirect-target": { status: 200, body: { status: "ok" } },
+          },
+        });
+        const sleeper = spawn(
+          process.execPath,
+          ["-e", "process.on('SIGTERM', () => process.exit(42)); setInterval(() => {}, 1000);"],
+          { stdio: "ignore" },
+        );
+        try {
+          if (sleeper.pid === undefined) throw new Error("expected sleeper PID");
+          const stateRoot = join(daemon.home, ".openrig");
+          mkdirSync(stateRoot, { recursive: true });
+          const sentinel = join(stateRoot, "keep-me.txt");
+          writeFileSync(sentinel, "untouched\n", "utf8");
+          const daemonJsonPath = join(stateRoot, "daemon.json");
+          const port = Number(new URL(daemon.url).port);
+          writeFileSync(
+            daemonJsonPath,
+            JSON.stringify({ pid: sleeper.pid, port, host: "127.0.0.1", startedAt: new Date().toISOString() }),
+            { encoding: "utf8", mode: 0o600 },
+          );
+          const result = await daemon.run(
+            ["destroy", "--state", "--yes", "--confirm", DESTROY_CONFIRM_TOKEN],
+            undefined,
+            {
+              json: false,
+              env: {
+                OPENRIG_HOME: stateRoot,
+                OPENRIG_SESSION_NAME: "",
+                OPENRIG_URL: "",
+                OPENRIG_HOST: "",
+                OPENRIG_PORT: "",
+              },
+            },
+          );
+          expect(sleeper.exitCode).toBeNull();
+          expect(sleeper.signalCode).toBeNull();
+          expect(() => process.kill(sleeper.pid!, 0)).not.toThrow();
+          expect(daemon.requests).toEqual(["GET /healthz"]);
+          expect(result.exit).toBe(1);
+          expect(result.stderr).toContain(HINT_LINE);
+          expect(existsSync(sentinel)).toBe(true);
+          expect(existsSync(daemonJsonPath)).toBe(true);
+        } finally {
+          sleeper.kill("SIGKILL");
+          await new Promise<void>((resolve) => {
+            if (sleeper.exitCode !== null || sleeper.signalCode !== null) resolve();
+            else sleeper.once("close", () => resolve());
+          });
           await daemon.close();
         }
       },
@@ -664,6 +730,56 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           rmSync(home, { recursive: true, force: true });
         }
       },
+    );
+
+    it.each(
+      ([
+        { label: "bundle create", args: (home: string) => ["bundle", "create", LINK, "-o", join(home, "out.rigbundle")] },
+        { label: "up", args: () => ["up", LINK] },
+      ] as const).flatMap((verb) =>
+        ([200, 307, 403, 503] as const).flatMap((status) => [
+          { ...verb, status, stage: "1st /healthz" as const },
+          { ...verb, status, stage: "2nd /healthz" as const },
+        ]),
+      ),
+    )(
+      "subprocess human-mode $label refuses guided HTTP $status on $stage with exit 1, stderr hint, and no locality fallback",
+      async ({ args, status, stage }) => {
+        const guidedAnswer: Answer = {
+          status,
+          body: guidedBodyFor(status, { selfHostId: "ob79-local-host" }),
+          headers: headersFor(status),
+        };
+        const daemon = await guidedRefusalDaemon({
+          responses: {
+            "GET /healthz": stage === "1st /healthz"
+              ? guidedAnswer
+              : [{ status: 200, body: { ok: true, selfHostId: "ob79-local-host" } }, guidedAnswer],
+            "GET /redirect-target": { status: 200, body: { ok: true, selfHostId: "ob79-local-host" } },
+          },
+        });
+        try {
+          seedLocalOrigin(daemon.home, "ob79-local-host");
+          const result = await daemon.run(args(daemon.home), undefined, {
+            json: false,
+            env: { OPENRIG_SESSION_NAME: "" },
+          });
+          expect(result.exit).toBe(1);
+          expect(result.stdout).toBe("");
+          expect(result.stderr).toContain(HINT_LINE);
+          expect(result.stderr).not.toContain("verified local daemon");
+          if (stage === "1st /healthz" && status !== 307) {
+            expect(daemon.requests).toEqual(["GET /healthz"]);
+          } else if (stage === "2nd /healthz") {
+            expect(daemon.requests).toEqual(["GET /healthz", "GET /healthz"]);
+          } else {
+            expect(daemon.requests).not.toContain("POST /api/bundles/create");
+          }
+        } finally {
+          await daemon.close();
+        }
+      },
+      20_000,
     );
   });
 });

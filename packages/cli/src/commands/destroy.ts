@@ -115,10 +115,61 @@ function resolveRuntimeConfig(configStore: Pick<ConfigStore, "resolve">): Resolv
   }
 }
 
-/** workspaces-o9o.181: destroy's stop step: the real lifecycle stop, at exactly the planned endpoint (never OPENRIG_URL). */
+function parseJsonText(text: string): Promise<unknown> {
+  return Promise.resolve().then(() => {
+    const parsed: unknown = JSON.parse(text);
+    return parsed;
+  });
+}
+
+/** workspaces-o9o.181 / workspaces-ob79.7: destroy's stop step: the real lifecycle stop, at exactly the planned endpoint
+ *  (never OPENRIG_URL), aborting with GuidedHealthRefusalError BEFORE checkPid/kill if /healthz returns a guided refusal. */
 export function destroyStopStep(lifecycleDeps: LifecycleDeps): DestroyDeps["stopDaemon"] {
   return async (endpoint) => {
-    await stopDaemon(lifecycleDeps, { endpoint: `http://${formatDaemonHostForUrl(endpoint.host)}:${endpoint.port}` });
+    const captured: { refusal: GuidedHealthRefusalError | null } = { refusal: null };
+    const guardedDeps: LifecycleDeps = {
+      ...lifecycleDeps,
+      fetch: async (url) => {
+        const res = await lifecycleDeps.fetch(url);
+        const status = res.status ?? (res.ok ? 200 : 500);
+        let rawText: string | undefined;
+        let payload: unknown;
+        if (typeof res.text === "function") {
+          rawText = await res.text();
+          payload = decodeRefusalPayload(rawText);
+        } else if (typeof res.json === "function") {
+          try {
+            payload = decodeRefusalPayload(await res.json());
+          } catch {
+            payload = null;
+          }
+        }
+        if (isGuidedRedirect({ status, data: payload }) || refusalHintLine(payload) !== null) {
+          const record = asPlainRecord(payload) ?? {
+            error: `HTTP ${status}`,
+            what_to_do: (refusalHintLine(payload) ?? "").replace(/^what to do:\s*/, ""),
+          };
+          const err = new GuidedHealthRefusalError(record, formatHumanRefusal(payload, status));
+          captured.refusal = err;
+          throw err;
+        }
+        return {
+          ok: res.ok,
+          status: res.status,
+          ...(rawText !== undefined ? { text: () => Promise.resolve(rawText) } : {}),
+          json: rawText !== undefined
+            ? () => parseJsonText(rawText)
+            : () => Promise.resolve(payload),
+        };
+      },
+    };
+    try {
+      await stopDaemon(guardedDeps, { endpoint: `http://${formatDaemonHostForUrl(endpoint.host)}:${endpoint.port}` });
+    } catch (err) {
+      if (captured.refusal !== null) throw captured.refusal;
+      throw err;
+    }
+    if (captured.refusal !== null) throw captured.refusal;
   };
 }
 
@@ -178,47 +229,19 @@ function realDestroyDeps(): DestroyDeps {
   const lifecycleDeps = realDeps();
   const guidedFetch = redirectPolicyFetch(fetch, guidedRedirectPolicy);
   return {
-    stopDaemon: async (endpoint) => {
-      const captured: { refusal: { record: Record<string, unknown>; message: string } | null } = { refusal: null };
-      const guidedLifecycleDeps: LifecycleDeps = {
-        ...lifecycleDeps,
-        fetch: async (url) => {
-          const res = await guidedFetch(url, { signal: AbortSignal.timeout(1_500) });
-          const text = await res.text();
-          const payload = decodeRefusalPayload(text);
-          if (isGuidedRedirect({ status: res.status, data: payload }) || refusalHintLine(payload) !== null) {
-            const record = asPlainRecord(payload) ?? {
-              error: `HTTP ${res.status}`,
-              what_to_do: (refusalHintLine(payload) ?? "").replace(/^what to do:\s*/, ""),
-            };
-            captured.refusal = { record, message: formatHumanRefusal(payload, res.status) };
-            return {
-              ok: false,
-              status: res.status,
-              text: () => Promise.resolve(text),
-              json: () => Promise.resolve(payload),
-            };
-          }
-          return {
-            ok: res.ok,
-            status: res.status,
-            text: () => Promise.resolve(text),
-            json: () => Promise.resolve(JSON.parse(text)),
-          };
-        },
-      };
-      try {
-        await destroyStopStep(guidedLifecycleDeps)(endpoint);
-      } catch (err) {
-        if (captured.refusal !== null) {
-          throw new GuidedHealthRefusalError(captured.refusal.record, captured.refusal.message);
-        }
-        throw err;
-      }
-      if (captured.refusal !== null) {
-        throw new GuidedHealthRefusalError(captured.refusal.record, captured.refusal.message);
-      }
-    },
+    stopDaemon: destroyStopStep({
+      ...lifecycleDeps,
+      fetch: async (url) => {
+        const res = await guidedFetch(url, { signal: AbortSignal.timeout(1_500) });
+        const text = await res.text();
+        return {
+          ok: res.ok,
+          status: res.status,
+          text: () => Promise.resolve(text),
+          json: () => parseJsonText(text),
+        };
+      },
+    }),
     inspectListener: (host: string, port: number) => inspectDestroyListener(host, port),
     findListeningPid: findListeningPidWithLsof,
     killProcess: (pid: number) => {

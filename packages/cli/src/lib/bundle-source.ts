@@ -7,7 +7,7 @@ import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError } from "../daemon-lifecycle.js";
-import { asPlainRecord, decodeRefusalPayload, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, decodeRefusalPayload, isGuidedRedirect, printHumanHealthRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { readLocalOrigin } from "../local-origin.js";
 import { getOpenRigHome } from "../openrig-compat.js";
@@ -371,6 +371,7 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
 
 export function printBundleLinkError(error: unknown, json?: boolean): void {
   if (reportGuidedHealthRefusalError(error, json)) return;
+  if (!json && error instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: error.refusal })) return;
   const message = error instanceof Error ? error.message : "Bundle link preparation failed";
   if (json) console.log(JSON.stringify({ error: message }));
   else console.error(message);

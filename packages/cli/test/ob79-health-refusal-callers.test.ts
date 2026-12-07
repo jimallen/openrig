@@ -530,7 +530,7 @@ describe("workspaces-ob79.5 Slice 5c: remaining CLI --json commands + bundle-sou
     }
   }, 20_000);
 
-  it("lib/bundle-source localBundleClient + printBundleLinkError propagates guided /healthz refusal in --json mode while preserving human mode", async () => {
+  it("lib/bundle-source localBundleClient + printBundleLinkError propagates guided /healthz refusal in both --json and human modes", async () => {
     const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     const clientFactory = vi.fn();
@@ -571,8 +571,9 @@ describe("workspaces-ob79.5 Slice 5c: remaining CLI --json commands + bundle-sou
     process.exitCode = 0;
     printBundleLinkError(caught, false);
     expect(stdout).not.toHaveBeenCalled();
-    expect(stderr).toHaveBeenCalledTimes(1);
-    expect(String(stderr.mock.calls[0]?.[0])).toContain("verified local daemon");
-    expect(process.exitCode).toBe(2);
+    const humanStderr = stderr.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(humanStderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    expect(humanStderr).not.toContain("verified local daemon");
+    expect(process.exitCode).toBe(1);
   });
 });
