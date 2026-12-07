@@ -14,7 +14,7 @@ import {
 import { basename, join } from "node:path";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -141,6 +141,17 @@ function installSpecSource(source: AddSpecSource, userRoot: string): string {
   return dest;
 }
 
+/** Typed error carrying a guided refusal from `GET /api/specs/library` inside `resolveLibrarySpec`. */
+export class GuidedLibrarySpecRefusalError extends Error {
+  constructor(
+    readonly status: number,
+    readonly payload: unknown,
+  ) {
+    super(formatHumanRefusal(payload, status));
+    this.name = "GuidedLibrarySpecRefusalError";
+  }
+}
+
 /**
  * Shared name resolution for library specs.
  * Returns the matching entry, or throws with guidance on ambiguity/not-found.
@@ -151,6 +162,10 @@ export async function resolveLibrarySpec(
   opts?: { kind?: LibraryEntry["kind"] },
 ): Promise<LibraryEntry> {
   const res = await client.get<LibraryEntry[]>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
+  const payload = decodeRefusalPayload(res.data);
+  if (isGuidedRedirect(res) || refusalHintLine(payload) !== null) {
+    throw new GuidedLibrarySpecRefusalError(res.status, payload);
+  }
   const entries = res.data ?? [];
 
   // Try exact ID match first

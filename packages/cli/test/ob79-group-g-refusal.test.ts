@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { addGitContext } from "../src/lib/context-git.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
 type Answer = { status: number; body: unknown };
@@ -8,7 +10,7 @@ type GroupGRow = {
   name: string;
   args: (ctx: { home: string; status: number }) => string[];
   target: string;
-  prereqs?: Record<string, Answer>;
+  prereqs?: Record<string, Answer> | ((ctx: { home: string; status: number }) => Record<string, Answer>);
   refusalExitCode?: (status: number) => number;
   forbidAfterTarget?: string;
   expectPartial?: (doc: Record<string, unknown>, ctx: { home: string; status: number }) => void;
@@ -144,7 +146,23 @@ const GROUP_G_ROWS: GroupGRow[] = [
     target: "POST /api/agent-images/library/sync",
   },
 
-  // ---- bootstrap.ts (4 paths: plan/apply x spec/bundle) ----
+  // ---- bootstrap.ts (6 paths: library lookup + plan/apply x spec/bundle) ----
+  {
+    name: "bootstrap library name apply stops on library refusal",
+    args: () => ["bootstrap", "starter"],
+    target: "GET /api/specs/library",
+    prereqs: { "POST /api/bootstrap/apply": { status: 200, body: { status: "completed", stages: [] } } },
+    forbidAfterTarget: "POST /api/bootstrap/apply",
+    refusalExitCode: BOOTSTRAP_EXIT,
+  },
+  {
+    name: "bootstrap library name --plan stops on library refusal",
+    args: () => ["bootstrap", "starter", "--plan"],
+    target: "GET /api/specs/library",
+    prereqs: { "POST /api/bootstrap/plan": { status: 200, body: { stages: [], actionKeys: [] } } },
+    forbidAfterTarget: "POST /api/bootstrap/plan",
+    refusalExitCode: BOOTSTRAP_EXIT,
+  },
   {
     name: "bootstrap --plan spec",
     args: ({ home }) => ["bootstrap", join(home, "rig.yaml"), "--plan"],
@@ -306,6 +324,29 @@ const GROUP_G_ROWS: GroupGRow[] = [
     target: "GET /api/context-packs/library/by-ref?ref=packs%2Fdemo",
   },
   {
+    name: "context source update preserves updated/sourcePath/result on sync refusal",
+    args: () => ["context", "source", "update", "packs/guide"],
+    prereqs: ({ home }) => ({
+      "GET /api/context-packs/library/by-ref?ref=packs%2Fguide": {
+        status: 200,
+        body: {
+          ...SAMPLE_PACK,
+          id: "context-pack:guide:1",
+          name: "guide",
+          relativePath: "packs/guide",
+          sourcePath: join(home, "git-context", "packs/guide"),
+        },
+      },
+    }),
+    target: "POST /api/context-packs/library/sync",
+    expectPartial: (doc, { home }) => {
+      expect(doc["updated"]).toBe(true);
+      expect(doc["sourcePath"]).toBe(join(home, "git-context", "packs/guide"));
+      expect(typeof doc["result"]).toBe("object");
+      expect(doc["result"]).not.toBeNull();
+    },
+  },
+  {
     name: "context rm",
     args: () => ["context", "rm", "packs/demo"],
     target: "DELETE /api/context-packs/library/by-ref?ref=packs%2Fdemo",
@@ -329,6 +370,27 @@ async function seedPackFixture(home: string): Promise<void> {
   await writeFile(join(srcPack, "README.md"), "# Demo\n");
   await writeFile(join(home, "rig.yaml"), "name: demo\n");
   await writeFile(join(home, "demo.rigbundle"), "stub\n");
+
+  // Seed a clean local Git-backed context pack so `rig context source update` reaches POST /api/context-packs/library/sync.
+  const upstream = join(home, "git-upstream");
+  const packDir = join(upstream, ".openrig", "context-packs", "guide");
+  await mkdir(packDir, { recursive: true });
+  await writeFile(
+    join(packDir, "manifest.yaml"),
+    "name: guide\nversion: 1\ntaxonomy: world\nfiles:\n  - path: guide.md\n    role: reference\n",
+  );
+  await writeFile(join(packDir, "guide.md"), "Revision A\n");
+  const git = (cwd: string, ...args: string[]) => {
+    execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  };
+  git(upstream, "init", "-b", "main");
+  git(upstream, "add", ".");
+  git(upstream, "-c", "user.name=Wave G Test", "-c", "user.email=waveg@example.invalid", "commit", "-m", "A");
+  const gitRoot = join(home, "git-context");
+  const added = addGitContext(upstream, { name: "packs/guide" }, gitRoot);
+  git(added.selected.checkout, "config", "user.name", "Wave G Test");
+  git(added.selected.checkout, "config", "user.email", "waveg@example.invalid");
+  await writeFile(join(home, "config.json"), JSON.stringify({ context: { root: gitRoot } }));
 }
 
 describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, db --json guided refusal contract", () => {
@@ -342,11 +404,13 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
         for (const row of GROUP_G_ROWS) {
           for (const status of GUIDED_STATUSES) {
             for (const key of Object.keys(responses)) delete responses[key];
-            if (row.prereqs) Object.assign(responses, row.prereqs);
+            const ctx = { home: daemon.home, status };
+            if (row.prereqs) {
+              Object.assign(responses, typeof row.prereqs === "function" ? row.prereqs(ctx) : row.prereqs);
+            }
             const body = status === 200 || status === 201 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
             responses[row.target] = { status, body };
             const beforeCount = daemon.requests.length;
-            const ctx = { home: daemon.home, status };
             const result = await daemon.run(row.args(ctx));
             const seen = daemon.requests.slice(beforeCount);
             const label = `${row.name} HTTP ${status}`;
@@ -446,19 +510,59 @@ describe("ob79.2 Wave G: agent-image, bootstrap, bundle, compact-plan, context, 
           expect(result.stderr, control.name).not.toContain("what to do:");
         }
 
-        const humanControls: Array<{ name: string; args: string[]; target: string; expectedExit: number }> = [
+        const humanControls: Array<{
+          name: string;
+          args: string[];
+          target: string;
+          prereqs?: Record<string, Answer>;
+          forbidAfterTarget?: string;
+          expectedExit: number;
+        }> = [
           { name: "agent-image list human", args: ["agent-image", "list"], target: "GET /api/agent-images/library", expectedExit: 1 },
+          {
+            name: "bootstrap library name human",
+            args: ["bootstrap", "starter"],
+            target: "GET /api/specs/library",
+            prereqs: { "POST /api/bootstrap/apply": { status: 200, body: { status: "completed", stages: [] } } },
+            forbidAfterTarget: "POST /api/bootstrap/apply",
+            expectedExit: 2,
+          },
           { name: "bootstrap --plan human", args: ["bootstrap", join(daemon.home, "rig.yaml"), "--plan"], target: "POST /api/bootstrap/plan", expectedExit: 2 },
           { name: "bundle history human", args: ["bundle", "history"], target: "GET /api/bundles/history", expectedExit: 2 },
           { name: "compact-plan human", args: ["compact-plan"], target: "GET /api/ps", expectedExit: 1 },
           { name: "context list human", args: ["context", "list"], target: "GET /api/context-packs/library", expectedExit: 1 },
+          {
+            name: "context source update sync human",
+            args: ["context", "source", "update", "packs/guide"],
+            target: "POST /api/context-packs/library/sync",
+            prereqs: {
+              "GET /api/context-packs/library/by-ref?ref=packs%2Fguide": {
+                status: 200,
+                body: {
+                  ...SAMPLE_PACK,
+                  id: "context-pack:guide:1",
+                  name: "guide",
+                  relativePath: "packs/guide",
+                  sourcePath: join(daemon.home, "git-context", "packs/guide"),
+                },
+              },
+            },
+            expectedExit: 1,
+          },
           { name: "db prune human", args: ["db", "prune", "--dry-run"], target: "GET /api/db/prune/dry-run", expectedExit: 1 },
         ];
 
         for (const control of humanControls) {
           for (const key of Object.keys(responses)) delete responses[key];
+          if (control.prereqs) Object.assign(responses, control.prereqs);
           responses[control.target] = { status: 403, body: GUIDED_REFUSAL };
+          const beforeCount = daemon.requests.length;
           const result = await daemon.run(control.args, undefined, { json: false });
+          const seen = daemon.requests.slice(beforeCount);
+          expect(seen, control.name).toContain(control.target);
+          if (control.forbidAfterTarget) {
+            expect(seen, control.name).not.toContain(control.forbidAfterTarget);
+          }
           expect(result.exit, control.name).toBe(control.expectedExit);
           expect(result.stdout.trim(), control.name).toBe("");
           expect(result.stderr, control.name).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);

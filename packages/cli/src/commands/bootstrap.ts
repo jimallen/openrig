@@ -9,6 +9,13 @@ import { bundleRoutingSummary, getCliVersion } from "./bundle.js";
 
 const LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS = 120_000;
 
+function reportBootstrapLibraryRefusal(response: { status: number; data: unknown }, json: boolean): void {
+  if (handleBootstrapGuidedRefusal(response, json)) return;
+  console.error(formatHumanRefusal(response.data, response.status));
+  printRefusalHint(response.data);
+  process.exitCode = response.status === 409 ? 1 : (isDaemonResponseError(response) ? 2 : 1);
+}
+
 function handleBootstrapGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
   if (reportGuidedRedirect(response, json)) return true;
   if (json && printJsonRefusal(response.data)) {
@@ -72,11 +79,15 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
       // tunnels), stateless targets and catalog sources keep daemon-side addressing.
       let sourceRef = isPath && local ? nodePath.resolve(spec) : spec;
       if (!isPath) {
+        const { GuidedLibrarySpecRefusalError, resolveLibrarySpec } = await import("./specs.js");
         try {
-          const { resolveLibrarySpec } = await import("./specs.js");
           const entry = await resolveLibrarySpec(client, spec);
           sourceRef = entry.sourcePath;
         } catch (resolveErr) {
+          if (resolveErr instanceof GuidedLibrarySpecRefusalError) {
+            reportBootstrapLibraryRefusal({ status: resolveErr.status, data: resolveErr.payload }, Boolean(opts.json));
+            return;
+          }
           if ((resolveErr as Error).message?.includes("ambiguous")) {
             console.error((resolveErr as Error).message);
             process.exitCode = 1;
