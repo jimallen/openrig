@@ -4,7 +4,7 @@ import type { Database } from "better-sqlite3";
 import type { PiUsageFactKind, PiUsageOrigin } from "../domain/pi-usage-facts.js";
 import type { PiLedgerCharge, PiLedgerFact, PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/pi-usage-ledger.js";
 import type { NodeId } from "../domain/node-id.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
 
 function hasTable(db: Database, name: string): boolean {
   try {
@@ -40,7 +40,7 @@ export class SqlitePiUsage implements PiUsage {
   /** Record charge outcomes for entries already stored for this seat and session. A charged row is final; an
    *  unavailable one can become charged; anything else is a replay and changes nothing. Facts never stored, or
    *  stored for another seat, are refused. */
-  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: string):
+  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: Instant):
     { stored: number; unchanged: number; refused: number; acknowledged: string[] } {
     const known = this.db.prepare(
       "SELECT response_id FROM pi_usage_entries WHERE pi_session_id = ? AND entry_id = ? AND seat_session = ?",
@@ -78,7 +78,7 @@ export class SqlitePiUsage implements PiUsage {
   }
 
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
-  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: string):
+  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: Instant):
     { stored: number; duplicates: number } {
     const insert = this.db.prepare(
       `INSERT INTO pi_usage_entries

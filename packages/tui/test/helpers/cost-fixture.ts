@@ -42,7 +42,7 @@ export function seed(d: Database.Database) {
     fact("h1", 1, 0.2, "inherited"), fact("u1", 2, 0.03, "unknown"),
     fact("a1", 10, 0.01, "own"), fact("a2", 11, 0.002, "own"), fact("a3", 12, null, "own"), fact("a4", 13, 0.02, "own", { stopReason: "error" }),
     fact("m1", 14, 0.05, "own", { api: "anthropic-messages", responseId: "msg_1" }),
-  ] }, at(20));
+  ] }, parseInstant(at(20)));
   const charge = (entryId: string, status: "charged" | "unavailable", total: number | null, reason: string | null = null) => ({
     entryId, generationId: `gen-${entryId}`, status, totalCostUsd: total, upstreamInferenceCostUsd: null, cacheDiscountUsd: null, isByok: false,
     providerName: "Z.AI", model: "z-ai/glm-5.2", apiType: "completions", workspaceId: status === "charged" ? "ws-1" : null, generationCreatedAt: timeTextOf(at(10)),
@@ -50,7 +50,7 @@ export function seed(d: Database.Database) {
   pi.recordCharges({ seatSession: "dev-pi@r", piSessionId: "pi-s1", charges: [
     charge("a1", "charged", 0.012), charge("a2", "charged", 0.0004),
     charge("a3", "unavailable", null, "not available after 5 lookups (last: HTTP 404)"),
-  ] }, at(21));
+  ] }, parseInstant(at(21)));
 }
 
 /** A fresh in-memory store, migrated and seeded. */

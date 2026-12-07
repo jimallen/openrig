@@ -12,6 +12,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -48,7 +49,7 @@ describe("ContextUsageStore", () => {
     session_id: "sess-123",
     session_name: "dev-impl@test-rig",
     transcript_path: "/tmp/transcripts/test.log",
-    sampled_at: new Date().toISOString(),
+    sampled_at: timeTextOf(new Date().toISOString()),
   };
 
   const VALID_SIDECAR_WITH_OBJECT_USAGE = {
@@ -167,7 +168,7 @@ describe("ContextUsageStore", () => {
   it("stale sample has fresh=false but retains persisted values", () => {
     const stale = {
       ...VALID_SIDECAR,
-      sampled_at: new Date(Date.now() - FRESHNESS_THRESHOLD_MS - 60_000).toISOString(),
+      sampled_at: timeTextOf(new Date(Date.now() - FRESHNESS_THRESHOLD_MS - 60_000).toISOString()),
     };
     const usage = store.normalizeSample(stale);
     expect(usage.availability).toBe("known");
@@ -377,7 +378,7 @@ describe("ContextUsageStore", () => {
       genStore.persist(mintNodeId(nodeId), genStore.normalizeSample({
         ...VALID_SIDECAR,
         session_name: "dev-impl@test-rig",
-        sampled_at: sampledAtIso,
+        sampled_at: timeTextOf(sampledAtIso),
         context_window: { ...VALID_SIDECAR.context_window, used_percentage: 88, remaining_percentage: 12 },
       }));
     }
@@ -433,7 +434,7 @@ describe("ContextUsageStore", () => {
       const plain = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: "/tmp/openrig-test" });
       const { node } = seedNode();
       plain.persist(node.id, plain.normalizeSample({
-        ...VALID_SIDECAR, session_name: "dev-impl@test-rig", sampled_at: "2026-08-07T08:00:00.000Z",
+        ...VALID_SIDECAR, session_name: "dev-impl@test-rig", sampled_at: timeTextOf("2026-08-07T08:00:00.000Z"),
       }));
       const result = plain.getForNode(node.id, "dev-impl@test-rig");
       expect(result.availability).toBe("known");

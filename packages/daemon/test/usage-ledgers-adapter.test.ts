@@ -8,13 +8,13 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import type { PiLedgerFact } from "../src/domain/pi-usage-ledger.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
 function migrated(): Database.Database { const d = createDb(); dbs.push(d); migrate(d, ALL_MIGRATIONS); return d; }
 
-const at = (s: number) => new Date(Date.UTC(2026, 10, 23, 9, 0, s)).toISOString();
+const at = (s: number) => instantOf(new Date(Date.UTC(2026, 10, 23, 9, 0, s)));
 const piFact = (entryId: string, s: number, over: Partial<PiLedgerFact> = {}): PiLedgerFact => ({
   entryId, parentEntryId: null, entryTimestamp: timeTextOf(at(s)), kind: "assistant", usageCategory: null, provider: "openrouter", model: "m",
   input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costTotal: 0.01, stopReason: "stop", api: "openai-completions", responseId: `gen-${entryId}`,

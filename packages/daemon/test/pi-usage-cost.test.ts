@@ -24,12 +24,13 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { setContextValue } from "./helpers/context.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
   ...(cost === undefined ? {} : { cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost } }),
 });
-const at = (s: number, ms = 0) => new Date(Date.UTC(2026, 9, 13, 16, 0, s, ms)).toISOString();
+const at = (s: number, ms = 0) => instantOf(new Date(Date.UTC(2026, 9, 13, 16, 0, s, ms)));
 const assistant = (id: string, s: number, cost: number | undefined, stopReason = "stop") => ({
   type: "message", id, parentId: null, timestamp: at(s),
   message: { role: "assistant", provider: "openrouter", model: "m-1", responseModel: "m-1-0801", usage: usage(100, 20, cost), stopReason },
@@ -162,7 +163,6 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
 const SESSION = mintSessionName("devpi-a@rig");
 const SESSION_FILE = "/state/pi/devpi-a@rig/sessions/2026_0197.jsonl";
 const HEADER = (parentSession?: string) => JSON.stringify({ type: "session", version: 3, id: "0197a2f0", timestamp: at(8), cwd: "/w", ...(parentSession ? { parentSession } : {}) });
-
 // Rows wait on real file reads reaching the store (see `eventually`); the 20 s default test timeout fired first on a heavily loaded host.
 vi.setConfig({ testTimeout: 120_000 });
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));

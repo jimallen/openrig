@@ -3,16 +3,17 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ContextUsageSources } from "../src/domain/context-usage-sources.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { FakeContextUsageRecords } from "./helpers/fake-context-usage-records.js";
 
 const sample = { context_window: { used_percentage: 67, remaining_percentage: 33, context_window_size: 200000 },
-  session_id: "session-1", session_name: "owner@rig", sampled_at: "1970-01-02T00:00:00.000Z" };
+  session_id: "session-1", session_name: "owner@rig", sampled_at: timeTextOf("1970-01-02T00:00:00.000Z") };
 const sources: ContextUsageSources = {
   getSidecarPath: (session) => `fixture:${session}`,
   readSidecar: () => ({ ok: true, data: sample }),
   invalidateOccupantSidecar: () => {},
   readCodexThread: () => ({ rolloutPath: "fixture:transcript" }),
-  readLatestCodexTokenCount: () => ({ timestamp: "1970-01-02T00:00:00.000Z", payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
+  readLatestCodexTokenCount: () => ({ timestamp: timeTextOf("1970-01-02T00:00:00.000Z"), payload: { type: "token_count", info: { last_token_usage: { total_tokens: 50 }, model_context_window: 100 } } }),
 };
 const opts = { host: { homeDir: () => "fixture-home" }, stateDir: "fixture-state" };
 
@@ -42,7 +43,7 @@ describe("context usage through in-memory ports", () => {
   });
   it("retains an unreadable sampled time without treating it as fresh", () => {
     const store = new ContextUsageStore(new FakeContextUsageRecords(), opts, sources);
-    const id = nodeId("context-test-node"); store.persist(id, store.normalizeSample({ ...sample, sampled_at: "damaged-time" }));
+    const id = nodeId("context-test-node"); store.persist(id, store.normalizeSample({ ...sample, sampled_at: timeTextOf("damaged-time") }));
     expect(store.getForNode(id, "owner@rig")).toMatchObject({ sampledAt: "damaged-time", fresh: false, availability: "known" });
     expect(store.getForNodes([{ nodeId: id, currentSessionName: sessionName("owner@rig") }]).get(id)).toMatchObject({ sampledAt: "damaged-time", fresh: false });
   });

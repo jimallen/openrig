@@ -20,6 +20,7 @@ import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import "./seat-structural-activity-context.js";
 import { confirmResumeProvenByPrompt } from "../domain/resume-proof.js";
+import { instantOf } from "../domain/time-values.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -153,7 +154,7 @@ activityRoutes.post("/pi-usage", async (c) => {
   const store = req.usage;
   const result = store.record({
     seatSession: req.seat.sessionName, nodeId: req.seat.nodeId, generation: stringOrNull(req.body.generation), piSessionId: req.piSessionId, facts: valid.map(piLedgerFactOf),
-  }, new Date().toISOString());
+  }, instantOf(new Date()));
   return c.json({ ok: true, ...result, rejected: facts.length - valid.length,
     // Only for a runner that looks up charges; otherwise the reply is unchanged.
     ...(req.body.wantCharged === true ? { charged: store.chargedEntryIds(req.piSessionId, valid.map((fact) => fact.entryId)) } : {}) });
@@ -173,7 +174,7 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
   const charges = (req.body.charges as unknown[]).map(validPiProviderCharge);
   const valid = charges.filter((charge): charge is NonNullable<typeof charge> => charge !== null);
   const result = req.usage.recordCharges(
-    { seatSession: req.seat.sessionName, piSessionId: req.piSessionId, charges: valid.map(piLedgerChargeOf) }, new Date().toISOString());
+    { seatSession: req.seat.sessionName, piSessionId: req.piSessionId, charges: valid.map(piLedgerChargeOf) }, instantOf(new Date()));
   return c.json({ ok: true, ...result, rejected: charges.length - valid.length });
 });
 

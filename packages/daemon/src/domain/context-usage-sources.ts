@@ -1,4 +1,5 @@
 import type { SessionName } from "./session-name.js";
+import type { TimeText } from "./time-values.js";
 
 /** A status-line observation as supplied by the session's collector. */
 export interface SidecarRaw {
@@ -7,11 +8,11 @@ export interface SidecarRaw {
     total_input_tokens?: number; total_output_tokens?: number; current_usage?: unknown;
   };
   session_id?: string; session_name?: string; occupant_generation?: string; transcript_path?: string;
-  cost?: { total_cost_usd?: number | null } | null; sampled_at?: string;
+  cost?: { total_cost_usd?: number | null } | null; sampled_at?: TimeText;
 }
 
 export interface CodexTokenCountEvent {
-  timestamp?: string;
+  timestamp?: TimeText;
   payload?: { type?: string; rate_limits?: unknown; info?: {
     last_token_usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number };
     model_context_window?: number;

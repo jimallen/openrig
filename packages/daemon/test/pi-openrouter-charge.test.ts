@@ -17,7 +17,7 @@ import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCrede
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
 import { validPiProviderCharge } from "../src/domain/pi-usage-ledger.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
@@ -26,7 +26,7 @@ import { setContextValue } from "./helpers/context.js";
 const TOKEN = "hook-token";
 const SESSION = mintSessionName("devpi-a@rig");
 const SESSION_FILE = "/state/pi/devpi-a@rig/sessions/2026_0197.jsonl";
-const at = (s: number) => new Date(Date.UTC(2026, 9, 13, 21, 0, s)).toISOString();
+const at = (s: number) => instantOf(new Date(Date.UTC(2026, 9, 13, 21, 0, s)));
 const usage = (cost: number) => ({ input: 100, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 120,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: cost } });
 const turn = (id: string, s: number, opts: { cost: number; responseId?: string; api?: string; provider?: string }) => ({

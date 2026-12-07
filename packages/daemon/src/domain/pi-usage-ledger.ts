@@ -6,7 +6,7 @@
 import type { PiUsageFact, PiUsageFactFields, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
 import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge, type PiProviderChargeFields } from "./openrouter-charge.js";
 import type { NodeId } from "./node-id.js";
-import { timeTextOf, type StoredTime, type TimeText } from "./time-values.js";
+import { timeTextOf, type Instant, type StoredTime, type TimeText } from "./time-values.js";
 
 const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
 const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
@@ -139,11 +139,11 @@ export interface PiUsage {
   /** Whether this database holds Pi's provider charges (migration 108). */
   holdsCharges(): boolean;
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
-  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: string):
+  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiLedgerFact[] }, recordedAt: Instant):
     { stored: number; duplicates: number };
   /** Record charge outcomes for entries already stored for this seat and session. A charged row is final; an unavailable one can become
    *  charged; anything else is a replay and changes nothing. Facts never stored, or stored for another seat, are refused. */
-  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: string):
+  recordCharges(input: { seatSession: string; piSessionId: string; charges: PiLedgerCharge[] }, recordedAt: Instant):
     { stored: number; unchanged: number; refused: number; acknowledged: string[] };
   /** Of these entries, the ones that already have a recorded OpenRouter charge (a restarted runner skips them). */
   chargedEntryIds(piSessionId: string, entryIds: string[]): string[];

@@ -58,7 +58,7 @@ describe("Claude statusline collector", () => {
 describe("ContextUsageStore reads the estimate", () => {
   it("normalizes the sidecar's cost, and null when absent", () => {
     const store = testContextUsageStore(createDb(), { host: fixedHostEnvironment(), stateDir: scratch() });
-    const raw = { session_id: "s", sampled_at: new Date().toISOString(), context_window: { used_percentage: 3 } };
+    const raw = { session_id: "s", sampled_at: timeTextOf(new Date().toISOString()), context_window: { used_percentage: 3 } };
     expect(store.normalizeSample({ ...raw, cost: { total_cost_usd: 0.5 } }).clientCostEstimateUsd).toBe(0.5);
     expect(store.normalizeSample(raw).clientCostEstimateUsd).toBeNull();
   });

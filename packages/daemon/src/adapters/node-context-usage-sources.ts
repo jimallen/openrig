@@ -6,6 +6,7 @@ import { resolveCodexDbPaths } from "../domain/codex-thread-id.js";
 import { nodeCodexDbFiles } from "./sqlite-codex-thread-log-store.js";
 import { contextUsageDirectory, legacyContextUsageDirectory, telemetrySidecarPath } from "../domain/telemetry-state-paths.js";
 import type { SessionName } from "../domain/session-name.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 /** Filesystem and read-only Codex state sources for context observations. */
 export class NodeContextUsageSources implements ContextUsageSources {
@@ -33,7 +34,11 @@ export class NodeContextUsageSources implements ContextUsageSources {
   private readSidecarAt(path: string): { ok: true; data: SidecarRaw } | { ok: false; reason: "missing_sidecar" | "parse_error" } {
     try {
       if (!existsSync(path)) return { ok: false, reason: "missing_sidecar" };
-      return { ok: true, data: JSON.parse(readFileSync(path, "utf-8")) as SidecarRaw };
+      const raw = JSON.parse(readFileSync(path, "utf-8")) as SidecarRaw;
+      if (raw !== null && typeof raw === "object" && !Array.isArray(raw) && typeof raw.sampled_at === "string") {
+        return { ok: true, data: { ...raw, sampled_at: timeTextOf(raw.sampled_at) } };
+      }
+      return { ok: true, data: raw };
     } catch { return { ok: false, reason: "parse_error" }; }
   }
   readCodexThread(threadId: string, codexHome?: string): { rolloutPath: string } | null {
@@ -62,7 +67,7 @@ export class NodeContextUsageSources implements ContextUsageSources {
         const parsed = JSON.parse(line) as CodexTokenCountEvent;
         if (parsed.payload?.type === "token_count") {
           if (parsed.payload.info == null && parsed.payload.rate_limits != null) continue;
-          return parsed;
+          return typeof parsed.timestamp === "string" ? { ...parsed, timestamp: timeTextOf(parsed.timestamp) } : parsed;
         }
       } catch { continue; }
     }

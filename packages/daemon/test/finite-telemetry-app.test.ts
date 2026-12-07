@@ -91,7 +91,7 @@ describe("finite telemetry app registration", () => {
       pi.record({ seatSession: "p@r", nodeId: null, generation: null, piSessionId: "s1", facts: [
         { entryId: "p1", parentEntryId: null, entryTimestamp: timeTextOf("2026-11-23T09:00:01.000Z"), kind: "assistant", usageCategory: null,
           provider: "openrouter", model: "m", input: 1, output: 2, cacheRead: 0, cacheWrite: 0, costTotal: 0.01, stopReason: "stop", origin: "own" },
-      ] }, now);
+      ] }, parseInstant(now));
 
       const samples = new SqliteUsageSamples(usageDb);
       const expected = computeCostView(samples, pi, { nowIso: now });
