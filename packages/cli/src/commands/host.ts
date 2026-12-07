@@ -19,7 +19,7 @@ import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTar
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -133,7 +133,11 @@ export async function probeHostStatus(
   }
 }
 
-export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<CheckRow[]> {
+export async function doctorLegs(
+  host: HostEntry,
+  deps: DoctorDeps,
+  onHealthRefusal?: (body: Record<string, unknown>) => void,
+): Promise<CheckRow[]> {
   const rows: CheckRow[] = [];
 
   if (host.transport === "ssh") {
@@ -213,11 +217,22 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
   // http transport
   try {
     const health = await deps.httpGet(`${host.url}/healthz`);
+    let parsedHealth: unknown = null;
+    try { parsedHealth = JSON.parse(health.body); } catch { /* Older daemons may not return JSON. */ }
+    const guidedHint = refusalHintLine(parsedHealth);
+    if (guidedHint !== null && typeof parsedHealth === "object" && parsedHealth !== null && !Array.isArray(parsedHealth)) {
+      onHealthRefusal?.(parsedHealth as Record<string, unknown>);
+      rows.push({
+        step: "transport-reachability",
+        status: "fail",
+        detail: `daemon reachable but refused this host (HTTP ${health.status})`,
+        fix: guidedHint.slice("what to do: ".length),
+      });
+      return rows;
+    }
     if (health.status === 401 || health.status === 403) {
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
-      let hint: string | null = null;
-      try { hint = refusalHintLine(JSON.parse(health.body)); } catch { /* Older daemons may not return JSON. */ }
-      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? hint.slice("what to do: ".length) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
@@ -558,12 +573,10 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (res.status !== 200 || res.data?.error) {
-        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
-        else {
-          console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
-          printRefusalHint(res.data);
-        }
+        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
@@ -610,12 +623,10 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (res.status !== 200 || res.data?.error) {
-        if (opts.json && refusalHintLine(res.data)) console.log(JSON.stringify(res.data));
-        else {
-          console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
-          printRefusalHint(res.data);
-        }
+        console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
+        printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
@@ -747,7 +758,9 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
 
-      const rows = await doctorLegs(resolved.host, deps);
+      let healthRefusal: Record<string, unknown> | null = null;
+      const rows = await doctorLegs(resolved.host, deps, (body) => { healthRefusal = body; });
+      if (opts.json && healthRefusal !== null && printJsonRefusal(healthRefusal, { rows })) return;
       if (opts.posture) {
         rows.push(...await postureCheck(resolved.host, deps, { publicAddr: opts.publicAddr }));
       }

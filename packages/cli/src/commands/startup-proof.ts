@@ -5,6 +5,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { shellWord } from "@openrig/daemon/command-text";
 import { connectionErrorCode, formatDaemonHostForUrl, requestProvablyNotSent } from "../client.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 
 export interface StartupProofDeps {
@@ -29,6 +30,13 @@ export class StartupProofTransportError extends Error {
   constructor(message: string, readonly outcome: "not-sent" | "unknown", readonly recheck: string) {
     super(message);
     this.name = "StartupProofTransportError";
+  }
+}
+
+export class StartupProofRefusalError extends Error {
+  constructor(message: string, readonly refusalBody: unknown) {
+    super(message);
+    this.name = "StartupProofRefusalError";
   }
 }
 
@@ -132,6 +140,12 @@ export async function submitStartupProof(
   } catch {
     parsed = { ok: false, error: text };
   }
+  if (refusalHintLine(parsed) !== null) {
+    const message = typeof parsed === "object" && parsed && "error" in parsed
+      ? String((parsed as { error?: unknown }).error)
+      : text;
+    throw new StartupProofRefusalError(`startup_proof rejected: ${res.status} ${message}`, parsed);
+  }
   if (!res.ok) {
     const message = typeof parsed === "object" && parsed && "error" in parsed
       ? String((parsed as { error?: unknown }).error)
@@ -161,6 +175,13 @@ export function startupProofCommand(depsOverride?: StartupProofDeps): Command {
           console.log(`challenge_id: ${result.challengeId}`);
         }
       } catch (err) {
+        if (err instanceof StartupProofRefusalError) {
+          if (opts.json && printJsonRefusal(err.refusalBody)) return;
+          console.error(err.message);
+          printRefusalHint(err.refusalBody);
+          process.exitCode = 1;
+          return;
+        }
         console.error(err instanceof Error ? err.message : String(err));
         if (err instanceof StartupProofTransportError) {
           console.error(err.outcome === "unknown"

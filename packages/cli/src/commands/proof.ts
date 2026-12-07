@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import YAML from "yaml";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { findSlice, resolveMissionsRoot } from "../lib/scope/scope-fs.js";
 import { ScopeCliError } from "../lib/scope/types.js";
 import { selectProofContractBody, isScaffoldPlaceholderText } from "../lib/scope/scaffold-placeholder.js";
@@ -154,7 +154,9 @@ checkboxes do not accept an item under the selected proof policy.
     .action(async (scope: string | undefined, opts: { project?: string; json?: boolean }) => {
       try {
         const query = new URLSearchParams({ ...(opts.project ? { project: opts.project } : {}), ...(scope ? { scope } : {}) }).toString();
-        const data = response(await client().get(`/api/proof${query ? `?${query}` : ""}`));
+        const res = await client().get(`/api/proof${query ? `?${query}` : ""}`);
+        if (opts.json && printJsonRefusal(res.data)) return;
+        const data = response(res);
         console.log(opts.json ? JSON.stringify(data) : JSON.stringify(data, null, 2));
       } catch (e) { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; }
     });
@@ -186,7 +188,10 @@ checkboxes do not accept an item under the selected proof policy.
         const refs = [...new Set<string>([...opts.evidence, ...(opts.comparison ? [opts.comparison] : [])])];
         const query = new URLSearchParams({ ...(opts.project ? { project: opts.project } : {}), scope });
         for (const ref of refs) query.append("evidence", ref);
-        const c = client(), view = response(await c.get(`/api/proof?${query.toString()}`));
+        const c = client();
+        const viewRes = await c.get(`/api/proof?${query.toString()}`);
+        if (opts.json && printJsonRefusal(viewRes.data)) return;
+        const view = response(viewRes);
         const items = view.items as Array<{ id: string; text: string; index: number; revision: string; judgment: { id: string } | null }> | undefined;
         const item = selector ? items?.find(i => i.id === selector || i.text === selector || String(i.index) === selector) : items?.length === 1 ? items[0] : undefined;
         if (!item) throw new Error("Select one current item with scope#item; rig proof show lists IDs, text and indices");
@@ -199,7 +204,9 @@ checkboxes do not accept an item under the selected proof policy.
           operationId: opts.operationId, replace: opts.replace === true, ...(opts.project ? { project: opts.project } : {}),
           // Pin the project root the prepared read resolved; the daemon refuses (409 project_changed) if it moved.
           ...((view.project as { root?: string } | undefined)?.root ? { projectRoot: (view.project as { root: string }).root } : {}) };
-        const result = response(await c.post("/api/proof/judge", body));
+        const judgeRes = await c.post("/api/proof/judge", body);
+        if (opts.json && printJsonRefusal(judgeRes.data)) return;
+        const result = response(judgeRes);
         console.log(opts.json ? JSON.stringify(result) : JSON.stringify(result, null, 2));
       } catch (e) { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; }
     });

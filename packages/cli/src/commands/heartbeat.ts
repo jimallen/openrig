@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { resolveSharedDocsRoot as sharedDocsRootByRule } from "../openrig-compat.js";
+import { printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { Command } from "commander";
@@ -92,7 +94,7 @@ export interface HeartbeatDeps {
   sharedDocsRoot?: string;
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
-  send?: (session: string, text: string) => Promise<{ ok: boolean; message: string }>;
+  send?: (session: string, text: string) => Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }>;
 }
 
 const DEFAULT_FIRST_PROOF_SECONDS = 7_200;
@@ -147,12 +149,16 @@ to stalled/unproven owners; it does not modify queue files or reroute work.`);
         now,
       });
 
+      let nudgeRefusal: Record<string, unknown> | undefined;
       if (opts.nudge) {
         const send = deps.send ?? defaultSend;
-        result.nudgeResults = await sendHeartbeatNudges(result.items, send);
+        const nudged = await sendHeartbeatNudgesWithRefusal(result.items, send);
+        result.nudgeResults = nudged.results;
+        nudgeRefusal = nudged.refusal;
       }
 
       if (opts.json) {
+        if (nudgeRefusal && printJsonRefusal(nudgeRefusal, { ...result })) return;
         console.log(JSON.stringify(result, null, 2));
         return;
       }
@@ -266,12 +272,20 @@ export function classifyQueueEntry(
 
 export async function sendHeartbeatNudges(
   items: HeartbeatItem[],
-  send: (session: string, text: string) => Promise<{ ok: boolean; message: string }>,
+  send: (session: string, text: string) => Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }>,
 ): Promise<HeartbeatNudgeResult[]> {
+  return (await sendHeartbeatNudgesWithRefusal(items, send)).results;
+}
+
+async function sendHeartbeatNudgesWithRefusal(
+  items: HeartbeatItem[],
+  send: (session: string, text: string) => Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }>,
+): Promise<{ results: HeartbeatNudgeResult[]; refusal?: Record<string, unknown> }> {
   const targets = items.filter((item): item is HeartbeatItem & { executionState: "stalled" | "unproven" } =>
     item.executionState === "stalled" || item.executionState === "unproven"
   );
   const results: HeartbeatNudgeResult[] = [];
+  let refusal: Record<string, unknown> | undefined;
 
   for (const item of targets) {
     const proofCopy = item.executionState === "stalled" && item.lastProof
@@ -282,11 +296,15 @@ export async function sendHeartbeatNudges(
       "If actively working, add a task-specific proof note to your queue item naming the artifact.",
       "If blocked, transition to blocked with reason. If pausing, transition to deferred with reason.",
     ].join(" ");
-    const result = await send(item.session, text);
-    results.push({ id: item.id, session: item.session, executionState: item.executionState, ...result });
+    const outcome = await send(item.session, text);
+    results.push({ id: item.id, session: item.session, executionState: item.executionState, ok: outcome.ok, message: outcome.message });
+    if (outcome.refusal) {
+      refusal = outcome.refusal;
+      break;
+    }
   }
 
-  return results;
+  return { results, ...(refusal ? { refusal } : {}) };
 }
 
 /** The shared-docs tree by the one rule (openrig-compat resolveSharedDocsRoot, workspaces-o9o.46; RIGX_SHARED_DOCS_ROOT is an
@@ -509,9 +527,30 @@ function printHumanHeartbeat(result: HeartbeatResult): void {
   }
 }
 
-function defaultSend(session: string, text: string): Promise<{ ok: boolean; message: string }> {
+function parseRefusalFromSendOutput(stdout: string, stderr: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (refusalHintLine(parsed) !== null && typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch { /* non-JSON stdout */ }
+  const match = /^what to do:\s*(.+)$/m.exec(stderr);
+  if (match?.[1]?.trim()) {
+    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
+    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
+  }
+  return undefined;
+}
+
+function defaultSend(session: string, text: string): Promise<{ ok: boolean; message: string; refusal?: Record<string, unknown> }> {
   return new Promise((resolve) => {
-    execFile("rig", ["send", session, text], { timeout: 10_000 }, (error, stdout, stderr) => {
+    const cliEntry = fileURLToPath(new URL("../index.js", import.meta.url));
+    execFile(process.execPath, [cliEntry, "send", session, text, "--json"], { timeout: 10_000 }, (error, stdout, stderr) => {
+      const refusal = parseRefusalFromSendOutput(stdout, stderr);
+      if (refusal) {
+        resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
+        return;
+      }
       if (error) {
         resolve({ ok: false, message: (stderr || error.message).trim() });
       } else {

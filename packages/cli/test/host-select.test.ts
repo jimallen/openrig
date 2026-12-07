@@ -107,8 +107,16 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     program.addCommand(hostCommand({ run: () => Promise.reject(new Error("unexpected SSH")), httpGet: () => Promise.resolve({ status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }) }), tcpProbe: () => Promise.resolve("closed") }));
     const result = await capture(() => program.parseAsync(["node", "rig", "host", "doctor", "vps-a", ...(json ? ["--json"] : [])]));
     expect(result.exitCode).toBe(1);
-    if (json) expect(JSON.parse(result.out.join("\n"))).toEqual(expect.arrayContaining([expect.objectContaining({ fix: "Connect the violet observatory." })]));
-    else expect(result.out.join("\n")).toContain("Connect the violet observatory.");
+    if (json) {
+      const body = JSON.parse(result.out.join("\n")) as { ok?: unknown; error?: unknown; what_to_do?: unknown; rows?: unknown };
+      expect(body).toMatchObject({
+        ok: false,
+        error: "outside_tailnet",
+        what_to_do: "Connect the violet observatory.",
+      });
+      expect(body.rows).toEqual(expect.arrayContaining([expect.objectContaining({ fix: "Connect the violet observatory." })]));
+      expect(result.err.join("\n")).toContain("what to do: Connect the violet observatory.");
+    } else expect(result.out.join("\n")).toContain("Connect the violet observatory.");
   });
 
   it("selects a registered id: validates against the registry, then ONE daemon config write", async () => {

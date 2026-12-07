@@ -15,7 +15,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "@openrig/daemon/credential-file";
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
-import { reportGuidedRedirect } from "../daemon-refusal.js";
+import { printJsonRefusal, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import type {
@@ -222,6 +222,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         [key: string]: unknown;
       }
       let observation: SlackStatusObservation = { state: "unknown", reason: "daemon-unavailable" };
+      let refusalBody: unknown = null;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // Default client's identity lookup and request each have a <=900ms bound.
@@ -231,12 +232,15 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           client.get?.<SlackStatusObservation>("/api/gateway/slack/status", { timeoutMs: 900 }),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
         ]);
-        if (response?.status === 200 && response.data && typeof response.data.state === "string") {
+        if (response && refusalHintLine(response.data) !== null) {
+          refusalBody = response.data;
+        } else if (response?.status === 200 && response.data && typeof response.data.state === "string") {
           observation = response.data;
         }
       } catch { /* Local config remains useful when daemon observation is unavailable. */ }
       finally { if (timer) clearTimeout(timer); }
       if (opts.json) {
+        if (refusalBody !== null && printJsonRefusal(refusalBody, { config: { ...cfg }, readiness, permWarning: permWarn, next })) return;
         log(JSON.stringify({ config: { ...cfg }, readiness, permWarning: permWarn, next, observation }));
       } else {
         log(`slack-connector configuration checks (config: ${cfg.enabled ? "enabled" : "disabled"}; delivery runs IN-DAEMON — S10 subsystem)`);

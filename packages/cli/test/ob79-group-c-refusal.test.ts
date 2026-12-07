@@ -1,0 +1,354 @@
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+
+type Answer = { status: number; body: unknown };
+type Row = {
+  name: string;
+  args: string[];
+  target: string;
+  statuses?: readonly number[];
+  responses?: Record<string, Answer | Answer[]>;
+  host?: boolean;
+  localDaemonJson?: boolean;
+  omitOpenrigUrl?: boolean;
+  setup?: (home: string, daemonUrl: string) => Promise<void>;
+  forbidAfterTarget?: (requests: string[]) => void;
+};
+
+const PROOF_VIEW_OK: Answer = {
+  status: 200,
+  body: {
+    scope: "01-slice",
+    items: [
+      { id: "item-1", text: "first", index: 1, revision: "rev-1", judgment: null },
+    ],
+    project: { root: "/tmp/ob79-c-project" },
+  },
+};
+
+function stubPort(url: string): number {
+  return Number(new URL(url).port);
+}
+
+async function setupHeartbeatFixture(home: string): Promise<void> {
+  const queueDir = join(home, "shared-docs", "rigs", "demo", "state", "dev");
+  await mkdir(queueDir, { recursive: true });
+  const makeEntry = (id: string) => [
+    "---",
+    `id: ${id}`,
+    "ts-created: 2020-01-01T00:00:00Z",
+    "ts-updated: 2020-01-01T00:00:00Z",
+    "state: in-progress",
+    "blocked-on: null",
+    "handed-off-to: null",
+    "---",
+    "",
+    `### ${id}`,
+    "",
+    "stalled item",
+    "",
+  ].join("\n");
+  const doc = ["---", "doc: test queue", "---", "", "# queue", "", makeEntry("qitem-1"), makeEntry("qitem-2")].join("\n");
+  await writeFile(join(queueDir, "impl.queue.md"), doc);
+  await writeFile(join(queueDir, "qa.queue.md"), doc);
+}
+
+async function setupRosterFixture(home: string): Promise<void> {
+  const rosterDir = join(home, "rosters");
+  await mkdir(rosterDir, { recursive: true });
+  await writeFile(
+    join(rosterDir, "team.json"),
+    JSON.stringify({
+      version: 1,
+      id: "team",
+      name: "Team",
+      purpose: "Review",
+      curator: { seat: "cos@demo", host: "host-1" },
+      updated_at: "2026-09-01",
+      members: [
+        {
+          seat: "dev-impl@demo",
+          host: "host-1",
+          capabilities: ["review"],
+          engagement: ["send"],
+          use_when: "always",
+          why: "fixture",
+        },
+      ],
+    }),
+  );
+}
+
+async function setupWorktreeRepo(home: string): Promise<void> {
+  const repoDir = join(home, "repo");
+  const wtDir = join(repoDir, ".rig-worktrees", "seat-tree");
+  await mkdir(repoDir, { recursive: true });
+  const git = (args: string[], cwd = repoDir) =>
+    execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+      cwd,
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_AUTHOR_DATE: "2020-01-01T00:00:00Z",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+        GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z",
+      },
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+  git(["init", "-b", "main"]);
+  await writeFile(join(repoDir, "README.md"), "hello\n");
+  git(["add", "README.md"]);
+  git(["commit", "-m", "init"]);
+  git(["worktree", "add", "-b", "seat-branch", wtDir]);
+  const wtGitDir = git(["rev-parse", "--path-format=absolute", "--git-dir"], wtDir);
+  await writeFile(join(wtGitDir, "openrig-owner"), "session=build-impl@demo\nnode=\n");
+  const old = new Date("2020-01-01T00:00:00Z");
+  const ageDir = async (dir: string): Promise<void> => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      if (entry.isDirectory()) await ageDir(p);
+      await utimes(p, old, old);
+    }
+    await utimes(dir, old, old);
+  };
+  await ageDir(wtGitDir);
+  await ageDir(wtDir);
+}
+
+async function runCliProcess(
+  home: string,
+  url: string,
+  args: string[],
+  opts: { omitOpenrigUrl?: boolean; extraEnv?: Record<string, string> } = {},
+) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key),
+    ),
+  );
+  Object.assign(env, {
+    HOME: home,
+    OPENRIG_HOME: home,
+    OPENRIG_SESSION_NAME: "ob79@stub",
+    XDG_CONFIG_HOME: join(home, "config"),
+    XDG_CACHE_HOME: join(home, "cache"),
+    XDG_STATE_HOME: join(home, "state"),
+    AWS_CONFIG_FILE: "/dev/null",
+    AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+    ...(opts.omitOpenrigUrl ? {} : { OPENRIG_URL: url }),
+    ...(opts.extraEnv ?? {}),
+  });
+  const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
+  const child = spawn(process.execPath, [cli, ...args, "--json"], {
+    cwd: home,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.setEncoding("utf8").on("data", (part: string) => { stdout += part; });
+  child.stderr.setEncoding("utf8").on("data", (part: string) => { stderr += part; });
+  const exit = await new Promise<number | null>((resolve, reject) => {
+    const timer = setTimeout(() => child.kill(), 15_000);
+    child.once("error", (error) => { clearTimeout(timer); reject(error); });
+    child.once("close", (code) => { clearTimeout(timer); resolve(code); });
+  });
+  return { stdout, stderr, exit };
+}
+
+const rows: Row[] = [
+  {
+    name: "heartbeat nudge",
+    args: ["heartbeat", "--nudge"],
+    target: "POST /api/transport/send",
+    setup: async (home) => setupHeartbeatFixture(home),
+    forbidAfterTarget: (requests) => {
+      // Two stalled items in the fixture: must stop after the first guided refusal.
+      expect(requests.filter((r) => r === "POST /api/transport/send")).toHaveLength(1);
+    },
+  },
+  {
+    name: "host select",
+    args: ["host", "select", "local"],
+    target: "POST /api/config/host.selected",
+  },
+  {
+    name: "host rename",
+    args: ["host", "rename", "RenamedHost"],
+    target: "POST /api/config/host.name",
+  },
+  {
+    name: "host doctor",
+    args: ["host", "doctor", "ob79"],
+    target: "GET /healthz",
+    host: true,
+    forbidAfterTarget: (requests) => {
+      expect(requests).toEqual(["GET /healthz"]);
+    },
+  },
+  {
+    name: "preflight",
+    args: ["preflight"],
+    target: "GET /healthz",
+    localDaemonJson: true,
+    omitOpenrigUrl: true,
+  },
+  {
+    name: "proof show",
+    args: ["proof", "show"],
+    target: "GET /api/proof",
+  },
+  {
+    name: "proof judge read",
+    args: ["proof", "judge", "01-slice#1", "--verdict", "accept", "--reason", "verified"],
+    target: "GET /api/proof?scope=01-slice",
+    forbidAfterTarget: (requests) => {
+      expect(requests).not.toContain("POST /api/proof/judge");
+    },
+  },
+  {
+    name: "proof judge post",
+    args: ["proof", "judge", "01-slice#1", "--verdict", "accept", "--reason", "verified"],
+    target: "POST /api/proof/judge",
+    responses: { "GET /api/proof?scope=01-slice": PROOF_VIEW_OK },
+  },
+  {
+    name: "roster show",
+    args: ["roster", "show", "team", "--folder", "$HOME/rosters"],
+    target: "GET /api/ps",
+    // Subprocess `rig ps` (ps.ts) is excluded in ob79.5 5b and does not yet emit guided 2xx refusals;
+    // roster.ts handles guided 2xx automatically once ps.ts emits the JSON refusal document.
+    statuses: [302, 403, 503],
+    setup: async (home) => setupRosterFixture(home),
+    forbidAfterTarget: (requests) => {
+      expect(requests.filter((r) => r === "GET /api/ps")).toHaveLength(1);
+    },
+  },
+  {
+    name: "roster find",
+    args: ["roster", "find", "review", "--folder", "$HOME/rosters"],
+    target: "GET /api/ps",
+    statuses: [302, 403, 503],
+    setup: async (home) => setupRosterFixture(home),
+    forbidAfterTarget: (requests) => {
+      expect(requests.filter((r) => r === "GET /api/ps")).toHaveLength(1);
+    },
+  },
+  {
+    name: "send single",
+    args: ["send", "worker@ob79", "hello"],
+    target: "POST /api/transport/send",
+  },
+  {
+    name: "send fanout",
+    args: ["send", "--to", "a@ob79,b@ob79", "hello"],
+    target: "POST /api/transport/broadcast",
+  },
+  {
+    name: "send far",
+    args: ["send", "worker@ob79", "hello", "--host", "ob79"],
+    target: "POST /api/messages/send-far",
+    host: true,
+    forbidAfterTarget: (requests) => {
+      expect(requests).not.toContain("POST /api/transport/send");
+    },
+  },
+  {
+    name: "send local health refusal",
+    args: ["send", "worker@ob79", "hello"],
+    target: "GET /healthz",
+    localDaemonJson: true,
+    omitOpenrigUrl: true,
+    forbidAfterTarget: (requests) => {
+      expect(requests).not.toContain("POST /api/transport/send");
+    },
+  },
+  {
+    name: "slack status",
+    args: ["slack", "status"],
+    target: "GET /api/gateway/slack/status",
+  },
+  {
+    name: "startup-proof submit",
+    args: ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
+    target: "POST /api/activity/hooks",
+  },
+  {
+    name: "worktree sweep",
+    args: ["worktree", "sweep", "--repo", "$HOME/repo", "--into", "main", "--older-than", "0s"],
+    target: "GET /api/worktree/seat-inventory",
+    localDaemonJson: true,
+    setup: async (home) => setupWorktreeRepo(home),
+  },
+  {
+    name: "worktree gc",
+    args: ["worktree", "gc", "--repo", "$HOME/repo", "--into", "main", "--merged", "--older-than", "24h", "--dry-run"],
+    target: "GET /api/worktree/seat-inventory",
+    localDaemonJson: true,
+    setup: async (home) => setupWorktreeRepo(home),
+  },
+];
+
+describe("workspaces-ob79.2 Slice C: --json guided refusal document across core 9 command files", () => {
+  it.each(
+    rows.flatMap((row) => (row.statuses ?? [302, 403, 503, 200, 201]).map((status) => ({ ...row, status }))),
+  )(
+    "$name emits one guided refusal document for HTTP $status",
+    async ({ args, target, responses, host, localDaemonJson, omitOpenrigUrl, setup, forbidAfterTarget, status }) => {
+      const refusalBody = status >= 200 && status < 300 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL;
+      const daemon = await guidedRefusalDaemon({
+        responses: {
+          ...responses,
+          [target]: { status, body: refusalBody },
+        },
+      });
+      try {
+        if (host) {
+          await writeFile(
+            join(daemon.home, "hosts.yaml"),
+            `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
+          );
+        }
+        const openrigHome = localDaemonJson ? join(daemon.home, "openrig") : daemon.home;
+        if (localDaemonJson) {
+          const port = stubPort(daemon.url);
+          await mkdir(openrigHome, { recursive: true, mode: 0o700 });
+          await writeFile(
+            join(openrigHome, "daemon.json"),
+            JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }),
+            { mode: 0o600 },
+          );
+          await writeFile(
+            join(openrigHome, "config.json"),
+            JSON.stringify({ daemon: { port } }),
+          );
+        }
+        if (setup) await setup(daemon.home, daemon.url);
+        const resolvedArgs = args.map((arg) => arg.replaceAll("$HOME", daemon.home));
+        const extraEnv: Record<string, string> = {
+          ...(localDaemonJson ? { OPENRIG_HOME: openrigHome } : {}),
+          ...(args[0] === "heartbeat" ? { OPENRIG_SHARED_DOCS_ROOT: join(daemon.home, "shared-docs") } : {}),
+          ...(args[0] === "preflight" ? { OPENRIG_TEST_LISTENER: "loopback" } : {}),
+        };
+        const result = await runCliProcess(daemon.home, daemon.url, resolvedArgs, { omitOpenrigUrl, extraEnv });
+        expect(daemon.requests).toContain(target);
+        forbidAfterTarget?.(daemon.requests);
+        expect(typeof result.exit).toBe("number");
+        expect(result.exit).not.toBe(0);
+        const parsed: unknown = JSON.parse(result.stdout);
+        expect(parsed).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      } finally {
+        await daemon.close();
+      }
+    },
+    20_000,
+  );
+});

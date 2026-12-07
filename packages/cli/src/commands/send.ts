@@ -205,17 +205,22 @@ export function refuseEmptyMessage(body: string, verb: "send" | "broadcast", jso
  *  threw the result away at the first branch. Owning the probe here also
  *  keeps the single-seat and fan-out callers from having to sequence it
  *  identically in two places. */
-async function resolveLocalDaemonUrl(deps: SendDeps): Promise<string> {
+async function resolveLocalDaemonTarget(deps: SendDeps): Promise<{ url: string; healthRefusal?: Record<string, unknown> }> {
   const envUrl = readOpenRigEnv("OPENRIG_URL", "RIGGED_URL");
   // workspaces-06u5 F2: OPENRIG_URL as this home means it (the client's own resolver): a pre-upgrade seat's loopback address is
   // this home's daemon, and a refused one gives the no-daemon address, whose client names the cause before sending.
-  if (envUrl) return new DaemonClient().baseUrl;
+  if (envUrl) return { url: new DaemonClient().baseUrl };
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (status.state === "running" && status.port !== undefined) return getDaemonUrl(status);
+  if (status.healthRefusal) return { url: new DaemonClient().baseUrl, healthRefusal: status.healthRefusal };
+  if (status.state === "running" && status.port !== undefined) return { url: getDaemonUrl(status) };
   // Configured-target resolution reused verbatim from the arg-less
   // DaemonClient (env alias > ConfigStore file > default) — never a
   // hardcoded literal, so a config-file custom daemon.host/port is honored.
-  return new DaemonClient().baseUrl;
+  return { url: new DaemonClient().baseUrl };
+}
+
+async function resolveLocalDaemonUrl(deps: SendDeps): Promise<string> {
+  return (await resolveLocalDaemonTarget(deps)).url;
 }
 
 /**
@@ -533,7 +538,9 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       if (!opts.context && refuseEmptyMessage(text!, "send", Boolean(opts.json))) return;
 
       // The endpoint selects delivery; the local durable store identifies the origin.
-      const localDaemonUrl = await resolveLocalDaemonUrl(deps);
+      const localTarget = await resolveLocalDaemonTarget(deps);
+      if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return;
+      const localDaemonUrl = localTarget.url;
       const selfHostId = await fetchSelfHostId(deps.lifecycleDeps, localDaemonUrl);
 
       // OPR.0.4.6.MH4 §4 — the `agent@rig@host` target sugar (single-seat
@@ -652,6 +659,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       // S3 wave-1 fix (r2 F2): effect classification runs BEFORE any output
       // encoding or routing, so the human and JSON encoders render the same
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
 
       // effect truth — no path may report sent/delivered from the transport
       // return alone when --verify asked for consumption.
@@ -1157,6 +1165,7 @@ async function sendThroughLocalDaemon(
     return { kind: "direct" };
   }
   if (reportGuidedRedirect(res, Boolean(opts.json))) return { kind: "done" };
+  if (opts.json && printJsonRefusal(res.data, { cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" } })) return { kind: "done" };
   const data = res.data ?? {};
   const strField = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
   if (data["outcome"] === "far_legacy") return { kind: "direct", reason: strField(data["reason"], "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
@@ -1410,6 +1419,7 @@ async function runFanOutSend(params: {
   // pane effect (the daemon wraps per recipient, so the guarded submit's
   // expected text is the bare payload, which the wrapped render contains).
   if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+  if (opts.json && printJsonRefusal(res.data)) return;
 
   let effects: Array<{ sessionName: string; effect: EffectCheck }> | undefined;
   if (opts.verify && isDaemonResponseOk(res)) {

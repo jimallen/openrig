@@ -115,22 +115,25 @@ function makeFixture(): Fixture {
 interface Verdict { path: string; branch: string | null; outcome: "would-remove" | "removed" | "kept"; reasons: { code: string; detail: string }[] }
 interface Report { apply: boolean; owner?: string | null; repos: { repo: string; error: string | null; worktrees: Verdict[] }[] }
 
-async function gc(args: string[], seatInventory: WorktreeSeatInventory | null = { read: () => Promise.resolve({ ok: true as const, value: { sessions: [], nodeIds: [] } }) }): Promise<{ out: string; exitCode: number | undefined; report: Report | null }> {
+async function gc(args: string[], seatInventory: WorktreeSeatInventory | null = { read: () => Promise.resolve({ ok: true as const, value: { sessions: [], nodeIds: [] } }) }): Promise<{ out: string; err: string; exitCode: number | undefined; report: Report | null }> {
   const p: Command = createProgram(seatInventory === null ? {} : { worktreeSeatInventory: seatInventory });
   p.exitOverride();
-  const logs: string[] = [];
+  const stdoutLogs: string[] = [];
+  const stderrLogs: string[] = [];
   const log = console.log;
   const errl = console.error;
   const prevExit = process.exitCode;
   process.exitCode = undefined;
-  console.log = (...a: unknown[]) => void logs.push(a.join(" "));
-  console.error = (...a: unknown[]) => void logs.push(a.join(" "));
+  console.log = (...a: unknown[]) => void stdoutLogs.push(a.join(" "));
+  console.error = (...a: unknown[]) => void stderrLogs.push(a.join(" "));
   try {
     await p.parseAsync(["node", "rig", "worktree", "gc", ...args]);
-    const out = logs.join("\n");
+    const stdout = stdoutLogs.join("\n");
+    const stderr = stderrLogs.join("\n");
+    const out = [...stdoutLogs, ...stderrLogs].join("\n");
     let report: Report | null = null;
-    try { report = JSON.parse(out) as Report; } catch { report = null; }
-    return { out, exitCode: process.exitCode as number | undefined, report };
+    try { report = JSON.parse(stdout) as Report; } catch { report = null; }
+    return { out, err: stderr, exitCode: process.exitCode as number | undefined, report };
   } finally {
     console.log = log;
     console.error = errl;
@@ -613,6 +616,9 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     expect(reads).toBe(phase === "initial" ? 1 : 2);
     expect(fs.existsSync(tree)).toBe(true);
     if (json) {
+      expect(result.exitCode).toBe(1);
+      expect(result.report).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint });
+      expect(result.err).toContain(`what to do: ${hint}`);
       const verdict = verdictOf(result.report, tree);
       expect(verdict?.outcome).toBe("kept");
       expect(codes(verdict)).toContain("owner-unreadable");

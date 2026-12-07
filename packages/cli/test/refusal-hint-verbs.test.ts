@@ -552,11 +552,13 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig send --json is unchanged: the body as the daemon sent it, and no hint line", async () => {
+  it("rig send --json follows the ob79 refusal document contract: ok: false + daemon body on stdout, and one hint line on stderr", async () => {
     const d = daemon();
     const out = await run(() => sendCommand(d.deps).parseAsync(["node", "send", "dev@my-rig", "hello", "--json"]));
-    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([BODY]); // workspaces-06u5: a 403 is passed through as sent (the client adds withheld_reason only to a 401)
-    expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([]);
+    expect(out.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    const todo = typeof BODY.what_to_do === "string" ? BODY.what_to_do : "";
+    expect(out.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([`what to do: ${todo}`]);
+    expect(out.exitCode).toBe(1);
   });
 
   it("rig capture: 'outside_tailnet', then the hint", async () => {

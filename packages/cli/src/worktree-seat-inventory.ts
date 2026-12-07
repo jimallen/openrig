@@ -6,6 +6,7 @@ import { refusalHintLine } from "./daemon-refusal.js";
 
 export interface WorktreeSeatInventory {
   read(): Promise<Read<{ sessions: readonly string[]; nodeIds: readonly string[] }>>;
+  lastRefusal?: () => Record<string, unknown> | null;
 }
 
 export interface WorktreeSeatInventoryDeps {
@@ -16,8 +17,11 @@ export interface WorktreeSeatInventoryDeps {
 
 /** Read only this home's recorded local daemon; an unavailable or unrecognised answer proves nothing. */
 export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): WorktreeSeatInventory {
+  let lastRefusalBody: Record<string, unknown> | null = null;
   return {
+    lastRefusal: () => lastRefusalBody,
     async read() {
+      lastRefusalBody = null;
       try {
         const recorded = deps.recordedUrl();
         if (!recorded) return { ok: false, error: "no local daemon address is recorded" };
@@ -29,6 +33,9 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
         }
         const response = await deps.request(url.origin);
         const hint = refusalHintLine(response.data);
+        if (hint !== null && typeof response.data === "object" && response.data !== null && !Array.isArray(response.data)) {
+          lastRefusalBody = response.data as Record<string, unknown>;
+        }
         if (hint !== null || response.status !== 200 || typeof response.data !== "object" || response.data === null || Array.isArray(response.data)) {
           const error = `seat inventory unavailable (HTTP ${response.status})`;
           return { ok: false, error: hint === null ? error : `${error}\n${hint}` };

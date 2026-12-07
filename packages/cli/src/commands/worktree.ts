@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { printJsonRefusal } from "../daemon-refusal.js";
 import { parseDuration, renderSweepReport, sweepWorktrees, type SweepReport } from "../worktree-sweep.js";
 import type { WorktreeSeatInventory } from "../worktree-seat-inventory.js";
 import { gcWorktrees, renderGcReport, type GcRunReport } from "../worktree-gc.js";
@@ -48,8 +49,11 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
         apply: opts.apply === true,
         ...(opts.owner === undefined ? {} : { owner: opts.owner.trim() }),
       });
-      if (opts.json) console.log(JSON.stringify(report, null, 2));
-      else console.log(renderSweepReport(report));
+      if (opts.json) {
+        const refusal = seatInventory.lastRefusal?.();
+        if (refusal && printJsonRefusal(refusal, { ...report })) return;
+        console.log(JSON.stringify(report, null, 2));
+      } else console.log(renderSweepReport(report));
       const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
       if (failed) process.exitCode = 1;
     });
@@ -97,8 +101,11 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
         ownerGone: opts.ownerGone,
         ...(opts.owner === undefined ? {} : { owner: opts.owner.trim() }),
       });
-      if (opts.json) console.log(JSON.stringify(report, null, 2));
-      else console.log(renderGcReport(report));
+      if (opts.json) {
+        const refusal = seatInventory.lastRefusal?.();
+        if (refusal && printJsonRefusal(refusal, { ...report })) return;
+        console.log(JSON.stringify(report, null, 2));
+      } else console.log(renderGcReport(report));
       const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
       if (failed) process.exitCode = 1;
     });

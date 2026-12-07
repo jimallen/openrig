@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { SystemPreflight } from "../system-preflight.js";
 import { ConfigStore } from "../config-store.js";
 import { getDaemonStatus, type DaemonStatus } from "../daemon-lifecycle.js";
+import { printJsonRefusal } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 
 interface PreflightCommandDeps {
@@ -35,6 +36,7 @@ export function preflightCommand(depsOverride?: PreflightCommandDeps): Command {
       const result = await preflight.run();
 
       if (opts.json) {
+        if (result.healthRefusal && printJsonRefusal(result.healthRefusal, { ready: result.ready, checks: result.checks })) return;
         console.log(JSON.stringify(result, null, 2));
         if (!result.ready) process.exitCode = 1;
         return;

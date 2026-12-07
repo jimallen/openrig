@@ -23,6 +23,7 @@ export interface PreflightCheck {
 export interface PreflightResult {
   ready: boolean;
   checks: PreflightCheck[];
+  healthRefusal?: Record<string, unknown>;
 }
 
 /** Run a preflight probe with its stderr captured, not echoed. Without `stdio`, `execSync` also copies the child's
@@ -253,6 +254,7 @@ export class SystemPreflight {
     return {
       ready: checks.every((c) => c.ok),
       checks,
+      ...(status.healthRefusal ? { healthRefusal: status.healthRefusal } : {}),
     };
   }
 }

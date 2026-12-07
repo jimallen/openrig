@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { ConfigStore } from "../config-store.js";
+import { printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 
 type Row = Record<string, unknown>;
 type Reference = { seat: string; host: string };
@@ -27,6 +28,7 @@ export interface RosterInventory {
   readAt: string;
   nodes: Row[];
   sources: Row[];
+  refusal?: Record<string, unknown>;
 }
 const object = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const text = (v: unknown): string | null => typeof v === "string" && v.trim() ? v : null;
@@ -73,8 +75,22 @@ export function readRosters(folder: string): { rosters: Roster[]; warnings: stri
 // Reuse ps's local routing and observation-only HTTP fan-out, including its partial failures.
 // Explicit fields keep native transcripts, resume tokens and fresh pane captures out of this read.
 const fields = "rigId,logicalId,canonicalSessionName,hostSelfId,runtime,model,sessionStatus,agentActivity";
+function extractGuidedRefusal(stdout: string, stderr: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (refusalHintLine(parsed) !== null && object(parsed)) return parsed;
+  } catch { /* non-JSON stdout */ }
+  const match = /^what to do:\s*(.+)$/m.exec(stderr);
+  if (match?.[1]?.trim()) {
+    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
+    return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
+  }
+  return undefined;
+}
+
 export async function readRosterInventory(): Promise<RosterInventory> {
   const nodes: Row[] = [], sources: Row[] = [];
+  let refusal: Record<string, unknown> | undefined;
   for (const remote of [false, true]) {
     const argv = [fileURLToPath(new URL("../index.js", import.meta.url)), "ps", "--no-cleanup", "--nodes", "-A", "--json", "--fields", fields,
       ...(remote ? ["--all-hosts"] : [])];
@@ -83,6 +99,13 @@ export async function readRosterInventory(): Promise<RosterInventory> {
         timeout: 45_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => done({ error, stdout, stderr }));
     });
     const scope = remote ? "registered-hosts" : "configured-daemon";
+    const guided = extractGuidedRefusal(result.stdout, result.stderr);
+    if (guided) {
+      refusal = guided;
+      const errText = typeof guided["error"] === "string" && guided["error"] ? guided["error"] : "daemon_refusal";
+      sources.push({ scope, status: "unavailable", error: errText });
+      break;
+    }
     try {
       const data: unknown = JSON.parse(result.stdout);
       const entries = Array.isArray(data) ? data : object(data) ? data.entries ?? data.items : null;
@@ -96,7 +119,7 @@ export async function readRosterInventory(): Promise<RosterInventory> {
       sources.push({ scope, status: "unavailable", error: result.stderr.trim() || (error as Error).message });
     }
   }
-  return { readAt: new Date().toISOString(), nodes, sources };
+  return { readAt: new Date().toISOString(), nodes, sources, ...(refusal ? { refusal } : {}) };
 }
 
 export function enrichRosterMember(member: RosterMember, inventory: RosterInventory) {
@@ -152,6 +175,7 @@ export function rosterCommand(deps: Deps = {}): Command {
             return copy;
           }) } } : { query, matches }),
             observations: { readAt: inventory.readAt, sources: inventory.sources }, warnings };
+          if (opts.json && inventory.refusal && printJsonRefusal(inventory.refusal, result)) return;
         }
       }
       if (opts.json) console.log(JSON.stringify(result));
