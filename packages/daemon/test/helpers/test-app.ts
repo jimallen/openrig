@@ -2,7 +2,7 @@ import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-co
 import { SqliteSessionReconcilerStorage } from "../../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSeatRotationStore } from "../../src/adapters/sqlite-seat-attention-reconciler.js";
 import { composeRigLifecycleService } from "../../src/adapters/sqlite-lifecycle-b-composition.js";
-import { SqliteReconcilerRecords } from "../../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../../src/adapters/sqlite-reconciler-records.js";
 import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
 import { SqliteRunningNameFacts } from "../../src/adapters/sqlite-running-name-facts.js";
@@ -203,7 +203,6 @@ import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-stor
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
-import { Reconciler } from "../../src/domain/reconciler.js";
 import { RigEdgeService } from "../../src/domain/rig-edge-service.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
@@ -571,7 +570,7 @@ export function createTestApp(
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   // pocg.9.20: the archived-rig reconciler and the edge service, built here as startup.ts builds them.
-  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
+  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => composeReconciler(db, { sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
   const rigEdges = new RigEdgeService({ rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo) });
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   const persistence = seatPersistence(db, composedRigRepo);

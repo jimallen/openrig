@@ -256,9 +256,8 @@ describe("RigTeardownOrchestrator", () => {
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev", tmuxPane: "%1" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "absent" }));
-    const { Reconciler } = await import("../src/domain/reconciler.js");
-    const { SqliteReconcilerRecords } = await import("../src/adapters/sqlite-reconciler-records.js");
-    await new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
+    const { composeReconciler } = await import("../src/adapters/sqlite-reconciler-records.js");
+    await composeReconciler(db, { sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).not.toBeNull();
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))

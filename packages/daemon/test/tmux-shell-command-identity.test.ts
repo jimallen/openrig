@@ -1,7 +1,7 @@
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
-import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +13,6 @@ import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sq
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { Reconciler } from "../src/domain/reconciler.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
@@ -68,7 +67,7 @@ async function fixture() {
   });
   const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux };
-  expect(await new Reconciler({ ...deps, records: new SqliteReconcilerRecords(db) }).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
+  expect(await composeReconciler(db, deps).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
   const retained = () => ({
     nodes: db.prepare("SELECT * FROM nodes ORDER BY id").all(),
     bindings: db.prepare("SELECT * FROM bindings ORDER BY id").all(),

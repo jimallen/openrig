@@ -95,8 +95,7 @@ import { countArchivableTransitions } from "../src/adapters/sqlite-storage-reten
 import { composeRunWakeLadderTick, composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composePromptStateReader } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { Reconciler } from "../src/domain/reconciler.js";
-import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
@@ -413,10 +412,10 @@ const ROWS: Row[] = [
       ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
     act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
-  { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
-    act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), records: new SqliteReconcilerRecords(db), sessionRecords: on(other).sessionRecords })) },
-  { site: "domain/reconciler.ts", text: "Reconciler: eventBus must share the same db handle",
-    act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), records: new SqliteReconcilerRecords(db), eventBus: on(other).eventBus })) },
+  { site: "adapters/sqlite-reconciler-records.ts", text: "Reconciler: sessionRecords must share the same db handle",
+    act: (db, other) => composeReconciler(db, partial<Parameters<typeof composeReconciler>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+  { site: "adapters/sqlite-reconciler-records.ts", text: "Reconciler: eventBus must share the same db handle",
+    act: (db, other) => composeReconciler(db, partial<Parameters<typeof composeReconciler>[1]>({ ...on(db), eventBus: on(other).eventBus })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: podRepo must share the same db handle",
     act: (db, other) => composeRigSpecExporter(on(db).composedRigRepo, { ...on(db), podRepo: on(other).podRepo }) },
   ...(["composedRigRepo", "sessionNames", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({

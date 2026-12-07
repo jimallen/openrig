@@ -1,4 +1,4 @@
-import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -9,7 +9,6 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { Reconciler } from "../src/domain/reconciler.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -67,7 +66,7 @@ describe("Reconciler", () => {
   });
 
   function createReconciler(tmux: TmuxAdapter) {
-    return new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    return composeReconciler(db, { sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   }
 
   function seedRigWithSessions(statuses: { logicalId: string; sessionName: string; status: string }[]) {
@@ -230,7 +229,7 @@ describe("Reconciler", () => {
 
     expect(
       () =>
-        new Reconciler({ records: new SqliteReconcilerRecords(db),
+        composeReconciler(db, {
           sessionRecords: otherRegistry.sessionRecords,
           eventBus,
           tmuxAdapter: mockTmuxAdapter({}),

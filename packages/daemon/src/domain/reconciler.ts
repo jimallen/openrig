@@ -1,27 +1,60 @@
-import type { SessionRecords } from "./session-records.js";
-import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
 import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { PersistedEvent } from "./types.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SessionLifecycle;
 
-export interface ArchivedActiveSessionRow {
-  id: string;
-  node_id: NodeId;
-  session_name: SessionName;
-  rig_id: RigId;
+/** Minimum session facts needed by rig boot reconciliation. */
+export interface ReconcileRigSession {
+  readonly id: string;
+  readonly nodeId: NodeId;
+  readonly sessionName: SessionName;
+  readonly status: string;
 }
 
+/** Active session row belonging to an archived rig, in domain vocabulary (HEX-002). */
+export interface ArchivedActiveSession {
+  readonly id: string;
+  readonly nodeId: NodeId;
+  readonly sessionName: SessionName;
+  readonly rigId: RigId;
+}
+
+/** Identity facts recorded when reconciliation detaches a missing host session. */
+export interface SessionDetachTarget {
+  readonly sessionId: string;
+  readonly rigId: RigId;
+  readonly nodeId: NodeId;
+  readonly sessionName: SessionName;
+}
+
+/**
+ * Atomic session-detachment store port (workspaces-pocg.9.55, S12 / U12d Slice 1).
+ *
+ * The adapter owns the transaction pairing `markDetached` with appending `session.detached`
+ * so the domain never holds connection-sharing checks, raw transaction callbacks, or
+ * `EventBus.persistWithinTransaction`.
+ */
 export interface ReconcilerRecords {
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
-  runTransaction<T>(fn: () => T): T;
-  listActiveArchivedSessions(rigId?: RigId): ArchivedActiveSessionRow[];
-  isArchivedSessionStillActive(sessionId: string): boolean;
+  listRigSessions(rigId: RigId): readonly ReconcileRigSession[];
+  listActiveArchivedSessions(rigId?: RigId): readonly ArchivedActiveSession[];
+  /** Atomically marks the session detached and appends `session.detached` in one store transaction. */
+  detachSession(target: SessionDetachTarget): PersistedEvent;
+  /**
+   * Atomically re-checks that the rig is still archived and the session is still active;
+   * if so, marks it detached and appends `session.detached` in one store transaction,
+   * otherwise returns `null` with zero writes.
+   */
+  detachArchivedSessionIfStillActive(target: SessionDetachTarget): PersistedEvent | null;
+}
+
+/** Post-commit broadcast port for committed detachment events. */
+export interface SessionDetachBroadcast {
+  notify(event: PersistedEvent): void;
 }
 
 export interface ReconcileResult {
@@ -30,10 +63,9 @@ export interface ReconcileResult {
   errors: { sessionId: string; error: string }[];
 }
 
-interface ReconcilerDeps {
+export interface ReconcilerDeps {
   records: ReconcilerRecords;
-  sessionRecords: SessionRecords;
-  eventBus: EventBus;
+  broadcast: SessionDetachBroadcast;
   tmuxAdapter: SeatTerminal;
 }
 
@@ -42,27 +74,18 @@ interface ReconcilerDeps {
 // it as a restore candidate and makes the next reboot ambiguous.
 
 export class Reconciler {
-  private records: ReconcilerRecords;
-  private sessionRecords: SessionRecords;
-  private eventBus: EventBus;
-  private tmuxAdapter: SeatTerminal;
+  private readonly records: ReconcilerRecords;
+  private readonly broadcast: SessionDetachBroadcast;
+  private readonly tmuxAdapter: SeatTerminal;
 
   constructor(deps: ReconcilerDeps) {
-    if (!deps.records.isConnectionSharedBy(deps.sessionRecords)) {
-      throw new Error("Reconciler: sessionRecords must share the same db handle");
-    }
-    if (!deps.eventBus.isConnectionSharedBy(deps.records)) {
-      throw new Error("Reconciler: eventBus must share the same db handle");
-    }
-
     this.records = deps.records;
-    this.sessionRecords = deps.sessionRecords;
-    this.eventBus = deps.eventBus;
+    this.broadcast = deps.broadcast;
     this.tmuxAdapter = deps.tmuxAdapter;
   }
 
   async reconcile(rigId: RigId): Promise<ReconcileResult> {
-    const sessions = this.sessionRecords.sessionsOfRig(rigId);
+    const sessions = this.records.listRigSessions(rigId);
 
     let checked = 0;
     let detached = 0;
@@ -92,16 +115,13 @@ export class Reconciler {
 
       if (!alive) {
         try {
-          const persistedEvent = this.records.runTransaction(() => {
-            this.sessionRecords.markDetached(session.id);
-            return this.eventBus.persistWithinTransaction({
-              type: "session.detached",
-              rigId,
-              nodeId: session.nodeId,
-              sessionName: session.sessionName,
-            });
+          const persistedEvent = this.records.detachSession({
+            sessionId: session.id,
+            rigId,
+            nodeId: session.nodeId,
+            sessionName: session.sessionName,
           });
-          this.eventBus.notifySubscribers(persistedEvent);
+          this.broadcast.notify(persistedEvent);
           detached++;
         } catch (err) {
           errors.push({
@@ -136,21 +156,17 @@ export class Reconciler {
     const errors: { sessionId: string; error: string }[] = [];
     for (const row of rows) {
       try {
-        const probe = await this.tmuxAdapter.probeSession(row.session_name);
+        const probe = await this.tmuxAdapter.probeSession(row.sessionName);
         checked++;
         if (probe.state !== "absent") continue;
-        const persisted = this.records.runTransaction(() => {
-          if (!this.records.isArchivedSessionStillActive(row.id)) return null;
-          this.sessionRecords.markDetached(row.id);
-          return this.eventBus.persistWithinTransaction({
-            type: "session.detached",
-            rigId: row.rig_id,
-            nodeId: row.node_id,
-            sessionName: row.session_name,
-          });
+        const persisted = this.records.detachArchivedSessionIfStillActive({
+          sessionId: row.id,
+          rigId: row.rigId,
+          nodeId: row.nodeId,
+          sessionName: row.sessionName,
         });
         if (persisted) {
-          this.eventBus.notifySubscribers(persisted);
+          this.broadcast.notify(persisted);
           detached++;
         }
       } catch (err) {

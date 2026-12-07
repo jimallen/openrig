@@ -18,8 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { Reconciler } from "../src/domain/reconciler.js";
-import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -293,8 +292,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
 
   it("no-server: stale rows are detached, not errored", async () => {
     const { rig } = seedRunningSession();
-    const reconciler = new Reconciler({
-      records: new SqliteReconcilerRecords(db),
+    const reconciler = composeReconciler(db, {
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(NO_SERVER)),
@@ -306,8 +304,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
 
   it("socket-gone: stale rows are detached, not errored", async () => {
     const { rig } = seedRunningSession();
-    const reconciler = new Reconciler({
-      records: new SqliteReconcilerRecords(db),
+    const reconciler = composeReconciler(db, {
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(SOCKET_GONE)),
@@ -319,8 +316,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
 
   it("permission denied stays fail-closed: errored, never detached", async () => {
     const { rig } = seedRunningSession();
-    const reconciler = new Reconciler({
-      records: new SqliteReconcilerRecords(db),
+    const reconciler = composeReconciler(db, {
       sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(PERMISSION)),

@@ -1,4 +1,4 @@
-import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "../src/adapters/sqlite-reconciler-records.js";
 // OF-177: a rig archived while its seats' session rows still read `running` (archive is allowed for an
 // attention_required rig) kept those rows for ever -- they showed as running seats and were polled for cost --
 // because the boot reconcile iterates listRigs(), which hides archived rigs. These pins cover the pass that
@@ -8,7 +8,6 @@ import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { Reconciler } from "../src/domain/reconciler.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -51,7 +50,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   });
   afterEach(() => db.close());
 
-  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessions.sessionRecords, eventBus, tmuxAdapter: adapter });
+  const reconciler = (adapter: TmuxAdapter) => composeReconciler(db, { sessionRecords: sessions.sessionRecords, eventBus, tmuxAdapter: adapter });
 
   function seed(rigName: string, seats: { name: string; status: string }[], archived: boolean) {
     const rig = rigRepo.createRig(rigName);

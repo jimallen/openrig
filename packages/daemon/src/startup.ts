@@ -76,7 +76,7 @@ import { nodeEffectiveModelFileReader } from "./adapters/node-effective-model-fi
 import { nodePluginDiscoveryFiles } from "./adapters/node-plugin-discovery-files.js";
 import { nodeResumeMetadataFiles } from "./adapters/node-resume-metadata-files.js";
 import { SqlitePsProjectionFacts } from "./adapters/sqlite-ps-projection-facts.js";
-import { SqliteReconcilerRecords } from "./adapters/sqlite-reconciler-records.js";
+import { composeReconciler } from "./adapters/sqlite-reconciler-records.js";
 import { nodeSpecLibraryFiles } from "./adapters/node-spec-library-files.js";
 import { nodeCompactionEnforcerFiles } from "./adapters/node-compaction-enforcer-files.js";
 import { nodeSkillLibraryFiles } from "./adapters/node-skill-library-files.js";
@@ -203,7 +203,6 @@ import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js"
 import { nodeSeatHomeAgentsFsOps } from "./adapters/node-seat-home-files.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "./adapters/sqlite-rigspec-composition.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
-import { Reconciler } from "./domain/reconciler.js";
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "./adapters/sqlite-lifecycle-b-composition.js";
 import { SqlitePackageRepository } from "./adapters/sqlite-package-repository.js";
 import { SqliteInstallRepository } from "./adapters/sqlite-install-repository.js";
@@ -1174,7 +1173,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Capture aggregate counts and log a compact summary so cold-start truth
   // repair is visible in daemon output instead of silently swallowed.
   logStartupPhase("reconcile begin");
-  const reconciler = new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords, eventBus, tmuxAdapter });
+  const reconciler = composeReconciler(db, { sessionRecords, eventBus, tmuxAdapter });
   const rigs = rigRepo.listRigs();
   let reconcileChecked = 0;
   let reconcileDetached = 0;
