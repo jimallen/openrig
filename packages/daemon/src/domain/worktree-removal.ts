@@ -73,14 +73,21 @@ export interface DependencyTreeCandidate {
 }
 
 const PYTHON_LIB_SEGMENTS = new Set(["lib", "lib64"]);
-const PYTHON_VERSION_SEGMENT = /^python\d+\.\d+$/;
+// Standard CPython (python3.13) and free-threaded CPython PEP 703 (python3.13t, python3.14t, ...).
+const PYTHON_VERSION_SEGMENT = /^python\d+\.\d+t?$/;
 const PYTHON_PACKAGES_SEGMENTS = new Set(["site-packages", "dist-packages"]);
+const DOTENV_BASENAME = [/^\.env($|\.|rc$)/, /\.env$/];
 /** PEP 376 installed-distribution metadata directory basename inside a Python `site-packages`/`dist-packages` root. */
 export const PYTHON_DIST_INFO_DIR = /^[A-Za-z0-9][A-Za-z0-9._-]*\.dist-info$/;
 
+function isDotEnvBasename(name: string): boolean {
+  const lower = name.toLowerCase();
+  return DOTENV_BASENAME.some((re) => re.test(lower));
+}
+
 /** Whether `relDir` (relative, `/`-separated) has the structural shape of a dependency-tree root:
- *  either `<owner>/node_modules` (or `node_modules`), or `<owner>/(lib|lib64)/python<major>.<minor>/(site-packages|dist-packages)`.
- *  Structure alone never exempts a directory; an adapter must still verify the owning marker (`package.json`, or `pyvenv.cfg` / PEP 376 `.dist-info/METADATA`). */
+ *  either `<owner>/node_modules` (or `node_modules`), or `<owner>/(lib|lib64)/python<major>.<minor>[t]/(site-packages|dist-packages)`.
+ *  Structure alone never exempts a directory; an adapter must still verify the owning marker (`package.json`, or non-symlink `pyvenv.cfg` / PEP 376 `.dist-info/METADATA`). */
 export function dependencyTreeCandidate(relDir: string): DependencyTreeCandidate | null {
   const parts = relDir.split("/");
   const len = parts.length;
@@ -142,7 +149,8 @@ export function dependencyTreeParents(relPath: string): string[] {
 }
 
 /** Whether `relPath` lies under a real dependency tree (some directory above it is one), given which directories hold a `package.json`
- *  and which Python `site-packages`/`dist-packages` roots carry a verified marker. */
+ *  and which Python `site-packages`/`dist-packages` roots carry a verified marker.
+ *  A `.env` file placed directly at the root of a Python `site-packages`/`dist-packages` directory is never an installed package and is not exempted (workspaces-a6xt). */
 export function isUnderDependencyTree(
   relPath: string,
   hasPackageJson: (dir: string) => boolean,
@@ -150,7 +158,16 @@ export function isUnderDependencyTree(
 ): boolean {
   const parts = relPath.split("/");
   for (let i = 1; i < parts.length; i++) {
-    if (isDependencyTreeRoot(parts.slice(0, i).join("/"), hasPackageJson, isPythonDependencyRoot)) return true;
+    const candidate = dependencyTreeCandidate(parts.slice(0, i).join("/"));
+    if (candidate === null) continue;
+    if (candidate.kind === "node_modules") {
+      if (hasPackageJson(candidate.ownerDir)) return true;
+      continue;
+    }
+    if (!isPythonDependencyRoot(candidate.rootDir)) continue;
+    const isDirectChild = i === parts.length - 1;
+    if (isDirectChild && isDotEnvBasename(parts[parts.length - 1] ?? "")) continue;
+    return true;
   }
   return false;
 }
@@ -213,8 +230,8 @@ export interface PresentTreeFacts {
   /** Ignored paths. `files`: the ignored files (an adapter may pass only the secret-looking ones; the rule keeps a tree for those alone).
    *  `packageJsonDirs`: the dependencyTreeParents of those files that hold a package.json (an adapter may stop at the first one per file, the
    *  order isUnderDependencyTree reads them in). `pythonDependencyDirs`: the verified Python `site-packages`/`dist-packages` root directories
-   *  for those files (verified by `pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA` inside the root). `nestedRepos`: the `.git`
-   *  entries found under ignored directories, by a walk that does not descend into a real dependency tree (isDependencyTreeRoot, isUnderDependencyTree).
+   *  for those files (verified by non-symlink `pyvenv.cfg` on the owning prefix or a PEP 376 `.dist-info/METADATA` inside the root). `nestedRepos`: the `.git`
+   *  entries found under ignored directories, by a walk that skips verified `node_modules` trees but still walks Python `site-packages`/`dist-packages` (workspaces-a6xt).
    *  `error`: why the scan stopped before it saw everything; the lists then hold what it had found by then, and each still keeps the tree
    *  (like `status`, it may list and fail). */
   ignored: {

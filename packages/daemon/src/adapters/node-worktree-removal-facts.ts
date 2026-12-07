@@ -129,7 +129,8 @@ async function hasPackageJson(worktree: string, relDir: string): Promise<boolean
 
 async function hasPyvenvCfg(worktree: string, ownerDir: string): Promise<boolean> {
   try {
-    return (await fs.stat(path.join(worktree, ownerDir, "pyvenv.cfg"))).isFile();
+    // workspaces-a6xt: lstat refuses symlinked pyvenv.cfg (consistent with non-symlink *.dist-info); only a regular file qualifies.
+    return (await fs.lstat(path.join(worktree, ownerDir, "pyvenv.cfg"))).isFile();
   } catch (err) {
     const code = errnoCode(err);
     if (code === "ENOENT" || code === "ENOTDIR") return false;
@@ -189,6 +190,19 @@ async function firstDependencyTree(
   return null;
 }
 
+/** The first verified `node_modules` dependency tree above `rel`, or null. Used by the nested-repo walk, which skips verified `node_modules` but still inspects Python `site-packages` (workspaces-a6xt). */
+async function firstNodeModulesTree(
+  worktree: string,
+  rel: string,
+  verifiedCache: Map<string, boolean>,
+): Promise<DependencyTreeCandidate | null> {
+  for (const candidate of dependencyTreeCandidates(rel)) {
+    if (candidate.kind !== "node_modules") continue;
+    if (await isVerifiedDependencyTree(worktree, candidate, verifiedCache)) return candidate;
+  }
+  return null;
+}
+
 export const WALK_ENTRY_CAP = 500_000;
 
 /** Finds `.git` entries under an ignored directory; git's own listing does not descend into nested repos. */
@@ -206,14 +220,10 @@ async function findNestedRepos(
     if (e.name === ".git") found.push(rel);
     else if (e.isDirectory()) {
       const candidate = dependencyTreeCandidate(rel);
-      const verified = candidate !== null && (await isVerifiedDependencyTree(worktree, candidate, verifiedCache));
       if (
-        candidate !== null
-        && isDependencyTreeRoot(
-          rel,
-          (dir) => verified && candidate.kind === "node_modules" && dir === candidate.ownerDir,
-          (root) => verified && candidate.kind === "python-site-packages" && root === candidate.rootDir,
-        )
+        candidate?.kind === "node_modules"
+        && (await isVerifiedDependencyTree(worktree, candidate, verifiedCache))
+        && isDependencyTreeRoot(rel, (dir) => dir === candidate.ownerDir)
       ) continue;
       await findNestedRepos(worktree, rel, found, budget, verifiedCache);
     }
@@ -251,17 +261,17 @@ async function scanIgnored(worktree: string, cap: number): Promise<IgnoredScan> 
       }
     }
     const budget = { left: cap, cap };
-    for (const d of dirs.stdout.split("\0")) {
-      if (!d.endsWith("/")) continue;
-      const rel = d.slice(0, -1);
-      const dep = await firstDependencyTree(worktree, `${rel}/x`, verifiedCache);
-      if (
-        isUnderDependencyTree(
-          `${rel}/x`,
-          (dir) => dep?.kind === "node_modules" && dir === dep.ownerDir,
-          (root) => dep?.kind === "python-site-packages" && root === dep.rootDir,
-        )
-      ) continue;
+    const ignoredDirs = dirs.stdout
+      .split("\0")
+      .filter((d) => d.endsWith("/"))
+      .map((d) => d.slice(0, -1))
+      .sort();
+    const walkedDirs: string[] = [];
+    for (const rel of ignoredDirs) {
+      if (walkedDirs.some((parent) => rel === parent || rel.startsWith(`${parent}/`))) continue;
+      const dep = await firstNodeModulesTree(worktree, `${rel}/x`, verifiedCache);
+      if (dep !== null && isUnderDependencyTree(`${rel}/x`, (dir) => dir === dep.ownerDir)) continue;
+      walkedDirs.push(rel);
       await findNestedRepos(worktree, rel, out.nestedRepos, budget, verifiedCache);
     }
   } catch (err) {

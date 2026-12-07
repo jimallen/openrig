@@ -279,8 +279,7 @@ describe("workspaces-tko9: Python dependency-tree recognition in worktree remova
       },
     ]);
 
-    // 3. Nested .git under verified site-packages is skipped (both when ancestor dir is ignored and when site-packages itself is ignored);
-    //    nested .git under unverified look-alike blocks.
+    // 3. Nested .git under both verified site-packages and unverified look-alike blocks removal (workspaces-a6xt Item 3).
     const nested = makeWorktreeFixture([".build/", "unverified/"]);
     writeFile(nested.tree, `${ezRoot}/pyvenv.cfg`, "home = /usr/bin\n");
     writeFile(nested.tree, `${ezSite}/pkg/.git/HEAD`, "ref: refs/heads/main\n");
@@ -288,28 +287,32 @@ describe("workspaces-tko9: Python dependency-tree recognition in worktree remova
     expect(await assessFixture(nested.repo, nested.tree, nested.targetSha)).toEqual([
       {
         code: "nested-repo-in-ignored-path",
-        detail: "unverified/lib/python3.15/site-packages/pkg/.git; its files are invisible to git here",
+        detail: `${ezSite}/pkg/.git, unverified/lib/python3.15/site-packages/pkg/.git; its files are invisible to git here`,
       },
     ]);
 
     const directIgnored = makeWorktreeFixture([`${ezSite}/`, `${ezRoot}/pyvenv.cfg`]);
     writeFile(directIgnored.tree, `${ezRoot}/pyvenv.cfg`, "home = /usr/bin\n");
     writeFile(directIgnored.tree, `${ezSite}/pkg/.git/HEAD`, "ref: refs/heads/main\n");
-    expect(await assessFixture(directIgnored.repo, directIgnored.tree, directIgnored.targetSha)).toEqual([]);
+    expect(await assessFixture(directIgnored.repo, directIgnored.tree, directIgnored.targetSha)).toEqual([
+      {
+        code: "nested-repo-in-ignored-path",
+        detail: `${ezSite}/pkg/.git; its files are invisible to git here`,
+      },
+    ]);
   });
 
-  it("fail-closed pins: non-ENOENT stat errors (ELOOP) on pyvenv.cfg or *.dist-info/METADATA keep the tree as ignored-files-unreadable and list no secret", async () => {
+  it("fail-closed pins: self-symlink pyvenv.cfg is refused by lstat and non-ENOENT stat errors (ELOOP) on *.dist-info/METADATA keep the tree as ignored-files-unreadable", async () => {
     const ezRoot = ".build/lint-tools/python-packages-x";
     const ezSite = `${ezRoot}/lib/python3.15/site-packages`;
 
-    // 1. Self-symlink loop on pyvenv.cfg -> ignored-files-unreadable (no secret listed).
+    // 1. Self-symlink pyvenv.cfg is refused by lstat (not a regular file) -> keeps tree as secret-looking-ignored-file (workspaces-a6xt Item 4).
     const pyvenvLoop = makeWorktreeFixture([".build/"]);
     writeFile(pyvenvLoop.tree, `${ezSite}/pip/_vendor/pygments/token.py`, "TOKEN = 1\n");
     fs.symlinkSync("pyvenv.cfg", path.join(pyvenvLoop.tree, ezRoot, "pyvenv.cfg"));
-    const pyvenvReasons = await assessFixture(pyvenvLoop.repo, pyvenvLoop.tree, pyvenvLoop.targetSha);
-    expect(pyvenvReasons).toHaveLength(1);
-    expect(pyvenvReasons[0]?.code).toBe("ignored-files-unreadable");
-    expect(pyvenvReasons[0]?.detail).toContain("ELOOP");
+    expect(await assessFixture(pyvenvLoop.repo, pyvenvLoop.tree, pyvenvLoop.targetSha)).toEqual([
+      { code: "secret-looking-ignored-file", detail: `${ezSite}/pip/_vendor/pygments/token.py` },
+    ]);
 
     // 2. Self-symlink loop on foo.dist-info/METADATA (when pyvenv.cfg is absent) -> ignored-files-unreadable.
     const metadataLoop = makeWorktreeFixture([".build/"]);
@@ -320,5 +323,176 @@ describe("workspaces-tko9: Python dependency-tree recognition in worktree remova
     expect(metaReasons).toHaveLength(1);
     expect(metaReasons[0]?.code).toBe("ignored-files-unreadable");
     expect(metaReasons[0]?.detail).toContain("ELOOP");
+  });
+});
+
+describe("workspaces-a6xt: tko9 follow-ups (free-threaded pythonX.Yt, site-packages root .env, nested .git, pyvenv.cfg symlink)", () => {
+  it("Item 1: recognises free-threaded CPython site-packages/dist-packages by pattern (python<maj>.<min>t) in pure domain and real worktrees", async () => {
+    const py313t = ".venv/lib/python3.13t/site-packages";
+    const py314t = ".build/tools/lib/python3.14t/site-packages";
+    const py315tDist = ".venv/lib64/python3.15t/dist-packages";
+    const py40t = "lib/python4.0t/site-packages";
+    const verified = new Set([py313t, py314t, py315tDist, py40t]);
+    const isPy = (root: string) => verified.has(root);
+
+    for (const root of [py313t, py314t, py315tDist, py40t]) {
+      expect(isDependencyTreeRoot(root, () => false, isPy), root).toBe(true);
+      expect(isUnderDependencyTree(`${root}/certifi/cacert.pem`, () => false, isPy), root).toBe(true);
+    }
+
+    for (const bad of [
+      "lib/python3.13tt/site-packages",
+      "lib/python3t/site-packages",
+      "lib/python3.13T/site-packages",
+      "lib/python3.13x/site-packages",
+      "lib/python3.15a/site-packages",
+    ]) {
+      expect(isDependencyTreeRoot(bad, () => false, () => true), bad).toBe(false);
+      expect(isUnderDependencyTree(`${bad}/certifi/cacert.pem`, () => false, () => true), bad).toBe(false);
+    }
+
+    // Real worktree: free-threaded venv with pyvenv.cfg -> removable.
+    const venv313t = makeWorktreeFixture([".venv/"]);
+    writeFile(venv313t.tree, ".venv/pyvenv.cfg", "home = /usr/bin\nversion = 3.13.2\n");
+    writeFile(venv313t.tree, `${py313t}/pip/_vendor/pygments/token.py`, "TOKEN = 1\n");
+    writeFile(venv313t.tree, `${py313t}/certifi/cacert.pem`, "-----BEGIN CERTIFICATE-----\n");
+    expect(await assessFixture(venv313t.repo, venv313t.tree, venv313t.targetSha)).toEqual([]);
+
+    // Real worktree: another free-threaded version (3.14t) via PEP 376 .dist-info/METADATA -> removable.
+    const dist314t = makeWorktreeFixture([".build/"]);
+    writeFile(dist314t.tree, `${py314t}/ruff-0.9.dist-info/METADATA`, "Metadata-Version: 2.1\nName: ruff\n");
+    writeFile(dist314t.tree, `${py314t}/pip/_vendor/pygments/token.py`, "TOKEN = 1\n");
+    expect(await assessFixture(dist314t.repo, dist314t.tree, dist314t.targetSha)).toEqual([]);
+
+    // Unverified free-threaded look-alike without any marker -> still blocks.
+    const unverified313t = makeWorktreeFixture([".venv/"]);
+    writeFile(unverified313t.tree, `${py313t}/certifi/cacert.pem`, "SECRET\n");
+    expect(await assessFixture(unverified313t.repo, unverified313t.tree, unverified313t.targetSha)).toEqual([
+      { code: "secret-looking-ignored-file", detail: `${py313t}/certifi/cacert.pem` },
+    ]);
+  });
+
+  it("Item 2: blocks .env/.env.*/.envrc/*.env directly at a real site-packages/dist-packages root while keeping vendored package files and top-level .py modules exempt", async () => {
+    const site = ".venv/lib/python3.15/site-packages";
+    const freeSite = ".venv/lib/python3.13t/site-packages";
+    const isPy = (root: string) => root === site || root === freeSite;
+
+    // Pure domain: direct-child .env variants at site-packages root are NOT exempted.
+    for (const rootEnv of [
+      `${site}/.env`,
+      `${site}/.env.local`,
+      `${site}/.envrc`,
+      `${site}/prod.env`,
+      `${site}/.ENV`,
+      `${freeSite}/.env`,
+    ]) {
+      expect(isUnderDependencyTree(rootEnv, () => false, isPy), rootEnv).toBe(false);
+    }
+
+    // Pure domain: files inside installed packages (including pkg/.env) and top-level Python modules stay exempt, as does node_modules/.env.
+    expect(isUnderDependencyTree(`${site}/token.py`, () => false, isPy)).toBe(true);
+    expect(isUnderDependencyTree(`${site}/pkg/.env`, () => false, isPy)).toBe(true);
+    expect(isUnderDependencyTree(`${site}/certifi/cacert.pem`, () => false, isPy)).toBe(true);
+    expect(isUnderDependencyTree("node_modules/.env", (dir) => dir === "", () => false)).toBe(true);
+
+    // Real worktree with pyvenv.cfg: .env at site-packages root BLOCKS.
+    const envAtRoot = makeWorktreeFixture([".venv/"]);
+    writeFile(envAtRoot.tree, ".venv/pyvenv.cfg", "home = /usr/bin\n");
+    writeFile(envAtRoot.tree, `${site}/.env`, "SECRET=live\n");
+    writeFile(envAtRoot.tree, `${site}/.env.local`, "TOKEN=live\n");
+    writeFile(envAtRoot.tree, `${site}/certifi/cacert.pem`, "-----BEGIN CERTIFICATE-----\n");
+    expect(await assessFixture(envAtRoot.repo, envAtRoot.tree, envAtRoot.targetSha)).toEqual([
+      { code: "secret-looking-ignored-file", detail: `${site}/.env, ${site}/.env.local` },
+    ]);
+
+    // Real worktree with .dist-info/METADATA: top-level token.py and nested pkg/.env stay removable; root .env blocks.
+    const distPkg = makeWorktreeFixture([".venv/"]);
+    writeFile(distPkg.tree, `${site}/demo-1.0.dist-info/METADATA`, "Name: demo\n");
+    writeFile(distPkg.tree, `${site}/token.py`, "TOKEN = 1\n");
+    writeFile(distPkg.tree, `${site}/demo/.env`, "FIXTURE=1\n");
+    expect(await assessFixture(distPkg.repo, distPkg.tree, distPkg.targetSha)).toEqual([]);
+  });
+
+  it("Item 3: blocks a nested .git inside a real site-packages/dist-packages (both outer-ignored and directly-ignored) while keeping verified node_modules skipped", async () => {
+    const ezRoot = ".build/lint-tools/python-packages-x";
+    const ezSite = `${ezRoot}/lib/python3.15/site-packages`;
+    const freeSite = ".venv/lib/python3.13t/site-packages";
+
+    // Outer-ignored ancestor (.build/) with verified pyvenv.cfg + nested .git inside site-packages -> BLOCKS.
+    const outerIgnored = makeWorktreeFixture([".build/"]);
+    writeFile(outerIgnored.tree, `${ezRoot}/pyvenv.cfg`, "home = /usr/bin\n");
+    writeFile(outerIgnored.tree, `${ezSite}/editable_pkg/.git/HEAD`, "ref: refs/heads/main\n");
+    expect(await assessFixture(outerIgnored.repo, outerIgnored.tree, outerIgnored.targetSha)).toEqual([
+      {
+        code: "nested-repo-in-ignored-path",
+        detail: `${ezSite}/editable_pkg/.git; its files are invisible to git here`,
+      },
+    ]);
+
+    // Directly-ignored site-packages/ with tracked ancestor (so git lists ONLY site-packages/ as ignored dir, exercising scanIgnored's top-level skip) + nested .git -> BLOCKS.
+    const trackedParent = makeWorktreeFixture([`${freeSite}/`]);
+    writeFile(trackedParent.tree, ".venv/lib/python3.13t/.keep", "tracked\n");
+    git(trackedParent.tree, "add", ".venv/lib/python3.13t/.keep");
+    git(trackedParent.tree, "commit", "-m", "track parent dir");
+    const trackedTarget = git(trackedParent.tree, "rev-parse", "HEAD");
+    writeFile(trackedParent.tree, `${freeSite}/pkg-1.0.dist-info/METADATA`, "Name: pkg\n");
+    writeFile(trackedParent.tree, `${freeSite}/editable_pkg/.git/HEAD`, "ref: refs/heads/main\n");
+    expect(await assessFixture(trackedParent.repo, trackedParent.tree, trackedTarget)).toEqual([
+      {
+        code: "nested-repo-in-ignored-path",
+        detail: `${freeSite}/editable_pkg/.git; its files are invisible to git here`,
+      },
+    ]);
+
+    // Directly-ignored site-packages/ with untracked ancestors (git lists nested ancestor dirs, exercising walkedDirs dedup) + nested .git -> BLOCKS once (not duplicated).
+    const directIgnored = makeWorktreeFixture([`${freeSite}/`]);
+    writeFile(directIgnored.tree, `${freeSite}/pkg-1.0.dist-info/METADATA`, "Name: pkg\n");
+    writeFile(directIgnored.tree, `${freeSite}/editable_pkg/.git/HEAD`, "ref: refs/heads/main\n");
+    expect(await assessFixture(directIgnored.repo, directIgnored.tree, directIgnored.targetSha)).toEqual([
+      {
+        code: "nested-repo-in-ignored-path",
+        detail: `${freeSite}/editable_pkg/.git; its files are invisible to git here`,
+      },
+    ]);
+
+    // Verified node_modules still skips nested .git (unchanged).
+    const nodeMods = makeWorktreeFixture(["node_modules/", "package.json"]);
+    writeFile(nodeMods.tree, "package.json", '{"name":"demo"}\n');
+    writeFile(nodeMods.tree, "node_modules/dep/.git/HEAD", "ref: refs/heads/main\n");
+    expect(await assessFixture(nodeMods.repo, nodeMods.tree, nodeMods.targetSha)).toEqual([]);
+  });
+
+  it("Item 4: blocks when pyvenv.cfg is a symlink (external target, internal target, or self-loop) unless a real non-symlink .dist-info/METADATA verifies site-packages", async () => {
+    const ezRoot = ".build/lint-tools/python-packages-x";
+    const ezSite = `${ezRoot}/lib/python3.15/site-packages`;
+
+    // 1. Symlink pyvenv.cfg pointing to a real regular file outside the worktree -> BLOCKS.
+    const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), "a6xt-ext-cfg-"));
+    tempRoots.push(externalDir);
+    const externalCfg = path.join(externalDir, "real-pyvenv.cfg");
+    fs.writeFileSync(externalCfg, "home = /usr/bin\n");
+
+    const extSymlink = makeWorktreeFixture([".build/"]);
+    writeFile(extSymlink.tree, `${ezSite}/pip/_vendor/pygments/token.py`, "SECRET = 1\n");
+    fs.symlinkSync(externalCfg, path.join(extSymlink.tree, ezRoot, "pyvenv.cfg"));
+    expect(await assessFixture(extSymlink.repo, extSymlink.tree, extSymlink.targetSha)).toEqual([
+      { code: "secret-looking-ignored-file", detail: `${ezSite}/pip/_vendor/pygments/token.py` },
+    ]);
+
+    // 2. Symlink pyvenv.cfg pointing to a regular file inside the worktree -> BLOCKS.
+    const internalSymlink = makeWorktreeFixture([".build/"]);
+    writeFile(internalSymlink.tree, `${ezRoot}/template.cfg`, "home = /usr/bin\n");
+    writeFile(internalSymlink.tree, `${ezSite}/certifi/cacert.pem`, "SECRET\n");
+    fs.symlinkSync("template.cfg", path.join(internalSymlink.tree, ezRoot, "pyvenv.cfg"));
+    expect(await assessFixture(internalSymlink.repo, internalSymlink.tree, internalSymlink.targetSha)).toEqual([
+      { code: "secret-looking-ignored-file", detail: `${ezSite}/certifi/cacert.pem` },
+    ]);
+
+    // 3. Symlink pyvenv.cfg alongside a real non-symlink .dist-info/METADATA -> removable via METADATA.
+    const symlinkWithDistInfo = makeWorktreeFixture([".build/"]);
+    writeFile(symlinkWithDistInfo.tree, `${ezSite}/pip-25.0.dist-info/METADATA`, "Name: pip\n");
+    writeFile(symlinkWithDistInfo.tree, `${ezSite}/certifi/cacert.pem`, "-----BEGIN CERTIFICATE-----\n");
+    fs.symlinkSync(externalCfg, path.join(symlinkWithDistInfo.tree, ezRoot, "pyvenv.cfg"));
+    expect(await assessFixture(symlinkWithDistInfo.repo, symlinkWithDistInfo.tree, symlinkWithDistInfo.targetSha)).toEqual([]);
   });
 });
