@@ -35,11 +35,6 @@ function sharedEntry(stored: StoredStepTrail): WorkflowStepTrailEntry {
 export class WorkflowStepTrailLog {
   constructor(private readonly trails: WorkflowStepTrails) {}
 
-  /** Transitional (U12d): is the store this class asks on the connection `handle`? */
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.trails.sharesConnectionWith(handle);
-  }
-
   /**
    * Append a step trail entry. Returns the persisted entry. Designed
    * to compose inside an outer caller-managed transaction (used by

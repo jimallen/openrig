@@ -7,6 +7,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
 import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
+import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
 
 interface EventRow {
   seq: number;
@@ -55,43 +56,25 @@ export function appendEventInTransaction(db: Database.Database, event: RigEvent)
   return { ...event, seq, createdAt: row.created_at };
 }
 
-const eventLogDbs = new WeakMap<RigEventLog, Database.Database>();
+export type SqliteEventLogConnection = SqliteConnectionHandle;
 
 export function sqliteDbForEventLog(log: RigEventLog): Database.Database | undefined {
-  return eventLogDbs.get(log);
+  return sqliteDbFor(log);
 }
 
-export interface SqliteEventLogConnection {
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
-}
-
-const UNBOUND_EVENT_LOG_CONNECTION: SqliteEventLogConnection = Object.freeze({
-  sharesConnectionWith: (): boolean => false,
-  isConnectionSharedBy: (): boolean => false,
-});
-
-function boundEventLogConnection(db: Database.Database): SqliteEventLogConnection {
-  return {
-    sharesConnectionWith: (handle: unknown): boolean => handle === db,
-    isConnectionSharedBy: (peer: { sharesConnectionWith(handle: unknown): boolean }): boolean => peer.sharesConnectionWith(db),
-  };
-}
-
-/** Adapter-edge connection identity for a RigEventLog (workspaces-pocg.9 S32). Unknown/non-SQLite logs fail closed in both directions. */
+/** Adapter-edge connection identity for a RigEventLog (workspaces-pocg.9 S32 / workspaces-pocg.30). */
 export function sqliteConnectionForEventLog(log: RigEventLog): SqliteEventLogConnection {
-  const db = eventLogDbs.get(log);
-  return db === undefined ? UNBOUND_EVENT_LOG_CONNECTION : boundEventLogConnection(db);
+  return sqliteConnectionOf(log);
 }
 
-/** Adapter-edge connection identity for an EventBus backed by SqliteRigEventLog (workspaces-pocg.9 S32). */
+/** Adapter-edge connection identity for an EventBus backed by SqliteRigEventLog (workspaces-pocg.9 S32 / workspaces-pocg.30). */
 export function sqliteConnectionForEventBus(bus: Pick<EventBus, "eventLog">): SqliteEventLogConnection {
-  return sqliteConnectionForEventLog(bus.eventLog);
+  return sqliteConnectionOf(bus.eventLog);
 }
 
 export class SqliteRigEventLog implements RigEventLog {
   constructor(private readonly db: Database.Database) {
-    eventLogDbs.set(this, db);
+    bindSqliteConnection(this, db);
   }
 
   isInTransaction(): boolean {

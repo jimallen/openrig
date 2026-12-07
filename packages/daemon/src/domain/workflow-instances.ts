@@ -160,7 +160,4 @@ export interface WorkflowInstances {
   findDamagedBindingNamingOperation(operationKey: string): string | null;
   /** The instances that hold this packet in a frontier binding, with the instance's bound rig and its lifecycle binding as the stored text (the caller reads it and names damage). More than one is the caller's "ambiguous membership". */
   findFrontierMembership(packetId: QitemId): Array<{ stepId: string; instanceId: string; boundRig: string | null; lifecycleBindingJson: string | null }>;
-
-  /** Transitional (deleted at U12d): is this store on the connection `handle`? The runtime runs its calls inside its own transaction on that connection. */
-  sharesConnectionWith(handle: unknown): boolean;
 }

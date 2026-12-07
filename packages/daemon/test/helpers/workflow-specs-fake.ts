@@ -62,6 +62,5 @@ export function fakeWorkflowSpecs(seed: StoredWorkflowSpec[] = []): FakeWorkflow
     listUnderFolder: (prefix): WorkflowSpecUnderFolder[] => { note(`listUnderFolder ${prefix}`); return all().filter((r) => r.sourcePath.startsWith(prefix)).map((r) => ({ sourcePath: r.sourcePath, specId: r.specId, name: r.name, version: r.version })); },
     listForLibrary: () => { note("listForLibrary"); return ordered(all()); },
     findForLibrary: (name, version) => { note(`findForLibrary ${name}@${version}`); return all().find((r) => r.name === name && r.version === version); },
-    sharesConnectionWith: () => false,
   };
 }

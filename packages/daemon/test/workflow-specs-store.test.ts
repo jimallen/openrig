@@ -13,6 +13,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
@@ -134,11 +135,11 @@ describe("SqliteWorkflowSpecs, full schema (workspaces-pocg.9 U9b)", () => {
     expect(store.isPinnedByUnfinishedWork("s", "2")).toBe(false);
   });
 
-  it("sharesConnectionWith is true only for the handle the store was built on", () => {
-    expect(store.sharesConnectionWith(db)).toBe(true);
+  it("sqliteConnectionOf sharesConnectionWith is true only for the handle the store was built on", () => {
+    expect(sqliteConnectionOf(store).sharesConnectionWith(db)).toBe(true);
     const other = createDb();
-    expect(store.sharesConnectionWith(other)).toBe(false); other.close();
-    expect(store.sharesConnectionWith(undefined)).toBe(false);
+    expect(sqliteConnectionOf(store).sharesConnectionWith(other)).toBe(false); other.close();
+    expect(sqliteConnectionOf(store).sharesConnectionWith(undefined)).toBe(false);
   });
 });
 

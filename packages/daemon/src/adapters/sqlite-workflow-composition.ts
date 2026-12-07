@@ -21,6 +21,7 @@ import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain
 import type { PersistedEvent } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
 import { SqliteWorkflowRuntimeCommitter } from "./sqlite-workflow-runtime-committer.js";
 import { nodeWorkflowGuidanceFiles } from "./node-workflow-guidance-files.js";
@@ -446,14 +447,14 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
     throw new Error("WorkflowRuntime: watchdog jobs must use the same database connection as db");
   }
   // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.
-  if (!deps.workflowSpecs.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(deps.workflowSpecs).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)");
   }
   // The projector and the lifecycle revision run these stores' calls inside the runtime's own transaction on db: a store on another connection would commit outside it.
-  if (!deps.workflowInstances.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(deps.workflowInstances).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: workflowInstances must be the store of the runtime's own connection (it runs the instance writes inside its transaction on that connection)");
   }
-  if (!deps.workflowStepTrails.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(deps.workflowStepTrails).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
   }
   // Role resolution reads the inventory's assigned work inside the runtime's own transaction (SqliteWorkflowRuntimeCommitter): an inventory on another connection would choose the next owner from pre-transaction counts.

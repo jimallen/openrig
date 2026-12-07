@@ -6,6 +6,7 @@ import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export interface IdleGateQitemCompositionDeps extends Omit<IdleGateQitemDeps, "queueItems" | "queueTransitions" | "watchdogJobs"> {
   db: Database.Database;
@@ -44,7 +45,7 @@ export interface WorkflowKeepaliveCompositionDeps extends Omit<WorkflowKeepalive
  */
 export function composeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveCompositionDeps): Policy {
   const { db, workflowInstances } = deps;
-  if (!workflowInstances.sharesConnectionWith(db)) {
+  if (!sqliteConnectionOf(workflowInstances).sharesConnectionWith(db)) {
     throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
   }
   if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");

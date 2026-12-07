@@ -6,6 +6,7 @@ import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { NewStepTrail, StoredStepTrail, WorkflowStepTrails } from "../domain/workflow-step-trails.js";
 import type { WorkflowExitKind } from "../domain/workflow-types.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface TrailRow {
   trail_id: string;
@@ -21,11 +22,8 @@ interface TrailRow {
 }
 
 export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
-  constructor(private readonly db: Database.Database) {}
-
-  /** The handle this store was built on: the connection the projector appends on, inside its own transaction. */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   append(entry: NewStepTrail): void {

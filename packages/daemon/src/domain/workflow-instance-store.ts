@@ -76,11 +76,6 @@ export class WorkflowInstanceStore {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** Transitional (U12d): is the store this class asks on the connection `handle`? */
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.instances.sharesConnectionWith(handle);
-  }
-
   create(input: CreateWorkflowInstanceInput): WorkflowInstance {
     const instanceId = input.instanceId ?? ulid();
     this.instances.insert({

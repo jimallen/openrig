@@ -16,6 +16,7 @@ import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteWatchdogJobs } from "./sqlite-watchdog-jobs.js";
 import { nodeProofFs } from "./node-proof-fs.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SqliteWaitingRecoveryOwner } from "./sqlite-waiting-recovery-owner.js";
 
 const QUEUE_ITEMS_DB = new WeakMap<object, Database.Database>();
@@ -90,7 +91,7 @@ export function assertSqliteQueuePortsShare(db: Database.Database, ports: QueueP
   if (!ports.wakes.sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.wakes must share the repository's database connection");
   }
-  if (ports.telemetry && !ports.telemetry.sharesConnectionWith(db)) {
+  if (ports.telemetry && !sqliteConnectionOf(ports.telemetry).sharesConnectionWith(db)) {
     throw new Error("QueueRepository: queuePorts.telemetry must share the repository's database connection");
   }
 }

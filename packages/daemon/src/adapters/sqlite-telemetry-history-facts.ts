@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { field, type TelemetryBounds, type TelemetryHistoryFacts, type QueueTransitionTelemetry, type Row } from "../domain/finite-telemetry.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 const eventFields = [field("rig_id", "rigId"), field("node_id", "nodeId"), field("type", "type", 128), field("created_at", "originalTimestamp", 128)].join(",");
 const tenureFields = [field("node_id", "nodeId"), field("generation_uuid", "generationUuid"), field("kind", "kind", 128),
@@ -23,7 +24,7 @@ function bounds(db: Database.Database, table: string, key: string, nodeId?: stri
 export class SqliteTelemetryHistoryFacts implements TelemetryHistoryFacts {
   readonly queueTransitions?: QueueTransitionTelemetry;
   constructor(private readonly db: Database.Database, queue?: QueueTransitionTelemetry) {
-    if (queue !== undefined && !queue.sharesConnectionWith(this.db)) {
+    if (queue !== undefined && !sqliteConnectionOf(queue).sharesConnectionWith(this.db)) {
       throw new Error("telemetry_queue_source_unavailable");
     }
     this.queueTransitions = queue;

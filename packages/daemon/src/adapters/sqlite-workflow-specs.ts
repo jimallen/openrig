@@ -13,6 +13,7 @@ import {
   type WorkflowSpecWrite,
 } from "../domain/workflow-specs.js";
 import { InvalidTimeValueError, parseInstant, type Instant } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface SpecRow {
   spec_id: string;
@@ -73,12 +74,9 @@ export class SqliteWorkflowSpecs implements WorkflowSpecs {
 
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
     this.hasSpecJsonColumn = detectSpecColumn(db, "spec_json");
     this.hasDiagnosticColumns = detectSpecColumn(db, "status") && detectSpecColumn(db, "error_message");
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 
   /** An error row that still holds a stored spec was a cached version blanked by an earlier diagnostic writer (#503): only rows with no stored spec are diagnostic-only. */

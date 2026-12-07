@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { field, type QueueTransitionTelemetry, type Row, type TelemetryBounds } from "../domain/finite-telemetry.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 // Column names and caps are source-owned, never request SQL. The CASE prevents oversized legacy metadata from being materialized, not just from being sent.
 const transitionFields = [field("qitem_id", "qitemId"), field("ts", "originalTimestamp", 128), field("state", "state", 128),
@@ -16,10 +17,8 @@ const TABLE = { active: "queue_transitions", archive: "queue_transitions_archive
 
 /** SQLite adapter for the queue-transitions telemetry stream (the live log and its archive). SQL moved verbatim from finite-telemetry.ts. */
 export class SqliteQueueTransitionTelemetry implements QueueTransitionTelemetry {
-    constructor(private readonly db: Database.Database) {}
-
-    sharesConnectionWith(handle: unknown): boolean {
-        return handle === this.db;
+    constructor(private readonly db: Database.Database) {
+        bindSqliteConnection(this, db);
     }
 
     bounds(table: "active" | "archive"): TelemetryBounds {

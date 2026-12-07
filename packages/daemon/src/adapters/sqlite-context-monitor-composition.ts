@@ -8,7 +8,7 @@ import type { SeatStartupFacts } from "../domain/seat-startup-facts.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { ProviderWindowSampleInput, UsageSamples } from "../domain/usage-samples.js";
 import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
-import { sqliteConnectionForSeatStartupFacts } from "./sqlite-seat-startup-facts.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export function composeContextMonitor(
   db: Database.Database,
@@ -24,7 +24,7 @@ export function composeContextMonitor(
 ): ContextMonitor {
   // workspaces-4h0f E1: the startup-pending check reads the log inside this monitor's immediate transaction, so the log must be on this connection.
   if (!sqliteConnectionForEventLog(events).sharesConnectionWith(db)) throw new Error("ContextMonitor: the event log must read through the same database connection as the monitor's own (db)");
-  if (!sqliteConnectionForSeatStartupFacts(startupFacts).sharesConnectionWith(db)) throw new Error("ContextMonitor: startup facts must read through the same database connection");
+  if (!sqliteConnectionOf(startupFacts).sharesConnectionWith(db)) throw new Error("ContextMonitor: startup facts must read through the same database connection");
   const tx: ContextMonitorTransaction = {
     runImmediateTransaction: (fn) => { db.transaction(fn).immediate(); },
   };

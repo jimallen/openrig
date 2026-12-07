@@ -28,7 +28,6 @@ export interface TelemetryBounds {
 export interface QueueTransitionTelemetry {
     bounds(table: "active" | "archive"): TelemetryBounds;
     page(table: "active" | "archive", after: bigint, through: bigint, limit: number): Row[];
-    sharesConnectionWith(handle: unknown): boolean;
 }
 export interface TelemetryHistoryFacts {
     inSnapshot<T>(read: () => T): T;

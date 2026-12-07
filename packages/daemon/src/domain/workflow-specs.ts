@@ -118,7 +118,4 @@ export interface WorkflowSpecs {
   listForLibrary(): StoredWorkflowSpec[];
   /** The library review: one row by name and version; a store with no such table holds none. */
   findForLibrary(name: string, version: string): StoredWorkflowSpec | undefined;
-
-  /** TRANSITIONAL (deleted at U12d with its census): whether this store reads the connection `handle` is, for a domain class that runs it inside its own transaction. */
-  sharesConnectionWith(handle: unknown): boolean;
 }

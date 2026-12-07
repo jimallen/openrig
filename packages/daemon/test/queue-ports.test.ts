@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -709,7 +710,7 @@ describe("the queue ports' same-connection guard", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const production = composeQueueRepository(a, bus);
     expect(production.transitionTelemetry).toBeInstanceOf(SqliteQueueTransitionTelemetry);
-    expect(production.transitionTelemetry?.sharesConnectionWith(a)).toBe(true);
+    expect(production.transitionTelemetry && sqliteConnectionOf(production.transitionTelemetry).sharesConnectionWith(a)).toBe(true);
     const bare = sqliteQueuePorts(a);
     expect(composeQueueRepositoryFromPorts(a, bus, { ...bare, telemetry: undefined }).transitionTelemetry).toBeUndefined();
     const mixed = { ...sqliteQueuePorts(a), telemetry: new SqliteQueueTransitionTelemetry(b) };
@@ -787,8 +788,8 @@ describe("Q2c-1: the transition-log readers answer through QueueTransitions, not
 
   it("the telemetry adapter shares only its own connection", () => {
     const a = database(); const b = database();
-    expect(new SqliteQueueTransitionTelemetry(a).sharesConnectionWith(a)).toBe(true);
-    expect(new SqliteQueueTransitionTelemetry(a).sharesConnectionWith(b)).toBe(false);
+    expect(sqliteConnectionOf(new SqliteQueueTransitionTelemetry(a)).sharesConnectionWith(a)).toBe(true);
+    expect(sqliteConnectionOf(new SqliteQueueTransitionTelemetry(a)).sharesConnectionWith(b)).toBe(false);
   });
 
   it("census: neither reader names a queue table in code any more (positive control: the adapters do)", () => {

@@ -402,16 +402,16 @@ describe("finite telemetry history", () => {
                     identityProvenance: null,
                     originalTimestamp: time,
                 }] : []),
-                sharesConnectionWith: () => false,
             },
         };
         const page = readTelemetryPage(memoryFacts, source, "queue-transitions", { start: "retained" }, time);
         expect(page.rows).toHaveLength(1);
         expect(page.rows[0]).toMatchObject({ transitionId: "1", qitemId: "q-mem", state: "pending" });
 
-        // Adapter refuses mismatched SQLite handle at construction with verbatim error text.
+        // Adapter refuses mismatched SQLite handle AND unknown non-SQLite instance at construction with verbatim error text.
         const db = fixture();
         const other = fixture();
         expect(() => new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(other))).toThrow("telemetry_queue_source_unavailable");
+        expect(() => new SqliteTelemetryHistoryFacts(db, memoryFacts.queueTransitions)).toThrow("telemetry_queue_source_unavailable");
     });
 });

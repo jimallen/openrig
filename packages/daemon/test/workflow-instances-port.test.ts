@@ -16,6 +16,7 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
@@ -148,9 +149,9 @@ describe("SqliteWorkflowInstances on the full schema", () => {
   });
 
   it("shares a connection only with the handle it was built on", () => {
-    expect(port.sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(port).sharesConnectionWith(db)).toBe(true);
     const other = createDb();
-    expect(port.sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(port).sharesConnectionWith(other)).toBe(false);
     other.close();
   });
 });
@@ -258,7 +259,6 @@ class MemoryInstances implements WorkflowInstances {
   findRevisionReceipt() { return null; }
   findDamagedBindingNamingOperation() { return null; }
   findFrontierMembership() { return []; }
-  sharesConnectionWith() { return false; }
 }
 
 describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
@@ -480,7 +480,7 @@ describe("SqliteWorkflowInstances.commitLifecycleRevision atomicity and refusal 
 describe("WorkflowStepTrailLog over a fake WorkflowStepTrails (no SQL)", () => {
   it("mints the trail id and hands the port the entry it returns", () => {
     const seen: unknown[] = [];
-    const log = new WorkflowStepTrailLog({ append: (e) => seen.push(e), listNewestFirst: () => [], listInAppendOrder: () => [], count: () => 0, listPriorPacketSteps: () => [], sharesConnectionWith: () => false });
+    const log = new WorkflowStepTrailLog({ append: (e) => seen.push(e), listNewestFirst: () => [], listInAppendOrder: () => [], count: () => 0, listPriorPacketSteps: () => [] });
     const entry = log.record({ instanceId: "i", stepId: "s", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", actorSession: "a", priorQitemId: "q" as QitemId });
     expect(seen).toEqual([entry]);
     expect(entry).toMatchObject({ closureEvidence: null, nextQitemId: null });

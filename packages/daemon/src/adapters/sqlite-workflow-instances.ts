@@ -25,6 +25,7 @@ import type {
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import type { WorkflowInstanceStatus } from "../domain/workflow-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { SqliteWorkflowSpecs } from "./sqlite-workflow-specs.js";
 
 interface InstanceRow {
@@ -119,17 +120,13 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   readonly failureOccurrencesAvailable: boolean;
 
   constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
     this.hasVersionColumn = detectInstanceColumn(db, "version");
     this.hasResumeColumns = detectInstanceColumn(db, "resume_count");
     this.hasBoundRigColumn = detectInstanceColumn(db, "bound_rig");
     this.hasLifecycleColumns = detectInstanceColumn(db, "lifecycle_operation_key");
     this.frontierBindingsAvailable = tableExists(db, "workflow_frontier_bindings");
     this.failureOccurrencesAvailable = tableExists(db, "workflow_failure_occurrences");
-  }
-
-  /** The handle this store was built on: the connection the runtime runs its transactions on. */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
   }
 
   insert(instance: NewWorkflowInstance): void {
