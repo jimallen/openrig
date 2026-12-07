@@ -14,7 +14,7 @@ import type {
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import { isRigCultureBlockId, mergeManagedBlock, staleCultureBlockIds } from "../domain/managed-blocks.js";
+import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
@@ -199,9 +199,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
         switch (hint) {
           case "guidance_merge": {
             const targetPath = this.resolveGuidancePath(binding);
-            const merged = this.mergeGuidance(targetPath, file.path, content, warnings, {
-              replaceStaleCulture: file.guardedRead === true || isRigCultureBlockId(file.path),
-            });
+            const merged = this.mergeGuidance(targetPath, file.path, content, warnings);
             if (!merged) continue;
             break;
           }
@@ -575,7 +573,6 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     blockId: string,
     content: string,
     warnings: string[],
-    opts?: { replaceStaleCulture?: boolean },
   ): boolean {
     if (blockId === "rig-role") {
       console.log(
@@ -592,9 +589,6 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       }
     }
     const replaceBlockIds = blockId === "openrig-start.md" ? ["using-openrig.md"] : [];
-    if (inStateRoot && opts?.replaceStaleCulture && this.fs.exists(targetPath)) {
-      replaceBlockIds.push(...staleCultureBlockIds(this.fs.readFile(targetPath), blockId));
-    }
     const mergeFs = inStateRoot
       ? {
           exists: (p: string) => this.fs.exists(p),

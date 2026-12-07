@@ -18,7 +18,6 @@ import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./wo
 // are still recognized by stripManagedBlocks below for clean uninstall.
 export const MANAGED_BLOCK_START = (id: string) => `<!-- BEGIN OpenRig MANAGED BLOCK: ${id} -->`;
 export const MANAGED_BLOCK_END = (id: string) => `<!-- END OpenRig MANAGED BLOCK: ${id} -->`;
-const LEGACY_BLOCK_START = (id: string) => `<!-- BEGIN RIGGED MANAGED BLOCK: ${id} -->`;
 
 // #25 — the file a rig's Claude Code seats receive managed blocks in
 // (`managed_blocks: { claude-code: <file> }`). This is the set supported in
@@ -39,7 +38,6 @@ export interface RigManagedBlocks {
   codex?: AgentsManagedBlockDestination;
   pi?: AgentsManagedBlockDestination;
 }
-const LEGACY_BLOCK_END = (id: string) => `<!-- END RIGGED MANAGED BLOCK: ${id} -->`;
 
 export interface ManagedBlockMergeFsOps {
   exists(path: string): boolean;
@@ -93,39 +91,49 @@ export function mergeManagedBlock(
   }
 
   const existing = fs.readFile(targetPath);
-  const allReplaceIds = Array.from(new Set([blockId, ...(options?.replaceBlockIds ?? [])]));
-  const replaceableIds = allReplaceIds.filter((id) => {
-    const candidateBegin = MANAGED_BLOCK_START(id);
-    const candidateEnd = MANAGED_BLOCK_END(id);
-    const legacyBegin = LEGACY_BLOCK_START(id);
-    const legacyEnd = LEGACY_BLOCK_END(id);
-    return (
-      (existing.includes(candidateBegin) && existing.includes(candidateEnd)) ||
-      (existing.includes(legacyBegin) && existing.includes(legacyEnd))
-    );
-  });
+  const staleCultureIds = isRigCultureBlockId(blockId)
+    ? staleCultureBlockIds(existing, blockId)
+    : [];
+  const replaceSet = new Set([blockId, ...(options?.replaceBlockIds ?? []), ...staleCultureIds]);
+  const { blocks } = parseManagedBlockSpans(existing);
+  const matched = blocks.filter((span) => replaceSet.has(span.id));
 
-  if (replaceableIds.length > 0) {
-    let updated = existing;
-    for (const id of replaceableIds) {
-      const candidateBegin = MANAGED_BLOCK_START(id);
-      const candidateEnd = MANAGED_BLOCK_END(id);
-      const regex = new RegExp(`${escapeRegex(candidateBegin)}[\\s\\S]*?${escapeRegex(candidateEnd)}`, "g");
-      // A replacer function inserts the block literally; a replacement string
-      // would expand `$$`, `$&`, `` $` `` and `$'` in the authored content.
-      const replacement = id === blockId ? block : "";
-      updated = updated.replace(regex, () => replacement);
-      // Legacy marker variant from prior installs — replace with the
-      // OpenRig form (or strip when not the active block id).
-      const legacyBegin = LEGACY_BLOCK_START(id);
-      const legacyEnd = LEGACY_BLOCK_END(id);
-      const legacyRegex = new RegExp(`${escapeRegex(legacyBegin)}[\\s\\S]*?${escapeRegex(legacyEnd)}`, "g");
-      updated = updated.replace(legacyRegex, () => replacement);
+  if (matched.length > 0) {
+    // Prefer updating an existing active block in place; when upgrading from a stale id
+    // (e.g. CULTURE.md -> /path/to/CULTURE.md or using-openrig.md -> openrig-start.md),
+    // replace the first matched block in place and cleanly excise every other stale/duplicate span
+    // so non-culture blocks and user text remain byte-identical.
+    const keepSpan = matched.find((span) => span.id === blockId) ?? matched[0]!;
+    let out = "";
+    let cursor = 0;
+
+    for (const span of matched) {
+      out += existing.slice(cursor, span.start);
+      if (span === keepSpan) {
+        const eol = span.end >= 2 && existing[span.end - 2] === "\r" && existing[span.end - 1] === "\n"
+          ? "\r\n"
+          : span.end > span.start && existing[span.end - 1] === "\n"
+            ? "\n"
+            : "";
+        out += `${block}${eol}`;
+        cursor = span.end;
+      } else {
+        let nextCursor = span.end;
+        const sepAfter = lineBreakLengthAt(existing, nextCursor);
+        if (sepAfter > 0) {
+          nextCursor += sepAfter;
+        } else if (nextCursor === existing.length) {
+          if (out.endsWith("\r\n\r\n")) {
+            out = out.slice(0, -2);
+          } else if (out.endsWith("\n\n")) {
+            out = out.slice(0, -1);
+          }
+        }
+        cursor = nextCursor;
+      }
     }
-    if (!updated.includes(begin) || !updated.includes(end)) {
-      updated = `${updated.trim()}\n\n${block}`.trim();
-    }
-    fs.writeFile(targetPath, `${updated}\n`);
+    out += existing.slice(cursor);
+    fs.writeFile(targetPath, out.endsWith("\n") ? out : `${out}\n`);
     return;
   }
 
@@ -395,8 +403,4 @@ export function stripManagedBlocks(content: string): string {
     .replace(/(?:\n|^)\s*<!-- BEGIN RIGGED MANAGED BLOCK: [\s\S]*?<!-- END RIGGED MANAGED BLOCK: [^>]+ -->\s*(?=\n|$)/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
