@@ -6,7 +6,8 @@
 import { parseInstant, type Instant } from "../src/domain/time-values.js";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ts from "typescript";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -35,14 +36,6 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const DAEMON = resolve(import.meta.dirname, "..");
 
-/** An event bus that refuses to persist the verb's own event: the failure comes AFTER the queue write and the audit row. */
-class ExecutedEventFailsBus extends EventBus {
-  override persistWithinTransaction(...args: Parameters<EventBus["persistWithinTransaction"]>): ReturnType<EventBus["persistWithinTransaction"]> {
-    if (args[0].type === "mission_control.action_executed") throw new Error("event persistence failed");
-    return super.persistWithinTransaction(...args);
-  }
-}
-
 /** A queue that records what the write adapter asked it to stage as the successor's wake intent. */
 class StagingSpyQueue extends QueueRepository {
   readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
@@ -65,15 +58,6 @@ class StagingSpyQueue extends QueueRepository {
  * A store that lets a concurrent writer move the source qitem once, after the contract has started the verb and before the store's own transaction
  * opens: the window in which a plan made from an earlier read would be stale (verify-sec's interleaving, workspaces-pocg.18 FAIL 1).
  */
-/** An event bus whose transaction envelope is entered only after a concurrent writer has moved the source: the window between a read made BEFORE the store's transaction and the transaction itself. */
-class MovingBus extends EventBus {
-  constructor(db: Database.Database, private readonly move: () => void) { super(new SqliteRigEventLog(db)); }
-  override withNotifyEnvelope<T>(...args: Parameters<EventBus["withNotifyEnvelope"]>): T {
-    this.move();
-    return super.withNotifyEnvelope(...args) as T;
-  }
-}
-
 function interleaving(inner: MissionControlWriteStore, move: () => void): MissionControlWriteStore {
   let moved = 0;
   const once = (): void => { if (moved++ === 0) move(); };
@@ -82,6 +66,59 @@ function interleaving(inner: MissionControlWriteStore, move: () => void): Missio
     applyAnnotation: (...a) => { once(); return inner.applyAnnotation(...a); },
     applyResolution: (...a) => { once(); return inner.applyResolution(...a); },
   };
+}
+
+function withExecutedEventInsertTrigger<T>(db: Database.Database, run: () => Promise<T>): Promise<T> {
+  db.exec(`
+    CREATE TEMP TRIGGER fail_mc_action_executed
+    BEFORE INSERT ON events
+    WHEN NEW.type = 'mission_control.action_executed'
+    BEGIN
+      SELECT RAISE(ABORT, 'event persistence failed');
+    END;
+  `);
+  return run().finally(() => {
+    db.exec(`DROP TRIGGER IF EXISTS temp.fail_mc_action_executed;`);
+  });
+}
+
+async function withMoveBeforeTransaction<T>(db: Database.Database, move: () => void, run: () => Promise<T>): Promise<T> {
+  let moved = false;
+  const original = db.transaction.bind(db);
+  const spy = vi.spyOn(db, "transaction").mockImplementation((fn) => {
+    if (!moved) {
+      moved = true;
+      move();
+    }
+    return original(fn);
+  });
+  try {
+    return await run();
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+function collectIdentifiersAndCalls(filePath: string): { identifiers: Set<string>; calls: Map<string, number> } {
+  const sourceText = readFileSync(filePath, "utf8");
+  const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
+  const identifiers = new Set<string>();
+  const calls = new Map<string, number>();
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node)) identifiers.add(node.text);
+    if (ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const name = ts.isIdentifier(expr)
+        ? expr.text
+        : ts.isPropertyAccessExpression(expr)
+          ? expr.name.text
+          : null;
+      if (name) calls.set(name, (calls.get(name) ?? 0) + 1);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { identifiers, calls };
 }
 
 describe("workspaces-pocg.18: the write contract over the adapter", () => {
@@ -236,7 +273,9 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("a failure AFTER the audit row (the verb's event) leaves no audit row and no queue change", async () => {
       const item = await pending();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" })).rejects.toThrow("event persistence failed");
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(contractWith().act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" })).rejects.toThrow("event persistence failed");
+      });
       expect(snapshot()).toEqual(before);
       expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
     });
@@ -260,14 +299,18 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("annotate: a failure after its audit row rolls the row back", async () => {
       const item = await pending();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "note" })).rejects.toThrow("event persistence failed");
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(contractWith().act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "note" })).rejects.toThrow("event persistence failed");
+      });
       expect(snapshot()).toEqual(before);
     });
 
     it("resolve: a failure after the unpark and its audit row rolls both back, and a failing audit append rolls the unpark back", async () => {
       const park = await parked();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("event persistence failed");
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(contractWith().act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("event persistence failed");
+      });
       expect(snapshot()).toEqual(before);
       expect(queueRepo.getById(park.qitemId)?.state).toBe("blocked");
       await expect(contractWith({ store: failingStore() }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("audit append failed");
@@ -357,24 +400,36 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       expect(actionStore.listForQitem(park.qitemId, 5)).toEqual([]);
     });
 
-    it("a read made before the store's transaction would go stale: with the source moved between that read and the envelope, closure and resolve still act on the true facts", async () => {
-      const on = (eventBus: EventBus): ComposedQueueRepository => composeQueueRepository(db, eventBus, { validateRig: () => true });
+    it("a read made before the store's transaction would go stale: with the source moved right as db.transaction opens, closure, annotate, and resolve still act on the true facts", async () => {
       const item = await pending();
-      const moving = new MovingBus(db, () => { queueRepo.claim({ qitemId: item.qitemId, destinationSession: "dst@rig" }); });
-      const closing = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: moving, queueRepo: on(moving), actionLog: new MissionControlActionLog(actionStore) }), queueRepo: on(moving) });
-      await closing.act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" });
+      await withMoveBeforeTransaction(
+        db,
+        () => { queueRepo.claim({ qitemId: item.qitemId, destinationSession: "dst@rig" }); },
+        () => contractWith().act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" }),
+      );
       expect(actionStore.listForQitem(item.qitemId, 5)[0]?.beforeState).toMatchObject({ state: "in-progress" });
+
+      const annotateItem = await pending();
+      await withMoveBeforeTransaction(
+        db,
+        () => { queueRepo.claim({ qitemId: annotateItem.qitemId, destinationSession: "dst@rig" }); },
+        () => contractWith().act({ verb: "annotate", qitemId: annotateItem.qitemId, actorSession: "human@r", annotation: "fresh-read" }),
+      );
+      expect(actionStore.listForQitem(annotateItem.qitemId, 5)[0]?.beforeState).toMatchObject({ state: "in-progress" });
+
       const park = await parked();
-      const movingResolve = new MovingBus(db, () => { queueRepo.update({ qitemId: park.qitemId, actorSession: "human@r", state: "in-progress", transitionNote: "someone else" }); });
-      const resolving = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: movingResolve, queueRepo: on(movingResolve), actionLog: new MissionControlActionLog(actionStore) }), queueRepo: on(movingResolve) });
-      const refusal = await resolving.act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false }).catch((e: unknown) => e);
+      const refusal = await withMoveBeforeTransaction(
+        db,
+        () => { queueRepo.update({ qitemId: park.qitemId, actorSession: "human@r", state: "in-progress", transitionNote: "someone else" }); },
+        () => contractWith().act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false }).catch((e: unknown) => e),
+      );
       expect(refusal).toMatchObject({ code: "qitem_not_leg1_parked", details: { state: "in-progress" } });
     });
 
-    it("structurally, each apply method reads the source only after its transaction has opened (annotate has no seam to interleave at)", () => {
+    it("structurally, each apply method reads the source only after its db.transaction has opened", () => {
       const text = readFileSync(join(DAEMON, "src/adapters/sqlite-mission-control-write-store.ts"), "utf8");
       const body = (name: string, next: string | null): string => text.slice(text.indexOf(`  ${name}(`), next ? text.indexOf(`  ${next}(`) : undefined);
-      const methods: Array<[string, string | null, string]> = [["applyClosure", "applyAnnotation", "withNotifyEnvelope("], ["applyAnnotation", "applyResolution", ".transaction("], ["applyResolution", null, "withNotifyEnvelope("]];
+      const methods: Array<[string, string | null, string]> = [["applyClosure", "applyAnnotation", ".transaction("], ["applyAnnotation", "applyResolution", ".transaction("], ["applyResolution", null, ".transaction("]];
       for (const [name, next, opener] of methods) {
         const code = body(name, next);
         expect(code.length, name).toBeGreaterThan(100);
@@ -461,6 +516,201 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       const adapter = source("src/adapters/sqlite-mission-control-write-store.ts");
       expect(adapter).toMatch(/from "better-sqlite3"/);
       expect(adapter).toMatch(/\.transaction\(/);
+    });
+  });
+
+  describe("S29 (workspaces-pocg.9 Path A): committed-before-heard, atomic rollback with 0 notifications, seq order, and AST boundary", () => {
+    const snapshot = () => ({
+      queue: count("queue_items"),
+      transitions: count("queue_transitions"),
+      events: count("events"),
+      actions: count("mission_control_actions"),
+    });
+    const storeOn = (): SqliteMissionControlWriteStore =>
+      new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog: new MissionControlActionLog(actionStore) });
+
+    it("AST boundary: adapters/sqlite-mission-control-write-store.ts invokes zero transitional EventBus seams and persists via appendEventInTransaction inside db.transaction", () => {
+      const { identifiers, calls } = collectIdentifiersAndCalls(join(DAEMON, "src/adapters/sqlite-mission-control-write-store.ts"));
+      for (const forbidden of ["withNotifyEnvelope", "persistWithinTransaction", "registerPersistedWithinActiveEnvelope"]) {
+        expect(identifiers.has(forbidden), `forbidden seam token ${forbidden}`).toBe(false);
+      }
+      expect(calls.get("appendEventInTransaction") ?? 0).toBeGreaterThanOrEqual(3);
+      expect(calls.get("transaction") ?? 0).toBeGreaterThanOrEqual(3);
+    });
+
+    it("INVARIANT (committed-before-heard & strict seq order): handoff, annotate, and resolve deliver every committed event once in ascending seq order after commit", async () => {
+      interface Observed {
+        type: string;
+        seq: number;
+        inTransaction: boolean;
+        rowVisible: number;
+        actionsVisible: number;
+      }
+      const seen: Observed[] = [];
+      bus.subscribe((e) => {
+        const row = db.prepare<[number], { n: number }>("SELECT COUNT(*) AS n FROM events WHERE seq = ?").get(e.seq);
+        seen.push({
+          type: e.type,
+          seq: e.seq,
+          inTransaction: db.inTransaction,
+          rowVisible: row?.n ?? 0,
+          actionsVisible: count("mission_control_actions"),
+        });
+      });
+
+      const item = await pending();
+      seen.length = 0;
+      const handoff = await contractWith().act({
+        verb: "handoff",
+        qitemId: item.qitemId,
+        actorSession: "human@r",
+        destinationSession: "next@rig",
+        notify: false,
+      });
+      expect(handoff.createdQitemId).not.toBeNull();
+      expect(seen.map((s) => s.type)).toEqual(["queue.updated", "queue.created", "mission_control.action_executed"]);
+      expect(seen.every((s) => !s.inTransaction && s.rowVisible === 1 && s.actionsVisible === 1)).toBe(true);
+      expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+      expect(seen[1]!.seq).toBeLessThan(seen[2]!.seq);
+
+      const annotateTarget = await pending();
+      seen.length = 0;
+      await contractWith().act({
+        verb: "annotate",
+        qitemId: annotateTarget.qitemId,
+        actorSession: "human@r",
+        annotation: "checked",
+      });
+      expect(seen.map((s) => s.type)).toEqual(["mission_control.action_executed"]);
+      expect(seen.every((s) => !s.inTransaction && s.rowVisible === 1 && s.actionsVisible === 2)).toBe(true);
+
+      const park = await parked();
+      seen.length = 0;
+      await contractWith().act({
+        verb: "resolve",
+        qitemId: park.qitemId,
+        actorSession: "human@r",
+        decision: "proceed",
+        notify: false,
+      });
+      expect(seen.map((s) => s.type)).toEqual(["queue.updated", "mission_control.action_executed"]);
+      expect(seen.every((s) => !s.inTransaction && s.rowVisible === 1 && s.actionsVisible === 3)).toBe(true);
+      expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+    });
+
+    it("INVARIANT (atomic rollback with 0 notifications): inner trigger abort on applyClosure, applyAnnotation, and applyResolution emits 0 notifications and leaves DB byte-identical", async () => {
+      const seen: Array<{ type: string; inTransaction: boolean }> = [];
+      bus.subscribe((e) => seen.push({ type: e.type, inTransaction: db.inTransaction }));
+
+      const closureItem = await pending();
+      seen.length = 0;
+      const beforeClosure = snapshot();
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(
+          contractWith().act({
+            verb: "handoff",
+            qitemId: closureItem.qitemId,
+            actorSession: "human@r",
+            destinationSession: "next@rig",
+            notify: false,
+          }),
+        ).rejects.toThrow("event persistence failed");
+      });
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeClosure);
+
+      const annotateItem = await pending();
+      seen.length = 0;
+      const beforeAnnotate = snapshot();
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(
+          contractWith().act({
+            verb: "annotate",
+            qitemId: annotateItem.qitemId,
+            actorSession: "human@r",
+            annotation: "rolled-back",
+          }),
+        ).rejects.toThrow("event persistence failed");
+      });
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeAnnotate);
+
+      const park = await parked();
+      seen.length = 0;
+      const beforeResolve = snapshot();
+      await withExecutedEventInsertTrigger(db, async () => {
+        await expect(
+          contractWith().act({
+            verb: "resolve",
+            qitemId: park.qitemId,
+            actorSession: "human@r",
+            decision: "rolled-back",
+            notify: false,
+          }),
+        ).rejects.toThrow("event persistence failed");
+      });
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeResolve);
+    });
+
+    it("INVARIANT (committed-before-heard under outer rollback): applyClosure, applyAnnotation, and applyResolution deliver 0 notifications when an outer SQLite transaction rolls back", async () => {
+      const seen: Array<{ type: string; inTransaction: boolean }> = [];
+      bus.subscribe((e) => seen.push({ type: e.type, inTransaction: db.inTransaction }));
+      const store = storeOn();
+
+      const closureItem = await pending();
+      seen.length = 0;
+      const beforeClosure = snapshot();
+      expect(() =>
+        db.transaction(() => {
+          const out = store.applyClosure(
+            { verb: "handoff", qitemId: closureItem.qitemId, actorSession: "human@r", destinationSession: "next@rig", notify: false },
+            evaluatedAt,
+          );
+          expect(out.ok).toBe(true);
+          throw new Error("outer-rollback");
+        })(),
+      ).toThrow("outer-rollback");
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeClosure);
+
+      const annotateItem = await pending();
+      seen.length = 0;
+      const beforeAnnotate = snapshot();
+      expect(() =>
+        db.transaction(() => {
+          const out = store.applyAnnotation(
+            { verb: "annotate", qitemId: annotateItem.qitemId, actorSession: "human@r", annotation: "rolled-back" },
+            evaluatedAt,
+          );
+          expect(out.ok).toBe(true);
+          throw new Error("outer-rollback");
+        })(),
+      ).toThrow("outer-rollback");
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeAnnotate);
+
+      const park = await parked();
+      seen.length = 0;
+      const beforeResolve = snapshot();
+      expect(() =>
+        db.transaction(() => {
+          const out = store.applyResolution(
+            { verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "rolled-back", notify: false },
+            evaluatedAt,
+          );
+          expect(out.ok).toBe(true);
+          throw new Error("outer-rollback");
+        })(),
+      ).toThrow("outer-rollback");
+      await Promise.resolve();
+      expect(seen).toEqual([]);
+      expect(snapshot()).toEqual(beforeResolve);
     });
   });
 });
