@@ -348,6 +348,38 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     expect(resolvedRow?.actorSession).toBe("peer-op@peer-rig@sparky");
     expect(resolvedRow?.identityProvenance).toBe("relay:v1");
 
+    // 3b. Local resolve on a parked item -> 'in-progress' unpark transition carries transport:v1, never relay:v1 (kills S5)
+    const localParkedItem = await queueRepo.create({
+      sourceSession: "src@rig-a",
+      destinationSession: "dst@rig-a",
+      body: "local parked work",
+      summary: "Local parked item",
+      evidenceRef: "proof/local-parked-evidence.md",
+      identityProvenance: "transport:v1",
+      nudge: false,
+    });
+    queueRepo.update({
+      qitemId: localParkedItem.qitemId,
+      actorSession: "dst@rig-a",
+      state: "blocked",
+      blockedOn: "human@kernel",
+      closureReason: "blocked_on",
+      closureTarget: "human@kernel",
+      transitionNote: "waiting on local human",
+      identityProvenance: "transport:v1",
+    });
+    await writeContract.act({
+      verb: "resolve",
+      qitemId: localParkedItem.qitemId,
+      actorSession: "local-op@rig-a",
+      identityProvenance: "transport:v1",
+      decision: "proceed locally",
+    });
+    const localResolvedRow = transitions.listForQitem(localParkedItem.qitemId).find((t) => t.state === "in-progress");
+    expect(localResolvedRow?.actorSession).toBe("local-op@rig-a");
+    expect(localResolvedRow?.identityProvenance).toBe("transport:v1");
+    expect(localResolvedRow?.identityProvenance).not.toBe("relay:v1");
+
     // 4. Local transport:v1 and null provenance stay exact (never fabricated or dropped)
     const localItem = await queueRepo.create({
       sourceSession: "src@rig-a",
