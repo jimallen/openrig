@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { createLaunchdStartRoute, launchdDaemonLabel, parseLaunchdDaemonJob } from "../src/launchd-daemon-route.js";
+import {
+  createLaunchdStartRoute,
+  LAUNCHD_STARTUP_CEILING_MS,
+  launchdDaemonLabel,
+  parseLaunchdDaemonJob,
+  waitForLaunchdDaemon,
+  type LaunchdDaemonJob,
+} from "../src/launchd-daemon-route.js";
 import type { DaemonState } from "../src/daemon-lifecycle.js";
 
 const home = "/private/openrig-a";
@@ -73,5 +80,104 @@ describe("launchd daemon start routing", () => {
     const f = fixture(); f.readJob.mockRejectedValue(new Error("job configuration unreadable"));
     await expect(createLaunchdStartRoute(f)(options)).rejects.toThrow("job configuration unreadable");
     expect(f.kickstart).not.toHaveBeenCalled();
+  });
+});
+
+describe("waitForLaunchdDaemon invariants (workspaces-3ctl)", () => {
+  const job: LaunchdDaemonJob = { schema: "openrig.launchd-supervisor/v1", home, options };
+
+  it("clamps probe timeout to remaining ceiling and rejects late health returned at or after deadline", async () => {
+    let now = 0;
+    let ready = false;
+    const seenTimeouts: number[] = [];
+    await expect(
+      waitForLaunchdDaemon(234, job, {
+        readState: () => (ready ? state : null),
+        isAlive: () => true,
+        descendsFrom: () => true,
+        probeHealth: (_candidate, timeoutMs) => {
+          seenTimeouts.push(timeoutMs);
+          now += 400;
+          return Promise.resolve(true);
+        },
+        now: () => now,
+        sleep: () => {
+          now = LAUNCHD_STARTUP_CEILING_MS - 400;
+          ready = true;
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow(/within 210s.*still alive/);
+    expect(seenTimeouts).toEqual([400]);
+  });
+
+  it("refuses to accept a daemon whose supervisor exits mid-probe", async () => {
+    let now = 0;
+    let supervisorAlive = true;
+    await expect(
+      waitForLaunchdDaemon(234, job, {
+        readState: () => state,
+        isAlive: (pid) => (pid === 234 ? supervisorAlive : true),
+        descendsFrom: () => true,
+        probeHealth: () => {
+          supervisorAlive = false;
+          return Promise.resolve(true);
+        },
+        now: () => now,
+        sleep: (ms) => {
+          now += ms;
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow(/supervisor pid 234 exited before publishing a healthy daemon/);
+  });
+
+  it("refuses to accept a daemon that dies mid-probe even while supervisor is still alive", async () => {
+    let now = 0;
+    let daemonAlive = true;
+    let supervisorAlive = true;
+    await expect(
+      waitForLaunchdDaemon(234, job, {
+        readState: () => state,
+        isAlive: (pid) => (pid === state.pid ? daemonAlive : supervisorAlive),
+        descendsFrom: () => true,
+        probeHealth: () => {
+          daemonAlive = false;
+          return Promise.resolve(true);
+        },
+        now: () => now,
+        sleep: (ms) => {
+          now += ms;
+          supervisorAlive = false;
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow(/supervisor pid 234 exited/);
+  });
+
+  const mismatches: ReadonlyArray<readonly [string, DaemonState]> = [
+    ["port", { ...state, port: 9999 }],
+    ["db", { ...state, db: "/private/other.sqlite" }],
+    ["host", { ...state, host: "127.0.0.2" }],
+  ];
+  it.each(mismatches)("never probes a state whose %s disagrees with the launchd job", async (_field, wrongState) => {
+    let now = 0;
+    let supervisorAlive = true;
+    const probeHealth = vi.fn(() => Promise.resolve(true));
+    await expect(
+      waitForLaunchdDaemon(234, job, {
+        readState: () => wrongState,
+        isAlive: (pid) => (pid === 234 ? supervisorAlive : true),
+        descendsFrom: () => true,
+        probeHealth,
+        now: () => now,
+        sleep: (ms) => {
+          now += ms;
+          supervisorAlive = false;
+          return Promise.resolve();
+        },
+      }),
+    ).rejects.toThrow(/supervisor pid 234 exited/);
+    expect(probeHealth).not.toHaveBeenCalled();
   });
 });

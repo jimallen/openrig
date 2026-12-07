@@ -329,7 +329,7 @@ const DEFAULT_DB = "openrig.sqlite";
 // Fresh Linux hosts can take longer than a warmed dev machine to load native
 // modules, run startup reconciliation, and bind healthz. Keep the retry loop
 // bounded, but do not kill a healthy daemon during first-boot slack.
-const STARTUP_CEILING_MS = 180_000;
+export const STARTUP_CEILING_MS = 180_000;
 const HEALTHZ_DELAY_MS = 250;
 // OPR.0.4.7 slice-05 item-4: the WHOLE status health probe stays within ONE normal
 // CLI request window (~5s, matching DaemonClient's timeoutMs) — immediate connection
@@ -337,6 +337,11 @@ const HEALTHZ_DELAY_MS = 250;
 // slow-but-answering /healthz (e.g. 400ms) is OBSERVED rather than falsely reported
 // stopped; a genuine connection refusal still fails within the window -> stopped.
 const STATUS_PROBE_DEADLINE_MS = 5000;
+// workspaces-3ctl: per-probe /healthz timeout during daemon startup (startOwnedDaemon
+// and launchd waitForDaemon). Matches STATUS_PROBE_DEADLINE_MS (5 s) so a newly bound
+// daemon whose event loop is transiently starved under host load (e.g. p99 ~2.8 s) is
+// observed rather than timed out at 250 ms; clamped to remaining STARTUP_CEILING_MS.
+export const STARTUP_HEALTHZ_PROBE_TIMEOUT_MS = 5_000;
 // OPR.0.4.2.1 — status-probe bounded settle: a single /healthz fetch loses to the post-restart
 // listener bind window (process up, not yet accepting). getDaemonStatus retries a HARD-BOUNDED
 // number of attempts with a short backoff so the status reflects the ACTUAL /healthz answer. This
@@ -345,10 +350,8 @@ const STATUS_PROBE_DEADLINE_MS = 5000;
 const STATUS_PROBE_MAX_ATTEMPTS = 5;
 const STATUS_PROBE_RETRY_DELAY_MS = 200;
 // Per-probe /healthz timeout for the SINGLE-SHOT callers that are NOT the status
-// settle path — checkPid classification and the start/stop recovery guards, plus
-// each iteration of startDaemon's own startup poll loop. These keep their
-// prior fixed-bound timing (the settle deadline above is status-probe-LOCAL); this
-// restores the timeout the removed HEALTHZ_PROBE_TIMEOUT_MS supplied to them.
+// settle path or post-spawn startup readiness probes — checkPid classification,
+// pre-spawn no-state check, stopDaemon, and fetchSelfHostId.
 const HEALTHZ_PROBE_TIMEOUT_MS = 250;
 
 export type WorkspaceScaffoldResult = InitWorkspaceResult;
@@ -897,7 +900,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       return await Promise.race([
         failed,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), Math.max(0, Math.min(HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
+          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), Math.max(0, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
         }),
         (async () => {
           const res = await (deps.fetchOwnedStartup ?? deps.fetch)(url);
@@ -944,7 +947,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
               if (hasLoopback && !isLoopbackAddress(new URL(url).hostname)) {
                 // The loopback probe proves the child; the other listener only needs to answer without a credential.
                 assertChild();
-                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth }, url, Math.min(HEALTHZ_PROBE_TIMEOUT_MS, Math.max(0, deadline - now())))]);
+                const response = await Promise.race([failed, fetchDaemonProbe({ ...deps, fetch: deps.fetchListenerHealth }, url, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, Math.max(0, deadline - now())))]);
                 assertChild();
                 return response.ok ? "healthy" : "unhealthy";
               }

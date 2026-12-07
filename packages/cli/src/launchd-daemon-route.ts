@@ -1,8 +1,18 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { DaemonState, StartOptions } from "./daemon-lifecycle.js";
+import {
+  STARTUP_CEILING_MS,
+  STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
+  type DaemonState,
+  type StartOptions,
+} from "./daemon-lifecycle.js";
 
 export const LAUNCHD_THROTTLE_SECONDS = 30;
+/** Headroom on top of startOwnedDaemon's STARTUP_CEILING_MS for launchd spawn, CLI boot, and SystemPreflight under load. */
+export const LAUNCHD_SUPERVISOR_OVERHEAD_MS = 30_000;
+/** Total monotonic wait ceiling while the launchd supervisor stays alive (workspaces-3ctl). */
+export const LAUNCHD_STARTUP_CEILING_MS = STARTUP_CEILING_MS + LAUNCHD_SUPERVISOR_OVERHEAD_MS;
+export const LAUNCHD_POLL_DELAY_MS = 250;
 
 /** One service per OpenRig home, including isolated homes used for private tests. */
 export function launchdDaemonLabel(home: string): string {
@@ -34,6 +44,69 @@ export function parseLaunchdDaemonJob(text: string, home: string): LaunchdDaemon
   }
   return { schema: "openrig.launchd-supervisor/v1", home: value.home,
     options: { port: o.port, db: o.db, skipKernelBoot: o.skipKernelBoot, ...("host" in o && typeof o.host === "string" ? { host: o.host } : {}) } };
+}
+
+export interface LaunchdWaitPorts {
+  readState(): DaemonState | null;
+  isAlive(pid: number): boolean;
+  descendsFrom(pid: number, ancestor: number): boolean;
+  probeHealth(state: DaemonState, timeoutMs: number): Promise<boolean>;
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  ceilingMs?: number;
+  probeTimeoutMs?: number;
+  pollDelayMs?: number;
+}
+
+/**
+ * Wait for a kickstarted launchd supervisor to publish a healthy descendant daemon.
+ * Bounded by monotonic elapsed time aligned above startOwnedDaemon's STARTUP_CEILING_MS,
+ * failing fast as soon as the supervisor exits without publishing a healthy descendant.
+ */
+export async function waitForLaunchdDaemon(
+  supervisorPid: number,
+  job: LaunchdDaemonJob,
+  ports: LaunchdWaitPorts,
+): Promise<DaemonState> {
+  const ceilingMs = ports.ceilingMs ?? LAUNCHD_STARTUP_CEILING_MS;
+  const probeTimeoutMs = ports.probeTimeoutMs ?? STARTUP_HEALTHZ_PROBE_TIMEOUT_MS;
+  const pollDelayMs = ports.pollDelayMs ?? LAUNCHD_POLL_DELAY_MS;
+  const deadline = ports.now() + ceilingMs;
+
+  while (ports.now() < deadline) {
+    const state = ports.readState();
+    if (
+      state &&
+      state.port === job.options.port &&
+      path.resolve(state.db) === path.resolve(job.options.db) &&
+      (!job.options.host || state.host === job.options.host) &&
+      ports.isAlive(state.pid) &&
+      ports.descendsFrom(state.pid, supervisorPid)
+    ) {
+      const remainingForProbe = deadline - ports.now();
+      if (remainingForProbe <= 0) break;
+      try {
+        const healthy = await ports.probeHealth(state, Math.min(probeTimeoutMs, remainingForProbe));
+        if (healthy && ports.now() < deadline && ports.isAlive(state.pid) && ports.isAlive(supervisorPid)) {
+          return state;
+        }
+      } catch {
+        /* startup is still in progress; do not accept an unverified daemon */
+      }
+    }
+    if (!ports.isAlive(supervisorPid)) {
+      throw new Error(
+        `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${supervisorPid} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
+      );
+    }
+    const remaining = deadline - ports.now();
+    if (remaining <= 0) break;
+    await ports.sleep(Math.min(pollDelayMs, remaining));
+  }
+
+  throw new Error(
+    `The launchd job did not publish a healthy daemon descended from its supervisor within ${Math.round(ceilingMs / 1000)}s (supervisor pid ${supervisorPid} still alive); inspect launchd and daemon logs.`,
+  );
 }
 
 export interface LaunchdStartPorts {

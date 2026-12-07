@@ -5,7 +5,7 @@ import { acquireDaemonStartLock } from "./daemon-start-lock.js";
 import { DaemonClient, formatDaemonHostForUrl } from "./client.js";
 import { fetchWithTimeout } from "./fetch-with-timeout.js";
 import { DEFAULT_HOST, type DaemonState, type StartOptions } from "./daemon-lifecycle.js";
-import { createLaunchdStartRoute, LAUNCHD_THROTTLE_SECONDS, launchdDaemonLabel, parseLaunchdDaemonJob, type LaunchdDaemonJob } from "./launchd-daemon-route.js";
+import { createLaunchdStartRoute, LAUNCHD_THROTTLE_SECONDS, launchdDaemonLabel, parseLaunchdDaemonJob, waitForLaunchdDaemon, type LaunchdDaemonJob } from "./launchd-daemon-route.js";
 
 export const LAUNCHD_JOB_FILE = "launchd-supervisor.json";
 
@@ -101,23 +101,20 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
       if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) throw new Error("launchctl did not return a valid supervisor PID.");
       return Promise.resolve(Number(raw));
     },
-    waitForDaemon: async (supervisorPid, job) => {
-      for (let i = 0; i < 120; i++) {
-        const state = readState(home);
-        if (state && state.port === job.options.port && path.resolve(state.db) === path.resolve(job.options.db)
-          && (!job.options.host || state.host === job.options.host) && alive(state.pid) && descendsFrom(state.pid, supervisorPid)) {
-          try {
-            let body: unknown;
-            const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
-            const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin, { redirectPolicy: null }).homeFetch(), url, {}, { // workspaces-8m9u: the one chokepoint; health probe keeps no redirect policy (workspaces-g2ss)
-              timeoutMs: 1500, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
-            if (res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid && alive(state.pid)) return state;
-          } catch { /* startup is still in progress; do not accept an unverified daemon */ }
-        }
-        await new Promise((resolve) => setTimeout(resolve, 250));
-      }
-      throw new Error("The launchd job did not publish a healthy daemon descended from its supervisor; inspect launchd and daemon logs.");
-    },
+    waitForDaemon: (supervisorPid, job) => waitForLaunchdDaemon(supervisorPid, job, {
+      readState: () => readState(home),
+      isAlive: alive,
+      descendsFrom,
+      probeHealth: async (state, timeoutMs) => {
+        let body: unknown;
+        const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
+        const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin, { redirectPolicy: null }).homeFetch(), url, {}, { // workspaces-8m9u: the one chokepoint; health probe keeps no redirect policy (workspaces-g2ss)
+          timeoutMs, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
+        return res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid;
+      },
+      now: () => performance.now(),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    }),
     announce: announceDaemonStartPath,
   });
 }

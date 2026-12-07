@@ -18,6 +18,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import {
   DEFAULT_HOST,
+  STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
   startDaemon,
   stopDaemon,
   getDaemonStatus,
@@ -132,7 +133,7 @@ export function realDeps(): LifecycleDeps {
       // Since workspaces-06u5 it carries no token; a seat credential, when one is set, is stripped unless the accepting socket belongs to this user.
       const addresses = { ...homeDaemonAddresses(), recordedHost: target.hostname, port: Number(target.port) || 80 };
       const res = await fetchWithTimeout(new DaemonClient(target.origin, { homeAddresses: addresses, redirectPolicy: null }).homeFetch(), url, {}, {
-        timeoutMs: 1_500,
+        timeoutMs: STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
         timeoutMessage: `Daemon startup health probe timed out for ${url}`,
       });
       return { ok: res.ok, json: () => res.json() };
@@ -140,7 +141,7 @@ export function realDeps(): LifecycleDeps {
     fetchListenerHealth: async (url) => {
       // This carries no bearer and follows no redirect: it only checks this reported listener is answering.
       const res = await fetchWithTimeout(fetch, url, { redirect: "manual" }, {
-        timeoutMs: 1_500,
+        timeoutMs: STARTUP_HEALTHZ_PROBE_TIMEOUT_MS,
         timeoutMessage: `Daemon listener health probe timed out for ${url}`,
       });
       return { ok: res.ok };
