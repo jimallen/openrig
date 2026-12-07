@@ -13,8 +13,9 @@ import {
   paneObservationVerdict,
   type PaneBindingObservation,
 } from "./pane-binding-observation.js";
-import { identityOfVerdict, seatId, type SeatBindingUpdate } from "./seat/seat.js";
+import { identityOfVerdict, seatId, type SeatBindingUpdate, type SeatId, type SeatIdentity } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
+import type { PersistedEvent } from "./types.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
@@ -71,11 +72,34 @@ export interface SessionReconcilerNodeRow {
   cwd: string | null;
 }
 
+export interface ReconcileSeatCommitInput {
+  readonly rigId: RigId;
+  readonly nodeId: NodeId;
+  readonly logicalId: LogicalId;
+  readonly seatKey: SeatId;
+  readonly sessionName: SessionName;
+  readonly binding: SeatBindingUpdate;
+  /** Pure domain builder for the unresolved-pane identity verdict, invoked inside the commit once sessionId is assigned. */
+  readonly buildIdentityVerdict?: (sessionId: string) => SeatIdentity;
+}
+
+export interface ReconcileSeatCommitCollaborators {
+  readonly sessionRecords: Pick<SessionRecords, "launchedClaudeHomeOf" | "launchedCodeModeOf">;
+  readonly seatWriter: Pick<SeatWriter, "reconcileClaimedSeat" | "recordIdentityVerdict">;
+}
+
+export interface ReconcileSeatCommitResult {
+  readonly sessionId: string;
+  readonly persistedEvent: PersistedEvent;
+}
+
 export interface SessionReconcilerStorage {
   getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined;
-  runInTransaction<T>(fn: () => T): T;
+  commitReconciledSeat(
+    commit: ReconcileSeatCommitInput,
+    collaborators: ReconcileSeatCommitCollaborators,
+  ): ReconcileSeatCommitResult;
   sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 interface SessionReconcilerDeps {
@@ -421,43 +445,31 @@ export class SessionReconciler {
             tmuxPane: paneFields.tmuxPane ?? null,
             terminalAddress: null,
           };
-      let sessionId = "";
-      let persistedEvent: ReturnType<EventBus["persistWithinTransaction"]> | undefined;
-      const tx = () => this.storage.runInTransaction(() => {
-        // The live process being re-adopted is the one the seat's newest row of this name launched: it is still on that row's
-        // Claude home, so the new row carries it (readers of its files key on the launched home).
-        const launchedHome = this.sessionRecords.launchedClaudeHomeOf(resolvedNode.id, sessionName);
-        // ...and in that row's Code Mode (workspaces-o9o.123: the conversation's mode, not the seat's current declaration).
-        const launchedCodeMode = this.sessionRecords.launchedCodeModeOf(resolvedNode.id, sessionName);
-        const reconciled = this.seatWriter.reconcileClaimedSeat(seatKey, {
-          sessionName: mintSessionName(sessionName),
-          binding,
-          launchedClaudeHome: launchedHome,
-          launchedCodeMode,
-        });
-        if (reconciled.kind !== "reconciled") {
-          throw new Error(reconciled.kind === "refused" ? reconciled.reason : `Seat ${resolvedNode.logical_id} no longer exists`);
-        }
-        sessionId = reconciled.sessionId;
-        if (!paneObservation.ok) {
-          this.seatWriter.recordIdentityVerdict(seatKey, identityOfVerdict(paneObservationVerdict({
-            nodeId: resolvedNode.id,
-            sessionId,
-            sessionName,
-            observation: paneObservation,
-          })));
-        }
-        persistedEvent = this.eventBus.persistWithinTransaction({
-          type: "node.reconciled",
-          rigId: resolvedNode.rig_id,
-          nodeId: resolvedNode.id,
-          logicalId: resolvedNode.logical_id,
-          sessionName,
-        });
+      const commitInput: ReconcileSeatCommitInput = {
+        rigId: resolvedNode.rig_id,
+        nodeId: resolvedNode.id,
+        logicalId: resolvedNode.logical_id,
+        seatKey,
+        sessionName: mintSessionName(sessionName),
+        binding,
+        ...(paneObservation.ok
+          ? {}
+          : {
+              buildIdentityVerdict: (assignedSessionId: string) => identityOfVerdict(paneObservationVerdict({
+                nodeId: resolvedNode.id,
+                sessionId: assignedSessionId,
+                sessionName,
+                observation: paneObservation,
+              })),
+            }),
+      };
+      const runCommit = (): ReconcileSeatCommitResult => this.storage.commitReconciledSeat(commitInput, {
+        sessionRecords: this.sessionRecords,
+        seatWriter: this.seatWriter,
       });
-      if (guard && observedTarget) guard.reconcileBinding(observedTarget, tx);
-      else tx();
-      if (persistedEvent) this.eventBus.notifySubscribers(persistedEvent);
+      const committed = guard && observedTarget ? guard.reconcileBinding(observedTarget, runCommit) : runCommit();
+      const sessionId = committed.sessionId;
+      this.eventBus.notifySubscribers(committed.persistedEvent);
 
       // 5. Best-effort NON-INPUT housekeeping: OpenRig-owned tmux metadata
       // (setSessionOption only) + transcript capture (pipe-pane bookkeeping).

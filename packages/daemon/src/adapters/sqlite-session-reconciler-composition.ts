@@ -1,7 +1,10 @@
 import { SessionReconciler } from "../domain/session-reconciler.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import type { SqliteSessionReconcilerStorage } from "./sqlite-session-reconciler-storage.js";
 
-type SessionReconcilerEdgeDeps = Omit<ConstructorParameters<typeof SessionReconciler>[0], "rigRepo">;
+type SessionReconcilerEdgeDeps = Omit<ConstructorParameters<typeof SessionReconciler>[0], "rigRepo" | "storage"> & {
+  storage: SqliteSessionReconcilerStorage;
+};
 
 /** Guard each reconciler collaborator in its original refusal order at the SQLite composition edge. */
 export function composeSessionReconciler(rig: ComposedRigRepository, deps: SessionReconcilerEdgeDeps): SessionReconciler {

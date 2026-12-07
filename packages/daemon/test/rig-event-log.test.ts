@@ -517,11 +517,12 @@ describe("placement and the transitional seam", () => {
   // workspaces-pocg.9.57 (S14, U12d Slice 3): NodeLauncher moved its atomic launch transaction into SqliteNodeLauncherStorage (appendEventInTransaction).
   // workspaces-pocg.9.63 (S18, U9 Slice 1): workflow-reconciliation reviseGraph moved its atomic revision + event persistence into SqliteWorkflowInstances.commitLifecycleRevision.
   // workspaces-pocg.9.65 (S19, U9 Slice 2): WorkflowProjector moved its atomic projection transactions and event persistence into SqliteWorkflowProjectionCommitter.
+  // workspaces-pocg.9 (U12b): SessionReconciler moved its atomic reconcile transaction + event persistence into SqliteSessionReconcilerStorage.commitReconciledSeat.
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5", "adapters/sqlite-snapshot-capture-store.ts": "U4",
     "adapters/sqlite-stream-items.ts": "U7", "domain/queue-repository.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13",
-    "domain/workflow-runtime.ts": "U9", "adapters/sqlite-rig-materialization-store.ts": "U10", "domain/session-reconciler.ts": "U12b",
+    "domain/workflow-runtime.ts": "U9", "adapters/sqlite-rig-materialization-store.ts": "U10",
     "adapters/node-in-place-restart-io.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
@@ -543,5 +544,6 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U12d Slice 3 (pocg.9.57): NodeLauncher commits through NodeLauncherStorage").not.toHaveProperty("domain/node-launcher.ts");
     expect(SEAM_CALLERS, "U9 Slice 1 (pocg.9.63): reviseGraph commits through WorkflowInstances").not.toHaveProperty("domain/workflow-reconciliation.ts");
     expect(SEAM_CALLERS, "U9 Slice 2 (pocg.9.65): WorkflowProjector commits through WorkflowProjectionCommitter").not.toHaveProperty("domain/workflow-projector.ts");
+    expect(SEAM_CALLERS, "U12b (workspaces-pocg.9): SessionReconciler commits through SessionReconcilerStorage").not.toHaveProperty("domain/session-reconciler.ts");
   });
 });

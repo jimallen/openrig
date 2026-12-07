@@ -343,7 +343,8 @@ describe("workspaces-pocg.10.8 (F019-C1): structural census across variants 1-3"
     expect(rec.identifiers.has("listRunningSessionIds")).toBe(false);
     expect(store.identifiers.has("listRunningSessionIds")).toBe(false);
     expect(rec.calls.filter((c) => /sessionRecords\.(markSuperseded|bind|registerClaimedSession)$/.test(c))).toEqual([]);
-    expect(rec.calls.some((c) => c.endsWith("seatWriter.reconcileClaimedSeat"))).toBe(true);
+    expect(store.calls.filter((c) => /sessionRecords\.(markSuperseded|bind|registerClaimedSession)$/.test(c))).toEqual([]);
+    expect(store.calls.some((c) => c.endsWith("seatWriter.reconcileClaimedSeat"))).toBe(true);
   });
 
   it("SeatLifecycleService uses planFreshLaunch + seatWriter.supersedeForFreshLaunch + seatWriter.markStartup (zero unretiredSessionIdsOf, markSuperseded, or transitionStartup bypasses)", () => {
