@@ -145,6 +145,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
     expect(caught.message).toMatch(/Daemon is still starting/i);
     expect(caught.message).toContain("supervisor pid 52292 still alive");
     expect(caught.message).toContain("within 210s");
+    expect(caught.message).toContain("Do not start a second daemon");
     expect(caught.message).toContain("rig daemon status");
     expect(caught.message).not.toMatch(/failed/i);
   });
@@ -190,6 +191,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
     const output = errors.join("\n");
     expect(output).toMatch(/Daemon is still starting/i);
     expect(output).toContain("52292");
+    expect(output).toContain("Do not start a second daemon");
     expect(output).toContain("rig daemon status");
     expect(output).not.toMatch(/failed/i);
   });
