@@ -2088,7 +2088,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         return { seats, worktrees, repoRoots };
       },
       chiefOfStaff: (rigId) => {
-        const cos = rigChiefOfStaff(db, rigId);
+        const cos = rigChiefOfStaff(rigTopologyFacts, rigId);
         return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
       },
     },
