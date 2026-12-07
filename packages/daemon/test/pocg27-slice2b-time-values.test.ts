@@ -7,7 +7,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { SqliteCustomViews, SqliteViewChangeEventSink } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -223,7 +223,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
     db.prepare("INSERT INTO queue_transitions (qitem_id, ts, state, transition_note, actor_session) VALUES ('qitem-vp-bad', '2026-05-04T10:00:00.000Z', 'in-progress', 'progress', 'impl@r')").run();
 
     const motionSpy = vi.spyOn(ports.transitions, "motionAfterClaim");
-    const projector = new ViewProjector(new SqliteCustomViews(db), ports.transitions, ports.items, new EventBus(new SqliteRigEventLog(db)), {
+    const projector = new ViewProjector(new SqliteCustomViews(db), ports.transitions, ports.items, new SqliteViewChangeEventSink(db), {
       now: () => new Date("2026-05-04T10:30:00.000Z"),
     });
     const res = projector.show("pickup");
