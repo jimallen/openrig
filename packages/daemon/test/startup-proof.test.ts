@@ -15,6 +15,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
 import {
   issueStartupChallenge,
@@ -227,14 +228,14 @@ describe("startup-proof — non-proof signals never satisfy proof", () => {
     issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
     ctx.eventBus.emit({ type: "agent.session_identity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", sessionId: "thread-1", provenance: "hook" });
-    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: null, fallback: false, stale: false } });
+    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date()), eventAt: instantOf(new Date()), evidence: null, fallback: false, stale: false } });
     // None of these are startup proof → still missing (not verified).
     expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
   });
 
   it("a resumed restore (never challenged) projects oriented=n-a even with runtime activity", () => {
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
-    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: null, fallback: false, stale: false } });
+    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date()), eventAt: instantOf(new Date()), evidence: null, fallback: false, stale: false } });
     expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("n-a");
   });
 });

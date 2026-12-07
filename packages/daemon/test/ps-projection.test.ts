@@ -20,7 +20,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 type PsSeatActivity = NonNullable<ConstructorParameters<typeof PsProjectionService>[0]["seatActivity"]>;
@@ -609,7 +609,7 @@ describe("PsProjectionService", () => {
       const emit = (eventAt: string) => eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
-          sampledAt: eventAt, eventAt, evidence: "permission_prompt", fallback: false, stale: false },
+          sampledAt: parseInstant(eventAt), eventAt: parseInstant(eventAt), evidence: "permission_prompt", fallback: false, stale: false },
       }));
 
       emit(new Date().toISOString()); // fresh
@@ -653,7 +653,7 @@ describe("PsProjectionService", () => {
       eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-stale-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
-          sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: "permission_prompt", fallback: false, stale: false },
+          sampledAt: instantOf(new Date()), eventAt: instantOf(new Date()), evidence: "permission_prompt", fallback: false, stale: false },
       }));
       // The hook store still carries needs_input, but the seat's arbitrated state
       // (what its row renders) is already clear from AUTHORITATIVE needs-input
@@ -684,7 +684,7 @@ describe("PsProjectionService", () => {
       eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
         type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-codex-trial", runtime: "codex",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
-          sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: "permission_prompt", fallback: false, stale: false },
+          sampledAt: instantOf(new Date()), eventAt: instantOf(new Date()), evidence: "permission_prompt", fallback: false, stale: false },
       }));
       // Codex lifecycle hooks enter at `trial` (AM-2), so the oracle's count: 0 is
       // "no trusted evidence", not a real "no" — the live PermissionRequest must

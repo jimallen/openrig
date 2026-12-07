@@ -1,3 +1,4 @@
+import { parseInstant } from "../src/domain/time-values.js";
 // ACTIVITY D1+D2 — fold the window_activity MOTION signal into the ACTIVITY ladder. RED-first.
 //
 // TWO CAUSES, ONE CODE PATH (attachAgentActivity, node-inventory.ts):
@@ -97,7 +98,7 @@ function hook(state: AgentActivity["state"], reason: string, extra: Partial<Agen
     state,
     reason,
     evidenceSource: "runtime_hook",
-    sampledAt: "2026-08-11T04:30:00.000Z",
+    sampledAt: parseInstant("2026-08-11T04:30:00.000Z"),
     evidence: null,
     ...extra,
   };

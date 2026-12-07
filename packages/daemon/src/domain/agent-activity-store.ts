@@ -2,13 +2,13 @@ import { isCodeOutputPrompt } from "./code-mode-output.js";
 import type { AgentActivitySessions } from "./agent-activity-sessions.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
-import type { AgentActivity } from "./agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "./agent-activity.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
 import { isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
+import { instantOf, storedInstantMs, timeTextOf, type Instant } from "./time-values.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
@@ -113,7 +113,7 @@ export class AgentActivityStore {
       };
     }
 
-    const sampledAt = this.now().toISOString();
+    const sampledAt = instantOf(this.now());
     const eventAt = parseTimestamp(input.occurredAt) ?? sampledAt;
     // W2a-1 — SOURCE-BOUND stamp: the emitting occupant's generation is CARRIED on the hook (supplied
     // by the producer/relay at fire time, ingested by the route), NEVER inferred from record-time
@@ -346,7 +346,7 @@ export class AgentActivityStore {
         state: "unknown",
         reason: "stale_runtime_hook",
         evidenceSource: "runtime_hook",
-        sampledAt: referenceTime.toISOString(),
+        sampledAt: instantOf(referenceTime),
         fallback: false,
         stale: true,
         generationProvenance,
@@ -355,7 +355,7 @@ export class AgentActivityStore {
 
     return {
       ...activity,
-      sampledAt: referenceTime.toISOString(),
+      sampledAt: instantOf(referenceTime),
       fallback: false,
       stale: false,
       generationProvenance,
@@ -376,7 +376,7 @@ export class AgentActivityStore {
       reason: "generation_mismatch",
       generationProvenance: "resolved",
       evidenceSource: "runtime_hook",
-      sampledAt: referenceTime.toISOString(),
+      sampledAt: instantOf(referenceTime),
       fallback: false,
       stale: true,
     };
@@ -401,7 +401,7 @@ export class AgentActivityStore {
       reason,
       generationProvenance: "unresolved",
       evidenceSource: "runtime_hook",
-      sampledAt: referenceTime.toISOString(),
+      sampledAt: instantOf(referenceTime),
       fallback: false,
       stale: true,
     };
@@ -418,7 +418,7 @@ export class AgentActivityStore {
       reason: "generation_resolver_error",
       generationProvenance: "unresolved",
       evidenceSource: "runtime_hook",
-      sampledAt: referenceTime.toISOString(),
+      sampledAt: instantOf(referenceTime),
       fallback: false,
       stale: true,
     };
@@ -690,8 +690,8 @@ function normalizeHookActivity(input: {
   seatRuntime: string | null;
   hookEvent: string;
   subtype: string | null;
-  sampledAt: string;
-  eventAt: string;
+  sampledAt: Instant;
+  eventAt: Instant;
   generation?: string | null;
   toolCallId?: string | null;
   questionKey?: string | null;
@@ -749,16 +749,39 @@ function normalizeReason(value: string): string {
     .toLowerCase();
 }
 
-function parseTimestamp(value: string | null | undefined): string | null {
+function parseTimestamp(value: string | null | undefined): Instant | null {
   if (!value) return null;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return null;
-  return new Date(ms).toISOString();
+  return instantOf(new Date(ms));
 }
 
 function parseActivityPayload(payload: string): { sessionName?: SessionName; activity?: AgentActivity } | null {
   try {
-    return JSON.parse(payload) as { sessionName?: SessionName; activity?: AgentActivity };
+    const raw = JSON.parse(payload) as {
+      sessionName?: SessionName;
+      activity?: Omit<AgentActivity, "sampledAt" | "eventAt"> & { sampledAt?: unknown; eventAt?: unknown };
+    } | null;
+    if (!raw || typeof raw !== "object") return null;
+    const rawActivity = raw.activity;
+    if (!rawActivity || typeof rawActivity !== "object") {
+      return { ...(raw.sessionName !== undefined ? { sessionName: raw.sessionName } : {}) };
+    }
+    const { sampledAt: rawSampledAt, eventAt: rawEventAt, ...rest } = rawActivity;
+    const sampledAt = typeof rawSampledAt === "string" ? activityTimeOf(rawSampledAt) : timeTextOf("");
+    const activity: AgentActivity = {
+      ...rest,
+      sampledAt,
+      ...(typeof rawEventAt === "string"
+        ? { eventAt: activityTimeOf(rawEventAt) }
+        : rawEventAt === null
+          ? { eventAt: null }
+          : {}),
+    };
+    return {
+      ...(raw.sessionName !== undefined ? { sessionName: raw.sessionName } : {}),
+      activity,
+    };
   } catch {
     return null;
   }

@@ -15,6 +15,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
@@ -202,6 +203,6 @@ it("the reader keeps the oracle's verdicts; only a newer, generation-valid moved
   const clearReader = makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(g.db), db: g.db,
     getSeatState: () => stubOf<ArbitratedSeatState>({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
       needsInputEvidence: { rung: "lifecycle-hooks", observedAt: g.clock.value.toISOString() } }),
-    getLatestHook: () => stubOf<AgentActivity>({ state: "needs_input", evidenceSource: "runtime_hook", reason: "permission_prompt", sampledAt: g.clock.value.toISOString(), evidence: null }) });
+    getLatestHook: () => stubOf<AgentActivity>({ state: "needs_input", evidenceSource: "runtime_hook", reason: "permission_prompt", sampledAt: instantOf(g.clock.value), evidence: null }) });
   expect(clearReader(g.name, refusedAt)).toBe("clear");
 });

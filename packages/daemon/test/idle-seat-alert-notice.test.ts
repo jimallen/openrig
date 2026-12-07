@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -412,7 +413,7 @@ describe("the idle-seat alert, end to end", () => {
 });
 
 describe("liveStateOf: what rig ps shows a seat doing, as the idle logic reads it", () => {
-  const activity = (state: AgentActivity["state"]): AgentActivity => ({ state, reason: "x", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null });
+  const activity = (state: AgentActivity["state"]): AgentActivity => ({ state, reason: "x", evidenceSource: "runtime_hook", sampledAt: parseInstant(iso(0)), evidence: null });
   it.each([["running", "working"], ["needs_input", "needs_input"], ["idle", "idle"], ["unknown", "unknown"]] as const)("%s reads %s", (state, expected) => {
     expect(liveStateOf(activity(state))).toBe(expected);
   });

@@ -6,6 +6,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { activityRoutes, evidenceFromHookActivity } from "../src/routes/activity.js";
 import { SeatActivityService, HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -38,7 +39,7 @@ function activity(state: AgentActivity["state"], atMs: number, reason = "turn bo
     state,
     reason,
     evidenceSource: "hook" as AgentActivity["evidenceSource"],
-    sampledAt: new Date(atMs).toISOString(),
+    sampledAt: instantOf(new Date(atMs)),
     evidence: null,
     runtime: "claude-code",
   };

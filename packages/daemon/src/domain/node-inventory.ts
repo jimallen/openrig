@@ -4,7 +4,8 @@ import { decodeTime } from "ulid";
 import { resolveActiveOccupantRow } from "./active-occupant.js";
 import { lastRestartBySeat, type SeatLastRestart } from "./seat/seat-restart-result.js";
 import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, NodeRecoveryGuidance, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, SeatActivity } from "./types.js";
-import type { AgentActivity } from "./agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "./agent-activity.js";
+import { instantOf } from "./time-values.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { SeatIdentity } from "./seat/seat.js";
 import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext, GenerationIdentity } from "./seat/seat-inventory-facts.js";
@@ -1077,7 +1078,7 @@ function piSelfReportActivity(
   if (!arb || arb.decidedBy !== "self-report" || arb.needsInput.count > 0) return null;
   if (arb.activity !== "idle-at-prompt" && arb.activity !== "working") return null;
   const selfRung = arb.rungs.find((r) => r.rung === "self-report");
-  const sampledAt = selfRung?.lastEvidenceAt ?? arb.changedAt;
+  const sampledAt = activityTimeOf(selfRung?.lastEvidenceAt ?? arb.changedAt);
   return {
     state: arb.activity === "working" ? "running" : "idle",
     reason: arb.activity === "working" ? "runner_sidecar_active" : "runner_sidecar_idle",
@@ -1228,7 +1229,7 @@ export async function attachAgentActivity(
         state: "running",
         reason: "window_activity_motion",
         evidenceSource: "terminal_activity",
-        sampledAt: motion!.lastObservedAt,
+        sampledAt: activityTimeOf(motion!.lastObservedAt),
         // The RAW `#{window_activity}` timestamp that earned the verdict — a reader can age it
         // against their own clock and see for themselves why this seat reads running.
         evidence: motion!.lastActivityAt ?? null,
@@ -1258,7 +1259,7 @@ export async function attachAgentActivity(
         state: "running",
         reason: "background_job",
         evidenceSource: "pane_heuristic",
-        sampledAt: jobObservation!.observedAt,
+        sampledAt: activityTimeOf(jobObservation!.observedAt),
         evidence: jobs.evidence,
         runtime: entry.runtime ?? null,
       };
@@ -1309,7 +1310,7 @@ export async function attachAgentActivity(
           state: mapPaneState(structural.state),
           reason: structural.reason,
           evidenceSource: "pane_heuristic",
-          sampledAt: structural.observedAt,
+          sampledAt: activityTimeOf(structural.observedAt),
           evidence: structural.evidence,
         })),
       };
@@ -1348,7 +1349,7 @@ export async function attachAgentActivity(
           state: "unknown",
           reason: "no_runtime_hook",
           evidenceSource: "session_registry",
-          sampledAt: sampledAt.toISOString(),
+          sampledAt: instantOf(sampledAt),
           evidence: null,
           fallback: true,
         }),

@@ -17,6 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import * as runtimeAdapter from "../src/domain/runtime-adapter.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -42,7 +43,7 @@ const F1_FRAME = [
 ].join("\n");
 
 function runnerAnswer(state: AgentActivity["state"], reason: string): AgentActivity {
-  return { state, reason, evidenceSource: "runtime_hook", sampledAt: "2026-10-23T12:00:00.000Z", evidence: null };
+  return { state, reason, evidenceSource: "runtime_hook", sampledAt: parseInstant("2026-10-23T12:00:00.000Z"), evidence: null };
 }
 
 describe("fixture L0: runner send readiness at the SessionTransport seam", () => {

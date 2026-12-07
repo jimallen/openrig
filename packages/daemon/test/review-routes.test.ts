@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
@@ -589,9 +590,9 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
         state: "idle",
         reason: "idle_prompt",
         evidenceSource: "runtime_hook",
-        sampledAt: "2026-07-04T11:13:00.000Z",
+        sampledAt: parseInstant("2026-07-04T11:13:00.000Z"),
         evidence: "idle_prompt",
-        eventAt: "2026-07-04T11:13:00.000Z",
+        eventAt: parseInstant("2026-07-04T11:13:00.000Z"),
         fallback: false,
         stale: false,
       },

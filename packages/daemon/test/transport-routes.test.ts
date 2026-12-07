@@ -14,6 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { transportRoutes } from "../src/routes/transport.js";
@@ -748,7 +749,7 @@ describe("transport routes", () => {
   }
 
   const runnerAnswer = (state: AgentActivity["state"], reason: string): AgentActivity =>
-    ({ state, reason, evidenceSource: "runtime_hook", sampledAt: "2026-10-28T00:00:00.000Z", evidence: null });
+    ({ state, reason, evidenceSource: "runtime_hook", sampledAt: parseInstant("2026-10-28T00:00:00.000Z"), evidence: null });
 
   function runnerSource(answer: AgentActivity): RunnerSendReadinessSource {
     return { runtimes: new Set(["fixture"]), ask: () => Promise.resolve(answer) };

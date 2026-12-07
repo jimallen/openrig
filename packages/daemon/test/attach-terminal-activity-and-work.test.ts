@@ -1,3 +1,4 @@
+import { parseInstant } from "../src/domain/time-values.js";
 // Slice 15 — `attachTerminalActivityAndWork` non-inference test pack.
 //
 // HG-3 (both directions) + HG-4 (non-inference contract) at the
@@ -147,7 +148,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
       }
     })({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date("2026-05-16T00:00:00Z") });
     const hookWaits = inventoryOver(db).ofRig(mintRigId(rig)).map((e) => ({ ...e,
-      agentActivity: { state: "needs_input" as const, reason: "permission prompt", evidenceSource: "runtime_hook" as const, sampledAt: "2026-05-16T00:00:00.000Z", evidence: null } }));
+      agentActivity: { state: "needs_input" as const, reason: "permission prompt", evidenceSource: "runtime_hook" as const, sampledAt: parseInstant("2026-05-16T00:00:00.000Z"), evidence: null } }));
     const served = (needsInputEvidence: ArbitratedSeatState["needsInputEvidence"]) =>
       attachTerminalActivityAndWork(hookWaits, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: stateWith(needsInputEvidence) })[0]!;
     const clear = served({ rung: "lifecycle-hooks", observedAt: "2026-05-16T00:00:00.000Z" });

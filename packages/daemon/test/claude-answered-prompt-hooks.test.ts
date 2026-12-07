@@ -10,7 +10,8 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveRelayEvents } from "../src/domain/provider/claude/claude-activity-hooks.js";
 import { ASYNC_PROMPT_CLEAR_SLACK_MS, hookEventState, latestHookMovedOn, pickLatestByOrdering } from "../src/domain/agent-activity-store.js";
-import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 
 const MANIFEST = resolve(fileURLToPath(new URL(".", import.meta.url)), "../assets/plugins/openrig-core/hooks/claude.json");
 const realFs = { exists: (p: string) => existsSync(p), readFile: (p: string) => readFileSync(p, "utf-8") };
@@ -59,18 +60,18 @@ describe("PostToolUse and PostToolUseFailure mean the agent is running", () => {
   it("a PostToolUse after the prompt counts as moving on for the wake ladder", () => {
     const promptAt = "2026-10-26T23:38:52.795Z";
     const post: AgentActivity = {
-      state: "running", reason: "bash", evidenceSource: "runtime_hook", sampledAt: "2026-10-26T23:39:05.000Z",
-      evidence: "Bash", eventAt: "2026-10-26T23:39:05.000Z", rawEvent: "PostToolUse", rawSubtype: "Bash",
+      state: "running", reason: "bash", evidenceSource: "runtime_hook", sampledAt: parseInstant("2026-10-26T23:39:05.000Z"),
+      evidence: "Bash", eventAt: parseInstant("2026-10-26T23:39:05.000Z"), rawEvent: "PostToolUse", rawSubtype: "Bash",
     };
     expect(latestHookMovedOn(post, promptAt, "claude-code")).toBe(true);
     // the same event dated before the prompt says nothing about the prompt
-    expect(latestHookMovedOn({ ...post, eventAt: "2026-10-26T23:38:00.000Z" }, promptAt, "claude-code")).toBe(false);
+    expect(latestHookMovedOn({ ...post, eventAt: parseInstant("2026-10-26T23:38:00.000Z") }, promptAt, "claude-code")).toBe(false);
   });
 });
 
 // workspaces-o9o.4, verify-qa F3: against a prompt that waits on a person, an async tool event must also be allowed to clear it.
 describe("pickLatestByOrdering: what may clear a waiting prompt (workspaces-o9o.4 F3)", () => {
-  const at = (s: number) => new Date(Date.UTC(2026, 9, 26, 0, 0, 0) + s).toISOString();
+  const at = (s: number) => instantOf(new Date(Date.UTC(2026, 9, 26, 0, 0, 0) + s));
   const prompt = { activity: { rawEvent: "Notification", rawSubtype: "permission_prompt", state: "needs_input" as const, eventAt: at(30_000) } };
   const question = { activity: { rawEvent: "PermissionRequest", rawSubtype: "AskUserQuestion", state: "needs_input" as const, dialog: "question" as const, eventAt: at(30_000) } };
   const tool = (rawEvent: string, rawSubtype: string, ms: number, toolCallId?: string) =>
@@ -119,7 +120,7 @@ describe("pickLatestByOrdering: the latest hook when async events can arrive lat
     ["a tool's start then its end: the end is newest", [row("PostToolUse", "T00:00:41Z"), row("PreToolUse", "T00:00:40Z"), row("UserPromptSubmit", "T00:00:30Z")], "PostToolUse"],
     ["the next call's start, dated after the previous end that arrived later: the start is newest by its time", [row("PostToolUse", "T00:00:41Z"), row("PreToolUse", "T00:00:42Z"), row("UserPromptSubmit", "T00:00:30Z")], "PreToolUse"],
   ])("%s", (_label, rows, expected) => {
-    const iso = (r: { activity: { rawEvent: string; eventAt: string } }) => ({ activity: { ...r.activity, eventAt: `2026-10-26${r.activity.eventAt}` } });
+    const iso = (r: { activity: { rawEvent: string; eventAt: string } }) => ({ activity: { ...r.activity, eventAt: activityTimeOf(`2026-10-26${r.activity.eventAt}`) } });
     const got = pickLatestByOrdering(rows.map(iso));
     const label = expected.includes("@") ? `${got?.activity?.rawEvent}@${got?.activity?.eventAt?.slice(17, 19)}` : got?.activity?.rawEvent;
     expect(label).toBe(expected);

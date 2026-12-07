@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { PendingRenewalSweep, type RenewalObservation } from "../src/domain/seat-pending-renewal.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 const seat = sessionName("builder@rig");
 const now = new Date("2026-12-02T10:00:00.000Z");
@@ -10,7 +11,7 @@ function fixture() {
   const row = { id: "renewal-1", seat, requestedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 60_000).toISOString(), source: "rebuild", reason: "refresh", requestedBy: "operator", state: "pending" };
   const calls: string[] = [];
   const details: string[] = [];
-  const history = [{ state: "idle" as const, reason: "Stop", evidenceSource: "runtime_hook" as const, sampledAt: now.toISOString(), evidence: "Stop", eventAt: now.toISOString(), rawEvent: "Stop", rawSubtype: null, runtime: "claude-code", fallback: false, stale: false, generation: null }];
+  const history = [{ state: "idle" as const, reason: "Stop", evidenceSource: "runtime_hook" as const, sampledAt: instantOf(now), evidence: "Stop", eventAt: instantOf(now), rawEvent: "Stop", rawSubtype: null, runtime: "claude-code", fallback: false, stale: false, generation: null }];
   const facts = { seat: { sessionName: seat, logicalId: logicalId("build.impl"), runtime: "claude-code", running: true }, history, ownedWork: 0, liveState: "idle" as "idle" | "working" | "needs_input" | "unknown", backgroundJobs: 0 as number | null, orchestrator: "operator", now, thresholdMinutes: 0 };
   const ports = {
     pending: () => row.state === "pending" ? [row] : [],

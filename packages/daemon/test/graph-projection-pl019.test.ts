@@ -2,7 +2,7 @@
 // through InventoryOverlay so UI consumers (RigGraph, Explorer) see activity
 // state and in-progress qitem ownership in a single payload.
 
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
@@ -82,7 +82,7 @@ const RUNNING_ACTIVITY: AgentActivity = {
   state: "running",
   reason: "mid_work_pattern",
   evidenceSource: "pane_heuristic",
-  sampledAt: "2026-05-04T12:00:00.000Z",
+  sampledAt: parseInstant("2026-05-04T12:00:00.000Z"),
   evidence: "implementing PL-019",
 };
 

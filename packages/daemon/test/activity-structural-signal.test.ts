@@ -17,6 +17,7 @@ import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -56,7 +57,7 @@ const staleHook: AgentActivity = {
   state: "unknown",
   reason: "stale_runtime_hook",
   evidenceSource: "runtime_hook",
-  sampledAt: "2026-08-10T12:00:00.000Z",
+  sampledAt: parseInstant("2026-08-10T12:00:00.000Z"),
   evidence: null,
   stale: true,
 };
@@ -100,7 +101,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
   });
 
   it("a fresh POSITIVE hook wins over structural (hook precedence preserved)", async () => {
-    const hook: AgentActivity = { state: "running", reason: "hook", evidenceSource: "runtime_hook", sampledAt: "2026-08-10T20:00:00.000Z", evidence: null };
+    const hook: AgentActivity = { state: "running", reason: "hook", evidenceSource: "runtime_hook", sampledAt: parseInstant("2026-08-10T20:00:00.000Z"), evidence: null };
     const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),

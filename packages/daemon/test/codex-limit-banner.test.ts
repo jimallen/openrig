@@ -18,7 +18,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
-import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import { instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { psCommand, type PsDeps } from "../../cli/src/commands/ps.js";
@@ -213,9 +214,9 @@ function hookRow(overrides: Partial<AgentActivity> = {}): AgentActivity {
     state: "unknown",
     reason: "usage_limit",
     evidenceSource: "runtime_hook",
-    sampledAt: "2026-10-07T00:00:00.000Z",
+    sampledAt: parseInstant("2026-10-07T00:00:00.000Z"),
     evidence: "try again at 4:14 AM",
-    eventAt: "2026-10-07T00:00:00.000Z",
+    eventAt: parseInstant("2026-10-07T00:00:00.000Z"),
     rawEvent: "at_limit",
     rawSubtype: "try again at 4:14 AM",
     runtime: "codex",
@@ -249,7 +250,7 @@ describe("recordCodexLimitBanner", () => {
   });
 
   it("skips a still-fresh report (no per-second event spam)", () => {
-    const store = fakeStore(hookRow({ eventAt: "2026-10-06T23:59:00.000Z" }));
+    const store = fakeStore(hookRow({ eventAt: parseInstant("2026-10-06T23:59:00.000Z") }));
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
@@ -262,7 +263,7 @@ describe("recordCodexLimitBanner", () => {
   });
 
   it("reports again once the report ages out while the banner persists", () => {
-    const store = fakeStore(hookRow({ eventAt: "2026-10-06T23:50:00.000Z", stale: true }));
+    const store = fakeStore(hookRow({ eventAt: parseInstant("2026-10-06T23:50:00.000Z"), stale: true }));
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
@@ -292,13 +293,13 @@ describe("recordCodexLimitBanner", () => {
     { rawEvent: "PermissionRequest" },
     { rawEvent: "Stop" },
     { generation: null },
-    { eventAt: T0.toISOString() },
-    { eventAt: new Date(T0.getTime() + 1000).toISOString() },
+    { eventAt: instantOf(T0) },
+    { eventAt: instantOf(new Date(T0.getTime() + 1000)) },
     { eventAt: null },
-    { eventAt: "invalid" },
+    { eventAt: timeTextOf("invalid") },
     { generation: "previous-generation" },
   ])("does not clear newer, undated or other-occupant evidence: %j", (overrides) => {
-    const store = fakeStore(hookRow({ eventAt: new Date(T0.getTime() - 1000).toISOString(), ...overrides }));
+    const store = fakeStore(hookRow({ eventAt: activityTimeOf(new Date(T0.getTime() - 1000).toISOString()), ...overrides }));
     expect(recordCodexLimitBanner({ store, resolveGeneration: () => "gen-1", sessionName: mintSessionName("guard@rig"), banner: null, now: () => T0 })).toBe(false);
     expect(store.recordHookEvent).not.toHaveBeenCalled();
   });

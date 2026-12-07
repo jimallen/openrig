@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { instantOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -38,7 +39,7 @@ describe("pending renewal persistence", () => {
       migrate(db, ALL_MIGRATIONS);
       const now = new Date(); const store = new SqlitePendingRenewal(db);
       store.create({ ...row, requestedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 60_000).toISOString() });
-      const eventAt = now.toISOString();
+      const eventAt = instantOf(now);
       const runner = new PendingRenewalRunner(store, () => Promise.resolve({ backgroundEvidence: "observed" as const, facts: {
         seat: { sessionName: sessionName(row.seat), logicalId: logicalId("dev"), runtime: "claude-code", running: true },
         history: [{ state: "idle" as const, reason: "Stop", evidenceSource: "runtime_hook" as const, sampledAt: eventAt, eventAt, evidence: "Stop", rawEvent: "Stop", rawSubtype: null, runtime: "claude-code", fallback: false, stale: false, generation: null }],

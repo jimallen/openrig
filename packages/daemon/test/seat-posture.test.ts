@@ -29,15 +29,15 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000);
 
 function hook(over: Partial<AgentActivity>): AgentActivity {
   return {
-    state: "running", reason: "bash", evidenceSource: "runtime_hook", sampledAt: new Date(T0).toISOString(), evidence: "bash",
-    eventAt: new Date(T0).toISOString(), rawEvent: "PreToolUse", rawSubtype: "bash", runtime: "pi", fallback: false, stale: false, ...over,
+    state: "running", reason: "bash", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date(T0)), evidence: "bash",
+    eventAt: instantOf(new Date(T0)), rawEvent: "PreToolUse", rawSubtype: "bash", runtime: "pi", fallback: false, stale: false, ...over,
   };
 }
 
@@ -263,7 +263,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
 // window), so the posture said "busy" for hours. For the posture only, a hook more than 60 s ahead is not trusted: plain unknown.
 // (The store's own rule is left alone; OF-275 tracks it.) 60 s is B's existing future guard.
 describe("a hook dated ahead of the clock never reads busy", () => {
-  const ahead = (seconds: number, over: Partial<AgentActivity> = {}) => hook({ eventAt: new Date(T0 + seconds * 1000).toISOString(), ...over });
+  const ahead = (seconds: number, over: Partial<AgentActivity> = {}) => hook({ eventAt: instantOf(new Date(T0 + seconds * 1000)), ...over });
 
   it("3 h ahead: unknown, with the date it claims", () => {
     const p = deriveSeatPosture(ahead(3 * 3600), "pi", at(0));

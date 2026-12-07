@@ -12,6 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { activityTimeOf } from "../src/domain/agent-activity.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 
@@ -73,9 +74,9 @@ describe("SeatAttentionReconciler", () => {
         state: state as "running" | "needs_input" | "idle" | "unknown",
         reason: state === "unknown" ? "stale_runtime_hook" : `test-${state}`,
         evidenceSource: "runtime_hook",
-        sampledAt: now.toISOString(),
+        sampledAt: instantOf(now),
         evidence: null,
-        eventAt,
+        eventAt: activityTimeOf(eventAt),
       },
     });
   }

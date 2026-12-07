@@ -12,6 +12,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -201,8 +202,8 @@ const hook = (state: AgentActivity["state"], rawEvent: string): AgentActivity =>
   state,
   reason: rawEvent,
   evidenceSource: "runtime_hook",
-  sampledAt: "2031-03-04T05:06:05.000Z",
-  eventAt: "2031-03-04T05:06:05.000Z",
+  sampledAt: parseInstant("2031-03-04T05:06:05.000Z"),
+  eventAt: parseInstant("2031-03-04T05:06:05.000Z"),
   evidence: null,
   rawEvent,
 });

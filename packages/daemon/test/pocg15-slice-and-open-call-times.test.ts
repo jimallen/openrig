@@ -8,7 +8,7 @@ import {
   openToolCallsIn,
   type OpenToolCall,
 } from "../src/domain/agent-activity-store.js";
-import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
 import { openCallsIn, type SeatTurnEvent } from "../src/domain/codex-open-calls.js";
 import { CodexRolloutOpenCalls, codexRolloutEvent } from "../src/adapters/codex-rollout-open-calls.js";
 import {
@@ -222,7 +222,7 @@ describe("workspaces-pocg.15: SliceRecord.lastActivityAt & OpenToolCall.startedA
           evidenceSource: "runtime_hook",
           sampledAt: instantOf(new Date("2031-03-04T16:05:00.000Z")),
           evidence: tool,
-          eventAt,
+          eventAt: activityTimeOf(eventAt),
           rawEvent: "PreToolUse",
           rawSubtype: tool,
           toolCallId,

@@ -13,6 +13,7 @@ import { ProviderServiceImpl } from "../src/domain/provider/provider-service-imp
 import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { collectReactiveEventSignals } from "../src/domain/provider/reactive-tap.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -134,9 +135,9 @@ function activity(overrides: Partial<AgentActivity> = {}): AgentActivity {
     state: "needs_input",
     reason: "rate_limit",
     evidenceSource: "runtime_hook",
-    sampledAt: NOW,
+    sampledAt: parseInstant(NOW),
     evidence: "rate_limit",
-    eventAt: EVENT_AT,
+    eventAt: parseInstant(EVENT_AT),
     rawEvent: "rate_limit",
     rawSubtype: null,
     runtime: "codex",
@@ -344,7 +345,7 @@ describe("Slice-04 C4 — production reactive activity tap", () => {
 
   it.each([
     ["missing", activity({ eventAt: undefined })],
-    ["unparseable", activity({ eventAt: "not-a-timestamp" })],
+    ["unparseable", activity({ eventAt: timeTextOf("not-a-timestamp") })],
   ] as const)("drops %s eventAt from the real persisted EventBus path", async (_label, event) => {
     const fx = fixture();
     emitActivity(fx, event);

@@ -1,4 +1,5 @@
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -223,7 +224,7 @@ it("skip-map cannot take over an active attempt or revive cancellation", async (
   const first = f.enforcer.getPreparationState(seat)!;
   expect((await f.req(trigger, { session: seat, skipMap: true })).body.reason).toBe("already_in_progress");
   await f.req("/api/compaction/cancel", { session: seat });
-  release({ ok: true, activity: { state: "idle", reason: "fixture", evidenceSource: "runtime_hook", sampledAt: new Date(f.clock()).toISOString(), evidence: null }, waitedMs: 0, attempts: 1 });
+  release({ ok: true, activity: { state: "idle", reason: "fixture", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date(f.clock())), evidence: null }, waitedMs: 0, attempts: 1 });
   expect((await pending).body.reason).toBe("preparation_cancelled");
   publish(f, first);
   await f.enforcer.maybeAutoCompact(input);

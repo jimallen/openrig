@@ -14,6 +14,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { activityTimeOf } from "../src/domain/agent-activity.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
@@ -87,7 +88,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   function hook(s: { rigId: string; nodeId: string; session: string }, state: "needs_input" | "running" | "idle", reason: string, eventAt = new Date().toISOString(), runtime = "stub"): void {
     const event: RigEvent = {
       type: "agent.activity", rigId: mintRigId(s.rigId), nodeId: mintNodeId(s.nodeId), sessionName: s.session, runtime,
-      activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: eventAt, eventAt, evidence: reason, fallback: false, stale: false },
+      activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: activityTimeOf(eventAt), eventAt: activityTimeOf(eventAt), evidence: reason, fallback: false, stale: false },
     };
     eventBus.emit(event);
   }

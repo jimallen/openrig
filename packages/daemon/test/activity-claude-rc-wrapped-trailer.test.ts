@@ -20,6 +20,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
@@ -247,7 +248,7 @@ const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: "rig"
 // is older than the 5 minute freshness window (agent-activity-store.ts), delivered as stale unknown.
 const STALE_IDLE_HOOK: AgentActivity = {
   state: "unknown", reason: "stale_runtime_hook", evidenceSource: "runtime_hook",
-  sampledAt: new Date(T0).toISOString(), eventAt: new Date(T0 - 14 * 60_000).toISOString(),
+  sampledAt: instantOf(new Date(T0)), eventAt: instantOf(new Date(T0 - 14 * 60_000)),
   evidence: "idle_prompt", rawEvent: "Notification", rawSubtype: "idle_prompt", fallback: false, stale: true,
 };
 
@@ -331,7 +332,7 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
     const h = harness(EM_TAIL);
     h.state.clock = T0;
     await h.structural.pollSeat(mintSessionName(SESSION));
-    const fresh: AgentActivity = { ...STALE_IDLE_HOOK, state: "idle", reason: "idle_prompt", stale: false, eventAt: new Date(T0 - 60_000).toISOString() };
+    const fresh: AgentActivity = { ...STALE_IDLE_HOOK, state: "idle", reason: "idle_prompt", stale: false, eventAt: instantOf(new Date(T0 - 60_000)) };
     const e = await h.enrich(fresh);
     expect(e.agentActivity).toMatchObject({ state: "idle" });
     expect(e.activityState?.display).not.toBe("working");

@@ -63,15 +63,13 @@ import ts from "typescript";
 // (*_at, *_time, *_timestamp, *_iso, *_epoch, *_cutoff*), camelCase (*At, *Time, *Timestamp, *Iso, *Epoch, *Heartbeat, *Cutoff*),
 // short names (at, since, until, mtime, timestamp), and implemented-port method parameters & return types (unwrapping Promise<T>).
 // PENDING stays at 2 (AgentActivity.eventAt, AgentActivity.sampledAt); zero new entries added.
-const PENDING_OWNER = "workspaces-pocg.15";
-// The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
-// the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
-// with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 2;
-const PENDING: readonly string[] = [
-  "agent-activity.ts#AgentActivity.eventAt",
-  "agent-activity.ts#AgentActivity.sampledAt",
-];
+// workspaces-pocg.27 Slice 10 (2026-12-07): AgentActivity.eventAt (Instant | TimeText | null) and
+// AgentActivity.sampledAt (Instant | TimeText) are retired, closing workspaces-pocg.27 with PENDING_LENGTH = 0.
+const PENDING_OWNER = "workspaces-pocg.27";
+// The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). Zero permanently:
+// no port type may declare a bare-string time/epoch field or parameter.
+const PENDING_LENGTH = 0;
+const PENDING: readonly string[] = [];
 
 type Sources = { adapters: Record<string, string>; domain: Record<string, string> };
 type Decl = { file: string; name: string; members: ts.NodeArray<ts.TypeElement>; bases: string[] };
@@ -412,13 +410,15 @@ describe("port time-field census (pocg.9.9)", () => {
     const srcDir = fileURLToPath(new URL("../src", import.meta.url));
     const found = measure({ adapters: readTree(path.join(srcDir, "adapters")), domain: readTree(path.join(srcDir, "domain")) });
 
-    it("positive control: the instrument reads real ports, their types and the known offenders", () => {
+    it("positive control: the instrument reads real ports, their types and enforces zero offenders", () => {
       expect(found.ports.length).toBeGreaterThan(40);
       expect(found.reach.length).toBeGreaterThan(found.ports.length);
       expect(found.ports).toContain("SeatQuestionRepository");
       expect(found.ports).toContain("WorkflowSpecs");
-      expect(found.offenders.length).toBeGreaterThan(0);
-      expect(PENDING.length).toBeGreaterThan(0);
+      expect(found.ports).toContain("AgentActivitySessions");
+      expect(found.reach).toContain("AgentActivity");
+      expect(found.offenders).toEqual([]);
+      expect(PENDING).toEqual([]);
     });
 
     it("no port type adds a bare-string time field: every offender is on the pending list", () => {

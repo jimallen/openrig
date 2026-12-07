@@ -19,7 +19,7 @@ import { instantOf, InvalidTimeValueError, parseInstant, type Instant } from "..
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
 
 const DOMAIN_DIR = fileURLToPath(new URL("../src/domain", import.meta.url));
 
@@ -86,12 +86,12 @@ describe("workspaces-pocg.27 Slice 1 — settleQuestionsOnActivity damaged-time 
       state: "idle",
       reason: "hook",
       evidenceSource: "runtime_hook",
-      sampledAt: "2031-03-04T12:00:00.000Z",
+      sampledAt: parseInstant("2031-03-04T12:00:00.000Z"),
       evidence: null,
       runtime: "claude-code",
       rawEvent: "PostToolUse",
       rawSubtype: "AskUserQuestion",
-      ...(eventAt !== undefined ? { eventAt } : {}),
+      ...(eventAt !== undefined ? { eventAt: activityTimeOf(eventAt) } : {}),
     };
   }
 

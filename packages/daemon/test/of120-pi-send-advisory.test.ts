@@ -23,6 +23,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
@@ -172,7 +173,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
 
   it("only the pi and omp runtimes are worded: a runner-answered fixture seat with the same hook gets no attention advisory", async () => {
     db.prepare("UPDATE nodes SET runtime = 'fixture'").run();
-    const fixtureIdle = stubOf<RuntimeAdapter>({ runtime: "fixture", sendReadiness: () => Promise.resolve({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: iso(NOW), evidence: null, runtime: "fixture" }) });
+    const fixtureIdle = stubOf<RuntimeAdapter>({ runtime: "fixture", sendReadiness: () => Promise.resolve({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: parseInstant(iso(NOW)), evidence: null, runtime: "fixture" }) });
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "fixture", hookEvent: "Notification", subtype: "permission_prompt", occurredAt: iso(NOW - 1000) }).ok).toBe(true);
     const { transport, sendText } = setup({ extra: { fixture: fixtureIdle } });
     const r = await transport.send(SEAT, "hello");

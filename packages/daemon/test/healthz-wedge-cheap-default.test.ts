@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -76,7 +77,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
       state: "running",
       reason: "hook",
       evidenceSource: "runtime_hook",
-      sampledAt: "2026-07-03T00:00:00.000Z",
+      sampledAt: parseInstant("2026-07-03T00:00:00.000Z"),
       evidence: null,
     };
     const store = stubOf<AgentActivityStore>({ getLatestForNode: () => hook });

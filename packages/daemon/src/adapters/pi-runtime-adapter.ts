@@ -21,6 +21,7 @@ import type {
   HarnessLaunchResult, ForkSource, RunnerReadinessTarget,
 } from "../domain/runtime-adapter.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
+import { instantOf } from "../domain/time-values.js";
 import type { PiSeatLiveIdentity } from "../domain/pi-seat-identity.js";
 import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -530,7 +531,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     let state: PiRunnerState | null;
     try { state = this.readRunnerState(target.sessionName); } catch { return Promise.resolve(null); }
     const nowMs = this.now().getTime();
-    const base = { evidenceSource: "runner_sidecar" as const, sampledAt: new Date(nowMs).toISOString(), evidence: null, runtime: this.runtime };
+    const base = { evidenceSource: "runner_sidecar" as const, sampledAt: instantOf(new Date(nowMs)), evidence: null, runtime: this.runtime };
     // workspaces-d7l: the launch's own record, not yet replaced by its runner. Text typed now arrives before the runner reads its input,
     // split from its marker, so every direct send refuses (session-transport RUNNER_SEAM_FAILURES) until this launch's runner is ready.
     if (state && piLaunchPending(state)) return Promise.resolve({ ...base, state: "unknown", reason: RUNNER_STARTING_REASON });

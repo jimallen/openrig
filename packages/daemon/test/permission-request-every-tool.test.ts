@@ -20,6 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -86,7 +87,7 @@ describe("the every-tool group can never approve a prompt", () => {
 
 describe("a plain permission prompt is tied to its own tool (agent-activity-store)", () => {
   const T0 = Date.parse("2026-11-17T10:00:00.000Z");
-  const at = (ms: number) => new Date(T0 + ms).toISOString();
+  const at = (ms: number) => instantOf(new Date(T0 + ms));
   const row = (a: Partial<AgentActivity>) => ({ activity: a as AgentActivity });
   const prompt = (tool: string) => row({ rawEvent: "PermissionRequest", rawSubtype: tool, state: "needs_input", eventAt: at(0) });
   const end = (tool: string, ms: number) => row({ rawEvent: "PostToolUse", rawSubtype: tool, state: "running", eventAt: at(ms) });

@@ -660,7 +660,7 @@ export async function probeSessionActivity(input: {
   // Capture routing and observation labels must share the entry context. The
   // caller may reuse/mutate its input while hasSession is pending.
   const { sessionName, runtime, attachmentType, tmuxAdapter, host, now, captureObserver, binding } = input;
-  const sampledAt = (now ?? new Date()).toISOString();
+  const sampledAt = instantOf(now ?? new Date());
   // P2: attempt identity frozen at entry, before any await. Early returns below
   // take no capture and are not observed.
   const observed = captureObserver ? {
@@ -3075,7 +3075,7 @@ export class SessionTransport {
       const count = `${attempts} observation${attempts === 1 ? "" : "s"}`;
       const activity: AgentActivity = last ?? {
         state: "unknown", reason: "no_observation_in_time", evidenceSource: "pane_heuristic",
-        sampledAt: this.now().toISOString(), evidence: null,
+        sampledAt: instantOf(this.now()), evidence: null,
       };
       return activity.state === "unknown"
         ? {
@@ -3100,7 +3100,7 @@ export class SessionTransport {
       error: "Managed preparation ended; no compact authorized.",
       activity: last ?? {
         state: "unknown" as const, reason: "preparation_cancelled", evidenceSource: "pane_heuristic" as const,
-        sampledAt: this.now().toISOString(), evidence: null,
+        sampledAt: instantOf(this.now()), evidence: null,
       },
       waitedMs: Math.max(0, Math.min(input.timeoutMs, input.timeoutMs - (deadline - Date.now()))),
       attempts,
@@ -3215,7 +3215,7 @@ export class SessionTransport {
     if (!source.runtimes.has(input.runtime)) return null;
     const runtime = input.runtime;
     const failClosed = (reason: string, evidence: string | null = null): AgentActivity => ({
-      state: "unknown", reason, evidenceSource: "runner_sidecar", sampledAt: this.now().toISOString(), evidence, runtime,
+      state: "unknown", reason, evidenceSource: "runner_sidecar", sampledAt: instantOf(this.now()), evidence, runtime,
     });
     let answer: AgentActivity | null;
     try {

@@ -1,4 +1,5 @@
 import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -490,7 +491,7 @@ for(const end of ['expiry','cancel','disable','replacement'])it(`manual ${end} d
   if(end==='cancel')f.e.cancelPreparation(seat);
   if(end==='disable')f.policy.enabled=false;
   if(end==='replacement')f.generation('generation-two');
-  return Promise.resolve({ok:true,activity:{state:'idle',reason:'fixture',evidenceSource:'pane_heuristic',sampledAt:new Date(f.clock()).toISOString(),evidence:null},waitedMs:0,attempts:1});
+  return Promise.resolve({ok:true,activity:{state:'idle',reason:'fixture',evidenceSource:'pane_heuristic',sampledAt:instantOf(new Date(f.clock())),evidence:null},waitedMs:0,attempts:1});
  });
  expect(await f.e.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:{expiry:'preparation_incomplete',cancel:'preparation_cancelled',disable:'disabled',replacement:'stale_generation'}[end]});
  expect(idle).toHaveBeenCalledTimes(1);

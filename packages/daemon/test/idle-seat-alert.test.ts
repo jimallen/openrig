@@ -20,7 +20,8 @@ import {
   type IdleSeatPorts,
   type LiveSeatState,
 } from "../src/domain/idle-seat-alert.js";
-import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { activityTimeOf, type AgentActivity } from "../src/domain/agent-activity.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -33,9 +34,9 @@ function hook(runtime: Runtime, rawEvent: string, rawSubtype: string | null, eve
     state: hookEventState(rawEvent, rawSubtype, runtime),
     reason: rawSubtype ?? rawEvent,
     evidenceSource: "runtime_hook",
-    sampledAt: eventAt,
+    sampledAt: activityTimeOf(eventAt),
     evidence: rawSubtype ?? rawEvent,
-    eventAt,
+    eventAt: activityTimeOf(eventAt),
     rawEvent,
     rawSubtype,
     runtime,
@@ -152,7 +153,7 @@ describe("idleSpellStart: what is no evidence", () => {
   });
 
   it("a row with no readable time cannot start a spell", () => {
-    expect(idleSpellStart(history(claude("Stop", null, at(3), { eventAt: null, sampledAt: "not a time" })))).toBeNull();
+    expect(idleSpellStart(history(claude("Stop", null, at(3), { eventAt: null, sampledAt: timeTextOf("not a time") })))).toBeNull();
   });
 });
 
