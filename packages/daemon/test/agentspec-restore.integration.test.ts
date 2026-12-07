@@ -1,4 +1,4 @@
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -153,7 +153,6 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
   // T7b: restore-orchestrator skips node when continuity_state=restoring (preserving binding)
   it("restoring continuity_state skips node without clearing stale state", async () => {
-    const { NodeLauncher } = await import("../src/domain/node-launcher.js");
     const { ClaudeResumeAdapter } = await import("../src/adapters/claude-resume.js");
     const { CodexResumeAdapter } = await import("../src/adapters/codex-resume.js");
     const { vi } = await import("vitest");
@@ -172,7 +171,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     forceSessionStatus(ctx.sessionRegistry, session.id, "exited");
 
     const mockTmux = stubOf<TmuxAdapter>({ createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })), listSessions: vi.fn(() => Promise.resolve([])), hasSession: vi.fn(() => Promise.resolve(false)), sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])) });
-    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
+    const nodeLauncher = composeNodeLauncher(composeRigRepository(ctx.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux, db: ctx.db });
 
     const restoreOrch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
@@ -258,7 +257,6 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
   // T11: restore with nodeStartupContext calls startNode with isRestore=true
   it("restore with startup context replays via startNode isRestore=true", async () => {
-    const { NodeLauncher } = await import("../src/domain/node-launcher.js");
     const { ClaudeResumeAdapter } = await import("../src/adapters/claude-resume.js");
     const { CodexResumeAdapter } = await import("../src/adapters/codex-resume.js");
     const { vi } = await import("vitest");
@@ -295,7 +293,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     });
 
     const mockTmux = stubOf<TmuxAdapter>({ createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })), listSessions: vi.fn(() => Promise.resolve([])), hasSession: vi.fn(() => Promise.resolve(true)), sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])) });
-    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
+    const nodeLauncher = composeNodeLauncher(composeRigRepository(ctx.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux, db: ctx.db });
 
     const restoreOrch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
       db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,

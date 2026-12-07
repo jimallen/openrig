@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -35,8 +36,6 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import type { ProjectionEntry, ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -163,7 +162,7 @@ describe("contained Claude restore activity resources", () => {
   }
   function restore(f: ReturnType<typeof seed>, runtimeAdapter: RuntimeAdapter = adapter, beforeResume = () => {}) {
     const claude = stubOf<ClaudeResumeAdapter>({ canResume: () => true, resume: vi.fn(() => { beforeResume(); return Promise.resolve({ ok: true as const }); }) });
-    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo: rigs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux });
+    const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, db });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: registry.sessionRecords, eventBus: events,
       snapshotRepo: snapshots, snapshotCapture: capture, checkpointStore: checkpoints, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: claude, codexResume: stubOf<CodexResumeAdapter>({ canResume: () => true, resume: () => Promise.resolve({ ok: true }) }) })).orchestrator;

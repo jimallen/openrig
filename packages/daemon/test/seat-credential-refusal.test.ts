@@ -1,3 +1,5 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -13,8 +15,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { deriveSessionName } from "../src/domain/session-name.js";
@@ -53,10 +53,7 @@ describe("(a) a refused shared Codex login stops the launch: no session is creat
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs,
-    });
+    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs, db });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(result).toMatchObject({ ok: false, code: "seat_credential_refused" });
     if (!result.ok) expect(result.message).toMatch(/auth\.json.*chmod 600/);
@@ -80,10 +77,7 @@ describe("Jim's edge (CoS 17:47Z): the shared CODEX_HOME/auth.json is judged its
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs,
-    });
+    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs, db });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(result).toMatchObject({ ok: false, code: "seat_credential_refused" });
     if (!result.ok) expect(result.message).toMatch(/auth\.json.*symbolic link/);

@@ -1,3 +1,5 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
@@ -22,8 +24,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -161,7 +161,7 @@ describe("persistence and the fresh launch env", () => {
       hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
     const openrigHome = scratch("ccd-openrig-");
-    return new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
+    return composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome }, db });
   }
 
   it("a seat with a home launches with CLAUDE_CONFIG_DIR set to it; a seat without one gets none", async () => {
@@ -189,8 +189,7 @@ describe("persistence and the fresh launch env", () => {
         killSession: () => Promise.resolve({ ok: true as const }), listPanes: () => Promise.resolve([]),
         hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
       });
-      return new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-        sessionEnv: { OPENRIG_HOME: scratch("ccd-openrig-") }, claudeHomeRead: fsRead });
+      return composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: scratch("ccd-openrig-") }, claudeHomeRead: fsRead, db });
     }
     function home(settings?: string): string {
       const dir = scratch("ccd-model-");

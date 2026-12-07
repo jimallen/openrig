@@ -1,3 +1,5 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -13,8 +15,6 @@ import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sq
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -82,7 +82,7 @@ async function fixture() {
   await guard.lifecycle([nodes.worker!.id], async () => {
     sessionRegistry.clearBinding(nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
-    expect(await new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  host: fixedHostEnvironment(), ...deps, storage: new SqliteNodeLauncherStorage(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES , codexSeatHomeFs: nodeCodexSeatHomeFs}).launchNode(rig.id, mintLogicalId("worker"), {
+    expect(await composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, db }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });

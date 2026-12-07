@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -19,8 +20,6 @@ import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -325,14 +324,14 @@ describe("Hono server (production app)", () => {
     const db2 = createFullTestDb();
 
     // Build a self-consistent orchestrator on db2
-    const composedR2 = composeRigRepository(db2), r2 = composedR2.repository;
+    const composedR2 = composeRigRepository(db2);
     const s2 = new SessionRegistry(new SqliteSessionRecords(db2));
     const e2 = new EventBus(new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
     const cap2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composedR2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux2 = mockTmuxAdapter();
-    const nl2 = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, tmuxAdapter: tmux2 });
+    const nl2 = composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, tmuxAdapter: tmux2, db: db2 });
     const otherComposedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, composedRigRepo: composedR2, sessionRecords: s2.sessionRecords, eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,

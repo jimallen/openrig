@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -22,8 +23,6 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { migrate } from "../src/db/migrate.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { SqliteSnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -368,21 +367,7 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         snapshotCapture,
         checkpointStore,
         workspaceRepository,
-        nodeLauncher: new NodeLauncher({
-          cwdFs: nodeCwdFs,
-          projectRigFiles: nodeProjectRigFiles,
-          seatWriter: new SqliteSeatWriter(db, sessionRegistry),
-          launchGenerations: testLaunchGenerations(db, sessionRegistry),
-          host: launchHostOf(),
-          credentialFiles: TMP_CREDENTIAL_FILES,
-          codexSeatHomeFs: nodeCodexSeatHomeFs,
-          storage: new SqliteNodeLauncherStorage(db),
-          rigRepo,
-          sessionRegistry,
-          sessionRecords,
-          eventBus,
-          tmuxAdapter: tmux,
-        }),
+        nodeLauncher: composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, db }),
         tmuxAdapter: tmux,
         claudeResume,
         codexResume,

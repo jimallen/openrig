@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -36,8 +37,6 @@ import { createFullTestDb, createTestApp, migrationsForFullTestDb } from "./help
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { ClaudeResumeAdapter, ResumeResult } from "../src/adapters/claude-resume.js";
@@ -157,7 +156,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     db1.close(); // ── restart boundary ──
 
     const db2 = createDb(dbFile);
-    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
+    const composedRigRepo2 = composeRigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -174,7 +173,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux, db: db2 }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -306,7 +305,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     db1.close(); // ── restart; the persisted target path is unreadable on this real fs ──
 
     const db2 = createDb(dbFile);
-    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
+    const composedRigRepo2 = composeRigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -320,7 +319,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux, db: db2 }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -453,7 +452,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     db1.close();
 
     const db2 = createDb(dbFile);
-    const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
+    const composedRigRepo2 = composeRigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(new SqliteSessionRecords(db2));
     const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -467,7 +466,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
       snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux }),
+      nodeLauncher: composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux, db: db2 }),
       tmuxAdapter: tmux,
       claudeResume,
       codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -529,7 +528,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       db1.close();
 
       const db2 = createDb(dbFile);
-      const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
+      const composedRigRepo2 = composeRigRepository(db2);
       const sessionRegistry2 = new SessionRegistry(new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -555,7 +554,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         listProcesses: () => Promise.resolve([
           { pid: 1234, ppid: 1, command: "claude --resume tok-pod" },
         ]),
-        nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux, db: db2 }),
         tmuxAdapter: tmux,
         claudeResume: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
@@ -695,7 +694,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       db1.close();
 
       const db2 = createDb(dbFile);
-      const composedRigRepo2 = composeRigRepository(db2), rigRepo2 = composedRigRepo2.repository;
+      const composedRigRepo2 = composeRigRepository(db2);
       const sessionRegistry2 = new SessionRegistry(new SqliteSessionRecords(db2));
       const eventBus2 = new EventBus(new SqliteRigEventLog(db2));
       const snapshotRepo2 = new SqliteSnapshotRepository(db2);
@@ -709,7 +708,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
         db: db2, composedRigRepo: composedRigRepo2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2,
         snapshotRepo: snapshotRepo2, snapshotCapture: snapshotCapture2, checkpointStore: checkpointStore2,
-        nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux }),
+        nodeLauncher: composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, sessionRegistry2), launchGenerations: testLaunchGenerations(db2, sessionRegistry2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: sessionRegistry2, sessionRecords: sessionRegistry2.sessionRecords, eventBus: eventBus2, tmuxAdapter: tmux, db: db2 }),
         tmuxAdapter: tmux,
         claudeResume,
         codexResume: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),

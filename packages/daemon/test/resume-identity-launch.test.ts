@@ -1,3 +1,5 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -18,8 +20,6 @@ import { SeatHandoverService } from "./helpers/seat-services.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
 import { tmpdir } from "node:os";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -369,8 +369,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     if (fail === "tmux option defaults") {
       vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
     }
-    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), launchGenerations: box.built.launchGenerations, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry, sessionRecords: box.built.sessionRegistry.sessionRecords,
-      eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
+    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, box.built.sessionRegistry), launchGenerations: box.built.launchGenerations, host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: box.built.sessionRegistry, sessionRecords: box.built.sessionRegistry.sessionRecords, eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults, db });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });
     const old = box.built.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@nl-rig"));

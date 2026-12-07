@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../../daemon/src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRestoreOrchestrator } from "../../daemon/src/adapters/sqlite-restore-composition.js";
 import { SqliteSeatReader } from "../../daemon/src/adapters/sqlite-seat-reader.js";
 import { SqliteAppliedLaunchObservations } from "../../daemon/src/adapters/sqlite-applied-launch-observations.js";
@@ -24,8 +25,6 @@ import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { SqliteSnapshotRepository } from "../../daemon/src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../../daemon/src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../../daemon/src/adapters/sqlite-snapshot-capture.js";
-import { NodeLauncher } from "../../daemon/src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../../daemon/src/adapters/sqlite-node-launcher-storage.js";
 import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-reconciler.js";
 import { SqliteSeatRotationStore } from "../../daemon/src/adapters/sqlite-seat-attention-reconciler.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
@@ -90,7 +89,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       capturePaneContent: () => Promise.resolve(mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on"),
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux, db });
     const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,

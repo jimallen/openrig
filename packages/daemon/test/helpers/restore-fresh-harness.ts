@@ -1,5 +1,5 @@
 import { nodeProjectRigFiles } from "../../src/adapters/node-project-rig-files.js";
-import { composeStartupOrchestrator } from "../../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeNodeLauncher, composeStartupOrchestrator } from "../../src/adapters/sqlite-lifecycle-a-composition.js";
 import { nodeCwdFs } from "../../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
@@ -29,8 +29,6 @@ import { RigRepository } from "../../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
-import { NodeLauncher } from "../../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../../src/adapters/sqlite-node-launcher-storage.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
@@ -189,7 +187,7 @@ export function createRestoreHarness(): RestoreHarness {
     launchHarness: () => Promise.resolve({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
     checkReady: () => Promise.resolve({ ready: true }),
   };
-  const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
   const startupOrchestrator = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
   const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),

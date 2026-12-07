@@ -1,3 +1,4 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,14 +21,12 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { createDaemon } from "../src/startup.js";
 import { createDb } from "../src/db/connection.js";
@@ -96,19 +95,7 @@ function buildPiRestoreOrchestrator(opts: {
     sendText: () => Promise.resolve({ ok: true as const }),
   });
 
-  const nodeLauncher = new NodeLauncher({
-    storage: new SqliteNodeLauncherStorage(db),
-    cwdFs: nodeCwdFs,
-    rigRepo,
-    sessionRegistry,
-    sessionRecords,
-    seatWriter,
-    launchGenerations: testLaunchGenerations(db, sessionRegistry),
-    host,
-    credentialFiles: TMP_CREDENTIAL_FILES,
-    eventBus,
-    tmuxAdapter,
-  });
+  const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, sessionRegistry, sessionRecords, seatWriter, launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, eventBus, tmuxAdapter, db });
 
   const piResume: Pick<PiResumeAdapter, "canResume" | "resume"> = {
     canResume: (resumeType, resumeToken) => resumeType === "pi_session_file" && Boolean(resumeToken),

@@ -1,3 +1,5 @@
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
@@ -16,8 +18,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
@@ -498,7 +498,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
   it("NodeLauncher invokes ensure then coverage while registerSession is still unknown", async () => {
     const db = createFullTestDb();
     try {
-      const { rigRepo, rig, node, sessionName } = seedCanonicalNode(db, "launch-rig");
+      const { rig, node, sessionName } = seedCanonicalNode(db, "launch-rig");
       const seen: Array<{ stage: string; status: string | undefined }> = [];
       const observer = {
         ensure(nodeId: string, seat: string) {
@@ -513,13 +513,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
         },
       };
       const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db, () => observer));
-      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
-        storage: new SqliteNodeLauncherStorage(db),
-        rigRepo,
-        sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
-        eventBus: new EventBus(new SqliteRigEventLog(db)),
-        tmuxAdapter: mockTmuxAdapter(),
-      });
+      const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmuxAdapter(), db });
 
       const result = await launcher.launchNode(rig.id, node.logicalId, { sessionName: mintSessionName(sessionName) });
       expect(result.ok).toBe(true);
