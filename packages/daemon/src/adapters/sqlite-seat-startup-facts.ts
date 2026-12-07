@@ -6,12 +6,13 @@ import type { EligibleSession, SeatStartupFacts, SessionStartupRow } from "../do
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 export class SqliteSeatStartupFacts implements SeatStartupFacts {
   constructor(private readonly db: Database.Database) {}
   readsSameEventsAs(events: RigEventLog): boolean { return events.sharesConnectionWith(this.db); }
   contextPollingCandidates(nodeId?: NodeId): EligibleSession[] {
-    return this.db.prepare(`
+    const rows = this.db.prepare(`
       SELECT
         n.id as node_id,
         s.id as session_id,
@@ -52,7 +53,17 @@ export class SqliteSeatStartupFacts implements SeatStartupFacts {
         AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
         AND COALESCE(b.tmux_session, s.session_name) IS NOT NULL
         ${nodeId === undefined ? "" : "AND n.id = ?"}
-    `).all(...(nodeId === undefined ? [] : [nodeId])) as EligibleSession[];
+    `).all(...(nodeId === undefined ? [] : [nodeId])) as Array<
+      Omit<EligibleSession, "startup_completed_at" | "binding_updated_at"> & {
+        startup_completed_at: string | null;
+        binding_updated_at: string | null;
+      }
+    >;
+    return rows.map((row) => ({
+      ...row,
+      startup_completed_at: row.startup_completed_at === null ? null : timeTextOf(row.startup_completed_at),
+      binding_updated_at: row.binding_updated_at === null ? null : timeTextOf(row.binding_updated_at),
+    }));
   }
   latestSessionNamed(sessionName: string): SessionStartupRow | undefined {
     const latest = new SqliteSessionNameLookup(this.db).latest(sessionName);

@@ -643,7 +643,7 @@ export interface NodeInventoryEntry {
     needsInputSignal?: boolean | null;
     decidedBy: string | null;
     seq: number;
-    lastSwap: { generation: string; at: string } | null;
+    lastSwap: { generation: string; at: Instant } | null;
   } | null;
   /**
    * ARCH RULING 3a947fb1 (FR-7 additive) — the seat's RAW `lastActivityAt`

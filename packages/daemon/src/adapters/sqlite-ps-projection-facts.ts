@@ -1,7 +1,9 @@
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
+import type { RigId } from "../domain/rig-id.js";
 import type { PsProjectionFacts, PsRigSummaryRow } from "../domain/ps-projection.js";
 import { archiveWhereClause, type RigArchiveFilter } from "../domain/rig-repository.js";
+import { storedTimeOf } from "../domain/time-values.js";
 
 /** Production SQLite adapter for PsProjectionService reads. */
 export class SqlitePsProjectionFacts implements PsProjectionFacts {
@@ -14,7 +16,7 @@ export class SqlitePsProjectionFacts implements PsProjectionFacts {
   listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[] {
     const cond = archiveWhereClause("r.archived_at", filter);
     const where = cond ? `WHERE ${cond}` : "";
-    return this.db.prepare(`
+    const rows = this.db.prepare(`
       SELECT
         r.id as rig_id,
         r.name,
@@ -25,7 +27,19 @@ export class SqlitePsProjectionFacts implements PsProjectionFacts {
       FROM rigs r
       ${where}
       ORDER BY r.name
-    `).all() as PsRigSummaryRow[];
+    `).all() as Array<{
+      rig_id: RigId;
+      name: string;
+      archived_at: string | null;
+      node_count: number;
+      latest_snapshot_at: string | null;
+      auto_periodic_count: number;
+    }>;
+    return rows.map((row) => ({
+      ...row,
+      archived_at: row.archived_at === null ? null : storedTimeOf(row.archived_at),
+      latest_snapshot_at: row.latest_snapshot_at === null ? null : storedTimeOf(row.latest_snapshot_at),
+    }));
   }
 
   listLatestSessionCreatedAt(filter?: RigArchiveFilter): Map<NodeId, string | null> {

@@ -14,6 +14,7 @@ import type { RigId } from "./rig-id.js";
 import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+import type { StoredTime } from "./time-values.js";
 
 
 export interface PsEntry {
@@ -181,9 +182,9 @@ export function isEffectivelyRunning(node: NodeInventoryEntry): boolean {
 export interface PsRigSummaryRow {
   rig_id: RigId;
   name: string;
-  archived_at: string | null;
+  archived_at: StoredTime | null;
   node_count: number;
-  latest_snapshot_at: string | null;
+  latest_snapshot_at: StoredTime | null;
   auto_periodic_count: number;
 }
 
@@ -330,8 +331,8 @@ export class PsProjectionService {
         status,
         lifecycleState,
         uptime: earliestRunningAt ? formatDuration(now - new Date(earliestRunningAt + "Z").getTime()) : null,
-        latestSnapshot: r.latest_snapshot_at ? formatAge(now - new Date(r.latest_snapshot_at + "Z").getTime()) : null,
-        archivedAt: r.archived_at,
+        latestSnapshot: r.latest_snapshot_at?.at ? formatAge(now - Date.parse(r.latest_snapshot_at.at)) : null,
+        archivedAt: r.archived_at?.text ?? null,
         isArchived: r.archived_at !== null,
         periodicSnapshotActive: this.periodicSnapshotActive,
         periodicSnapshotIntervalSeconds: this.periodicSnapshotIntervalSeconds,

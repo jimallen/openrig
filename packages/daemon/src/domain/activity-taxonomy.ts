@@ -1,5 +1,6 @@
 import type { NodeId } from "./node-id.js";
 import type { NativeRuntime } from "./runtime.js";
+import type { Instant } from "./time-values.js";
 // OPR.0.5.5.19 — THE FORMAL ACTIVITY TAXONOMY: the declared state language every surface
 // renders from (TUI, `rig ps`, node-inventory). Three orthogonal axes plus derived
 // diagnoses, ratified at product/from-openrig.dev/taxonomy-agent-state-ADDENDUM-2026-08-26.md
@@ -170,7 +171,7 @@ export interface ArbitratedSeatState {
   changedAt: string;
   rungs: Array<{ rung: EvidenceRungId; sourceId: string; trust: RungTrust; lastEvidenceAt: string | null }>;
   /** The occupant swap is its OWN visible event, never an activity transition. */
-  lastSwap: { generation: string; at: string } | null;
+  lastSwap: { generation: string; at: Instant } | null;
 }
 
 // ── Per-runtime rung inventories (SPEC mini-reqs 4, 5, 7) — ONE data source; the

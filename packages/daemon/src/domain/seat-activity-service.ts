@@ -16,6 +16,7 @@ import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
+import { instantOf } from "./time-values.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -371,7 +372,7 @@ export class SeatActivityService {
     seat.inventory = null;
     seat.runnerLiveness = null;
     seat.livenessDegraded = false;
-    const at = this.now().toISOString();
+    const at = instantOf(this.now());
     seat.arbitrated = {
       ...seat.arbitrated,
       activity: "unknown",
