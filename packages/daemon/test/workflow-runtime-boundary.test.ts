@@ -510,4 +510,106 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
       .rejects.toThrow("synthetic-resume-boom");
     expect(notified).toEqual([]);
   });
+
+  it("P34 F1 pin: commitRoute rejects with terminal_close_without_wake_intent, rolls back DB byte-identically, and notifies zero subscribers when staged wake intent is missing; commitResume stages wake intent atomically", async () => {
+    const seen: string[] = [];
+    bus.subscribe((ev) => { seen.push(ev.type); });
+    const runtime = composeWorkflowRuntime({
+      ...workflowStores(db),
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      db,
+      inventory: inventoryOver(db),
+      workflowSpecs: new SqliteWorkflowSpecs(db),
+      eventBus: bus,
+      queueRepo: queue,
+    });
+    const linearPath = join(dir, "linear-p34-f1.yaml");
+    writeFileSync(linearPath, LINEAR_SPEC);
+    const liveRun = await runtime.instantiate({
+      specPath: linearPath,
+      rootObjective: "s20-p34-f1",
+      createdBySession: "owner@rig",
+    });
+
+    // 1. Suppress stageWakeIntent during route() -> assertTerminalClosureHasIntent must throw
+    //    terminal_close_without_wake_intent, roll back every write byte-identically, and notify 0 subscribers.
+    const origStageWake = queue.stageWakeIntent.bind(queue);
+    queue.stageWakeIntent = () => undefined;
+    seen.length = 0;
+    const snapBeforeRoute = db.serialize();
+    try {
+      await expect(runtime.route({
+        instanceId: liveRun.instance.instanceId,
+        toSession: "alt@rig",
+        actorSession: "owner@rig",
+        reason: "p34 negative control",
+      })).rejects.toMatchObject({ code: "terminal_close_without_wake_intent" });
+      expect(db.serialize()).toEqual(snapBeforeRoute);
+      expect(seen).toEqual([]);
+    } finally {
+      queue.stageWakeIntent = origStageWake;
+    }
+
+    // 2. Positive control: with stageWakeIntent restored, route() succeeds, stages the outbox row, and notifies.
+    seen.length = 0;
+    const routed = await runtime.route({
+      instanceId: liveRun.instance.instanceId,
+      toSession: "alt@rig",
+      actorSession: "owner@rig",
+      reason: "p34 positive control",
+    });
+    expect(seen).toEqual(["queue.updated", "queue.created", "workflow.routing_table_changed"]);
+    const routeOutbox: unknown = db
+      .prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE audit_pointer = ?")
+      .get(routed.newPacketId);
+    expect(routeOutbox).toEqual({ n: 1 });
+
+    // 3. Also pin commitResume stages its durable wake intent row inside the transaction.
+    await runtime.project({
+      instanceId: liveRun.instance.instanceId,
+      currentPacketId: routed.newPacketId,
+      exit: "failed",
+      resultNote: "p34 resume boom",
+      actorSession: "alt@rig",
+    });
+    const resumed = await runtime.resume({
+      instanceId: liveRun.instance.instanceId,
+      actorSession: "owner@rig",
+      decision: "retry with staged wake",
+    });
+    const resumeOutbox: unknown = db
+      .prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE audit_pointer = ?")
+      .get(resumed.newPacketId);
+    expect(resumeOutbox).toEqual({ n: 1 });
+
+    // 4. Pin P34 site 1 (commitInstantiation gatePark): a human-gated entry step parks the entry packet in state=blocked.
+    const gatedEntrySpec = `workflow:
+  id: s20-gated-entry
+  version: 1
+  entry: { role: owner }
+  roles:
+    owner: { preferred_targets: [owner@rig] }
+  exception_routing: { orchestrator_role: owner }
+  steps:
+    - id: gate_entry
+      actor_role: owner
+      gate:
+        target: human@kernel
+        summary: "Approve gated entry"
+        evidence_ref: "test://s20-gate-entry"
+      allowed_exits: [done, failed]
+`;
+    const gatedPath = join(dir, "gated-entry.yaml");
+    writeFileSync(gatedPath, gatedEntrySpec);
+    seen.length = 0;
+    const gated = await runtime.instantiate({
+      specPath: gatedPath,
+      rootObjective: "s20-p34-site1-gatepark",
+      createdBySession: "owner@rig",
+    });
+    expect(gated.instance.status).toBe("waiting");
+    expect(queue.getById(gated.entryQitemId)?.state).toBe("blocked");
+    expect(seen).toEqual(["queue.created", "queue.updated", "workflow.instantiated"]);
+  });
 });
