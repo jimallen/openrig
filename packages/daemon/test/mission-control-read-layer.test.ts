@@ -14,8 +14,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import type { ViewProjector } from "../src/domain/view-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -30,7 +29,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let viewProjector: ViewProjector;
   let streamStore: StreamStore;
   let readLayer: MissionControlReadLayer;
@@ -43,7 +42,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     viewProjector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));

@@ -27,8 +27,8 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, deriveCrossHostSuccessorId } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { deriveCrossHostSuccessorId } from "../src/domain/queue-repository.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -49,7 +49,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, bus, { validateRig: () => true });
     const app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (k: string, v: unknown) => void;

@@ -14,8 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
@@ -308,7 +307,7 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
     const bus = new EventBus(new SqliteRigEventLog(db));
     const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
       host: fixedHostEnvironment(), db, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(db)),
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, bus),
     });
     const rig = rigRepo.createRig("s-rig");
     const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
@@ -329,7 +328,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
     const bus = new EventBus(new SqliteRigEventLog(db));
     const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
       host: fixedHostEnvironment(), db, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(db)),
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, bus),
     });
     const rig = rigRepo.createRig("r-rig");
     seat(rigRepo, rig.id, "keep.one");
@@ -367,7 +366,7 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const bus = new EventBus(new SqliteRigEventLog(one.db));
     const build = (rigRecords: SqliteRigRecords) => () => composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
       host: fixedHostEnvironment(), db: one.db, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(one.db)),
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: composeQueueRepository(one.db, bus),
     });
     expect(build(other.records)).toThrow("RigLifecycleService: rigRecords must share the same db handle");
     expect(build(one.records)).not.toThrow();
@@ -382,7 +381,7 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const bus = new EventBus(new SqliteRigEventLog(one.db));
     const lifecycle = composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
       host: fixedHostEnvironment(), db: one.db, rigRecords: one.records, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(one.db)),
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: composeQueueRepository(one.db, bus),
     });
     const result = await lifecycle.releaseRig(rig.id);
     expect(result.ok).toBe(true);

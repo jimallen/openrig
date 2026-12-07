@@ -6,10 +6,9 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
@@ -17,7 +16,7 @@ afterEach(() => opened.splice(0).forEach(db => db.close()));
 function fixture() {
   const db = createDb(); opened.push(db);
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const counts = () => ({
     items: (db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n,
     transitions: (db.prepare("SELECT count(*) AS n FROM queue_transitions").get() as { n: number }).n,

@@ -19,7 +19,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -37,14 +37,14 @@ function buildApp(bus: EventBus, queueRepo: QueueRepository): Hono<QueueVars> {
 describe("51-06 D2 narrowed — queue update metadata on a state change", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let app: Hono<QueueVars>;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { validateRig: () => true });
     app = buildApp(bus, repo);
   });
   afterEach(() => db.close());
@@ -131,7 +131,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
     const person = { entityId: "sarah", class: "human" as const, displayName: "Sarah", address: "sarah@external",
       connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "USARAH" }],
       prefs: { deliveryClass: "A" as const } };
-    const people = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
+    const people = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
     const id = await mkItem();
     const res = people.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
     expect(res).toMatchObject({ state: "blocked", blockedOn, summary: "Which layout?", evidenceRef: "/proof/layout.md" });
@@ -143,7 +143,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   it.each(["", "   "])("a blank summary and evidence ref (%j) on a park on a registered person aren't stored: the row keeps its own", async (blank) => {
     const person = { entityId: "sarah", class: "human" as const, displayName: "Sarah", address: "sarah@external", connectorBindings: [],
       prefs: { deliveryClass: "A" as const } };
-    const people = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
+    const people = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [person] }) });
     const id = await mkItem();
     setSummary(id, "Which layout?"); setEvidence(id, "/proof/layout.md");
     expect(people.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn: "sarah@external", summary: blank, evidenceRef: blank }))
@@ -168,7 +168,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   });
 
   it("a park on an unregistered name on another daemon's domain stores its summary too", async () => {
-    const nobody = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    const nobody = composeQueueRepository(db, bus, { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
     const id = await mkItem();
     expect(nobody.update({ qitemId: id, actorSession: "orch@rig", state: "blocked", blockedOn: "sarah@host", summary: "S" }))
       .toMatchObject({ state: "blocked", blockedOn: "sarah@host", summary: "S" });

@@ -10,14 +10,13 @@ import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteCustomViews, SqliteViewChangeEventSink } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { readWaitingView, type WaitingSources } from "../src/domain/queue-waiting.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
@@ -143,7 +142,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
       migrate(db, ALL_MIGRATIONS);
       db.exec("DROP TABLE queue_transitions;");
       const eventBus = new EventBus(new SqliteRigEventLog(db));
-      const repo = new QueueRepository(eventBus, sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, eventBus);
       const id = qitemId("qitem-legacy-s2b");
       db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, claimed_at, closure_required_at)
         VALUES (?, '2026-01-01T09:00:00.000Z', '2026-01-01T09:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'normal', 'work', ?, '2026-01-01T09:45:00.000Z')`)
@@ -167,7 +166,7 @@ describe("workspaces-pocg.27 Slice 2b: QueueTransitions time value objects", () 
     migrate(db, ALL_MIGRATIONS);
     db.exec("DROP TABLE queue_transitions;");
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const repo = new QueueRepository(eventBus, sqliteQueuePorts(db));
+    const repo = composeQueueRepository(db, eventBus);
     const id = qitemId("qitem-legacy-offset-ticks");
     db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, claimed_at, closure_required_at)
       VALUES (?, '2026-01-01T09:00:00.000Z', '2026-01-01T09:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'normal', 'work', '2026-01-01T11:30:00+02:00', '2026-01-01T09:45:00.000Z')`)

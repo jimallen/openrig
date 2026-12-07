@@ -14,8 +14,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
@@ -41,7 +40,7 @@ const NOW = "2026-11-26T12:30:00.000Z";
 
 describe("workspaces-hxz2: the remaining queue time decisions read the stored time's Instant", () => {
   let db: Database.Database;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let zone: string | undefined;
   let stop: () => void;
   beforeEach(() => {
@@ -54,7 +53,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
+    queue = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));

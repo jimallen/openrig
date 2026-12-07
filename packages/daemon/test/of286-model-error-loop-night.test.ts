@@ -9,8 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopNotifier } from "../src/domain/seat-model-error-loop-notice.js";
 import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
@@ -57,7 +56,7 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db)); const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queue = composeQueueRepository(db, eventBus, { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(cos.id, mintSessionName("exec-cos@eztrack")).id, "running");

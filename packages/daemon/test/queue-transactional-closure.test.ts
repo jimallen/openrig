@@ -30,8 +30,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { tmpdir } from "node:os";
@@ -87,7 +86,7 @@ function makeHarness(opts?: { deferTransport?: boolean; resolveOccupantGeneratio
   const bus = new EventBus(new SqliteRigEventLog(db));
   const outbox = new OutboxHandler(db);
   const { transport, calls, outcome } = makeMockTransport();
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), {
+  const repo = composeQueueRepository(db, bus, {
     validateRig: () => true,
     resolveOccupantGeneration: opts?.resolveOccupantGeneration,
   });
@@ -113,7 +112,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
     migrate(db1, ALL_MIGRATIONS);
     const db2 = createDb();
     migrate(db2, [outboxEntriesSchema, outboxTargetNodeSchema]);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db1)), sqliteQueuePorts(db1), { validateRig: () => true });
+    const repo = composeQueueRepository(db1, new EventBus(new SqliteRigEventLog(db1)), { validateRig: () => true });
     const foreignOutbox = new OutboxHandler(db2); // different connection
     expect(() => repo.attachOutbox(foreignOutbox, testOutboxPorts(db1).seatDirectory)).toThrow(/db|connection|same/i);
     db1.close();
@@ -124,7 +123,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const { transport } = makeMockTransport();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachTransport(transport);
     // deliberately NO attachOutbox
     const source = await repo.create({ nudge: false,
@@ -141,7 +140,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
   it("a nudge:false terminal handoff with NO outbox is allowed (no wake intended ⇒ no store needed)", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     const source = await repo.create({ nudge: false,
       sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x",
     });
@@ -497,7 +496,7 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const { transport } = makeMockTransport();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: () => true,
       resolveOccupantGeneration: () => "11111111-aaaa-bbbb-cccc-dddddddddddd",
     });
@@ -519,7 +518,7 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     migrate(db, ALL_MIGRATIONS);
     const { transport, calls, outcome } = makeMockTransport();
     // A resolver that would relabel to the CURRENT occupant if delivery re-resolved.
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: () => true,
       resolveOccupantGeneration: () => "22222222-current-occupant-tenure",
     });
@@ -705,7 +704,7 @@ describe("W1 re-seal BLOCKING 1 — abandoned `sending` claims reconcile to inde
     expect(g.outbox.getById(intentId)!.deliveryState).toBe("sending");
 
     // Reopen: a fresh repo on the SAME db runs the startup recovery sweep.
-    const reopened = new QueueRepository(new EventBus(new SqliteRigEventLog(g.db)), sqliteQueuePorts(g.db), { validateRig: () => true });
+    const reopened = composeQueueRepository(g.db, new EventBus(new SqliteRigEventLog(g.db)), { validateRig: () => true });
     reopened.attachOutbox(g.outbox, testOutboxPorts(g.db).seatDirectory);
     reopened.attachTransport(g.transport);
     g.outcome.mode = "verified";
@@ -756,7 +755,7 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       const db1 = createDb(dbPath);
       migrate(db1, ALL_MIGRATIONS);
       const outbox1 = new OutboxHandler(db1);
-      const repo1 = new QueueRepository(new EventBus(new SqliteRigEventLog(db1)), sqliteQueuePorts(db1), { validateRig: () => true });
+      const repo1 = composeQueueRepository(db1, new EventBus(new SqliteRigEventLog(db1)), { validateRig: () => true });
       repo1.attachOutbox(outbox1, testOutboxPorts(db1).seatDirectory); // no transport ⇒ immediate deliver skipped ⇒ intent pending
       const source = await repo1.create({ sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x", nudge: false });
       const { created } = await repo1.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
@@ -769,7 +768,7 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       const db2 = createDb(dbPath);
       const outbox2 = new OutboxHandler(db2);
       const { transport, calls } = makeMockTransport();
-      const repo2 = new QueueRepository(new EventBus(new SqliteRigEventLog(db2)), sqliteQueuePorts(db2), { validateRig: () => true });
+      const repo2 = composeQueueRepository(db2, new EventBus(new SqliteRigEventLog(db2)), { validateRig: () => true });
       repo2.attachOutbox(outbox2, testOutboxPorts(db2).seatDirectory);
       repo2.attachTransport(transport);
       expect(outbox2.getById(intentId)!.deliveryState).toBe("sending"); // survived the reopen
@@ -847,13 +846,13 @@ describe("ordinary create wake durability", () => {
       db = createDb(dbPath);
       migrate(db, ALL_MIGRATIONS);
       const outbox = new OutboxHandler(db);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
       repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory); // no transport: retain pending work for startup
       const row = await repo.create({ sourceSession: "writer@rig", destinationSession: "reader@rig", body: "retained work" });
       expect(outbox.getById(`wake-intent-${row.qitemId}`)?.deliveryState).toBe("pending");
       db.close(); db = undefined;
       db = createDb(dbPath);
-      const reopened = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const reopened = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
       const { transport, calls } = makeMockTransport();
       reopened.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       reopened.attachTransport(transport);

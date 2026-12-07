@@ -9,8 +9,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, isWakeTimeoutSignal, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { isWakeTimeoutSignal, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { labelForTmuxSend, OUTBOX_ACK_EVIDENCE, OUTBOX_DELIVERY_PATHS } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { nativeFallbackOutcome } from "../src/domain/native-inbox-settlement.js";
@@ -36,7 +36,7 @@ function harness() {
   const calls: string[] = [];
   const next: { result: HcResult } = { result: { ok: true, verified: true } };
   const transport: QueueNudgeTransport = { send(session) { calls.push(session); return Promise.resolve(next.result); } };
-  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   async function handoff() {

@@ -19,7 +19,7 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
@@ -32,7 +32,6 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { EventBus } from "../src/domain/event-bus.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
@@ -262,7 +261,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     const db = fullDb();
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-a')`).run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({
       store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }),

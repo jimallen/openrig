@@ -5,8 +5,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
@@ -58,7 +57,7 @@ describe("archived audit identity — real migration, writer and history readers
     const db = database();
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });

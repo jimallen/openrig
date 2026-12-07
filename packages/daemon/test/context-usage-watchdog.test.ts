@@ -17,8 +17,7 @@ import { contextUsageWatchdogSchema } from "../src/db/migrations/074_context_usa
 import { contextUsageWatchdogGenerationSchema } from "../src/db/migrations/075_context_usage_watchdog_generation.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { createContinuityCutoverBaton } from "../src/domain/continuity-policy-materializer.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 
@@ -271,7 +270,7 @@ describe("context-usage-threshold watchdog", () => {
     migrate(db, ALL_MIGRATIONS);
     writeFileSync(transcript, "1234567890");
     let destinationExists = false;
-    const queue = new QueueRepository(bus, sqliteQueuePorts(db), {
+    const queue = composeQueueRepository(db, bus, {
       validateRig: (sessionRef) => sessionRef === "mechanic@missing-rig" && destinationExists,
     });
     const job = repo.register({

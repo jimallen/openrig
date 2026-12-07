@@ -25,8 +25,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository, deriveCrossHostSuccessorId, type QueueItem } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { deriveCrossHostSuccessorId, type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { archiveAgedTerminalTransitions } from "../src/adapters/sqlite-storage-retention.js";
@@ -41,13 +41,13 @@ const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
 describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-observable", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -405,7 +405,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
     const sent: string[] = [];
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: { send: (destination) => { sent.push(destination); return Promise.resolve({ ok: true, verified: true }); } },
@@ -445,7 +445,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // A real topology (so the repository's empty-topology shortcut is off) and an empty human registry.
       db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -474,7 +474,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
       const registered: HumanFragment = { entityId: "human", class: "human", displayName: "Registered", address: "human@external",
         connectorBindings: [{ kind: "slack", connectorRef: "slack-main", secretsRef: "vault:slack-main", role: "primary" }], prefs: { deliveryClass: "A" } };
-      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [registered] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -487,7 +487,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // And a real pane bound to human@kernel.
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES ('sess-h', 'fixture-node', 'human@kernel')").run();
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('binding-h', 'fixture-node', 'tmux', 'human@kernel')").run();
-      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
@@ -1116,12 +1116,12 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 // (creating a linked successor or reopening) are respected and not flagged / auto-close the finding.
 describe.each(["done", "handed-off"] as const)("#318 seat-target closure without successor (%s)", (closureState) => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -1613,12 +1613,12 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   // A registered human whose id has no human- prefix: its canonical alias (owner@kernel) cannot carry an intent.
   const PLAIN = human("owner");
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true as const, entities: [OWNER, ALPHA, BETA, PLAIN] }),
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },

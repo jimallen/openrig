@@ -29,8 +29,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
@@ -86,7 +85,7 @@ function buildRuntime(db: Database.Database) {
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
   // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
   // close needs a SAME-DB intent store to make its wake durable.
   queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -96,7 +95,7 @@ function buildRuntime(db: Database.Database) {
 
 describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
   let specPath: string;

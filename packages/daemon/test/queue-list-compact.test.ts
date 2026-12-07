@@ -1,9 +1,8 @@
 import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { EventBus } from "../src/domain/event-bus.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 function createTestDb(): Database.Database {
@@ -65,11 +64,11 @@ function seedItem(db: Database.Database, id: string, opts: {
 
 describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createTestDb();
-    repo = new QueueRepository(stubOf<EventBus>({}), sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, stubOf<EventBus>({}));
   });
 
   afterEach(() => {
@@ -287,7 +286,7 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
 describe("Slice 15 — findOverdue rig-scoped + bounded + compact (finding 2)", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   const PAST = "2020-01-01T00:00:00.000Z";
   const FUTURE = "2999-01-01T00:00:00.000Z";
   const NOW = "2025-01-01T00:00:00.000Z";
@@ -299,7 +298,7 @@ describe("Slice 15 — findOverdue rig-scoped + bounded + compact (finding 2)", 
     ).run(id, PAST, PAST, `src@${rig}`, `dst@${rig}`, opts.state ?? "in-progress", opts.body ?? `long body for ${id} `.repeat(20), "sum", "ev", opts.due ?? PAST);
   }
 
-  beforeEach(() => { db = createTestDb(); repo = new QueueRepository(stubOf<EventBus>({}), sqliteQueuePorts(db)); });
+  beforeEach(() => { db = createTestDb(); repo = composeQueueRepository(db, stubOf<EventBus>({})); });
   afterEach(() => { db.close(); });
 
   it("unscoped returns all overdue in-progress items (watchdog behavior preserved)", () => {

@@ -11,7 +11,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteQueueItems, isSqliteQitemPrimaryKeyConflict } from "../src/adapters/sqlite-queue-items.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import {
@@ -19,7 +19,7 @@ import {
   type HandoffSuccessorWrite,
   type QueueItemCreation,
 } from "../src/domain/queue-items.js";
-import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 
@@ -384,7 +384,7 @@ describe("QueueRepository.create() paths, idempotency, reuse, and error/event/nu
       return Promise.resolve({ ok: true, sent: true });
     });
     const ports = sqliteQueuePorts(db);
-    const repo = new QueueRepository(bus, ports, {
+    const repo = composeQueueRepositoryFromPorts(db, bus, ports, {
       validateRig: () => true,
       transport: { send },
     });
@@ -497,7 +497,7 @@ describe("QueueRepository.create() paths, idempotency, reuse, and error/event/nu
     const db = createQueueDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
     const ports = sqliteQueuePorts(db);
-    const repo = new QueueRepository(bus, ports, { validateRig: () => true });
+    const repo = composeQueueRepositoryFromPorts(db, bus, ports, { validateRig: () => true });
     const id = mintQitemId("qitem-s11-pure-port");
     await repo.create({
       qitemId: id,

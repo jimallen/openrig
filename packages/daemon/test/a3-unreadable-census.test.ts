@@ -19,8 +19,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -72,7 +71,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");

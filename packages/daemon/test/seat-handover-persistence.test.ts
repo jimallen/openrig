@@ -11,8 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -35,7 +34,7 @@ describe("handover persistence connection", () => {
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment() };
       const queueOn = (handle: typeof db) => {
         const bus = new EventBus(new SqliteRigEventLog(handle));
-        const queue = new QueueRepository(bus, sqliteQueuePorts(handle));
+        const queue = composeQueueRepository(handle, bus);
         return occupantInvalidatorQueue(queue);
       };
       const invalidate = vi.fn();
@@ -54,7 +53,7 @@ describe("handover persistence connection", () => {
   it("the queue participant forwards generation release and park-timer reads to its repository", () => {
     const db = createFullTestDb();
     try {
-      const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const release = vi.spyOn(queue, "releaseClaimsByGeneration").mockReturnValue(3);
       const timers = vi.spyOn(queue, "currentParkTimerIds").mockReturnValue(["park-timer"]);
       const participant = occupantInvalidatorQueue(queue);

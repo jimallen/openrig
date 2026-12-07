@@ -33,8 +33,7 @@ import { occupantTenuresSchema } from "../src/db/migrations/060_occupant_tenures
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
@@ -70,7 +69,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
   ]);
   const bus = new EventBus(new SqliteRigEventLog(db));
   const sends: Array<{ session: string; text: string }> = [];
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), {
+  const repo = composeQueueRepository(db, bus, {
     transport: {
       send: (sessionName: string, text: string) => {
         sends.push({ session: sessionName, text });

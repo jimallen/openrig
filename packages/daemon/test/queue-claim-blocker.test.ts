@@ -5,8 +5,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
@@ -17,7 +16,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 // Both SQL writers are supported by QueueRepository's generation-column detection.
 describe.each(["current", "without generation stamps"])("claim park exit (%s schema)", (schema) => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let jobs: WatchdogJobsRepository;
   let app: Hono<{ Variables: Record<string, unknown> }>;
 
@@ -25,7 +24,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     db = createDb();
     migrate(db, schema === "current" ? ALL_MIGRATIONS : ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql"));
     const bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
+    repo = composeQueueRepository(db, bus, { validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
     jobs = new WatchdogJobsRepository(db);
     app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
@@ -48,7 +47,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
 
   it("only resolves generation identity when the store can retain it", async () => {
     const resolveOccupantGeneration = vi.fn(() => "owned-generation");
-    const subject = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration });
+    const subject = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, resolveOccupantGeneration });
     const row = await subject.create({ sourceSession: "orch@rig", destinationSession: "worker@rig", body: "work", nudge: false });
     subject.claim({ qitemId: row.qitemId, destinationSession: "worker@rig" });
     expect(resolveOccupantGeneration.mock.calls).toEqual(schema === "current" ? [["orch@rig"], ["worker@rig"]] : []);

@@ -22,8 +22,8 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, TERMINAL_QUEUE_STATES } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { TERMINAL_QUEUE_STATES } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -50,7 +50,7 @@ vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
 
 describe("mission control follows the queue's terminal-state set (workspaces-pocg.4, D3)", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let writeContract: MissionControlWriteContract;
   let readLayer: MissionControlReadLayer;
 
@@ -62,7 +62,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     readLayer = new MissionControlReadLayer({

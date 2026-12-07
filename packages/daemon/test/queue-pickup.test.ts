@@ -18,10 +18,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
+import { type QueueItem } from "../src/domain/queue-repository.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import type { StoredTime } from "../src/domain/time-values.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -39,13 +39,13 @@ const DOMAIN_ROOT = resolve(import.meta.dirname, "../src/domain");
 
 describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let priorEnv: string | undefined;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
     priorEnv = process.env[THRESHOLD_ENV];
     delete process.env[THRESHOLD_ENV];
   });

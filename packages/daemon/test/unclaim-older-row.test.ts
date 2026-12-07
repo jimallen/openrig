@@ -12,8 +12,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -35,7 +34,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     return composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: composeQueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
     });
   }
   /** A discovery record for one tmux session, claimed by the node (as `rig claim` leaves it). */

@@ -24,8 +24,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
@@ -43,7 +42,7 @@ const schemas = [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, 
 
 interface RouteDeps {
   eventBus: EventBus;
-  queueRepo: QueueRepository;
+  queueRepo: ComposedQueueRepository;
   inboxHandler: InboxHandler;
   outboxHandler: OutboxHandler;
   watchdogJobsRepo: WatchdogJobsRepository;
@@ -68,7 +67,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     // The lock below is held for the whole request, so any wait is "past the timeout"; a short one only keeps the run fast.
     writer.pragma("busy_timeout = 100");
     const bus = new EventBus(new SqliteRigEventLog(writer));
-    const repo = new QueueRepository(bus, sqliteQueuePorts(writer));
+    const repo = composeQueueRepository(writer, bus);
     const inbox = new InboxHandler(new SqliteInboxEntries(writer, bus, repo));
     app = new Hono<{ Variables: RouteDeps }>();
     app.onError(jsonBodyErrorHandler);

@@ -17,8 +17,7 @@ import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_n
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { queueRoutes } from "../src/routes/queue.js";
@@ -35,7 +34,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 // path exposes it. The fix threads resolveRecordedProvenance(c, identity) at each site.
 function buildApp(opts: {
   eventBus: EventBus;
-  queueRepo: QueueRepository;
+  queueRepo: ComposedQueueRepository;
   inboxHandler: InboxHandler;
   outboxHandler: OutboxHandler;
 }): Hono {
@@ -54,7 +53,7 @@ function buildApp(opts: {
 describe("P18 provenance thread — header-absent delivery must not launder claimed:v1 → transport:v1", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let inbox: InboxHandler;
   let outbox: OutboxHandler;
   let app: Hono;
@@ -73,7 +72,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
       i3IdentityProvenanceSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+    queueRepo = composeQueueRepository(db, bus);
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);

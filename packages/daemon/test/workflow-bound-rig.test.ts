@@ -14,8 +14,7 @@ import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js"
 import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_instances.js";
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
@@ -79,7 +78,7 @@ const SPEC_NO_TARGET = `workflow:
 describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
   let defaultSpecPath: string;
@@ -100,7 +99,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     // name so the no-advisory assertions test what they always meant to.
     db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n-w', 'r-1', 'dev.worker', 'claude-code')`).run();
     db.prepare(`INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-w', 'n-w', 'dev-worker@rig', 'running')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     tmp = mkdtempSync(join(tmpdir(), "wf-boundrig-"));
     defaultSpecPath = join(tmp, "default-rig.yaml");
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);

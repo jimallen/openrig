@@ -2,9 +2,8 @@ import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.j
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { it, vi } from "vitest";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { strict as assert } from "node:assert";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -50,7 +49,7 @@ try {
  const lifecycle=vi.spyOn(guard,"outsideLifecycle");
  const transport=new SessionTransport({seatHistory:testSeatHistory(db),seatInventoryFacts:testSeatInventoryFacts(db),seatWriter:new SqliteSeatWriter(db,sessions),outboxPorts:ports,host:fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo:rigs,sessionRecords:records,sleep:()=>Promise.resolve(), nativeInbox: inbox});
  const send = vi.spyOn(transport, "send");
- const repo=new QueueRepository(new EventBus(new SqliteRigEventLog(db)),sqliteQueuePorts(db),{validateRig:()=>true});
+ const repo=composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {validateRig:()=>true});
  const item=await repo.create({sourceSession:"sender@qa",destinationSession:seat,body:"work",nudge:false});
  const wake="wake-intent-probe"; ports.outbox.record({outboxId:wake,senderSession:"sender@qa",destinationSession:seat,body:"body",auditPointer:item.qitemId},admitted);
  repo.attachOutbox(ports.outbox,ports.seatDirectory);repo.attachTransport(transport);

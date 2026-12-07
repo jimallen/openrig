@@ -13,8 +13,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 
@@ -149,7 +148,7 @@ const GUARDED_CYCLE_SPEC = `workflow:
 describe("S06 lifecycle productization", () => {
   let db: Database.Database;
   let runtime: WorkflowRuntime;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let watchdogRepo: WatchdogJobsRepository;
   let sentNudges: string[];
   let dir: string;
@@ -160,7 +159,7 @@ describe("S06 lifecycle productization", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     sentNudges = [];
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       transport: {
         send: (session) => {

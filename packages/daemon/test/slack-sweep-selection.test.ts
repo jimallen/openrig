@@ -8,8 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts, seedBacklogAsHistory } from "../src/domain/gateway/slack/queue-access.js";
 import { SlackOutboundDriver } from "../src/domain/gateway/slack/outbound-driver.js";
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
@@ -24,13 +23,13 @@ const questions = [{ id: "continue", question: "Continue?", options: [{ id: "yes
 
 describe("Slack sweep selection", () => {
   let db: ReturnType<typeof createDb>;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let home: string;
   let serial: number;
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-selection-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     serial = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -124,7 +123,7 @@ describe("Slack sweep selection", () => {
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
       db.exec(`ALTER TABLE ${table} DROP COLUMN owner_notification_level; ALTER TABLE ${table} DROP COLUMN owner_notification_kind`);
     }
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 

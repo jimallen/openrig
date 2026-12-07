@@ -24,8 +24,7 @@ import { join } from "node:path";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -59,10 +58,10 @@ const stateOf = (db: Database.Database, qitemId: string): string => (db.prepare(
 
 describe("findDamagedTagRows", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => db.close());
   const make = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
@@ -90,13 +89,13 @@ describe("findDamagedTagRows", () => {
 
 describe("OF-159: workflow runtime exception items", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let errors: string[];
   beforeEach(() => {
     db = memoryDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo });
     errors = [];
@@ -271,7 +270,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     db = memoryDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
@@ -413,12 +412,12 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
 describe("OF-159: the prompt ladder does not reopen a closed alert's episode, and names a damaged open alert", () => {
   const seat = "worker@fixture";
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let lines: string[];
   let wakes: string[];
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     lines = [];
     wakes = [];
   });

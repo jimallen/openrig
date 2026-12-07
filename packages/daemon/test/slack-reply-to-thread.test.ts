@@ -19,8 +19,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, hasLiveHumanGate } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { hasLiveHumanGate } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire, makeHumanReplyResolver } from "./helpers/slack-gateway-files.js";
 import type { WsLike } from "../src/domain/gateway/slack/socket-inbound.js";
@@ -46,13 +46,13 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   const stops: Array<() => void> = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "reply-to-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, bus, { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 

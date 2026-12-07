@@ -4,11 +4,10 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { recoveryOwnerFromFacts } from "../src/domain/queue-owner.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
 
 describe("b6ur recovery owner boundary", () => {
   it("resolves only a bound node with an existing parent session", () => {
@@ -31,7 +30,7 @@ describe("b6ur waiting-view composition", () => {
       migrate(db, ALL_MIGRATIONS);
       const recoveryOwner = vi.fn(() => "injected-lead@r");
       const ports = { ...sqliteQueuePorts(db), recoveryOwner: { sharesConnectionWith: (handle: unknown) => handle === db, resolve: recoveryOwner } };
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
+      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       const view = repo.waitingView(item.qitemId);
       expect(recoveryOwner).toHaveBeenCalledWith("worker@r");
@@ -45,7 +44,7 @@ describe("b6ur waiting-view composition", () => {
       const ports = sqliteQueuePorts(db);
       const timer = vi.spyOn(ports.watchdogJobs, "getById").mockReturnValue(null);
       vi.spyOn(ports.wakes, "armedWakeRefsOf").mockReturnValue(["b6ur-timer"]);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
+      const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(item.qitemId);
       repo.waitingView(item.qitemId);

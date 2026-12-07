@@ -14,13 +14,12 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 // (The stuck sweep's seat-target successor check is named in queue-stuck-sweep.test.ts, beside its other rows.)
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
@@ -44,7 +43,7 @@ describe("audit browse scope filters", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     qitemId = (await repo.create({ sourceSession: A, destinationSession: B, body: "audited", nudge: false })).qitemId;
     log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
@@ -144,12 +143,12 @@ describe("audit browse scope filters", () => {
 
 describe("queue list --tag", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let lines: string[];
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -367,7 +366,7 @@ describe("named-rows helper", () => {
 
 describe("wake-intent grouping: a pending peer whose tags are not JSON is named when it is not coalesced", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let outbox: OutboxHandler;
   let lines: string[];
   let sent: string[];
@@ -376,7 +375,7 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     migrate(db, ALL_MIGRATIONS);
     resetNamedRowThrottle();
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     sent = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };

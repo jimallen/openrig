@@ -15,8 +15,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { WorkflowSpecWrite } from "../src/domain/workflow-specs.js";
@@ -178,7 +177,7 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
   it("WorkflowRuntime refuses a spec store built on another connection (the cache reads workflow_instances inside the runtime's own transaction)", () => {
     const a = createDb(); const b = createDb(); migrate(a, ALL_MIGRATIONS); migrate(b, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(a));
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { ...workflowStores(a), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo };
     expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
     expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();

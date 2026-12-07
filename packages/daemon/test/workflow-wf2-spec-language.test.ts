@@ -35,8 +35,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { parseWorkflowSpec, WorkflowSpecError } from "../src/domain/workflow-spec-cache.js";
@@ -193,7 +192,7 @@ function writeSpec(dir: string, name: string, body: string): string {
 describe("OPR.0.4.6.WF2 — spec language", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
 
@@ -220,7 +219,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

@@ -15,8 +15,8 @@ import { createApp } from "../src/server.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
@@ -122,7 +122,7 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
   });
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
-    const repo = new QueueRepository(createTestApp(db).eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, createTestApp(db).eventBus, { validateRig: () => true });
     expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(db).seatDirectory)).toThrowError(QueueRepositoryError);
     expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory)).not.toThrow();
   });

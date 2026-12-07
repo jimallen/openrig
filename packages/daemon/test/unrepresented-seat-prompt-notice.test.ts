@@ -10,7 +10,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -50,7 +50,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   open.push(db);
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
   const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));

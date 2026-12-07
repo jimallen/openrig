@@ -24,8 +24,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
@@ -176,7 +175,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }),
+      queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }),
     });
   });
   afterEach(() => db.close());
@@ -211,7 +210,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
 
   describe("its fate", () => {
     it("records an adopted foreign wake's return reason on its queue item", async () => {
-      const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
       const item = await queue.create({ sourceSession: "lead@eztrack@foreign", destinationSession: SEAT, body: "work", nudge: false });
       accept({ id: messageId(`wake-intent-${item.qitemId}`), seat: SEAT, sender: "lead@eztrack@foreign", body: "old wake", auditPointer: item.qitemId, messageClass: "nudge" });
       removeSeat(); addSuccessor();
@@ -840,7 +839,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const partial = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-        queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }), tmuxAdapter: stuck });
+        queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });
     });

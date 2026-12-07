@@ -17,8 +17,7 @@ import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_n
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
@@ -31,7 +30,7 @@ import { setContextValue } from "./helpers/context.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
-  queueRepo: QueueRepository;
+  queueRepo: ComposedQueueRepository;
   inboxHandler: InboxHandler;
   outboxHandler: OutboxHandler;
 }): Hono {
@@ -50,7 +49,7 @@ function buildApp(opts: {
 describe("queue routes", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let inbox: InboxHandler;
   let outbox: OutboxHandler;
   let app: Hono;
@@ -71,7 +70,7 @@ describe("queue routes", () => {
     ]);
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+    queueRepo = composeQueueRepository(db, bus);
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
@@ -99,7 +98,7 @@ describe("queue routes", () => {
   });
 
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
     });
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
@@ -1627,7 +1626,7 @@ describe("queue routes", () => {
   describe("R1 cross-rig validation rejection", () => {
     let strictDb: Database.Database;
     let strictBus: EventBus;
-    let strictRepo: QueueRepository;
+    let strictRepo: ComposedQueueRepository;
     let strictApp: Hono;
 
     beforeEach(() => {
@@ -1643,7 +1642,7 @@ describe("queue routes", () => {
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
       strictBus = new EventBus(new SqliteRigEventLog(strictDb));
-      strictRepo = new QueueRepository(strictBus, sqliteQueuePorts(strictDb), {
+      strictRepo = composeQueueRepository(strictDb, strictBus, {
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });

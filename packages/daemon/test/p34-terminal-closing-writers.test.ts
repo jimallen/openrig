@@ -53,8 +53,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -106,7 +105,7 @@ const SPEC = `workflow:
 interface Harness {
   db: Database.Database;
   bus: EventBus;
-  repo: QueueRepository;
+  repo: ComposedQueueRepository;
   outbox: OutboxHandler;
   runtime: WorkflowRuntime;
   mc: MissionControlWriteContract;
@@ -143,7 +142,7 @@ function makeHarness(): Harness {
       return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
@@ -457,7 +456,7 @@ describe("P34 — THE FALLBACK CONTROL: no intent store ⇒ the wake still happe
     const h = makeHarness();
     try {
       const sends: string[] = [];
-      const repoNoOutbox = new QueueRepository(h.bus, sqliteQueuePorts(h.db), { validateRig: () => true });
+      const repoNoOutbox = composeQueueRepository(h.db, h.bus, { validateRig: () => true });
       repoNoOutbox.attachTransport({
         send(session: string) {
           sends.push(session);

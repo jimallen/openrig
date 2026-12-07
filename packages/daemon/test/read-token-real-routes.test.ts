@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // workspaces-06u5: reads need no token from a trusted peer, and an outside peer is refused before any read discloses anything.
@@ -19,7 +18,7 @@ describe("daemon read routes", () => {
     writeFileSync(file, "fixture content");
     try {
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+      const queueRepo = composeQueueRepository(db, bus);
       const { app } = createTestApp(db, { appDeps: { queueRepo, filesAllowlist: [{ name: "work", canonicalPath: root }] } });
       for (const path of ["/api/queue/list", "/api/files/read?root=work&path=entry.txt", "/api/events?since=latest"]) {
         const res = await app.request(path, {}, peer(address));

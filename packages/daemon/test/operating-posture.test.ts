@@ -18,8 +18,7 @@ import { nodeOperatingPostureFiles } from "../src/adapters/node-operating-postur
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { RECOMMENDED_MODE_DEFAULTS } from "../src/domain/rig-mode/rig-mode-defaults.js";
 import type { OperatorContextScope } from "../src/domain/rig-mode/rig-mode-types.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -53,7 +52,7 @@ async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
@@ -341,7 +340,7 @@ function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);
   for (const project of ["bundle", "mine"]) {

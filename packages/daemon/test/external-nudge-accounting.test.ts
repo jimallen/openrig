@@ -6,8 +6,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // DEFECT qitem-20260827065907-b9ae334c (S1-class, desk-verified live, 3 specimens): the
@@ -26,14 +25,14 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
   let db: Database.Database;
   let bus: EventBus;
   let sends: Array<{ session: string; text: string }>;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
     sends = [];
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    repo = composeQueueRepository(db, bus, {
       transport: {
         // The live specimens' exact transport behavior for the class: tmux cannot hold it.
         send: (sessionName: string, text: string) => {

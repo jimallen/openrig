@@ -49,8 +49,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
@@ -510,7 +509,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
   it("the real QueueRepository's wake check reads the carry row as the wake it re-delivers", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     const item = await queue.create({ sourceSession: "exec-cos@race-rig", destinationSession: SEAT, body: "work", nudge: false });
     const { transition_id: transitionId } = db.prepare("SELECT transition_id FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
       .get(item.qitemId) as { transition_id: number };

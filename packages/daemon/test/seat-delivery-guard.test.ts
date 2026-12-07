@@ -43,8 +43,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -374,7 +373,7 @@ function queueFixture() {
   vi.spyOn(tmux,"listPanes").mockImplementation(name=>Promise.resolve([pane(guard.target(name).pane!)]));
   const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{}});
   const bus=new EventBus(new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
-  const repo=new QueueRepository(bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
+  const repo=composeQueueRepository(db, bus, {validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,composedRigRepo,sessionRegistry};
 }

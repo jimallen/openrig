@@ -36,7 +36,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
@@ -1908,7 +1908,7 @@ describe("SeatHandoverService", () => {
   it("a successful fresh handover keeps the seat's blocked row's park timer live (real invalidator and repositories)", async () => {
     seedSeat();
     const gen = (session: string) => sessionRegistry.currentOccupantGenerationForSession(session);
-    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
+    const queue = composeQueueRepository(db, eventBus, { validateRig: () => true, resolveOccupantGeneration: gen });
     const jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     const row = await queue.create(stubOf<Parameters<QueueRepository["create"]>[0]>({ sourceSession: mintSessionName("orch-lead@seat-rig"), destinationSession: mintSessionName("dev-impl@seat-rig"), body: "work" }));

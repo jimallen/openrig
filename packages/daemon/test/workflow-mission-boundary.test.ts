@@ -10,8 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
@@ -45,7 +44,7 @@ lifecycle:
 
 describe("authored mission boundary with event-first wait", () => {
   let db: Database.Database;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let jobs: WatchdogJobsRepository;
   let runtime: WorkflowRuntime;
   let scheduler: WatchdogScheduler;
@@ -56,7 +55,7 @@ describe("authored mission boundary with event-first wait", () => {
 
   function wire() {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queue = composeQueueRepository(db, bus, { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);

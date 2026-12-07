@@ -12,8 +12,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { addHumanFragment, writeProjection } from "../src/domain/gateway/human-registry.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -38,7 +37,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   const db = createDb();
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const prepare = vi.spyOn(db, "prepare");
   const selectionCount = () => prepare.mock.calls.filter(([sql]) => /SELECT qitem_id FROM queue_items/.test(sql)).length;
   const alert = (id: string) => {

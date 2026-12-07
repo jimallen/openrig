@@ -16,8 +16,7 @@ import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js"
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 /**
  * A message's native nonce is what lets the seat gate tell a real message from a forged one (seat-gate-marker.ts). It never leaves the
@@ -38,7 +37,7 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
+  const queueRepo = composeQueueRepository(db, setup.eventBus);
   queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
   const settingsStore = stubOf<SettingsStore>({ resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: operatorSeat }) });

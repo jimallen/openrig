@@ -19,8 +19,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { activityRoutes } from "../src/routes/activity.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick, composePromptStateReader as makePromptStateReader, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake } from "../src/adapters/sqlite-wake-ladder-composition.js";
@@ -91,7 +90,7 @@ function fixture(runtime = "claude-code") {
 
 async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unknown") {
   await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-  const repo = new QueueRepository(f.bus, sqliteQueuePorts(f.db), { validateRig: () => true });
+  const repo = composeQueueRepository(f.db, f.bus, { validateRig: () => true });
   const row = await repo.create({ sourceSession: "planner@r1001", destinationSession: f.name,
     body: "finish synthetic assigned work", summary: "synthetic obligation", nudge: false });
   repo.claim({ qitemId: row.qitemId, destinationSession: f.name });

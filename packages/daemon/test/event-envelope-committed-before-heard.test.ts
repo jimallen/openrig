@@ -3,8 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -78,7 +77,7 @@ describe("committed-before-heard", () => {
     ]);
   });
   it("P7 queue foreign wake return commits when an injected activity report emits during the read", async () => {
-    const queue = new QueueRepository(bus, sqliteQueuePorts(db));
+    const queue = composeQueueRepository(db, bus);
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", nudge: false });
     let now = 1_000_000;
     const seat = nodeId("activity-node");

@@ -10,8 +10,7 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import {
   MissionControlWriteContract,
@@ -25,7 +24,7 @@ import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-c
 describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let actionLog: MissionControlActionLog;
   let writeContract: MissionControlWriteContract;
 
@@ -42,7 +41,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
@@ -223,7 +222,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   });
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
-    const failingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => false });
+    const failingRepo = composeQueueRepository(db, bus, { validateRig: () => false });
     const failingContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
@@ -259,7 +258,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let actionLog: MissionControlActionLog;
   let writeContract: MissionControlWriteContract;
   let sentNudges: Array<{ session: string; text: string }>;
@@ -272,7 +271,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     sentNudges = [];
     failTransport = false;
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       transport: {
         send: (session: string, text: string) => {

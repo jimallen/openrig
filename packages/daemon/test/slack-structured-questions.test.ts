@@ -16,8 +16,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire, makeHumanReplyResolver } from "./helpers/slack-gateway-files.js";
@@ -49,13 +48,13 @@ describe("structured human questions (#193)", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   const stops: Array<() => void> = [];
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "human-questions-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, bus, { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -65,7 +64,7 @@ describe("structured human questions (#193)", () => {
       const intent = vi.spyOn(ports.items, "setHumanIntent");
       const reply = vi.spyOn(ports.items, "setReplyTo");
       const writeQuestions = vi.spyOn(ports.items, "setHumanQuestions");
-      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
       const original = await subject.create({ ...request, humanIntent: "decision", humanDetail: "detail", humanQuestions: questions });
       expect(intent).toHaveBeenCalledWith(original.qitemId, "decision", "detail");
       expect(writeQuestions).toHaveBeenCalledWith(original.qitemId, questions);
@@ -83,14 +82,14 @@ describe("structured human questions (#193)", () => {
     it("rolls creation back if a metadata writer fails", async () => {
       const ports = sqliteQueuePorts(db);
       vi.spyOn(ports.items, "setHumanQuestions").mockImplementation(() => { throw new Error("questions write failed"); });
-      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
       await expect(subject.create({ ...request, humanIntent: "decision", humanQuestions: questions })).rejects.toThrow("questions write failed");
       expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
     });
 
     it("keeps creation metadata in the caller's outer transaction", () => {
       const ports = sqliteQueuePorts(db);
-      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
       expect(() => db.transaction(() => {
         const created = subject.createWithinTransaction({ ...request, humanIntent: "decision", humanQuestions: questions });
         expect(db.prepare("SELECT human_intent, human_questions FROM queue_items WHERE qitem_id = ?").get(created.qitemId))

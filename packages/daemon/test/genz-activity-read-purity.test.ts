@@ -4,7 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -92,7 +92,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("a rolled-back queue read cannot advance in-memory activity or persist its event", async () => {
-    const f = makeFixture(); const queue = new QueueRepository(f.bus, sqliteQueuePorts(f.db));
+    const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus);
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT)); const eventSeq = f.log.latestSeq(); f.seen.length = 0; f.clock.now += 2_000;
     expect(() => f.db.transaction(() => { queue.getById(item.qitemId); throw new Error("rollback"); })()).toThrow("rollback");
@@ -102,7 +102,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("queue GET does not emit activity events before or after the timer's transition", async () => {
-    vi.useFakeTimers(); const f = makeFixture(); const queue = new QueueRepository(f.bus, sqliteQueuePorts(f.db));
+    vi.useFakeTimers(); const f = makeFixture(); const queue = composeQueueRepository(f.db, f.bus);
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT));
     const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();

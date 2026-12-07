@@ -11,8 +11,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
 import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import { attentionRoutes } from "../src/routes/attention.js";
@@ -38,7 +37,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
     write(join(root, id, "missions/release/slices/01-story/proof/evidence.md"), `${id} observed draft`);
   }
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const at = new Date().toISOString();
   const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
   let healthAvailable = true;

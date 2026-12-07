@@ -6,11 +6,10 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { QueueItems } from "../src/domain/queue-items.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
 
 describe("queue listings on stores with and without target repository", () => {
   it.each([false, true].flatMap(hasTargetRepo => [false, true].map(compact => ({ hasTargetRepo, compact }))))(
@@ -18,7 +17,7 @@ describe("queue listings on stores with and without target repository", () => {
       const db = createDb();
       try {
         migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, ...(hasTargetRepo ? [queueTargetRepoSchema] : [])]);
-        const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+        const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
         const created = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private fixture", targetRepo: "openrig", nudge: false });
         const listed = repo.list({ compact });
         expect(listed).toHaveLength(1);
@@ -65,7 +64,7 @@ describe("queue target-repository filtering across stored schema capabilities", 
       try {
         migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, ...(hasTargetRepo ? [queueTargetRepoSchema] : [])]);
         if (indexed) db.exec("CREATE INDEX idx_queue_items_ts_created ON queue_items(ts_created)");
-        const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+        const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
         const selected = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "selected", targetRepo: "openrig", nudge: false });
         const other = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "other", targetRepo: "other", nudge: false });
         const listed = repo.list({ compact, targetRepo: "openrig" });
@@ -84,7 +83,7 @@ describe("queue list projection and baseline", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const insert = db.prepare("INSERT INTO queue_items (qitem_id,ts_created,ts_updated,source_session,destination_session,state,body,tags) VALUES (?,?,?,?,?,?,?,?)");
       insert.run("q-damaged", "2020-01-02 03:04:05", "2020-01-02 03:04:05", "source@rig", "human@kernel", "pending", "kept body", "not-json");
       insert.run("q-valid", "2020-01-03 03:04:05", "2020-01-03 03:04:05", "source@rig", "human@kernel", "pending", "kept body", "[]");
@@ -100,7 +99,7 @@ describe("queue list projection and baseline", () => {
     try {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
       const items = new SqliteQueueItems(db);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private body", nudge: false });
       const prepare = vi.spyOn(db, "prepare");
       const rows = items.createdItems({ activeOnly: false, attention: false, activeFirst: false, limit: 10 }, "compact");
@@ -122,7 +121,7 @@ it.each(["list", "listAttention"] as const)("uses the QueueItems fake for %s sel
   try {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     const ports = sqliteQueuePorts(db);
-    const seedRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
+    const seedRepo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
     const created = await seedRepo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "fake result body", nudge: false });
     db.prepare("UPDATE queue_items SET destination_session = ? WHERE qitem_id = ?").run("human@kernel", created.qitemId);
     const full = ports.items.itemById(qitemId(created.qitemId));
@@ -136,7 +135,7 @@ it.each(["list", "listAttention"] as const)("uses the QueueItems fake for %s sel
       const value: unknown = Reflect.get(target, property, receiver);
       return value;
     } });
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
+    const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), ports);
     const selected = site === "list" ? repo.list() : repo.listAttention();
     expect(selected.map(row => row.body)).toEqual(["fake result body"]);
     expect(repo.getById(qitemId(created.qitemId))?.body).toBe("fake result body");
@@ -152,7 +151,7 @@ describe("deferred compact readers on a legacy schema", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const created = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private fixture", nudge: false });
       if (reader === "overdue") db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(created.qitemId);
       else db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture' WHERE qitem_id = ?").run(created.qitemId);
@@ -171,7 +170,7 @@ describe("deferred compact readers on a legacy schema", () => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const created = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "private fixture", nudge: false });
       if (reader === "overdue") db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(created.qitemId);
       else db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:fixture' WHERE qitem_id = ?").run(created.qitemId);
@@ -188,7 +187,7 @@ describe("creation ordering on indexed and unindexed stores", () => {
     try {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
       if (indexed) db.exec("CREATE INDEX idx_queue_items_ts_created ON queue_items(ts_created)");
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const insert = db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, 'source@fixture', 'human@kernel', ?, 'body')");
       insert.run("active-old", "2020-01-01T00:00:00.000Z", "2020-01-01T00:00:00.000Z", "pending");
       insert.run("active-new", "2020-01-02T00:00:00.000Z", "2020-01-02T00:00:00.000Z", "blocked");

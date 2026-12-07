@@ -13,15 +13,14 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { setContextValue } from "./helpers/context.js";
 
 describe("S8a — a note is not a state write", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let app: Hono;
 
   beforeEach(() => {
@@ -37,7 +36,7 @@ describe("S8a — a note is not a state write", () => {
       i3IdentityProvenanceSchema,
     ]);
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(eventBus, sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, eventBus);
     app = new Hono();
     app.use("*", async (c, next) => {
       setContextValue(c, "eventBus", eventBus);

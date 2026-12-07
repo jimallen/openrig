@@ -20,8 +20,7 @@ import { queueTargetRepoSchema } from "../../daemon/src/db/migrations/039_queue_
 import { queueItemSummarySchema } from "../../daemon/src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../../daemon/src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
-import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../../daemon/src/routes/queue.js";
 import { DaemonClient } from "../src/client.js";
 import { queueCommand } from "../src/commands/queue.js";
@@ -33,7 +32,7 @@ import type { QueueDeps } from "../src/commands/queue.js";
 
 let db: Database.Database;
 let bus: EventBus;
-let repo: QueueRepository;
+let repo: ComposedQueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
 const getItem = (qitemId: string) => must(repo.getById(mintQitemId(qitemId)), `queue item ${qitemId}`);
 let server: ReturnType<typeof serve> | undefined;
@@ -54,7 +53,7 @@ beforeAll(async () => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
   bus = new EventBus(new SqliteRigEventLog(db));
-  repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  repo = composeQueueRepository(db, bus, { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus" as never, bus); c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

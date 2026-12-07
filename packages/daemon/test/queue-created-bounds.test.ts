@@ -4,18 +4,17 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { storedInstantMs } from "../src/domain/time-values.js";
 
 describe("bounded queue creation-time reads", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   });
   afterEach(() => db.close());
 
@@ -98,7 +97,7 @@ describe("bounded queue creation-time reads", () => {
     const old = createDb();
     try {
       migrate(old, ALL_MIGRATIONS.filter((migration) => migration.name !== "138_queue_items_created_index.sql"));
-      const legacy = new QueueRepository(new EventBus(new SqliteRigEventLog(old)), sqliteQueuePorts(old));
+      const legacy = composeQueueRepository(old, new EventBus(new SqliteRigEventLog(old)));
       old.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
       expect(legacy.list({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);
       expect(legacy.listAttention({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);

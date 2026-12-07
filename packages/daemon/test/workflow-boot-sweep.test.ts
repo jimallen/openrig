@@ -30,8 +30,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -72,7 +71,7 @@ const SPEC = `workflow:
 
 describe("runWorkflowBootSweep (FR-4)", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let watchdogRepo: WatchdogJobsRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
@@ -97,7 +96,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     sentNudges = [];
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       transport: {
         send: (session: string, text: string) => {

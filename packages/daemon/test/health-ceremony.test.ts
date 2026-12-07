@@ -9,8 +9,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthCheckpointSource } from "../src/domain/health/health-checkpoints.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../src/domain/health/health-detectors.js";
@@ -37,7 +36,7 @@ async function setup() {
   const workspace = join(home, "workspace"); mkdirSync(workspace);
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;

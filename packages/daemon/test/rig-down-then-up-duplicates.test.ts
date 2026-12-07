@@ -32,8 +32,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -153,7 +152,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
     const lifecycle = composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: composeQueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
     });
     const unclaimed = await lifecycle.unclaimSession(adopted.id);
     expect(unclaimed.ok, JSON.stringify(unclaimed)).toBe(true);

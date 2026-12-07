@@ -10,8 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -36,7 +35,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let killSession: ReturnType<typeof vi.fn>;
   let lifecycle: RigLifecycleService;
   let stale: { rigId: string; podId: string };
@@ -60,7 +59,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
@@ -131,7 +130,7 @@ describe("#141 shrink target members sharing a session name", () => {
   let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let killSession: ReturnType<typeof vi.fn>;
   let lifecycle: RigLifecycleService;
   let target: { rigId: string; podId: string };
@@ -141,7 +140,7 @@ describe("#141 shrink target members sharing a session name", () => {
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const eventBus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,

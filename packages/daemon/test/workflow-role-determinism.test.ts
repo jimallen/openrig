@@ -19,8 +19,7 @@ import { workflowResumeSchema } from "../src/db/migrations/051_workflow_resume.j
 import { workflowInstanceBoundRigSchema } from "../src/db/migrations/052_workflow_instance_bound_rig.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -241,7 +240,7 @@ const ROLE_ONLY_SPEC = `workflow:
 describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH replay classes", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let rigRepo: RigRepository;
   let podRepo: PodRepository;
@@ -303,7 +302,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
       workflowInstanceBoundRigSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

@@ -6,8 +6,7 @@ import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import type { WakeBackstopItem } from "../src/domain/queue-items.js";
@@ -20,7 +19,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("waiting face names the next action the existing ladder can actually take", () => {
-  let db: Database.Database, queue: QueueRepository, sends: string[];
+  let db: Database.Database, queue: ComposedQueueRepository, sends: string[];
   const advance = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime("2026-09-08T00:00:00Z");
@@ -35,7 +34,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   // The wake-suspend override is a value the composition root hands the repository and the ladder (workspaces-egy6.13), not an environment read.
   let suspendOverride: string | undefined;
   function makeQueue() {
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: target => {
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: target => {
       sends.push(target); return Promise.resolve(target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" });
     } } });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
@@ -286,7 +285,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("counts a typing-guard refusal after a closed recovery as fresh evidence, reopening the retry path (#344)", async () => {
     // Every wake this episode is refused by the typing guard: no pane input is
     // written, and the nudge records the retained vocabulary.
-    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
@@ -308,7 +307,7 @@ describe("waiting face names the next action the existing ladder can actually ta
   });
 
   it("keeps an unclaimed baton whose wake was guard-refused inside the retry ladder (#344)", async () => {
-    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
@@ -331,7 +330,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     // whose last wake was retained must stay not-owned: the ladder's claimed-row
     // retry readback selects `failed:%` only, so owning it here would let the
     // parked-owner watchdog skip a row that nothing retries.
-    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore(),
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });

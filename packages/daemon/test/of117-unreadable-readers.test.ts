@@ -27,8 +27,8 @@ import { createTestApp } from "./helpers/test-app.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
@@ -55,7 +55,7 @@ const B = "b@rig";
 
 let db: Database.Database;
 let setup: ReturnType<typeof createTestApp>;
-let repo: QueueRepository;
+let repo: ComposedQueueRepository;
 let inboxHandler: InboxHandler;
 let outboxHandler: OutboxHandler;
 let queueApp: Hono;
@@ -63,7 +63,7 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  repo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+  repo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
   inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo));
   outboxHandler = new OutboxHandler(db);
   repo.attachOutbox(outboxHandler, testOutboxPorts(db).seatDirectory);
@@ -494,7 +494,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("drainPendingWakeIntents delivers the readable intent, leaves the damaged one pending and names it (it used to end the drain)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
-    const drainRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const drainRepo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const source = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const first = (await drainRepo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" })).created;
@@ -522,7 +522,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
   it("a wake intent is delivered even when a pending peer to the same destination has tags that are not JSON (the correlation scan skips it)", async () => {
     const sent: string[] = [];
     const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
-    const drainRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const drainRepo = composeQueueRepository(db, setup.eventBus, { validateRig: () => true });
     drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));

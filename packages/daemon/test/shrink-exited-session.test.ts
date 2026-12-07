@@ -11,8 +11,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -43,7 +42,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
-        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
+        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: composeQueueRepository(db, eventBus), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {
         const name = `${member}@shrink-fixture`;

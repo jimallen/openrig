@@ -19,7 +19,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { parseSessionName, isHumanSeatSessionRef } from "../src/domain/session-name.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
@@ -39,7 +39,7 @@ function setup(): { repo: QueueRepository; db: Database.Database } {
     if (parsed.kind !== "canonical") return false;
     return rigRepo.findRigsByName(parsed.rig).length > 0;
   };
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: topologyValidateRig });
+  const repo = composeQueueRepository(db, bus, { validateRig: topologyValidateRig });
   return { repo, db };
 }
 

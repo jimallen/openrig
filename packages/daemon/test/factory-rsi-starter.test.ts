@@ -36,8 +36,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
@@ -56,7 +55,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
   let db: Database.Database;
   let eventBus: EventBus;
   let runtime: WorkflowRuntime;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
@@ -74,7 +73,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     ]);
     eventBus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-factory-rsi', 'factory-rsi')`).run();
-    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, eventBus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);

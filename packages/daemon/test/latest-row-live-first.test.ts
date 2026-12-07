@@ -37,9 +37,8 @@ import { OperatingPostureService } from "../src/domain/rig-mode/operating-postur
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -288,7 +287,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const sessionNames = new SqliteSessionNameLookup(db);
     const latest = vi.spyOn(sessionNames, "latest");
-    const runtime = composeWorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
+    const runtime = composeWorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }) });
     const probe = Reflect.get(runtime, "seatLivenessCheck") as (ref: string) => { alive: boolean; reason?: string };
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
     expect(latest).toHaveBeenCalledWith(NAME);

@@ -38,8 +38,7 @@ import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_j
 import { EventBus } from "../src/domain/event-bus.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
@@ -92,7 +91,7 @@ const SPEC = `workflow:
 
 describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let watchdogRepo: WatchdogJobsRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
@@ -115,7 +114,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     ]);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
@@ -281,7 +280,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
 
 describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let watchdogRepo: WatchdogJobsRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
@@ -304,7 +303,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     ]);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);

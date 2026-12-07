@@ -17,7 +17,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { createSqliteInPlaceRestartStore } from "../src/adapters/node-in-place-restart-io.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { composeRigLifecycleService, SqliteRigLifecycleStorage } from "../src/adapters/sqlite-lifecycle-b-composition.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
@@ -25,7 +25,6 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -167,7 +166,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
     const closedDb = createLifecycleDb();
     const composedRigRepo = composeRigRepository(closedDb);
     const closedEventBus = new EventBus(new SqliteRigEventLog(closedDb));
-    const queueRepo = new QueueRepository(closedEventBus, sqliteQueuePorts(closedDb));
+    const queueRepo = composeQueueRepository(closedDb, closedEventBus);
     const rigRecords = new SqliteRigRecords(closedDb, composedRigRepo);
     const rigDirectory = new SqliteRigDirectory(closedDb);
     closedDb.close();
@@ -505,7 +504,7 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
       eventBus,
       rigRecords: new SqliteRigRecords(db, composedRigRepo),
       rigDirectory: new SqliteRigDirectory(db),
-      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)),
+      queueRepo: composeQueueRepository(db, eventBus),
       host: fixedHostEnvironment(),
     });
 

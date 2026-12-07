@@ -9,8 +9,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -18,7 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 describe("InboxHandler", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let inbox: InboxHandler;
   let captured: PersistedEvent[];
 
@@ -32,7 +31,7 @@ describe("InboxHandler", () => {
       inboxEntriesSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+    queueRepo = composeQueueRepository(db, bus);
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     captured = [];
     bus.subscribe((e) => captured.push(e));

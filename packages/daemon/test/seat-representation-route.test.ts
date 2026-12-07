@@ -4,10 +4,9 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueSeatTasks, sqliteOpenQueueRows, type OpenQueueRows } from "../src/adapters/queue-seat-tasks.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { seatRepresentationReader, taskRef, type SeatRepresentationReader } from "../src/domain/seat-tasks/seat-tasks.js";
@@ -16,11 +15,11 @@ import { createTestApp } from "./helpers/test-app.js";
 
 describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let rows: OpenQueueRows;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     rows = sqliteOpenQueueRows(db);
   });
   afterEach(() => db.close());

@@ -14,8 +14,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 // P8: the canonical migration list — never a hand-curated inline subset.
@@ -29,14 +28,14 @@ const TEST_HOST = "host-red-invariant";
 
 describe("local bare identity — no self-host suffix on any intra-instance surface", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let outbox: OutboxHandler;
   let priorSelfId: string | null;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     priorSelfId = getSelfHostId();

@@ -9,14 +9,14 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("OF-190: a coalesced wake group is sent in staging order", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let outbox: OutboxHandler;
   let texts: string[];
   let actors: Array<string | undefined>;
@@ -24,7 +24,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     texts = [];
     actors = [];

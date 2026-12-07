@@ -10,9 +10,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { usageSeriesRowView } from "../src/domain/usage-samples.js";
 
 describe("finite telemetry app registration", () => {
@@ -171,7 +170,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb(); const other = createDb();
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     try {
-      const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo, telemetryHistory: (queue) => new SqliteTelemetryHistoryFacts(other, queue) } });
       expect((await app.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
       expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
@@ -182,7 +181,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     try {
-      const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo } });
       const response = await app.request("/api/telemetry/v1/queue-transitions");
       expect(response.status).toBe(200);

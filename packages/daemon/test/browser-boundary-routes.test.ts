@@ -9,8 +9,7 @@ import type { AddressInfo } from "node:net";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { TerminalService } from "../src/domain/terminal/terminal-service.js";
@@ -58,7 +57,7 @@ describe("browser boundary on the real route table", () => {
     const { app } = createTestApp(db, {
       appDeps: {
         sessionTransport: inertTransport(calls),
-        queueRepo: new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true }),
+        queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true }),
         terminalService: stubOf<TerminalService>({ previewView: (req) => { previews.push(req); return Promise.resolve(stubOf<Awaited<ReturnType<TerminalService["previewView"]>>>({ ok: false, error: "inert" })); } }),
         browserBoundaryObserver: (d) => decisions.push(d),
         ...extra,

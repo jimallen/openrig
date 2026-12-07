@@ -19,8 +19,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { isHumanSeatSession } from "../src/domain/human-route-enforcer.js";
@@ -82,7 +81,7 @@ function exceptionRows(db: Database.Database): Array<Record<string, unknown>> {
 
 describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
 
@@ -91,7 +90,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       validateRig: opts?.validateRig ?? (() => true),
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

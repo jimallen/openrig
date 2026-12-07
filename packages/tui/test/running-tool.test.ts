@@ -9,7 +9,7 @@ import { migrate } from "../../daemon/src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { queueRoutes } from "../../daemon/src/routes/queue.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
@@ -39,7 +39,7 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
   app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());

@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import { createTestApp, createFullTestDb } from "./helpers/test-app.js";
 import { validateAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
 import { parseStartupContextShape } from "../src/domain/seat-startup-source.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { resolveStartup } from "../src/domain/startup-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -43,7 +42,7 @@ describe("queue whoami role binding", () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "role-binding-"));
     const db = createFullTestDb();
-    f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)) } });
+    f = createTestApp(db, { appDeps: { queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))) } });
     const rig = f.rigRepo.createRig("roles");
     a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
     b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;

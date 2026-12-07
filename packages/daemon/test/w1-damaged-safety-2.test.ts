@@ -49,8 +49,8 @@ import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_n
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository, type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
@@ -93,14 +93,14 @@ const NOT_JSON = "{not json";
 
 describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it does not fail the ladder tick for every destination", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let calls: Array<{ qitemId: string; target: string }>;
   let lines: string[];
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -309,13 +309,13 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   let db: Database.Database;
   let bus: EventBus;
   let outbox: OutboxHandler;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     bus = new EventBus(new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   });
   afterEach(() => db.close());
@@ -380,7 +380,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const db = createDb();
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const repo = new QueueRepository(bus, sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, bus);
       repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -517,7 +517,7 @@ const SPEC = `workflow:
 describe("workflow readers", () => {
   let db: Database.Database;
   let runtime: WorkflowRuntime;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let tmp: string;
   let specPath: string;
   beforeEach(() => {
@@ -525,7 +525,7 @@ describe("workflow readers", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");

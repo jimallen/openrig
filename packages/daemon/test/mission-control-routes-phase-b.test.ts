@@ -16,8 +16,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -52,7 +51,7 @@ class FakeAdapter implements NotificationAdapter {
 function buildApp(opts: {
   db: Database.Database;
   bus: EventBus;
-  queueRepo: QueueRepository;
+  queueRepo: ComposedQueueRepository;
   withDispatcher: boolean;
 }): { app: Hono<{ Variables: Record<string, unknown> }>; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
   const { db } = opts;
@@ -106,7 +105,7 @@ function buildApp(opts: {
 describe("mission-control routes Phase B (PL-005)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
@@ -117,7 +116,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
   });
 
   afterEach(() => db.close());

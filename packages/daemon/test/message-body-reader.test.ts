@@ -16,8 +16,7 @@ import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_n
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { queueRoutes } from "../src/routes/queue.js";
@@ -44,7 +43,7 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, watchdogJobsSchema,
       inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, i3IdentityProvenanceSchema]);
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+    const queueRepo = composeQueueRepository(db, bus);
     const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     const outbox = new OutboxHandler(db);
     // workspaces-qat8: the outbox's seat directory. This lean database has no seat tables, so a fixture one, as p18-provenance-thread uses.

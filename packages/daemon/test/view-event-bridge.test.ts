@@ -17,8 +17,7 @@ import { classificationFieldsAndAttemptsSchema } from "../src/db/migrations/086_
 import { classificationIdentityProvenanceSchema } from "../src/db/migrations/089_classification_identity_provenance.js";
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import type { ViewProjector } from "../src/domain/view-projector.js";
@@ -41,7 +40,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let inbox: InboxHandler;
   let streamStore: StreamStore;
   let projector: ViewProjector;
@@ -57,7 +56,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema, viewsCustomSchema,
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
+    queueRepo = composeQueueRepository(db, bus);
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);

@@ -7,8 +7,7 @@ import { createDb } from "../../daemon/src/db/connection.js";
 import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
-import { QueueRepository } from "../../daemon/src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../../daemon/src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../../daemon/src/adapters/sqlite-queue-ports.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../../daemon/src/adapters/sqlite-watchdog-jobs.js";
 import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflow-composition.js";
@@ -75,7 +74,7 @@ function fixture() {
   writeFileSync(join(missionPath, "mission.yaml"), stringify({ kind: "mission", metadata: { name: mission }, composition: { slices: [] } }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });

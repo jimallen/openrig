@@ -31,8 +31,8 @@ import { join } from "node:path";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueItem } from "../src/domain/queue-repository.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
@@ -78,13 +78,13 @@ function memoryDb(): Database.Database {
 
 describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let calls: Array<{ qitemId: string; target: string }>;
   let lines: string[];
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -282,7 +282,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     db = memoryDb();
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
@@ -399,7 +399,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
 
 describe("OF-147: a usage-limit blocker whose tags are overwritten is still the pool's blocker", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let lines: string[];
   const now = new Date();
   const reset = new Date(now.getTime() + 15 * 60_000).toISOString();
@@ -407,7 +407,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     lines = [];
   });
@@ -546,9 +546,9 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   });
 
   describe("queue-transition-log.ts: the RECENT list", () => {
-    let repo: QueueRepository;
+    let repo: ComposedQueueRepository;
     beforeEach(() => {
-      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     });
     let nextTransitionId = 1;
     function blockedItem(id: string, tagsText: string): void {

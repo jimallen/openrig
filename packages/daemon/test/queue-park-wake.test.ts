@@ -16,8 +16,8 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
 import { isDue, WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -50,7 +50,7 @@ function createWakeContractTable(db: Database.Database): void {
 describe("S03 R25 — a park records its wake on the append-only transition", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let jobs: WatchdogJobsRepository;
   let sent: Array<{ session: string; text: string }>;
   let transportResult: Awaited<ReturnType<QueueNudgeTransport["send"]>>;
@@ -71,7 +71,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     ]);
     createWakeContractTable(db);
     bus = new EventBus(new SqliteRigEventLog(db));
-    repo = new QueueRepository(bus, sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, bus);
     repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     sent = [];
     transportResult = { ok: true, verified: true };
@@ -1271,7 +1271,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "continuation: resume after gate closes",
     });
 
-    const recovering = new QueueRepository(bus, sqliteQueuePorts(db));
+    const recovering = composeQueueRepository(db, bus);
     recovering.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     recovering.update({
       qitemId: blocker.qitemId,

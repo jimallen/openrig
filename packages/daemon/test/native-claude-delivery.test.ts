@@ -8,8 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -175,7 +174,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     // Two children of one shim are two runtimes, not a chain.
     if (mode === "launcher-shim-siblings") expect(sent.error).toContain("Multiple Claude processes");
     reads = 0; paneReads = 0;
-    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    const queue = composeQueueRepository(db, eventBus, { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
     // Exercise the actual wake consumer without an API, scheduler, or native process.
     const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
     const wake = await performWakeSend.call(queue, "fixture-q197", name, "fixture-sender@native-test");

@@ -2,16 +2,15 @@ import { expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 it("workspaces-fqey: reopening a canceled historical row clears its closure fields", async () => {
   const db = new Database(":memory:");
   try {
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "canceled", transitionNote: "canceled" });
     // Historic persisted shape recorded in fqey, from before the current cancel validator.
@@ -27,7 +26,7 @@ it.each(["claim", "claim without generation stamps", "blocker completion", "expl
     const db = new Database(":memory:");
     try {
       migrate(db, action === "claim without generation stamps" ? ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql") : ALL_MIGRATIONS);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
       const blocker = await repo.create({ sourceSession: "sender@r", destinationSession: "other@r", body: "blocker", nudge: false });
       const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
       repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "blocked", blockedOn: blocker.qitemId, closureReason: "blocked_on", closureTarget: blocker.qitemId });
@@ -45,7 +44,7 @@ it.each(["unclaim", "release retired generation"] as const)(
     const db = new Database(":memory:");
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { resolveOccupantGeneration: () => "old-generation" });
+      const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { resolveOccupantGeneration: () => "old-generation" });
       const row = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work", nudge: false });
       repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
       db.prepare("UPDATE queue_items SET closure_reason = 'blocked_on', closure_target = 'old gate' WHERE qitem_id = ?").run(row.qitemId);

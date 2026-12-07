@@ -5,9 +5,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { FakeInboxEntries } from "./helpers/fake-inbox-entries.js";
 import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { InboxDropRecord, InboxEntries } from "../src/domain/inbox-entries.js";
 import { parseInstant } from "../src/domain/time-values.js";
 
@@ -20,7 +19,7 @@ const cases: Array<[string, () => Fixture]> = [
   ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => entries.close(), drop: () => entries.dropTable(), failPromotion: () => entries.failPromotion() }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]); const bus = new EventBus(new SqliteRigEventLog(db));
     let allowPromotion = true;
-    const entries = new SqliteInboxEntries(db, bus, new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => allowPromotion }));
+    const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { validateRig: () => allowPromotion }));
     return { entries, close: () => db.close(), drop: () => { db.exec("DROP TABLE inbox_entries"); }, failPromotion: () => { allowPromotion = false; } }; }],
 ];
 describe.each(cases)("InboxEntries contract: %s", (_name, make) => {
@@ -65,7 +64,7 @@ describe("SQLite inbox damaged and legacy rows", () => {
   it("preserves unreadable time text and marks malformed tags in listings while refusing by-id", () => {
     const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]);
     try {
-      const bus = new EventBus(new SqliteRigEventLog(db)); const entries = new SqliteInboxEntries(db, bus, new QueueRepository(bus, sqliteQueuePorts(db)));
+      const bus = new EventBus(new SqliteRigEventLog(db)); const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus));
       db.prepare("INSERT INTO inbox_entries (inbox_id, destination_session, sender_session, body, tags, urgency, ts_dropped) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run("broken", "owner@rig", "sender@rig", "work", "{bad", "routine", "legacy-time");
       expect(entries.listPending("owner@rig")).toMatchObject([{ inboxId: "broken", tags: null, unreadable: ["tags"], tsDropped: "legacy-time" }]);

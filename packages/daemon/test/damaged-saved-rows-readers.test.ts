@@ -34,8 +34,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { parseInstant } from "../src/domain/time-values.js";
@@ -56,13 +55,13 @@ const NOT_JSON = "{not json";
 
 let db: Database.Database;
 let setup: ReturnType<typeof createTestApp>;
-let queueRepo: QueueRepository;
+let queueRepo: ComposedQueueRepository;
 beforeEach(() => {
   // Every migration the daemon ships: the stores below own tables the shared fixture leaves out.
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
+  queueRepo = composeQueueRepository(db, setup.eventBus);
 });
 afterEach(() => db.close());
 

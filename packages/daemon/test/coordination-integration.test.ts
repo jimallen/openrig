@@ -18,8 +18,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { streamRoutes } from "../src/routes/stream.js";
@@ -38,7 +37,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 function buildApp(deps: {
   bus: EventBus;
   store: StreamStore;
-  repo: QueueRepository;
+  repo: ComposedQueueRepository;
   inbox: InboxHandler;
   outbox: OutboxHandler;
 }): Hono {
@@ -60,7 +59,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
   let db: Database.Database;
   let bus: EventBus;
   let store: StreamStore;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let inbox: InboxHandler;
   let outbox: OutboxHandler;
   let app: Hono;
@@ -78,7 +77,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
     ]);
     bus = new EventBus(new SqliteRigEventLog(db));
     store = new StreamStore(new SqliteStreamItems(db, bus), bus);
-    repo = new QueueRepository(bus, sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, bus);
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, repo));
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, noSeatRecordsDirectory); // W1 MF2: handoff needs a wake-intent store

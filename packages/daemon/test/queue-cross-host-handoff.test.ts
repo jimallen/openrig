@@ -39,7 +39,7 @@ import {
   deriveCrossHostSuccessorId,
   stampSelfHostSuffix,
 } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes, CROSS_HOST_TAG, crossHostProvenanceTags } from "../src/routes/queue.js";
 import { ORIGIN_UNKNOWN_HEADER } from "../src/routes/require-sender-identity.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -68,7 +68,7 @@ function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry;
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
+  const repo = composeQueueRepository(db, bus, { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -565,7 +565,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     const sends: string[] = [];
-    const repo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    const repo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: stubOf<SessionTransport>({ send: (destination: string) => { sends.push(destination); return Promise.resolve({ ok: true, sessionName: destination, sent: true, verified: true }); } }),

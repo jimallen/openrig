@@ -13,8 +13,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -85,7 +84,7 @@ describe("workspaces-pocg.9.3: createApp hands the activity routes their ports (
     closers.push(() => db.close());
     new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("wired-rig");
     const oracle = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
-    const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { seatActivityService: oracle, queueRepo: new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)) } });
+    const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { seatActivityService: oracle, queueRepo: composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))) } });
     const res = await Promise.resolve(app.request("/api/activity/parked?rig=missing-rig"));
     const body = await res.json() as { code?: string; error?: string };
     expect({ status: res.status, code: body.code }).toEqual({ status: 404, code: "rig_not_found" });

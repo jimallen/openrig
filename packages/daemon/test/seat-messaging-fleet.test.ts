@@ -10,7 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -112,7 +112,7 @@ describe("the fleet, as the pump reads it", () => {
   });
 
   describe("back to the sender", () => {
-    const queue = () => new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") }));
+    const queue = () => composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") }));
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
       seat("ok", "lead");

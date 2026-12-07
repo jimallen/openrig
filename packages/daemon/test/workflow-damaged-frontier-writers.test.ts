@@ -22,7 +22,7 @@ import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_
 import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workflow_lifecycle_parallel.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -100,7 +100,7 @@ function makeHarness(): Harness {
       return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = composeQueueRepository(db, bus, { validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox

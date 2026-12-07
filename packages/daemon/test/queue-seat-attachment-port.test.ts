@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepositoryFromPorts } from "../src/adapters/sqlite-queue-ports.js";
 
 type Answer = { kind: "no-seats" } | { kind: "unreadable" } | { kind: "unanswered" } | { kind: "answered"; paneBound: boolean };
 
@@ -15,7 +14,7 @@ function queueAnsweredBy(answers: Record<string, Answer>) {
   const seats = { attachmentAnswering: (name: string): Answer => { asked.push(name); return answers[name] ?? { kind: "unanswered" }; } };
   const db = createFullTestDb();
   db.exec("DROP TABLE bindings");
-  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, {
+  const repo = composeQueueRepositoryFromPorts(db, new EventBus(new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, {
     validateRig: () => true,
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
   });

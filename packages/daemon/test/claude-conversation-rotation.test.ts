@@ -12,8 +12,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, SessionRegistry, claudeResumeRotation } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -203,7 +202,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     let wakeClassified: string | null = null;
     if (consumer === "send") await transport.send(name, "isolated rotation message");
     else {
-      const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+      const queue = composeQueueRepository(db, eventBus, { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
       if (consumer === "wake") {
         const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
         const wake = await performWakeSend.call(queue, "fixture-q596", name, "fixture-sender@rotation");

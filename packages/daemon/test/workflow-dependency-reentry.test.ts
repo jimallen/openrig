@@ -9,8 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import type { ProjectStepResult } from "../src/domain/workflow-projector.js";
@@ -89,7 +88,7 @@ describe("dependency graph re-entry through a routed exit", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
+    const queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: {
       send: () => Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }),
     } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

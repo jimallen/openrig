@@ -15,8 +15,8 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import {
   isHumanSeatSession,
   validateHumanRoute,
@@ -66,12 +66,12 @@ describe("human-route-enforcer (pure validator)", () => {
 
 describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -185,12 +185,12 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
 
 describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -291,7 +291,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
 
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    const repo2 = new QueueRepository(bus, sqliteQueuePorts(db));
+    const repo2 = composeQueueRepository(db, bus);
     const captured: Array<Parameters<Parameters<EventBus["subscribe"]>[0]>[0]> = [];
     bus.subscribe((e) => captured.push(e));
     const item = await repo2.create({ sourceSession: "a@rig", destinationSession: "d@rig", body: "b", nudge: false });

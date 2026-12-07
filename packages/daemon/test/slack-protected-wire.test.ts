@@ -12,8 +12,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
@@ -31,7 +30,7 @@ const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 20
 describe("VSTAGR outbound attachment through a link to a protected file", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let wire: ReturnType<typeof buildSlackGatewayWire> | undefined;
   let uploaded: Buffer | null;
   let completes: number;
@@ -41,7 +40,7 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "vs-tagr-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     uploaded = null; completes = 0; posts = 0; logs = [];
     const secrets = join(home, "fake.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-token\n", { mode: 0o600 });

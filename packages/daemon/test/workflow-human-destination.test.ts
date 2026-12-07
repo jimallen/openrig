@@ -13,7 +13,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
@@ -62,7 +62,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   let dir: string;
   let db: ReturnType<typeof createDb>;
   let runtime: WorkflowRuntime;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let bus: EventBus;
   let specPath: string;
   const registry = () => loadHumanRegistry(dir, nodeHumanRegistryFiles);
@@ -78,7 +78,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
     bus = new EventBus(new SqliteRigEventLog(db));
     terminal = vi.fn<TransportSend>(() => Promise.resolve({ ok: true })); // the transport's own result shape; every row asserts it is never called
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
+    queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
     specPath = join(dir, "workflow.yaml");

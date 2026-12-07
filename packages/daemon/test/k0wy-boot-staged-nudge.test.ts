@@ -18,8 +18,7 @@ import { classifyPaneActivity, classifyStyledFrame, probeSessionActivity, Sessio
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -205,7 +204,7 @@ describe("workspaces-k0wy staged wake", () => {
         seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)), outboxPorts,
         host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
         sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });
-      const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport,
+      const queueRepo = composeQueueRepository(db, bus, { validateRig: () => true, transport,
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);

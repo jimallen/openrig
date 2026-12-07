@@ -11,8 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -54,13 +53,13 @@ describe("workspaces-laqq: storedDayCeiling on 9999-12-31", () => {
 
 describe("workspaces-laqq: callers through real SQLite", () => {
   let db: Database.Database;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db));
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
+    queue = composeQueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
   });
   afterEach(() => { db.close(); });

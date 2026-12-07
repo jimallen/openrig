@@ -9,8 +9,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation } from "../src/domain/health/health-detectors.js";
 import type { HealthScope } from "../src/domain/health/health-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
@@ -53,7 +52,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 }
 
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
-  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {

@@ -21,8 +21,8 @@ import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { createWorkflowFrontierPredicate } from "../src/domain/workflow-frontier-guard.js";
@@ -75,7 +75,7 @@ const SPEC = `workflow:
 describe("workflow frontier close-path guard (WF3 FR-6)", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
   let specPath: string;
@@ -93,7 +93,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     // The PRODUCTION wiring shape: predicate INJECTED at construction
     // (startup.ts does exactly this).
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queueRepo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       workflowFrontierPredicate: createWorkflowFrontierPredicate(new SqliteWorkflowInstances(db)),
     });
@@ -196,7 +196,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
     expect(closed.state).toBe("done");
 
     // Repo WITHOUT any predicate (legacy shape) — same fields, same result.
-    const bareRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bareRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     bareRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);

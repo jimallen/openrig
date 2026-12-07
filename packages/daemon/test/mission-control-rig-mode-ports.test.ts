@@ -33,8 +33,7 @@ import {
 import { parseInstant, storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlWriteContract, MissionControlWriteContractError } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { type RigModeBindingStore, RigModeStore, bindingId } from "../src/domain/rig-mode/rig-mode-store.js";
 import type {
@@ -243,7 +242,7 @@ describe("one contract table over the fake and the SQLite adapter", () => {
 describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () => {
   const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
   const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => {
-    const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     return new MissionControlWriteContract({
       store: new SqliteMissionControlWriteStore({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)) }),
       queueRepo,

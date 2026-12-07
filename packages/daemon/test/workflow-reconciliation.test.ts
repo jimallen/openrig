@@ -13,8 +13,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
@@ -74,7 +73,7 @@ interface TestPlan {
 }
 
 describe("one preserved running graph and recoverable revision decision", () => {
-  let db: ReturnType<typeof createDb>, bus: EventBus, queue: QueueRepository, runtime: WorkflowRuntime;
+  let db: ReturnType<typeof createDb>, bus: EventBus, queue: ComposedQueueRepository, runtime: WorkflowRuntime;
   let root: string, mission: string, project: TestProject, plan: TestPlan;
   let sends: string[];
   const write = (file: string, value: unknown) => writeFileSync(file, YAML.stringify(value));
@@ -95,7 +94,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     save(); db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('r','rig')").run();
     bus = new EventBus(new SqliteRigEventLog(db)); sends = [];
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: (_to, message) => { sends.push(message); return Promise.resolve({ ok: true, verified: true }); } } });
+    queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: { send: (_to, message) => { sends.push(message); return Promise.resolve({ ok: true, verified: true }); } } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
   });

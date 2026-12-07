@@ -22,8 +22,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { type QueueItem } from "../src/domain/queue-repository.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { DEFAULT_CONFIG, saveConfig, nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
@@ -274,7 +274,7 @@ describe("OPR.0.5.6.1 §2 — availability is a validated prefs key; legacy away
 describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", () => {
   let db: Database.Database;
   let bus: EventBus;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let home: string;
 
   beforeEach(() => {
@@ -284,7 +284,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     bus = new EventBus(new SqliteRigEventLog(db));
     // Classify the park at write time against the same private human identity
     // used by the gateway reader. Delivery preferences are selected per test.
-    repo = new QueueRepository(bus, sqliteQueuePorts(db), {
+    repo = composeQueueRepository(db, bus, {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -409,14 +409,14 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
 
 describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, redrive until success)", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let home: string;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -706,14 +706,14 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
 
 describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substrate", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let jobs: WatchdogJobsRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     jobs = new WatchdogJobsRepository(db);
   });
   afterEach(() => db.close());
@@ -771,13 +771,13 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
 
 describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -916,14 +916,14 @@ async function operatorEngineModule(): Promise<Record<string, unknown> | null> {
 
 describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3)", () => {
   let db: Database.Database;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let home: string;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "s01-prod-"));
   });
   afterEach(() => {

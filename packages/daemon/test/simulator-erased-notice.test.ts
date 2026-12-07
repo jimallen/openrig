@@ -12,8 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { BYTES_PER_GB, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
 import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
@@ -41,7 +40,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   let rigs: RigRepository;
   let sessions: SessionRegistry;
   let eventBus: EventBus;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let log: string[];
   let created: Array<Parameters<NoticeQueue["create"]>[0]>;
 
@@ -49,7 +48,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     db = createFullTestDb();
     rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db)); eventBus = new EventBus(new SqliteRigEventLog(db));
     // The destination check (`validateRig`) is the daemon's topology-backed one: member@rig of a rig that exists.
-    queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
+    queue = composeQueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     log = []; created = [];
   });
   afterEach(() => db.close());

@@ -10,8 +10,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
@@ -33,7 +32,7 @@ const commandFor = (instanceId: string, packetId: string, owner: string) =>
 
 describe("workflow authored waiting re-presentation", () => {
   let db: Database.Database;
-  let queueRepo: QueueRepository;
+  let queueRepo: ComposedQueueRepository;
   let watchdogRepo: WatchdogJobsRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
@@ -44,7 +43,7 @@ describe("workflow authored waiting re-presentation", () => {
     migrate(db, ALL_MIGRATIONS);
     const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = composeQueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
@@ -97,7 +96,7 @@ describe("workflow authored waiting re-presentation", () => {
     const qitemsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number }).n;
     const jobsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM watchdog_jobs`).get() as { n: number }).n;
     const reconstructedBus = new EventBus(new SqliteRigEventLog(db));
-    const reconstructedQueue = new QueueRepository(reconstructedBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const reconstructedQueue = composeQueueRepository(db, reconstructedBus, { validateRig: () => true });
     reconstructedQueue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const reconstructed = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),

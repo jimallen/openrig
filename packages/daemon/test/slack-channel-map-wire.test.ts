@@ -14,8 +14,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import type { WsLike } from "../src/domain/gateway/slack/socket-inbound.js";
@@ -38,7 +37,7 @@ const MAP: ChannelMapEntry[] = [
 describe("#192 channel map through the real Slack wire", () => {
   let home: string;
   let db: ReturnType<typeof createDb>;
-  let repo: QueueRepository;
+  let repo: ComposedQueueRepository;
   let posts: Array<Record<string, unknown>>;
   // Fake Slack failure modes for the next chat.postMessage: "failed" = refused, nothing landed;
   // "landed" = the message landed but the response was lost (an ambiguous attempt).
@@ -52,7 +51,7 @@ describe("#192 channel map through the real Slack wire", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "channel-map-wire-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     posts = []; historyChannels = []; sockets = []; landed = []; nextPost = "ok";
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });

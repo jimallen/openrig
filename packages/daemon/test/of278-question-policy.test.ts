@@ -12,8 +12,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import {
   SeatQuestionService, activityBackedPorts, autoAnswerWaitMs, planAnswer, queueTeller, SeatQuestionRefusal, MAX_AUTO_ANSWER_MINUTES, type SeatQuestionServiceDeps,
@@ -519,12 +518,12 @@ describe("SeatQuestionStore.settleFromActivity", () => {
 
 describe("the note to the human, over the real queue", () => {
   // The queue refuses a human-routed item with no summary or no evidence ref; a fake `tell` cannot see that. This is the daemon's own wiring.
-  let db: Database.Database; let queue: QueueRepository;
+  let db: Database.Database; let queue: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);   // every migration: the summary column is one the test helper's subset lacks
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
   });
   afterEach(() => db.close());
   const note = { qitemId: mintQitemId("qa-0123456789abcdef"), seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };

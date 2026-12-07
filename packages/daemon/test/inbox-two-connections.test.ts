@@ -18,8 +18,7 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { inboxEntriesSchema } from "../src/db/migrations/026_inbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -31,12 +30,12 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   let handlerB: InboxHandler;
   const cleanups: Array<() => void> = [];
 
-  const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler): InboxHandler => {
+  const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository) => InboxHandler): InboxHandler => {
     const bus = new EventBus(new SqliteRigEventLog(db));
-    return make(db, bus, new QueueRepository(bus, sqliteQueuePorts(db)));
+    return make(db, bus, composeQueueRepository(db, bus));
   };
   /** A handler on connection A whose first read of an entry is followed, once, by `other` running on connection B: A's snapshot is stale at its write. */
-  const staleOnce = (other: (id: string) => void) => (db: Database.Database, bus: EventBus, repo: QueueRepository): InboxHandler => {
+  const staleOnce = (other: (id: string) => void) => (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository): InboxHandler => {
     class StaleOnce extends SqliteInboxEntries {
       private fired = false;
       override getById(inboxId: string) {
@@ -107,11 +106,11 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   });
 
   describe("through the public routes", () => {
-    const appOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler) => {
+    const appOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: ComposedQueueRepository) => InboxHandler) => {
       const bus = new EventBus(new SqliteRigEventLog(db));
-      const repo = new QueueRepository(bus, sqliteQueuePorts(db));
+      const repo = composeQueueRepository(db, bus);
       const inbox = make(db, bus, repo);
-      const app = new Hono<{ Variables: { eventBus: EventBus; queueRepo: QueueRepository; inboxHandler: InboxHandler } }>();
+      const app = new Hono<{ Variables: { eventBus: EventBus; queueRepo: ComposedQueueRepository; inboxHandler: InboxHandler } }>();
       app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); c.set("inboxHandler", inbox); await next(); });
       app.route("/api/queue", queueRoutes());
       return { app, inbox };

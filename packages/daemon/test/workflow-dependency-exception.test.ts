@@ -9,8 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -56,7 +55,7 @@ interface ExceptionQueueRow {
 
 describe("dependency failure ownership and occurrence-local recovery", () => {
   let db: ReturnType<typeof createDb>;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let runtime: WorkflowRuntime;
   let dir: string;
   let sent: string[];
@@ -64,7 +63,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
     const bus = new EventBus(new SqliteRigEventLog(db)); sent = [];
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
+    queue = composeQueueRepository(db, bus, { validateRig: () => true, transport: {
       send: (_target, body) => { sent.push(body); return Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }); },
     } });
     queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);

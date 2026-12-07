@@ -886,7 +886,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
 
   it.each(["whoami", "delivered"] as const)("orders %s queue rows by stored instant before the limit", (view) => {
     const db = database();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     const insert = db.prepare(`INSERT INTO queue_items
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, human_intent)
       VALUES (?, ?, ?, 'sender@rig-a', 'human@kernel', 'pending', 'ordering', 'update')`);

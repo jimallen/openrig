@@ -11,14 +11,14 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import {
   deriveCrossHostSuccessorId,
   inheritHandoffSuccessor,
   planCrossHostHandoff,
   type CrossHostHandoffSource,
 } from "../src/domain/queue-handoff-successor.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
@@ -112,7 +112,7 @@ describe("QueueRepository.handoffAcrossHosts: successor first, source close seco
     const db = createDb();
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
     await repo.create({ qitemId: qitemId("qitem-src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "the work", tier: "", nudge: false });
     return repo;
   }

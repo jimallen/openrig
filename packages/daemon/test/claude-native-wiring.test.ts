@@ -30,14 +30,14 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { createNativeSettlementHandler, failOverToTmux, nativeFallbackOutcome, recordNativeFallback } from "../src/domain/native-inbox-settlement.js";
 import { presentedNudgeResult } from "../src/domain/queue-repository.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeSettlement, type ProcessRow } from "../src/domain/claude-native-inbox.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { operationalLaunchArgs, withNativeInboxSettings } from "../src/adapters/kernel-authority.js";
 import { execPathIfFile, fileIncludes, linuxExecFromProcLink, parseLsofTxtPath, resolveClaudeExecPath, writeSocketLines } from "../src/adapters/native-inbox-os.js";
-import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
+import { type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -351,7 +351,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const bus = new EventBus(new SqliteRigEventLog(d));
     const events: Array<{ type: string; qitemId?: string }> = [];
     bus.subscribe((event) => { if (event.type === "queue.updated") events.push(event); });
-    const repo = new QueueRepository(bus, sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, bus, { validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     events.length = 0;
     let writes = 0; const notices: string[] = [];
@@ -393,7 +393,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it.each(["guard_target_changed", "target_replaced"])("n6u6: %s after a live fallback check settles unconfirmed without a resend", async (reason) => {
     const d = db();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let attempts = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
@@ -420,7 +420,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it("n6u6: target replaced between sweep and fallback records unconfirmed without fallback input", async () => {
     const d = db();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let fallbackSends = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
@@ -453,7 +453,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
 
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
     repo.attachOutbox(outbox, testOutboxPorts(d).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });
@@ -826,7 +826,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
   it.each(["removed", "guard_target_changed"])("continues after one settlement handler throws on %s", async (reason) => {
     const x = io({ ok: false, reason });
     const d = db();
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
     const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => {
@@ -850,7 +850,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const x = io({ ok: false, reason });
     const d = db();
     const outbox = new OutboxHandler(d);
-    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(d)), sqliteQueuePorts(d), { validateRig: () => true });
+    const repo = composeQueueRepository(d, new EventBus(new SqliteRigEventLog(d)), { validateRig: () => true });
     const first = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "first" });
     const second = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "second" });
     const deps = { ...x.deps, recordNativeTargetReplaced: (id: string) => {

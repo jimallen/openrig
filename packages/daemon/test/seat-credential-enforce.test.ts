@@ -25,9 +25,8 @@ import { SEAT_ACTING_ROUTES, type SeatActingRoute } from "../src/domain/seat-ide
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -105,7 +104,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, new QueueRepository(bus, sqliteQueuePorts(db))));
+  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus)));
   const directory = new DbSeatDirectory(db, records);
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);

@@ -3,8 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { InboundRouter, handleEnvelope, type InboundDeps, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { ChannelRecovery } from "../src/domain/gateway/slack/channel-recovery.js";
@@ -28,7 +27,7 @@ function fixture() {
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
-  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => !queueDown });
+  const repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => !queueDown });
   const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops);
   const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops);
   const dead = new DeadLetterStore<SlackEvent>("/s/dead", fsops);

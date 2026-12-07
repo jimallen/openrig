@@ -23,12 +23,11 @@ import { workflowLifecycleParallelSchema } from "../src/db/migrations/079_workfl
 import { EventBus } from "../src/domain/event-bus.js";
 import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { lifecycleObligations } from "../src/domain/lifecycle-obligations.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -72,7 +71,7 @@ function setupLifecycleWorld() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const bus = new EventBus(new SqliteRigEventLog(db));
-  const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const queue = composeQueueRepository(db, bus, { validateRig: () => true });
   const jobs = new SqliteWatchdogJobs(db);
   queue.attachWatchdogJobsRepository(jobs);
   const runtime = composeWorkflowRuntime({

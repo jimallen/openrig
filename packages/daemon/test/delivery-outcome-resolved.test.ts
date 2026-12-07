@@ -19,8 +19,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { humanNotificationIntentSchema } from "../src/db/migrations/081_human_notification_intent.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -30,12 +29,12 @@ const FOUNDER = stubOf<HumanFragment>({ entityId: "human-founder", class: "human
   connectorBindings: [stubOf<HumanFragment["connectorBindings"][number]>({ kind: "slack", connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary", handle: "U0F" })], prefs: { deliveryClass: "A" } });
 
 describe("delivery outcome: a resolved notice on a closed row opens no delivery episode", () => {
-  let db: ReturnType<typeof createDb>, repo: QueueRepository;
+  let db: ReturnType<typeof createDb>, repo: ComposedQueueRepository;
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
       queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
-    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
+    repo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   });
