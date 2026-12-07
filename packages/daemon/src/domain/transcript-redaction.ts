@@ -84,9 +84,10 @@ export const TRANSCRIPT_SECRET_PATTERNS: readonly RegExp[] = [
 ];
 
 /**
- * Mask seat credentials in runner pane output (workspaces-7eyg): replaces any exact supplied
- * credential value, any intact `orseat1_<43>` token, and any `OPENRIG_SEAT_CREDENTIAL=` assignment
- * (including truncated values) with `[REDACTED]`. Pure function; no side effects.
+ * Mask seat credentials in capture and runner pane output (workspaces-7eyg): replaces any exact
+ * supplied credential value, any intact `orseat1_<43>` token, and any `OPENRIG_SEAT_CREDENTIAL=`
+ * assignment (including truncated values) with `[REDACTED]`, leaving ordinary paths, hashes, and
+ * non-credential text untouched. Pure function; no side effects.
  */
 export function redactSeatCredential(text: string, exactCredential?: string): string {
   let out = exactCredential ? text.split(exactCredential).join("[REDACTED]") : text;
@@ -101,9 +102,8 @@ export function redactSeatCredential(text: string, exactCredential?: string): st
  * the input with each match of the secret patterns replaced by the
  * literal string `[REDACTED]`. Pure function; no side effects.
  *
- * Used by GET /api/transcripts/:session/full, SessionTransport.capture(),
- * and transcript-rotation.ts to redact content BEFORE storage or wire
- * serialization.
+ * Used by GET /api/transcripts/:session/full and transcript-rotation.ts to
+ * redact content BEFORE storage or wire serialization.
  */
 export function redactTranscriptContent(text: string): string {
   let out = text;

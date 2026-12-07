@@ -264,7 +264,8 @@ describe("batched transcript capture (#161)", () => {
 
   it("24 wide 1000-line panes (~1.9 MiB) fit one chained call instead of splitting at exec's 1 MiB default", async () => {
     const t = fakeTmux(); const all = names(24);
-    const wide = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"x".repeat(60)}\n`).join("");
+    // Space-separated 60-byte filler keeps the ~1.9 MiB batch size without forming a 40+ unbroken base64 run redacted on disk (workspaces-7eyg F1).
+    const wide = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"xxxx ".repeat(12)}\n`).join("");
     for (const n of all) t.add(n, wide(n, 0));
     for (const n of all) start(t, n);
     await advance(0);
@@ -410,7 +411,8 @@ describe("batched transcript capture (#161)", () => {
 
   it("a pane above exec's 1 MiB default is written both in a batch and as a lone per-target read", async () => {
     const t = fakeTmux(); const all = names(3);
-    const big = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"y".repeat(1100)}\n`).join("");
+    // Space-separated 1100-byte filler keeps each pane > 1 MiB without forming a 40+ unbroken base64 run redacted on disk (workspaces-7eyg F1).
+    const big = (n: string, r: number) => Array.from({ length: 1000 }, (_, i) => `${n} ${r} ${i} ${"yyyy ".repeat(220)}\n`).join("");
     for (const n of all) t.add(n, big(n, 0));
     for (const n of all) start(t, n);
     await advance(0);

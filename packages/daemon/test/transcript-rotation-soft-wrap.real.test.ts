@@ -1,8 +1,8 @@
-// workspaces-o9o.28 review (1), on a real tmux server (a private socket directory, never the operator's): a credential
-// wider than its pane is soft-wrapped by tmux over two rows. Transcript rotation captured without joining wrapped rows, so
-// the transcript file held the token as two fragments, each too short for the redaction policy, and both survived
-// redactTranscriptContent. Rotation now captures with wrapped rows joined (`capture-pane -J`) on every capture path: the
-// batched chain, a single session's own read, and a host that cannot batch.
+// workspaces-o9o.28 review (1) + workspaces-7eyg (req 3), on a real tmux server (a private socket directory, never the
+// operator's): a credential wider than its pane is soft-wrapped by tmux over two rows. Transcript rotation captures with
+// wrapped rows joined (`capture-pane -J`) on every capture path (the batched chain, a single session's own read, and a
+// host that cannot batch) AND redacts before writing to disk, so neither the whole secret nor its wrapped leading
+// fragment ever lands on disk.
 //
 // The fixture secret is built at runtime: no credential-shaped literal sits in this file (CoS rule, 2026-11-16).
 import { execFile, execFileSync } from "node:child_process";
@@ -77,10 +77,11 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   };
 
   const expectJoinedAndRedacted = (content: string) => {
-    expect(content, "the capture holds the secret whole").toContain(SECRET);
-    const redacted = redactTranscriptContent(content);
-    expect(redacted).not.toContain(FRAGMENT);
-    expect(redacted).toContain("[REDACTED]");
+    expect(content, "the on-disk transcript masks the joined secret").not.toContain(SECRET);
+    expect(content, "the wrapped leading fragment did not survive on disk").not.toContain(FRAGMENT);
+    expect(content, "the joined secret is [REDACTED] on disk").toContain("[REDACTED]");
+    expect(content, "surrounding lines are preserved").toContain("starting deploy");
+    expect(content, "surrounding lines are preserved").toContain("done");
   };
 
   it("one session (its own read inside the batch path)", async () => {

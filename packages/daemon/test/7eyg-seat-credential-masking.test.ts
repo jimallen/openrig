@@ -172,6 +172,49 @@ describe("workspaces-7eyg Boundary 2: SessionTransport.capture() (POST /api/tran
     expect(result.content).not.toContain(FAKE_INTACT_BODY);
     expect(result.content).not.toContain(FAKE_TRUNCATED);
   });
+
+  it("leaves ordinary file paths, sha512 integrity strings, and non-credential text raw in capture output (F2 / A10 pin)", async () => {
+    const rig = rigRepo.createRig("my-rig");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { role: "qa", runtime: "claude-code" });
+    sessionRegistry.registerSession(node.id, mintSessionName("verify-qa@my-rig"));
+
+    const ordinaryPath1 = "  /home/jima/Work/openrig/packages/daemon/src/domain/transcript-redaction.ts:88";
+    const ordinaryPath2 = "ERROR in packages/daemon/src/domain/gateway/slack/message.ts";
+    const sha512Integrity = `integrity sha512-${"QnH3kL9mP2vR5tW8xY1zA4bC7dE0fG".repeat(2)}oQ==`;
+    const fixtureLine = "password: hunter2xx (a test fixture echo)";
+    const rawPane = [
+      ordinaryPath1,
+      ordinaryPath2,
+      sha512Integrity,
+      fixtureLine,
+      `leaked=${FAKE_INTACT}`,
+    ].join("\n");
+
+    const tmux = tmuxStub({
+      hasSession: () => Promise.resolve(true),
+      capturePaneContent: () => Promise.resolve(rawPane),
+    });
+
+    const transport = new SessionTransport({
+      seatInventoryFacts: testSeatInventoryFacts(db),
+      seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+      outboxPorts: testOutboxPorts(db),
+      host: fixedHostEnvironment(),
+      rigRepo,
+      sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: tmux,
+      seatHistory: new SqliteSeatHistoryFacts(db),
+    });
+
+    const result = await transport.capture("verify-qa@my-rig", { lines: 30 });
+    expect(result.ok).toBe(true);
+    expect(result.content).toContain(ordinaryPath1);
+    expect(result.content).toContain(ordinaryPath2);
+    expect(result.content).toContain(sha512Integrity);
+    expect(result.content).toContain(fixtureLine);
+    expect(result.content).not.toContain(FAKE_INTACT);
+    expect(result.content).toContain("leaked=[REDACTED]");
+  });
 });
 
 describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes to disk", () => {
