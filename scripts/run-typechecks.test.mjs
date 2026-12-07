@@ -6,10 +6,20 @@ import {
   DEFAULT_PROJECTS,
   buildTypecheckJobs,
   exitOf,
+  main,
   parseProjectArgs,
   resolveConcurrency,
   runJobsWithinConcurrency,
+  worstExitCode,
 } from "./run-typechecks.mjs";
+
+const within = (ms, promise) => {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`still pending after ${ms} ms`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+};
 
 test("resolveConcurrency parses CLI flag, env var, and rejects bad CLI values", () => {
   assert.equal(resolveConcurrency([], {}), DEFAULT_CONCURRENCY);
@@ -61,6 +71,40 @@ test("runJobsWithinConcurrency runs every job once, never exceeds limit, and col
     assert.equal(codes.j4, 2);
     assert.equal(codes.j0, 0);
   }
+  await assert.rejects(
+    within(5_000, runJobsWithinConcurrency(jobs, 3, () => Promise.reject(new Error("spawn failed")))),
+    /spawn failed/,
+    "M2b: a rejected job runner must reject runJobsWithinConcurrency instead of being swallowed",
+  );
+});
+
+test("worstExitCode and main return non-zero on any failing project and 0 only when all 8 pass (M3a)", async () => {
+  assert.equal(worstExitCode({ a: 0, b: 0 }), 0);
+  assert.equal(worstExitCode({ a: 0, b: 2, c: 1 }), 2);
+  assert.equal(worstExitCode({ a: -1 }), 1);
+
+  const logsPass = [];
+  const rcPass = await main(["--concurrency", "4"], {
+    env: {},
+    log: (line) => logsPass.push(line),
+    start: async () => 0,
+  });
+  assert.equal(rcPass, 0);
+  assert.ok(logsPass.some((l) => /typecheck: PASS/.test(l)));
+
+  const logsFail = [];
+  const seen = [];
+  const rcFail = await main(["--concurrency", "4"], {
+    env: {},
+    log: (line) => logsFail.push(line),
+    start: async (job) => {
+      seen.push(job.name);
+      return job.name === "cli-tests" ? 2 : 0;
+    },
+  });
+  assert.equal(rcFail, 2, "M3a: partial failure in main() must return non-zero");
+  assert.equal(seen.length, 8, "all 8 projects still run to completion");
+  assert.ok(logsFail.some((l) => /typecheck: FAIL/.test(l)));
 });
 
 test("exitOf fails closed on signal, spawn error, or non-zero status", () => {

@@ -128,20 +128,31 @@ export async function runJobsWithinConcurrency(jobs, concurrency, start) {
   return codes;
 }
 
-async function main(argv) {
+/** Aggregate per-job exit codes fail-closed: 0 only when every job exited 0. */
+export function worstExitCode(codes) {
+  let worst = 0;
+  for (const code of Object.values(codes)) {
+    if (typeof code !== "number" || code !== 0) {
+      worst = Math.max(worst, typeof code === "number" && code > 0 ? code : 1);
+    }
+  }
+  return worst;
+}
+
+export async function main(argv, { env = process.env, start: startOverride, log = console.log } = {}) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const concurrency = resolveConcurrency(argv, process.env);
+  const concurrency = resolveConcurrency(argv, env);
   const projects = parseProjectArgs(argv);
   const tsPkg = createRequire(import.meta.url).resolve("typescript/package.json");
   const tscBin = join(dirname(tsPkg), "bin", "tsc");
   const jobs = buildTypecheckJobs(projects, tscBin);
   const started = Date.now();
-  console.log(`typecheck: running ${jobs.length} projects (concurrency=${concurrency})`);
+  log(`typecheck: running ${jobs.length} projects (concurrency=${concurrency})`);
 
-  const start = (job) => new Promise((resolve) => {
+  const start = startOverride ?? ((job) => new Promise((resolve) => {
     const t0 = Date.now();
     const out = [];
-    const child = spawn(process.execPath, job.args, { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, job.args, { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => out.push(d));
     let ended = false;
@@ -151,16 +162,16 @@ async function main(argv) {
       const code = exitOf(result);
       const buf = Buffer.concat(out);
       if (buf.length > 0) process.stdout.write(buf);
-      console.log(`typecheck ${job.name}: exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      log(`typecheck ${job.name}: exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
       resolve(code);
     };
     child.on("error", (error) => done({ error }));
     child.on("close", (status, signal) => done({ status, signal }));
-  });
+  }));
 
   const codes = await runJobsWithinConcurrency(jobs, concurrency, start);
-  const worst = Object.values(codes).reduce((acc, c) => (c !== 0 ? Math.max(acc, c) : acc), 0);
-  console.log(`typecheck: ${worst === 0 ? "PASS" : "FAIL"} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  const worst = worstExitCode(codes);
+  log(`typecheck: ${worst === 0 ? "PASS" : "FAIL"} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   return worst;
 }
 

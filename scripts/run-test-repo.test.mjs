@@ -62,6 +62,32 @@ test("planTestRepoStages and executeTestRepoPlan honor build fail-fast and run a
   assert.equal(seenOnTestFail[0], "script-tests-parallel");
   assert.equal(seenOnTestFail[1], "script-tests-serial");
   assert.equal(seenOnTestFail.length, 6, "all test and guard stages report results even after a test failure");
+
+  // Control: all pass returns 0.
+  assert.equal(await executeTestRepoPlan(skipBuild, async () => 0), 0);
+
+  // M3c: failing script-tests-serial or ANY individual guard stage MUST return non-zero.
+  for (const failingStage of [
+    "script-tests-serial",
+    "first-run-references",
+    "docs-guard",
+    "mirror-skills",
+    "context-packs",
+  ]) {
+    const rc = await executeTestRepoPlan(skipBuild, async (stage) => (stage.name === failingStage ? 1 : 0));
+    assert.equal(rc, 1, `M3c: failure in ${failingStage} must return 1`);
+  }
+
+  // Rejection propagation: a rejecting runStage must reject executeTestRepoPlan.
+  for (const rejectingStage of ["script-tests-parallel", "script-tests-serial", "docs-guard"]) {
+    await assert.rejects(
+      executeTestRepoPlan(skipBuild, async (stage) => {
+        if (stage.name === rejectingStage) throw new Error(`boom:${rejectingStage}`);
+        return 0;
+      }),
+      new RegExp(`boom:${rejectingStage}`),
+    );
+  }
 });
 
 test("exitOf fails closed on signal, spawn error, or non-zero status", () => {
