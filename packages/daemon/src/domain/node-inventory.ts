@@ -17,7 +17,7 @@ import type { TranscriptStore } from "./transcript-store.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
-import { deriveDisplayActivity } from "./activity-taxonomy.js";
+import { deriveDisplayActivity, type ArbitratedSeatState } from "./activity-taxonomy.js";
 import { backgroundJobsLiftingIdle, operatorFacingActivity } from "./background-job-lift.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SessionTransportTerminal } from "./session-transport.js";
@@ -1061,6 +1061,33 @@ export function deriveCanonicalFromEntry(entry: NodeInventoryEntry): SessionName
   return deriveCanonicalSessionName(pod, member, entry.rigName);
 }
 
+/** workspaces-eb33: when a running Pi seat's runtime hook is absent or aged past AGENT_ACTIVITY_FRESHNESS_MS
+ *  (an idle Pi TUI seat emits no hooks while idle, only 60 s sidecar aliveAt heartbeats), consult the oracle's
+ *  live self-report rung (runner-state.json) already polled by SeatActivityService. Strictly Pi-only and running-only;
+ *  never masks generation_mismatch, needs_input, or non-Pi runtimes (Claude/Codex keep their exact existing ladder). */
+function piSelfReportActivity(
+  entry: Pick<NodeInventoryEntry, "runtime" | "sessionStatus" | "canonicalSessionName">,
+  hookActivity: AgentActivity | null | undefined,
+  seatActivity: { getSeatStateBySession?(sessionName: string): ArbitratedSeatState | null } | undefined,
+): AgentActivity | null {
+  if (entry.runtime !== "pi" || entry.sessionStatus !== "running" || !entry.canonicalSessionName) return null;
+  if (hookActivity && hookActivity.reason !== "stale_runtime_hook") return null;
+  if (typeof seatActivity?.getSeatStateBySession !== "function") return null;
+  const arb = seatActivity.getSeatStateBySession(entry.canonicalSessionName);
+  if (!arb || arb.decidedBy !== "self-report" || arb.needsInput.count > 0) return null;
+  if (arb.activity !== "idle-at-prompt" && arb.activity !== "working") return null;
+  const selfRung = arb.rungs.find((r) => r.rung === "self-report");
+  const sampledAt = selfRung?.lastEvidenceAt ?? arb.changedAt;
+  return {
+    state: arb.activity === "working" ? "running" : "idle",
+    reason: arb.activity === "working" ? "runner_sidecar_active" : "runner_sidecar_idle",
+    evidenceSource: "runner_sidecar",
+    sampledAt,
+    evidence: null,
+    runtime: "pi",
+  };
+}
+
 export async function attachAgentActivity(
   entries: NodeInventoryEntry[],
   deps: {
@@ -1080,7 +1107,10 @@ export async function attachAgentActivity(
      *  `{state: "running", source: "terminal_activity"}` on `terminalActive === true` since slice
      *  15). ACTIVITY was the one consumer that never read it, which is why the web UI could show a
      *  seat working while `rig ps` called the same seat `unknown`. Absent = the pre-fix behavior. */
-    seatActivity?: { getSeatActivity(sessionName: SessionName): SeatActivity | null };
+    seatActivity?: {
+      getSeatActivity(sessionName: SessionName): SeatActivity | null;
+      getSeatStateBySession?(sessionName: string): ArbitratedSeatState | null;
+    };
     /** OF-34 — the structural cache read ONLY for the background-job lift, for callers (node detail)
      *  that must keep their live-probe verdict ladder and so do not pass `structuralActivity`.
      *  Falls back to `structuralActivity` when absent. */
@@ -1282,6 +1312,14 @@ export async function attachAgentActivity(
           sampledAt: structural.observedAt,
           evidence: structural.evidence,
         })),
+      };
+    }
+
+    const piSelfReport = piSelfReportActivity(entry, hookActivity, deps.seatActivity);
+    if (piSelfReport) {
+      return {
+        ...entry,
+        agentActivity: withMotion(withBackgroundJob(piSelfReport)),
       };
     }
 
