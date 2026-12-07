@@ -15,6 +15,7 @@ import {
   createPiTuiActivitySyncState,
   createPiTuiUsageSyncState,
   piTuiActivityLogPath,
+  startPiTuiActivityRelay,
   syncPiTuiActivityLog,
   syncPiTuiUsageFacts,
 } from "../src/adapters/pi-tui-runner.js";
@@ -1094,4 +1095,50 @@ const { pathToFileURL } = require("node:url");
       await new Promise<void>((resolve) => { server.close(() => resolve()); });
     }
   }, 30_000);
+
+  it("workspaces-1609: startPiTuiActivityRelay closes its fs watcher on stop, drains final events, and posts Stop/pi_exited", async () => {
+    const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-watch-"));
+    dirs.push(root);
+    let closedCount = 0;
+    let unrefCount = 0;
+    const listeners: Array<(eventType: string, filename: string | Buffer | null) => void> = [];
+    const posted: Array<Record<string, unknown>> = [];
+    const relay = startPiTuiActivityRelay({
+      seatRoot: root,
+      launchId: "launch-watch-1",
+      sessionName: sessionName("watch-1609@demo"),
+      nodeId: "n-watch",
+      generation: "gen-watch",
+      pollIntervalMs: 60_000,
+      watchDir: (_dir, listener) => {
+        listeners.push(listener);
+        return {
+          close: () => { closedCount += 1; },
+          unref: () => { unrefCount += 1; },
+        };
+      },
+      postActivity: (payload) => {
+        posted.push(payload);
+        return Promise.resolve(true);
+      },
+    });
+    expect(unrefCount).toBe(1);
+    expect(closedCount).toBe(0);
+    fs.appendFileSync(
+      piTuiActivityLogPath(root),
+      `${JSON.stringify({ launchId: "launch-watch-1", hookEvent: "SessionStart", subtype: "session_start" })}\n`,
+      "utf8",
+    );
+    listeners[0]?.("change", "tui-activity.jsonl");
+    await relay.stop();
+    expect(closedCount).toBe(1);
+    expect(posted.map((p) => `${String(p["hookEvent"])}:${String(p["subtype"])}`)).toEqual([
+      "SessionStart:session_start",
+      "Stop:pi_exited",
+    ]);
+    // Idempotent second stop does not close twice or double-emit exit.
+    await relay.stop();
+    expect(closedCount).toBe(1);
+    expect(posted).toHaveLength(2);
+  });
 });

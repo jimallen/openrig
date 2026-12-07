@@ -303,6 +303,109 @@ export async function syncPiTuiActivityLog(opts: {
   return posted;
 }
 
+export interface PiTuiActivityWatcher {
+  close(): void;
+  unref?: () => void;
+}
+
+export interface PiTuiActivityRelayHandle {
+  enqueue: () => Promise<void>;
+  stop: () => Promise<void>;
+}
+
+/**
+ * Start watching `seatRoot/tui-activity.jsonl` (resets the file before Pi spawns) and
+ * relaying launchId-matching records to `/api/activity/hooks` stamped with this wrapper's
+ * launch identity. `stop()` closes the watcher, clears the fallback timer, drains any
+ * final records, and posts `Stop`/`pi_exited`.
+ */
+export function startPiTuiActivityRelay(opts: {
+  seatRoot: string;
+  launchId: string;
+  sessionName: string;
+  nodeId?: string;
+  generation?: string;
+  postUrl?: string | null;
+  postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
+  watchDir?: (dir: string, listener: (eventType: string, filename: string | Buffer | null) => void) => PiTuiActivityWatcher;
+  pollIntervalMs?: number;
+}): PiTuiActivityRelayHandle {
+  const activityLogPath = piTuiActivityLogPath(opts.seatRoot);
+  resetPiTuiActivityLog(activityLogPath);
+  const syncState = createPiTuiActivitySyncState();
+  const postUrl = opts.postUrl ?? null;
+  const active = Boolean(opts.postActivity || postUrl);
+  let drainChain: Promise<void> = Promise.resolve();
+
+  const enqueue = (): Promise<void> => {
+    if (!active) return Promise.resolve();
+    drainChain = drainChain
+      .then(() => syncPiTuiActivityLog({
+        activityLogPath,
+        launchId: opts.launchId,
+        sessionName: opts.sessionName,
+        nodeId: opts.nodeId,
+        generation: opts.generation,
+        syncState,
+        ...(postUrl ? { postUrl } : {}),
+        ...(opts.postActivity ? { postActivity: opts.postActivity } : {}),
+      }).then(() => undefined))
+      .catch(() => { /* best-effort — never disrupts interactive Pi */ });
+    return drainChain;
+  };
+
+  let watcher: PiTuiActivityWatcher | null = null;
+  if (active) {
+    const watchFn = opts.watchDir ?? ((dir, listener) => fs.watch(dir, listener));
+    try {
+      watcher = watchFn(opts.seatRoot, (_eventType, filename) => {
+        const name = typeof filename === "string" ? filename : filename?.toString("utf8") ?? null;
+        if (!name || name === PI_TUI_ACTIVITY_LOG_FILENAME) {
+          void enqueue();
+        }
+      });
+      watcher.unref?.();
+    } catch { /* fallback timer still drains */ }
+  }
+
+  const timer = active
+    ? setInterval(() => {
+      enqueue().catch(() => { /* best-effort */ });
+    }, opts.pollIntervalMs ?? 1_000)
+    : null;
+  timer?.unref();
+
+  let stopped = false;
+  const stop = async (): Promise<void> => {
+    if (stopped) return;
+    stopped = true;
+    if (watcher) {
+      try { watcher.close(); } catch { /* ignore */ }
+      watcher = null;
+    }
+    if (timer) clearInterval(timer);
+    await enqueue();
+    if (active) {
+      const exitPayload: Record<string, unknown> = {
+        runtime: "pi",
+        sessionName: opts.sessionName,
+        nodeId: opts.nodeId,
+        generation: opts.generation,
+        hookEvent: "Stop",
+        subtype: "pi_exited",
+        occurredAt: new Date().toISOString(),
+      };
+      if (opts.postActivity) {
+        await opts.postActivity(exitPayload).catch(() => false);
+      } else if (postUrl) {
+        await defaultPostPiTuiActivity(postUrl, exitPayload);
+      }
+    }
+  };
+
+  return { enqueue, stop };
+}
+
 export interface PiTuiUsageSyncState {
   postedIds: Set<string>;
   lastReportedMalformed: number;
@@ -592,43 +695,15 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
       notice: (line) => { process.stdout.write(`${sanitizeForPane(line)}\n`); },
     })
     : null;
-  const activityLogPath = piTuiActivityLogPath(paths.seatRoot);
-  resetPiTuiActivityLog(activityLogPath);
-  const activitySyncState = createPiTuiActivitySyncState();
   const activityUrl = endpoint ? new URL("/api/activity/hooks", endpoint.baseUrl).toString() : null;
-  let activityDrainChain: Promise<void> = Promise.resolve();
-  const enqueueActivitySync = (): Promise<void> => {
-    if (!activityUrl) return Promise.resolve();
-    activityDrainChain = activityDrainChain
-      .then(() => syncPiTuiActivityLog({
-        activityLogPath,
-        launchId: args.launchId,
-        sessionName: args.sessionName,
-        nodeId: process.env.OPENRIG_NODE_ID,
-        generation: process.env.OPENRIG_OCCUPANT_GENERATION,
-        syncState: activitySyncState,
-        postUrl: activityUrl,
-      }).then(() => undefined))
-      .catch(() => { /* best-effort — never disrupts interactive Pi */ });
-    return activityDrainChain;
-  };
-  let activityWatcher: fs.FSWatcher | null = null;
-  if (activityUrl) {
-    try {
-      activityWatcher = fs.watch(paths.seatRoot, (_eventType, filename) => {
-        if (!filename || filename === PI_TUI_ACTIVITY_LOG_FILENAME) {
-          void enqueueActivitySync();
-        }
-      });
-      activityWatcher.unref();
-    } catch { /* fallback timer still drains */ }
-  }
-  const activityTimer = activityUrl
-    ? setInterval(() => {
-      enqueueActivitySync().catch(() => { /* best-effort */ });
-    }, 1_000)
-    : null;
-  activityTimer?.unref();
+  const activityRelay = startPiTuiActivityRelay({
+    seatRoot: paths.seatRoot,
+    launchId: args.launchId,
+    sessionName: args.sessionName,
+    nodeId: process.env.OPENRIG_NODE_ID,
+    generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+    postUrl: activityUrl,
+  });
 
   const usageUrl = args.usageFacts && endpoint ? new URL("/api/activity/pi-usage", endpoint.baseUrl).toString() : null;
   const pollUsage = async (): Promise<void> => {
@@ -692,23 +767,8 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     process.on("SIGHUP", () => forward("SIGHUP"));
   });
 
-  if (activityWatcher) {
-    try { activityWatcher.close(); } catch { /* ignore */ }
-  }
-  if (activityTimer) clearInterval(activityTimer);
   if (usageTimer) clearInterval(usageTimer);
-  await enqueueActivitySync();
-  if (activityUrl) {
-    await defaultPostPiTuiActivity(activityUrl, {
-      runtime: "pi",
-      sessionName: args.sessionName,
-      nodeId: process.env.OPENRIG_NODE_ID,
-      generation: process.env.OPENRIG_OCCUPANT_GENERATION,
-      hookEvent: "Stop",
-      subtype: "pi_exited",
-      occurredAt: new Date().toISOString(),
-    });
-  }
+  await activityRelay.stop();
   await pollUsage();
   writeExitedSidecar(paths.runnerStatePath, args.launchId, exitCode);
   process.stdout.write(`${sanitizeForPane(`${PI_RUNNER_EXIT_MARKER} pi exited (code ${exitCode})`)}\n`);
