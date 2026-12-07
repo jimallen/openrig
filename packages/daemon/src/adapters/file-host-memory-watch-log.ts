@@ -7,11 +7,11 @@
 //   so alerts are never silently lost.
 import { randomBytes } from "node:crypto";
 import {
-  chmodSync,
   closeSync,
   constants,
   existsSync,
   fchmodSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -44,16 +44,45 @@ export interface RotatingJsonlLogOptions {
 }
 
 function ensureOwnerOnlyDir(dir: string): void {
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  chmodSync(dir, 0o700);
+  const existing = lstatOrNull(dir);
+  if (existing !== null) {
+    if (existing.isSymbolicLink()) {
+      throw new Error(`refused to follow symlink directory at ${dir}`);
+    }
+    if (!existing.isDirectory()) {
+      throw new Error(`expected directory at ${dir}`);
+    }
+  } else {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const fd = openSync(dir, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    if (!fstatSync(fd).isDirectory()) {
+      throw new Error(`expected directory at ${dir}`);
+    }
+    fchmodSync(fd, 0o700);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function tightenExistingRegularFile(filePath: string): void {
+  const st = lstatOrNull(filePath);
+  if (st === null) return;
+  if (st.isSymbolicLink()) {
+    throw new Error(`refused to follow symlink at ${filePath}`);
+  }
   const fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     fchmodSync(fd, 0o600);
   } finally {
     closeSync(fd);
+  }
+}
+
+function tightenExistingBackups(logPath: string, maxBackups: number): void {
+  for (let i = 1; i <= maxBackups; i += 1) {
+    tightenExistingRegularFile(`${logPath}.${i}`);
   }
 }
 
@@ -78,6 +107,7 @@ export function fileHostMemoryWatchLog(openrigHome: string, opts: RotatingJsonlL
     append(report: HostMemoryWatchReport): Promise<void> {
       try {
         ensureOwnerOnlyDir(dir);
+        tightenExistingBackups(logPath, maxBackups);
         const line = `${JSON.stringify(report)}\n`;
         const st = lstatOrNull(logPath);
         if (st !== null) {
@@ -160,7 +190,18 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
   return {
     read(): HostMemoryAlertState {
       try {
-        const parsed: unknown = JSON.parse(readFileSync(target, "utf8"));
+        const dirSt = lstatOrNull(dir);
+        if (dirSt === null || dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
+          return EMPTY_HOST_MEMORY_ALERT_STATE;
+        }
+        const fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+        let rawText: string;
+        try {
+          rawText = readFileSync(fd, "utf8");
+        } finally {
+          closeSync(fd);
+        }
+        const parsed: unknown = JSON.parse(rawText);
         if (typeof parsed !== "object" || parsed === null) return EMPTY_HOST_MEMORY_ALERT_STATE;
         const refusalAlerts = parseRefusalAlerts("refusalAlerts" in parsed ? parsed.refusalAlerts : undefined);
         return {

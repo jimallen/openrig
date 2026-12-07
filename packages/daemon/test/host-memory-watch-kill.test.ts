@@ -1137,6 +1137,12 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       ok: true,
       row: { pid: 130, ppid: 1, uid: -2, ucomm: "nobody_svc", startedAt: startedOld },
     });
+    // x7u4-F1: single-PID re-verifier also refuses argv-bearing date-ending lines fail-closed.
+    const parsedSingleArgv = parseSinglePidPsRow(
+      `  130     1   ${SELF_UID} cron  ${startedOld} /usr/sbin/cron --token=SECRETTEXT --at ${startedOld}\n`,
+      130,
+    );
+    expect(parsedSingleArgv.ok).toBe(false);
     const sentSignals: string[] = [];
     const signaler = createNodeVerifiedProcessSignaler({
       executablePathsOf: () => Promise.resolve(new Map([[130, "/usr/bin/swiftpm-testing-helper"]])),

@@ -159,7 +159,16 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
       expect(partial.skippedReasons).toEqual(["malformed_row_at_line_3", "invalid_fields_at_line_4"]);
       expect(JSON.stringify(partial)).not.toContain("secret-token-xyz");
     }
-    // F1: rows carrying trailing argv columns break every row -> 0 valid rows -> still fails closed!
+    // All-corrupted non-argv table (0 valid rows, >0 skipped rows) still fails closed.
+    const allBad = [
+      "PID PPID UID RSS UCOMM STARTED",
+      "corrupted-line-only",
+    ].join("\n");
+    expect(parseMemoryWatchProcessTable(allBad)).toEqual({
+      ok: false,
+      reason: "malformed_row_at_line_2",
+    });
+    // F1: rows carrying trailing argv columns fail closed!
     const withArgv = [
       "PID PPID UID RSS UCOMM STARTED COMMAND",
       "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node --secret=abc",
@@ -168,6 +177,51 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
       ok: false,
       reason: "malformed_row_at_line_2",
     });
+  });
+
+  it("x7u4-F1 (P1): fails the entire snapshot closed on argv-bearing rows (including date-ending argv and mixed tables) while keeping spaced macOS ucomm parsing", () => {
+    // Reviewer P1: argv ends in an lstart-shaped date; lazy ucomm MUST NOT swallow argv into ucomm!
+    const dateEndingArgv = [
+      "PID PPID UID RSS UCOMM STARTED",
+      "100 1 501 1024 cron  Sun Dec  6 21:00:00 2026 /usr/sbin/cron --token=SECRETTEXT --at Sun Dec  6 21:00:00 2026",
+      "200 1 501 2048 Google Chrome Helper Sun Dec  6 21:05:00 2026",
+    ].join("\n");
+    const p1 = parseMemoryWatchProcessTable(dateEndingArgv);
+    expect(p1).toEqual({ ok: false, reason: "malformed_row_at_line_2" });
+    expect(JSON.stringify(p1)).not.toContain("SECRETTEXT");
+
+    // Mixed table where line 2 carries non-date-ending argv and line 3 is a valid row: MUST fail closed, never skip!
+    const mixedArgv = [
+      "PID PPID UID RSS UCOMM STARTED",
+      "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node --token=SECRETTEXT",
+      "200 1 501 2048 Google Chrome Helper Sun Dec  6 21:05:00 2026",
+    ].join("\n");
+    expect(parseMemoryWatchProcessTable(mixedArgv)).toEqual({
+      ok: false,
+      reason: "malformed_row_at_line_2",
+    });
+
+    // Header declaring trailing COMMAND column after STARTED fails closed even if body rows look 6-column.
+    const trailingHeader = [
+      "PID PPID UID RSS UCOMM STARTED COMMAND",
+      "200 1 501 2048 Google Chrome Helper Sun Dec  6 21:05:00 2026",
+    ].join("\n");
+    expect(parseMemoryWatchProcessTable(trailingHeader)).toEqual({
+      ok: false,
+      reason: "unexpected_trailing_column_in_header",
+    });
+
+    // Spaced macOS app name (Google Chrome Helper) still parses cleanly with skippedRows=0.
+    const spacedMacos = [
+      "PID PPID UID RSS UCOMM STARTED",
+      "200 1 501 2048 Google Chrome Helper Sun Dec  6 21:05:00 2026",
+    ].join("\n");
+    const parsed = parseMemoryWatchProcessTable(spacedMacos);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.skippedRows).toBe(0);
+      expect(parsed.rows[0]?.ucomm).toBe("Google Chrome Helper");
+    }
   });
 });
 
@@ -1036,8 +1090,154 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         alertsSent: [],
       };
       await expect(log.append(sampleReport)).rejects.toThrow(/refused to follow symlink/);
+      await expect(fileHostMemoryWatchLog(home, { maxBytes: 1024 * 1024 }).append(sampleReport)).rejects.toThrow(/refused to follow symlink/);
       expect(readFileSync(decoy, "utf8")).toBe("untouched\n");
       expect(existsSync(`${logPath}.1`)).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("x7u4-F1 (P5): full sweep on date-ending argv snapshot fails closed, suspends kills, and never writes SECRETTEXT to watch.jsonl", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-p5-"));
+    try {
+      let alertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+      const filed: HostMemoryNotice[] = [];
+      const signaled: string[] = [];
+      const rawPs = [
+        "PID PPID UID RSS UCOMM STARTED",
+        "100 1 501 4194304 cron  Sun Dec  6 21:00:00 2026 /usr/sbin/cron --token=SECRETTEXT --at Sun Dec  6 21:00:00 2026",
+        "200 1 501 2048 Google Chrome Helper Sun Dec  6 21:05:00 2026",
+      ].join("\n");
+      const service = new HostMemoryWatchService({
+        hostname: "stu",
+        platform: "darwin",
+        processTable: {
+          snapshot: () => Promise.resolve(rawPs),
+          homeOf: () => Promise.resolve(undefined),
+          executablePathsOf: () => Promise.resolve(new Map()),
+        },
+        memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
+        memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+        processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+        ownerLookup: {
+          snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+          chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+        },
+        watchLog: fileHostMemoryWatchLog(home),
+        alertLedger: { read: () => alertState, write: (s) => { alertState = s; } },
+        alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+        defer: () => ({ cancel: vi.fn() }),
+        scheduleInterval: () => ({ cancel: vi.fn() }),
+        now: () => new Date(NOW_MS),
+        log: vi.fn(),
+        signaler: {
+          reverifyAndSignal: (t, sig) => {
+            signaled.push(`${t.pid}:${sig}`);
+            return Promise.resolve({ pid: t.pid, signal: sig, result: "signaled" });
+          },
+          isStillSameProcess: () => Promise.resolve("exited"),
+        },
+        killEnabled: true,
+        currentUid: 501,
+        daemonPid: 99999,
+      });
+
+      const out = await service.runOnce("load");
+      expect(out.ran).toBe(true);
+      if (out.ran) {
+        expect(out.report.processTable).toEqual({ ok: false, totalRows: 0, reason: "malformed_row_at_line_2" });
+        expect(out.report.top5Rss).toEqual([]);
+        expect(out.report.kills).toEqual([]);
+      }
+      expect(signaled).toEqual([]);
+      const logContent = readFileSync(path.join(home, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_WATCH_LOG_FILE), "utf8");
+      expect(logContent).not.toContain("SECRETTEXT");
+      expect(JSON.stringify(filed)).not.toContain("SECRETTEXT");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("x7u4-nit1: tightens pre-existing loose rotated backups (.1-.2) to 0600 on append even without triggering rotation", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-nit1-"));
+    try {
+      const watchDir = path.join(home, HOST_MEMORY_WATCH_DIR);
+      const logPath = path.join(watchDir, HOST_MEMORY_WATCH_LOG_FILE);
+      const sampleReport: HostMemoryWatchReport = {
+        ts: new Date(NOW_MS).toISOString(),
+        host: "stu",
+        platform: "darwin",
+        trigger: "hourly",
+        durationMs: 1,
+        memory: HEALTHY_MEM,
+        processTable: { ok: true, totalRows: 1, cwdReadOk: true, cwdReadReason: null },
+        top5Rss: [],
+        orphans: [],
+        runawayHelpers: [],
+        alertsSent: [],
+      };
+      mkdirSync(watchDir, { recursive: true, mode: 0o700 });
+      writeFileSync(`${logPath}.1`, '{"ts":"old1"}\n', "utf8");
+      writeFileSync(`${logPath}.2`, '{"ts":"old2"}\n', "utf8");
+      chmodSync(`${logPath}.1`, 0o644);
+      chmodSync(`${logPath}.2`, 0o644);
+      const log = fileHostMemoryWatchLog(home, { maxBytes: 1024 * 1024, maxBackups: 3 });
+      await log.append(sampleReport);
+      expect(statSync(`${logPath}.1`).mode & 0o777).toBe(0o600);
+      expect(statSync(`${logPath}.2`).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("x7u4-nit2: refuses symlinked watch directory on log append and alert write without writing or chmodding target", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-nit2-"));
+    try {
+      const targetDir = path.join(home, "real-target");
+      mkdirSync(targetDir, { mode: 0o755 });
+      chmodSync(targetDir, 0o755);
+      symlinkSync(targetDir, path.join(home, HOST_MEMORY_WATCH_DIR));
+      const sampleReport: HostMemoryWatchReport = {
+        ts: new Date(NOW_MS).toISOString(),
+        host: "stu",
+        platform: "darwin",
+        trigger: "hourly",
+        durationMs: 1,
+        memory: HEALTHY_MEM,
+        processTable: { ok: true, totalRows: 1, cwdReadOk: true, cwdReadReason: null },
+        top5Rss: [],
+        orphans: [],
+        runawayHelpers: [],
+        alertsSent: [],
+      };
+      await expect(fileHostMemoryWatchLog(home).append(sampleReport)).rejects.toThrow(/symlink/i);
+      expect(() => fileHostMemoryAlertLedger(home).write(EMPTY_HOST_MEMORY_ALERT_STATE)).toThrow(/symlink/i);
+      expect(statSync(targetDir).mode & 0o777).toBe(0o755);
+      expect(readdirSync(targetDir)).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("x7u4-nit3: refuses to follow symlinked alert-state.json on read (returns EMPTY_HOST_MEMORY_ALERT_STATE)", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-nit3-"));
+    try {
+      const watchDir = path.join(home, HOST_MEMORY_WATCH_DIR);
+      const alertPath = path.join(watchDir, HOST_MEMORY_ALERT_STATE_FILE);
+      mkdirSync(watchDir, { recursive: true, mode: 0o700 });
+      const decoyAlert = path.join(home, "decoy-alert.json");
+      writeFileSync(
+        decoyAlert,
+        JSON.stringify({
+          swapHigh: { active: true, lastAlertAtMs: 12345, lastReportedPct: 99 },
+          freeLow: { active: false, lastAlertAtMs: null },
+          probeUnavailable: { active: false, lastAlertAtMs: null },
+        }),
+        "utf8",
+      );
+      symlinkSync(decoyAlert, alertPath);
+      expect(fileHostMemoryAlertLedger(home).read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

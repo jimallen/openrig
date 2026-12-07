@@ -17,6 +17,7 @@ const SINGLE_PID_TIMEOUT_MS = 3_000;
 // classifies a PID recycled by a negative-UID process cleanly as `refused_foreign_uid` (workspaces-x7u4).
 const SINGLE_PID_ROW_RE =
   /^(\d+)\s+(\d+)\s+(-?\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
+const SINGLE_PID_LSTART_FRAGMENT_RE = /\b[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\b/;
 
 export interface LiveSinglePidRow {
   readonly pid: number;
@@ -79,6 +80,7 @@ export function parseSinglePidPsRow(
     || !Number.isSafeInteger(ppid) || ppid < 0
     || !Number.isSafeInteger(uid)
     || ucomm.length === 0
+    || SINGLE_PID_LSTART_FRAGMENT_RE.test(ucomm)
     || Number.isNaN(parsePsLstartMs(startedAt))
   ) {
     return { ok: false, detail: "invalid_single_pid_fields" };

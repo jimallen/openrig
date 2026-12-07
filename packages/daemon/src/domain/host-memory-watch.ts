@@ -284,16 +284,23 @@ export type HostProcessCwdsReader = () => Promise<ProcessCwds>;
 // ---------------------------------------------------------------------------
 
 const PS_HEADER_RE = /\bPID\b.*\bPPID\b.*\bUID\b.*\bRSS\b/i;
+const PS_HEADER_TRAILING_COL_RE = /\bSTARTED\s+\S/i;
+const PS_LSTART_FRAGMENT_RE = /\b[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\b/;
 // Signed UID (`-?\d+`) handles macOS negative uid_t formatting (e.g. `nobody` = -2) (workspaces-x7u4).
 const PS_MEMORY_WATCH_ROW_RE =
   /^(\d+)\s+(\d+)\s+(-?\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
+// Matches a row carrying trailing argv tokens after lstart (e.g. `... <lstart> /usr/bin/node --secret=x`).
+const PS_TRAILING_ARGV_ROW_RE =
+  /^\d+\s+\d+\s+-?\d+\s+\d+\s+.+?\s+[A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4}\s+\S/;
 const MAX_SKIPPED_ROW_REASONS = 5;
 
 /** Parse `ps -Ao pid,ppid,uid,rss,ucomm,lstart` (C locale; no argv/command column).
- *  Accepts signed UIDs (e.g. macOS nobody=-2). Individual malformed rows are skipped and counted in
- *  `skippedRows` / redacted `skippedReasons` (never raw row text) so one bad row does not hide the table;
- *  kill authority checks `skippedRows === 0` and stays fail-closed on partial tables. Empty output,
- *  missing header, zero rows, or snapshots where every row fails (e.g. trailing argv) still fail closed. */
+ *  Accepts signed UIDs (e.g. macOS nobody=-2). Argv-bearing output (trailing tokens after lstart,
+ *  an lstart-shaped date inside ucomm from date-ending argv, or a trailing header column after STARTED)
+ *  ALWAYS fails the entire snapshot closed so argv secrets can never reach watch.jsonl. Plainly
+ *  unparseable rows are skipped and counted in `skippedRows` / redacted `skippedReasons` (never raw text)
+ *  so one bad row does not hide the table; kill authority checks `skippedRows === 0` and stays fail-closed
+ *  on partial tables. Empty output, missing header, zero rows, or all-bad snapshots still fail closed. */
 export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResult {
   const lines = raw.split(/\r?\n/);
   const firstNonEmptyIdx = lines.findIndex((line) => line.trim().length > 0);
@@ -318,6 +325,9 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     if (trimmed.length === 0) continue;
     const match = trimmed.match(PS_MEMORY_WATCH_ROW_RE);
     if (!match) {
+      if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
+        return { ok: false, reason: `malformed_row_at_line_${i + 1}` };
+      }
       recordSkipped(`malformed_row_at_line_${i + 1}`);
       continue;
     }
@@ -328,6 +338,11 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     const rssKiB = Number(match[4]);
     const ucomm = match[5]!.trim();
     const startedAt = match[6]!.trim();
+    // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
+    // fail the ENTIRE snapshot closed so argv secrets can never be logged.
+    if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
+      return { ok: false, reason: `malformed_row_at_line_${i + 1}` };
+    }
     if (
       !Number.isSafeInteger(pid) || pid <= 0
       || !Number.isSafeInteger(ppid) || ppid < 0
@@ -347,6 +362,9 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
       ucomm,
       startedAt,
     });
+  }
+  if (PS_HEADER_TRAILING_COL_RE.test(header)) {
+    return { ok: false, reason: "unexpected_trailing_column_in_header" };
   }
   if (rows.length === 0) {
     if (skippedReasons.length > 0) {
