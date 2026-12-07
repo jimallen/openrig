@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { setOff } from "../domain/active-occupant.js";
 import type { ManualCompactionOutcome } from "../domain/claude-compaction-enforcer.js";
@@ -18,6 +19,7 @@ import type { ManualCompactionSessions } from "../domain/manual-compaction-sessi
  */
 export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions }): Hono {
   const router = new Hono();
+  router.onError(jsonBodyErrorHandler);
 
   router.post("/trigger", async (c) => {
     const enforcer = c.get("compactionEnforcer");

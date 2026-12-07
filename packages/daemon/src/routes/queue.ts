@@ -1,5 +1,6 @@
 import { jsonBody } from "./json-body.js";
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
 import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
@@ -100,6 +101,7 @@ export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat
 
 export function queueRoutes(): Hono {
   const app = new Hono();
+  app.onError(jsonBodyErrorHandler);
 
   function getRepo(c: Context): QueueRepository {
     const repo = c.get("queueRepo");
@@ -258,7 +260,7 @@ export function queueRoutes(): Hono {
       return c.json({ error: err.code, message: err.message }, status);
     }
     // OF-117: a damaged saved row is a named refusal (422), the same answer the read routes give.
-    if (err instanceof UnreadableRowError) return err.getResponse();
+    if (err instanceof UnreadableRowError) return unreadableRowErrorResponse(err);
     const message = err instanceof Error ? err.message : "internal error";
     return c.json({ error: "internal_error", message }, 500);
   }

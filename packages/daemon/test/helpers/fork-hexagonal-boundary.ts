@@ -156,21 +156,68 @@ function importBinds(decl: ts.ImportDeclaration, name: string): boolean {
 
 /** Infrastructure modules the domain may not import, by the name the scan normalises a specifier to. */
 export const INFRASTRUCTURE_MODULES: ReadonlySet<string> = new Set([
-  "better-sqlite3", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os",
+  "better-sqlite3", "hono", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os",
 ]);
 
-export type BoundaryRule = "domain-imports-adapter" | "domain-imports-db" | "domain-imports-infrastructure" | "domain-uses-global-fetch" | "domain-imports-routes" | "adapter-imports-routes";
+export type BoundaryRule =
+  | "domain-imports-adapter"
+  | "domain-imports-db"
+  | "domain-imports-infrastructure"
+  | "domain-uses-global-fetch"
+  | "domain-constructs-http-message"
+  | "domain-imports-routes"
+  | "adapter-imports-routes";
 
 /** workspaces-o9o.183: the target a domain file's use of the global fetch is recorded under. HTTP from the domain is I/O with no
  *  import to show it, so the import scan alone let it pass; this pseudo-target puts it in the same shrink-only baseline. */
 export const GLOBAL_FETCH = "global:fetch";
 
+/** workspaces-ktio: pseudo-targets for ordinary Response / Request construction under src/domain (HTTP messages belong at the edge). */
+export const GLOBAL_RESPONSE = "global:Response";
+export const GLOBAL_REQUEST = "global:Request";
+
+/**
+ * workspaces-ktio: every line where ordinary domain code constructs a global HTTP Response or Request:
+ * `new Response(...)`, `Response.json(...)` / `Response.error()` / `Response.redirect(...)` (or any static call on global `Response`/`Request`),
+ * and `new Request(...)`. Type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`), strings, comments, and locally
+ * shadowed declarations (`class Response {}`) are not counted.
+ */
+export function scanHttpMessageConstruction(fileName: string, source: string): { responseLines: number[]; requestLines: number[] } {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKind(fileName));
+  const responseLines = new Set<number>();
+  const requestLines = new Set<number>();
+  const lineOf = (node: ts.Node): number => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+  const record = (name: "Response" | "Request", node: ts.Node): void => {
+    if (name === "Response") responseLines.add(lineOf(node));
+    else requestLines.add(lineOf(node));
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
+      && (node.expression.text === "Response" || node.expression.text === "Request")
+      && !declaredInScope(node.expression, node.expression.text)) {
+      record(node.expression.text, node);
+    } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression)
+      && (node.expression.expression.text === "Response" || node.expression.expression.text === "Request")
+      && !declaredInScope(node.expression.expression, node.expression.expression.text)) {
+      record(node.expression.expression.text, node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return {
+    responseLines: [...responseLines].sort((a, b) => a - b),
+    requestLines: [...requestLines].sort((a, b) => a - b),
+  };
+}
+
 /** The receivers through which the global fetch is reached by name: `globalThis.fetch` and its aliases. */
 const GLOBAL_RECEIVERS: ReadonlySet<string> = new Set(["globalThis", "global", "self", "window"]);
 
-/** `fs` and `node:fs` are one module; a subpath of better-sqlite3 is better-sqlite3. */
+/** `fs` and `node:fs` are one module; a subpath of better-sqlite3 is better-sqlite3; hono, hono/*, and @hono/* normalise to hono. */
 export function normaliseBareSpecifier(spec: string): string {
   if (spec === "better-sqlite3" || spec.startsWith("better-sqlite3/")) return "better-sqlite3";
+  if (spec === "hono" || spec.startsWith("hono/") || spec.startsWith("@hono/")) return "hono";
   return spec.startsWith("node:") ? spec : `node:${spec}`;
 }
 
@@ -213,6 +260,15 @@ export function violationsInSource(file: string, source: string): { violations: 
   const fetchLines = scanGlobalFetch(file, source);
   if (fetchLines.length > 0) {
     const v: Violation = { file, target: GLOBAL_FETCH, kind: "value", rule: "domain-uses-global-fetch", lines: fetchLines, forms: ["global-reference"] };
+    byKey.set(violationKey(v), v);
+  }
+  const httpMsg = scanHttpMessageConstruction(file, source);
+  if (httpMsg.responseLines.length > 0) {
+    const v: Violation = { file, target: GLOBAL_RESPONSE, kind: "value", rule: "domain-constructs-http-message", lines: httpMsg.responseLines, forms: ["global-reference"] };
+    byKey.set(violationKey(v), v);
+  }
+  if (httpMsg.requestLines.length > 0) {
+    const v: Violation = { file, target: GLOBAL_REQUEST, kind: "value", rule: "domain-constructs-http-message", lines: httpMsg.requestLines, forms: ["global-reference"] };
     byKey.set(violationKey(v), v);
   }
   return { violations: [...byKey.values()], unresolved };
@@ -376,6 +432,7 @@ const RULE_TEXT: Record<BoundaryRule, string> = {
   "domain-imports-db": "the domain imports src/db",
   "domain-imports-infrastructure": "the domain imports an infrastructure module",
   "domain-uses-global-fetch": "the domain does HTTP through the global fetch",
+  "domain-constructs-http-message": "the domain constructs an HTTP Response or Request (map HTTP responses at the route/middleware edge)",
   "domain-imports-routes": "the domain imports the routes (src/routes): declare the concept in the domain and let the route import it",
   "adapter-imports-routes": "an adapter imports the routes (src/routes)",
 };
@@ -387,7 +444,9 @@ export function describeComparison(c: Comparison): string {
     for (const v of c.added) {
       out.push(v.target === GLOBAL_FETCH
         ? `  packages/daemon/${v.file}:${v.lines.join(",")} uses the global fetch - ${RULE_TEXT[v.rule]}`
-        : `  packages/daemon/${v.file}:${v.lines.join(",")} imports ${v.target} (${v.kind}${v.kind === "type" ? "-only" : ""}; ${v.forms.join(", ")}) - ${RULE_TEXT[v.rule]}`);
+        : v.target === GLOBAL_RESPONSE || v.target === GLOBAL_REQUEST
+          ? `  packages/daemon/${v.file}:${v.lines.join(",")} constructs ${v.target.slice("global:".length)} - ${RULE_TEXT[v.rule]}`
+          : `  packages/daemon/${v.file}:${v.lines.join(",")} imports ${v.target} (${v.kind}${v.kind === "type" ? "-only" : ""}; ${v.forms.join(", ")}) - ${RULE_TEXT[v.rule]}`);
     }
     out.push(
       "  To fix one you wrote: declare what the domain needs as a port (an interface or type) in src/domain, implement it in",

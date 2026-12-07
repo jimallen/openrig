@@ -10,6 +10,7 @@ import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { setOff } from "../domain/active-occupant.js";
 import { existsSync } from "node:fs";
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
 import { type RigRepository } from "../domain/rig-repository.js";
 import { summarizeSnapshot } from "../domain/snapshot-repository.js";
@@ -42,6 +43,7 @@ import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export const rigsRoutes = new Hono();
+rigsRoutes.onError(jsonBodyErrorHandler);
 
 // PL-019 item 5: read-side join helper. Returns map of
 // destination_session → in-progress qitems (capped at MAX_QITEMS_PER_NODE

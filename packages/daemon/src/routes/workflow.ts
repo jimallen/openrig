@@ -1,5 +1,6 @@
 import { jsonBody } from "./json-body.js";
 import { Hono } from "hono";
+import { jsonBodyErrorHandler, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import * as path from "node:path";
 import type { EventBus } from "../domain/event-bus.js";
@@ -36,6 +37,7 @@ import type { Context } from "hono";
  */
 export function workflowRoutes(): Hono {
   const app = new Hono();
+  app.onError(jsonBodyErrorHandler);
 
   function actor(c: Context, route: SeatActingRoute, claim: string | undefined) {
     if (enforcesSeatCredential(c, route)) return requireActingIdentity(c, { verb: route, route, bodyClaim: claim });
@@ -136,7 +138,7 @@ export function workflowRoutes(): Hono {
       return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     // OF-168: a refusal naming a damaged saved row keeps its 422 `saved_row_unreadable` body (not a bare 500 "internal_error").
-    if (err instanceof UnreadableRowError) return err.getResponse();
+    if (err instanceof UnreadableRowError) return unreadableRowErrorResponse(err);
     const message = err instanceof Error ? err.message : "internal error";
     return c.json({ error: "internal_error", message }, 500);
   }

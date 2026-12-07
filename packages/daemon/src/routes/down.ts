@@ -1,9 +1,11 @@
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const downRoutes = new Hono();
+downRoutes.onError(jsonBodyErrorHandler);
 
 function getDeps(c: Context) {
   return {

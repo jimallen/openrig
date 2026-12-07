@@ -1,4 +1,6 @@
 import type { ErrorHandler, MiddlewareHandler } from "hono";
+import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
+import { UnreadableRowError } from "../domain/unreadable-row.js";
 
 // Errors thrown by c.req.json() while parsing the request body. Kept by
 // identity, so no other SyntaxError is ever mistaken for a bad body.
@@ -22,17 +24,39 @@ export const trackJsonBodyParseErrors: MiddlewareHandler = async (c, next) => {
   await next();
 };
 
+/** HTTP 409 response for a domain DeliveryGuardError (lives at the HTTP edge, never in src/domain). */
+export function deliveryGuardErrorResponse(err: DeliveryGuardError): Response {
+  return Response.json({ ok: false, code: err.code, error: err.message }, { status: 409 });
+}
+
+/** HTTP 422 response for a domain UnreadableRowError (lives at the HTTP edge, never in src/domain). */
+export function unreadableRowErrorResponse(err: UnreadableRowError): Response {
+  return new Response(JSON.stringify({ error: err.message, code: err.code, table: err.table, rowId: err.rowId, columns: err.columns }), {
+    status: 422,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 /**
  * App-level error handler. Routes that read their body with a bare
  * `await c.req.json()` let a malformed body escape, which Hono's default
  * handler turns into a 500. That is a caller error, so answer 400.
  *
- * Every other error is handled exactly as Hono's default handler does,
- * including typed refusals that carry their own `getResponse()`.
+ * Domain refusals (`DeliveryGuardError` -> 409, `UnreadableRowError` -> 422) are
+ * mapped here at the HTTP edge, and Hono's `HTTPException` (`getResponse()`)
+ * keeps its response with earlier middleware headers preserved.
  */
 export const jsonBodyErrorHandler: ErrorHandler = (err, c) => {
   if (bodyParseErrors.has(err)) {
     return c.json({ error: "invalid_json", message: "Request body is not valid JSON." }, 400);
+  }
+  if (err instanceof DeliveryGuardError) {
+    const res = deliveryGuardErrorResponse(err);
+    return c.newResponse(res.body, res);
+  }
+  if (err instanceof UnreadableRowError) {
+    const res = unreadableRowErrorResponse(err);
+    return c.newResponse(res.body, res);
   }
   if ("getResponse" in err) {
     const res = (err as { getResponse: () => Response }).getResponse();

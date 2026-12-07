@@ -20,6 +20,7 @@
 // store (RigModeStore) whose surface area is itself binding-limited.
 
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import type { RigModeStore } from "../domain/rig-mode/rig-mode-store.js";
 import {
   OPERATOR_CONTEXT_SCOPES,
@@ -104,6 +105,7 @@ function getStore(c: Context): RigModeStore | null {
 
 export function rigModeRoutes(): Hono {
   const router = new Hono();
+  router.onError(jsonBodyErrorHandler);
 
   // -- read: defaults --------------------------------------------------
   router.get("/defaults", (c) => {

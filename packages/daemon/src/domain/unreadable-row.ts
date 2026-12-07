@@ -7,7 +7,7 @@
 //
 // A reader that meets a damaged column now does one of two named things, never a bare throw and never "absent":
 //   - REFUSE: throws UnreadableRowError, which names the table, the row and the damaged columns. A route that does not
-//     catch it answers 422 `saved_row_unreadable` (UnreadableRowError.getResponse, through the app's onError); a loop that
+//     catch it answers 422 `saved_row_unreadable` (mapped in middleware/json-body-error.ts through the app's onError); a loop that
 //     walks many rows names the row and moves on.
 //   - MARK (listings only): the row is served with the damaged columns read as empty AND `unreadable: [columns]` on it, so
 //     the rows beside it are served and the damaged one is named, as node-inventory.ts does for the node row (OF-45).
@@ -20,15 +20,6 @@ export class UnreadableRowError extends Error {
   constructor(readonly table: string, readonly rowId: string, readonly columns: readonly string[]) {
     super(`Saved ${table} row ${rowId} is damaged: ${columns.join(", ")} ${columns.length === 1 ? "is" : "are"} not readable JSON. Repair or remove the row.`);
     this.name = "UnreadableRowError";
-  }
-
-  /** The app-level error handler (middleware/json-body-error.ts) answers an error that carries `getResponse()` with it: a
-   *  route that does not catch this answers 422 with the row named, not a bare 500. */
-  getResponse(): Response {
-    return new Response(JSON.stringify({ error: this.message, code: this.code, table: this.table, rowId: this.rowId, columns: this.columns }), {
-      status: 422,
-      headers: { "content-type": "application/json" },
-    });
   }
 }
 

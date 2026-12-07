@@ -19,6 +19,7 @@ import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { Hono } from "hono";
 import "./spec-host-selector-context.js";
 import type { SpecHostSelectorResolver } from "../domain/rigspec-host-overlay.js";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
@@ -55,6 +56,7 @@ import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
 export const seatRoutes = new Hono();
+seatRoutes.onError(jsonBodyErrorHandler);
 
 seatRoutes.post("/:seatRef/credential/revoke", (c) => {
   const credentials = c.get("seatCredentials") as SeatCredentials | null | undefined;

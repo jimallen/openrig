@@ -21,11 +21,6 @@ interface Lease {
 
 export class DeliveryGuardError extends Error {
   constructor(readonly code: string, message: string) { super(message); }
-
-  // Hono's error protocol also preserves this typed refusal on lifecycle routes.
-  getResponse(): Response {
-    return Response.json({ ok: false, code: this.code, error: this.message }, { status: 409 });
-  }
 }
 
 export interface GuardPreference {

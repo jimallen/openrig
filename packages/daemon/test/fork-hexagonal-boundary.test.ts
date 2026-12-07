@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
+  BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, GLOBAL_REQUEST, GLOBAL_RESPONSE, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
   describeComparison, isForkUrl,
   formatBaseline, parseBaseline, planSync, scanDomain, scanGlobalFetch, scanImports, violationKey, violationsInSource, type BaselineEntry, type Violation,
 } from "./helpers/fork-hexagonal-boundary.js";
@@ -149,7 +149,7 @@ describe("hexagonal boundary census: the ratchet against the baseline", () => {
   it("every baseline line names a domain file and a target the rule forbids", () => {
     for (const e of baseline) {
       expect(e.file.startsWith("src/domain/"), e.file).toBe(true);
-      if (e.target === GLOBAL_FETCH) { expect(e.kind, `${e.file} ${e.target}`).toBe("value"); continue; }
+      if (e.target === GLOBAL_FETCH || e.target === GLOBAL_RESPONSE || e.target === GLOBAL_REQUEST) { expect(e.kind, `${e.file} ${e.target}`).toBe("value"); continue; }
       expect(classifyEdge(e.file, e.target.startsWith("src/") ? relativeFrom(e.file, e.target) : e.target), `${e.file} ${e.target}`).not.toBeNull();
     }
   });

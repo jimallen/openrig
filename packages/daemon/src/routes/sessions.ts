@@ -4,6 +4,7 @@ import { checkedGenerationIdentity } from "../adapters/sqlite-seat-identity-guar
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatRehydrateCapture } from "../domain/rehydrate-snapshot-facts.js";
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { sessionName as mintSessionName } from "../domain/session-name.js";
 import { observeInventoryHandler } from "../middleware/request-phase.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
@@ -26,8 +27,11 @@ import { rigId as mintRigId } from "../domain/rig-id.js";
 
 
 export const sessionsRoutes = new Hono();
+sessionsRoutes.onError(jsonBodyErrorHandler);
 export const nodesRoutes = new Hono();
+nodesRoutes.onError(jsonBodyErrorHandler);
 export const sessionAdminRoutes = new Hono();
+sessionAdminRoutes.onError(jsonBodyErrorHandler);
 
 function getDeps(c: Context) {
   const rawComposedRigRepo: unknown = c.get("composedRigRepo");

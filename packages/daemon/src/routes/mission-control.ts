@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import { getSelfHostId, resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
@@ -61,6 +62,7 @@ import { getDefaultOpenRigPath } from "../openrig-compat.js";
 // peer (the /api peer-trust gate).
 export function missionControlRoutes(): Hono {
   const app = new Hono();
+  app.onError(jsonBodyErrorHandler);
 
   function getReadLayer(c: { get: (key: string) => unknown }): MissionControlReadLayer {
     return c.get("missionControlReadLayer") as MissionControlReadLayer;

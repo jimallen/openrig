@@ -31,7 +31,7 @@ A file in `packages/daemon/src/domain/` must not import:
 
 1. **an adapter**: any module under `packages/daemon/src/adapters/` or `packages/daemon/src/middleware/` (rule `domain-imports-adapter`);
 2. **the database layer**: any module under `packages/daemon/src/db/` (rule `domain-imports-db`);
-3. **an infrastructure module** (rule `domain-imports-infrastructure`): `better-sqlite3` (and its subpaths),
+3. **an infrastructure module** (rule `domain-imports-infrastructure`): `better-sqlite3` (and its subpaths), `hono` (plus `hono/*` and `@hono/*`, workspaces-ktio),
    `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`. The bare names (`fs`, `os`, ...)
    are the same modules.
 4. **the global `fetch`** (rule `domain-uses-global-fetch`, workspaces-o9o.183): HTTP from the domain needs no import, so the
@@ -43,6 +43,12 @@ A file in `packages/daemon/src/domain/` must not import:
    or an import of that name), and a string or a comment. The fix is the same as for an import: the domain declares the
    HTTP it needs as a port (`SlackTransport` in `domain/gateway/slack/slack-api.ts` is one), an adapter implements it
    (`src/adapters/slack-http-transport.ts`), and the composition root hands it in.
+5. **ordinary `Response` / `Request` construction** (rule `domain-constructs-http-message`, workspaces-ktio): constructing
+   HTTP messages (`new Response(...)`, `Response.json(...)` / `Response.error()` / `Response.redirect(...)`, `new Request(...)`)
+   anywhere under `packages/daemon/src/domain/` is recorded as `global:Response` or `global:Request` with kind `value` (baseline 0).
+   Type positions (`Promise<Response>`, `Pick<Response, "body">`, `RequestInit`), strings, comments, and locally shadowed
+   constructors are not counted; obfuscated access (`globalThis` lookups, aliases, computed member access) is out of scope.
+   HTTP status/body mapping for domain errors (`DeliveryGuardError`, `UnreadableRowError`) belongs at the HTTP edge (`src/middleware/json-body-error.ts` and `src/routes/`).
 
 "Import" means every form that loads or names a module: a static `import` (side-effect `import "x"` included), `import
 type`, an import whose specifiers are all inline `type`, `export ... from` and `export * from`, `import x = require("x")`,
@@ -109,13 +115,8 @@ over synthetic probes.
   - (the second path this list held, `src/domain/project-classifier.ts` type-importing a route, is closed: see the routes rule.)
   Neither is a violation today.
 - **Modules allowed for now.** At `eb2fe398` the domain also imports `node:worker_threads` (1 statement), `node:perf_hooks`
-  (4), `tar` (1, which reads and writes files) and `hono` (4, the HTTP framework). By Jim's decision the list stays as it
-  is: these four are allowed for now and will be revisited later. Since workspaces-o9o.183 `hono` is 3: the host
-  read-through's middleware moved to `src/middleware/host-read-through.ts`, and `domain/hosts/read-through.ts` keeps the rule
-  and the forward over plain values (a test pins that it imports no `hono`). Since workspaces-egy6.2 `hono` is 0: the other three
-  (`route-timing-recorder.ts`, `slow-op-recorder.ts`, `request-phase-observer.ts`) lost their `MiddlewareHandler`/`Context` imports, the
-  factories live in `src/middleware/`, and `request-phase-observer.ts` reads a request through its own `ArrivingRequest` port, which
-  `src/adapters/node-request-arrival.ts` builds from Node's request and response (`domain-http-framework-free.test.ts` pins it).
+  (4) and `tar` (1, which reads and writes files). `hono` (previously allowed at `eb2fe398`) is now forbidden domain-wide
+  under rule 3 above (`workspaces-ktio`, baseline 0).
 - **Code the scanner cannot see.** `src/domain/slow-op-recorder.ts` builds a worker from a `String.raw` template that
   calls `require("node:fs")`; that file I/O is invisible to a parser by construction. An independent regex scan, which
   does read strings, found no other forbidden module named inside a string at `eb2fe398`. Two more forms are invisible

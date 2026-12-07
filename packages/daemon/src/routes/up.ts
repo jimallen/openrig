@@ -4,6 +4,7 @@ import { seatInventoryOf } from "./seat-inventory-of.js";
 import { leaseJudgeOf } from "./restore-lease-judge.js";
 import nodePath from "node:path";
 import { Hono, type Context } from "hono";
+import { jsonBodyErrorHandler } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
 import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
@@ -29,6 +30,7 @@ import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import type { DeclaredConfigurationChoice } from "../domain/declared-configuration.js";
 
 export const upRoutes = new Hono();
+upRoutes.onError(jsonBodyErrorHandler);
 
 /**
  * OPR.0.3.2.CT — assemble the 3-part error response body
