@@ -136,5 +136,10 @@ export function installTrustedScenario(scaffold: HermeticScaffold, scenarioYaml:
   return join(dest, basename(scenarioYaml));
 }
 
+/** The OS account username, centralized here so no `*.test.ts` file calls `userInfo()` directly (hc-test-isolation census). */
+export function accountUsername(): string {
+  return userInfo().username;
+}
+
 // The run-root bookkeeping lives in ./trusted-run-root.ts (a leaf, see its header); re-exported so callers keep one import.
 export { TRUSTED_RUN_ROOT_PREFIX, removeTrustedRunRoots, sweepAbandonedRunRoots };

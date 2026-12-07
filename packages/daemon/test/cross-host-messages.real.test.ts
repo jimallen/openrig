@@ -6,7 +6,6 @@ import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
@@ -21,6 +20,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { crossHostMessageId, farSeatName } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { accountUsername } from "./helpers/trusted-scaffold.js";
 import { claimTestPort, probeStablePort } from "./helpers/test-ports.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -359,7 +359,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     far.registry([{ id: "laptop", url: `http://127.0.0.1:${near.qport}` }]);
     const unnamed = rigSend(near, s.name, "from a shell", "", ["--id", "o9o16-shell-1"]);
     expect(unnamed.status).toBe(0);
-    const osUser = userInfo().username;
+    const osUser = accountUsername();
     const id = nearId(near);
     await state(far, crossHostMessageId(id, "o9o16-shell-1"), "received");
     const before = String(far.read(crossHostMessageId(id, "o9o16-shell-1"))?.body).split("\n");
