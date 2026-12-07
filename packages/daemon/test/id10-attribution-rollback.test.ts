@@ -3,6 +3,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OutboxHandler, MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 
@@ -18,7 +19,7 @@ it("an aborted grouped claim leaves its first pump row unchanged and cannot seed
       .toEqual({ delivery_state: "pending", message_state: "accepted", message_pump_owned: 1 });
     expect(outbox.claimDelivery([first])).toBeNull();
     const head = store.headOf("seat@rig"); expect(head).not.toBeNull(); const group = store.groupOf(head!); expect(group).toHaveLength(2);
-    expect(store.cancel(second, "test cancellation", new Date().toISOString())).toBe(true);
+    expect(store.cancel(second, "test cancellation", instantOf(new Date()))).toBe(true);
     expect(store.claimAttempts(group, Date.now() + 1000)).toBeNull();
     expect(outbox.getById(first)?.attempts).toBe(0);
     expect(outbox.markDelivered(first, { path: "tmux", evidence: "render_verified" }).deliveryPath).toBeNull();

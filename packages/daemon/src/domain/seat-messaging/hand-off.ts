@@ -6,6 +6,7 @@ import { messageId, type MessageId } from "./ports.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import { TargetNodeAdmissionError, type TargetNode } from "./target-node.js";
 import type { Supersession } from "./supersession.js";
+import { instantOf, storedInstantOf, type Instant } from "../time-values.js";
 
 export type HandOffResult =
   /** `supersession`: what its replace key superseded; absent when it carried none (workspaces-eb1z.1). */
@@ -113,15 +114,27 @@ export class PumpHandOff implements MessageHandOff {
     return this.pump.holdContentLane(seat);
   }
 
+  private parseSince(sinceIso: string): Instant | null {
+    const stored = storedInstantOf(sinceIso);
+    if (stored !== null) return stored;
+    const ms = Date.parse(sinceIso);
+    return Number.isFinite(ms) ? instantOf(new Date(ms)) : null;
+  }
+
   handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver & { readonly notHandedOver: readonly MessageId[] } {
+    const since = this.parseSince(sinceIso);
     const target = this.handoverTarget(seat);
-    if (!target) return { carried: [], reissued: [], notHandedOver: this.store.deliveredSinceUnpumped(seat, sinceIso) };
+    if (!target) return { carried: [], reissued: [], notHandedOver: since === null ? [] : this.store.deliveredSinceUnpumped(seat, since) };
+    if (since === null) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
     // No pass is asked for here: the caller holds the seat's lifecycle lease and the new occupant does not exist yet, so a pass now would judge the
     // rows against the occupant that just ended. They are due at once, and go on the first pass after the launch.
-    return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag, target), notHandedOver: [] };
+    return { ...this.store.handOverFromRetiringOccupant(seat, since, retiringTag, target), notHandedOver: [] };
   }
 
   countHandOverSince(seat: string, sinceIso: string): number {
-    return this.handoverTarget(seat) ? this.store.countTakenSince(seat, sinceIso) : this.store.deliveredSinceUnpumped(seat, sinceIso).length;
+    const since = this.parseSince(sinceIso);
+    if (!this.handoverTarget(seat)) return since === null ? 0 : this.store.deliveredSinceUnpumped(seat, since).length;
+    if (since === null) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
+    return this.store.countTakenSince(seat, since);
   }
 }

@@ -1,4 +1,5 @@
 import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -251,7 +252,7 @@ describe("compaction through the pump", () => {
     const e = enforcer();
     await e.drainPendingPostCompactStage(tick);
     await settle();
-    expect(store.cancel(messageId(BOUNDARY), "occupant ended", new Date(clock).toISOString())).toBe(true);
+    expect(store.cancel(messageId(BOUNDARY), "occupant ended", instantOf(new Date(clock)))).toBe(true);
     expect(await e.drainPendingPostCompactStage(tick)).toEqual({ triggered: false, reason: "stage_undeliverable" });
     expect(e.hasPendingPostCompactStage(mintSessionName(SEAT))).toBe(false);
     expect(e.getManualCompactionState(SEAT)).toMatchObject({ stage: "skipped-or-failed", reason: "stage_undeliverable" });
@@ -295,7 +296,7 @@ describe("compaction through the pump", () => {
     const e = enforcer();
     await e.maybeAutoCompact(high);
     const prep = messageId(`seat-msg-compaction-${e.getPreparationState(SEAT)!.attemptId}-prep`);
-    store.cancel(prep, "gone", new Date(clock).toISOString());
+    store.cancel(prep, "gone", instantOf(new Date(clock)));
     expect(await e.maybeAutoCompact(high)).toEqual({ triggered: false, reason: "preparation_stopped" });
     expect(e.getPreparationState(SEAT)).toMatchObject({ status: "stopped", reason: "send_failed" });
   });
@@ -475,7 +476,7 @@ describe("compaction through the pump", () => {
     const done = e.triggerManualCompact(high, { skipMap: true });
     await new Promise((r) => setTimeout(r, 20));
     const prep = messageId(`seat-msg-compaction-${e.getPreparationState(SEAT)!.attemptId}-prep`);
-    store.cancel(prep, "gone", new Date(clock).toISOString());
+    store.cancel(prep, "gone", instantOf(new Date(clock)));
     expect(await done).toMatchObject({ triggered: false, reason: "send_failed" });
     expect(writes).toEqual([]);
   });

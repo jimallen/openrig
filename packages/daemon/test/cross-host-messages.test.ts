@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { testPumpCustody } from "./helpers/pump-custody.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -663,7 +664,7 @@ describe("the sender's daemon", () => {
     const res = await sendFar({ deliveryId: "h1", waitMs: 200 });
     expect(await res.json()).toMatchObject({ outcome: "held", messageId: "h1" });
     expect(rowOf(near.db, "h1")).toMatchObject({ message_state: "attempting", delivery_state: "pending", message_pause_reason: "far_held", delivered_at: null });
-    expect(near.store.endedSince("1970-01-01T00:00:00.000Z").received).toBe(0);
+    expect(near.store.endedSince(parseInstant("1970-01-01T00:00:00.000Z")).received).toBe(0);
     const posts = requests.filter((r) => r === "POST /api/messages/accept").length;
     await new Promise((r) => setTimeout(r, 40));
     expect(requests.filter((r) => r === "POST /api/messages/accept").length).toBe(posts);  // held is not a reason to send again
@@ -684,7 +685,7 @@ describe("the sender's daemon", () => {
     const target = farSide.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
     near.store.accept({ id: messageId("h2"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNode.node(mintNodeId(target.id)));
     await until(() => rowOf(near.db, "h2")?.message_pause_reason === "far_held", "held");
-    farSide.store.cancel(messageId(FAR_ID("h2")), "the far seat's rig went", "2026-11-02T00:00:00.000Z");
+    farSide.store.cancel(messageId(FAR_ID("h2")), "the far seat's rig went", parseInstant("2026-11-02T00:00:00.000Z"));
     await until(() => rowOf(near.db, "h2")?.message_state === "undeliverable", "ended");
     expect(told).toEqual([expect.stringContaining("could not deliver")]);
     expect(rowOf(near.db, "h2")?.delivery_state).toBe("failed");

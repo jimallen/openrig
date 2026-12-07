@@ -1,4 +1,5 @@
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { instantOf } from "../src/domain/time-values.js";
 // The last hops the pump drives on real seats. The store is real, so what crosses a restart is measured; the core client and the input are
 // fakes that record every call. Screens are as measured on Claude 2.1.316 and Codex 0.166.0 (s0 M1, M3, M4, M8).
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -820,7 +821,7 @@ describe("the hops", () => {
           eligible = false;
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', message_hold_released_at = NULL WHERE outbox_id = ?").run(ID);
-          expect(store.adoptHeld(ID, new Date(T0 + 1).toISOString(), null)).toBe(true);
+          expect(store.adoptHeld(ID, instantOf(new Date(T0 + 1)), null)).toBe(true);
           expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
         });
         it("umcb: re-accept before releasing a rolled-back hold starts a fresh no-socket wait", async () => {
@@ -829,7 +830,7 @@ describe("the hops", () => {
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
           store.accept({ id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
-          expect(store.adoptHeld(ID, new Date(T0 + LONG_INLINE_AFTER_MS + 1).toISOString(), null)).toBe(true);
+          expect(store.adoptHeld(ID, instantOf(new Date(T0 + LONG_INLINE_AFTER_MS + 1)), null)).toBe(true);
           now = T0 + LONG_INLINE_AFTER_MS + 1;
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           expect(pasted()).toEqual([]);
@@ -840,7 +841,7 @@ describe("the hops", () => {
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           expect(db.prepare("SELECT message_no_socket_since_ms AS t FROM outbox_entries WHERE outbox_id = ?").get(ID)).toEqual({ t: T0 });
           db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
-          expect(store.adoptHeld(ID, new Date(T0 + LONG_INLINE_AFTER_MS + 1).toISOString(), null)).toBe(true);
+          expect(store.adoptHeld(ID, instantOf(new Date(T0 + LONG_INLINE_AFTER_MS + 1)), null)).toBe(true);
           now = T0 + LONG_INLINE_AFTER_MS + 1;
           await expect(hop().attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
           expect(pasted()).toEqual([]);

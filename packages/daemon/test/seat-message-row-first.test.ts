@@ -2,6 +2,7 @@ import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-comp
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { parseInstant } from "../src/domain/time-values.js";
 // Seat Messaging S1: the row commits before anything is written to the seat, and the id and body never change across attempts. Each
 // test reads the row at the moment of the write, through a tmux fake that looks at the database: that is the order, not the end state.
 import { senderAlias } from "./helpers/sender-alias.js";
@@ -333,7 +334,7 @@ describe("a seat message's row", () => {
     it("a held row the pump took goes back to the guard, so the old build holds it and the second forward can judge it again", () => {
       const store = new MessageStore(db);
       outbox.retain({ outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
-      expect(store.adoptHeld(messageId("h"), "1970-01-01T00:00:00.000Z", "g1")).toBe(true);
+      expect(store.adoptHeld(messageId("h"), parseInstant("1970-01-01T00:00:00.000Z"), "g1")).toBe(true);
       store.claimAttempts([store.headOf(SEAT)!], 5_000);
       store.recordSocketWrite(messageId("h"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);

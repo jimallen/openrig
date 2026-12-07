@@ -223,11 +223,11 @@ export interface SeatMessages {
   /** The only way to `received` (invariant 3). A row that is no longer open is left as it is. */
   recordReceived(record: GateRecord, gateVersion: number): boolean;
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
-  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): boolean;
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: Instant, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): boolean;
   /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
    *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
    *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
-  cancel(id: MessageId, reason: string, atIso: string, actor?: string | null): boolean;
+  cancel(id: MessageId, reason: string, atIso: Instant, actor?: string | null): boolean;
   /** Where a message stands now. A retired held row is not open and never arrived, so it reads `undeliverable`. */
   outcomeOf(id: MessageId): MessageOutcome;
   /** Jim's rule: only lifecycle text stays with its occupant. Other text bound to one (a watchdog's fire) goes on to the new occupant,
@@ -247,17 +247,17 @@ export interface SeatMessages {
    * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
    *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
    */
-  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string, target: TargetNode): RetiringOccupantHandOver;
+  handOverFromRetiringOccupant(seat: string, sinceIso: Instant, retiringTag: string, target: TargetNode): RetiringOccupantHandOver;
   /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
-  countTakenSince(seat: string, sinceIso: string): number;
+  countTakenSince(seat: string, sinceIso: Instant): number;
   /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */
-  deliveredSinceUnpumped(seat: string, sinceIso: string): MessageId[];
+  deliveredSinceUnpumped(seat: string, sinceIso: Instant): MessageId[];
   /** Held rows still the guard's, oldest first. A binding that is not JSON reads as null: the seat is on the row. A command is not a
    *  message, so it stays with its owner. */
   listHeld(): Array<{ id: MessageId; seat: string; binding: HeldBinding | null }>;
   /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
    *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
-  adoptHeld(id: MessageId, atIso: string, previousOccupant: string | null): boolean;
+  adoptHeld(id: MessageId, atIso: Instant, previousOccupant: string | null): boolean;
   /** Rows a drain claimed or still holds move to the pump, whole and together. A nudge in the content lane, unless the row says otherwise.
    *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
   adoptClaimed(ids: readonly MessageId[]): void;
@@ -268,9 +268,9 @@ export interface SeatMessages {
   /** Who sent the seat's open messages, each once, oldest first (workspaces-7w59: who is told when the seat is blocked). SELECT only. */
   sendersWaiting(seat: string): string[];
   /** How many messages reached each end since `sinceIso`. SELECT only. */
-  endedSince(sinceIso: string): { received: number; returned: number };
+  endedSince(sinceIso: Instant): { received: number; returned: number };
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
-  unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }>;
+  unreturnedSince(sinceIso: Instant): Array<{ id: string; seat: string; reason: string | null }>;
   /** Legacy unbound remote heads returned since the given instant. */
-  unboundRemoteClosedSince(sinceIso: string): number;
+  unboundRemoteClosedSince(sinceIso: Instant): number;
 }

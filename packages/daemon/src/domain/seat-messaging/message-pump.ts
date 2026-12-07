@@ -8,6 +8,7 @@ import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatM
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
 import type { Supersession } from "./supersession.js";
+import { instantOf } from "../time-values.js";
 
 /**
  * The pump (census-delivery-guarantees-20261101, part 2): the one retry owner. One timer; per seat, only the oldest open message, one
@@ -116,7 +117,7 @@ export class MessagePump {
   cancel(id: MessageId, reason: string, actor: string | null = null): boolean {
     const seat = this.deps.store.seatOf(id);
     const head = seat === null ? null : this.deps.store.headOf(seat);
-    const cancelled = this.deps.store.cancel(id, reason, new Date(this.clock()).toISOString(), actor);
+    const cancelled = this.deps.store.cancel(id, reason, instantOf(new Date(this.clock())), actor);
     if (cancelled && seat !== null && head?.id === id) this.forgetText(seat, head.targetNode);
     return cancelled;
   }
@@ -166,7 +167,7 @@ export class MessagePump {
    *  or no live rig ever had the seat; Jim, 2026-11-01). A vacant seat waits while its rig is live; a replacement or archive lets held messages return.
    *  A seat with no gate keeps its held rows while it lives, as it keeps everything else. */
   private rejoinHeld(): void {
-    const at = new Date(this.clock()).toISOString();
+    const at = instantOf(new Date(this.clock()));
     for (const held of this.deps.store.listHeld()) {
       const admitted: TargetNode | undefined = held.binding ? { kind: "node", nodeId: held.binding.nodeId } : undefined;
       const fate = this.deps.directory.fate(held.seat, held.binding ? { generation: held.binding.occupant, acceptedAt: null, admitted } : undefined);
@@ -497,7 +498,7 @@ export class MessagePump {
       this.log(`message ${message.id} could not go back to ${message.sender} now: ${(error as Error).message}`);
       return "stop";
     }
-    const at = new Date(this.clock()).toISOString();
+    const at = instantOf(new Date(this.clock()));
     const closed = returned.kind === "returned"
       ? this.deps.store.recordUndeliverable(message.id, reason, returned.qitemId, at, evidence)
       : this.deps.store.recordUndeliverable(message.id, `${reason}; not returned: ${returned.reason}`, null, at, evidence);

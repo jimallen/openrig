@@ -1349,7 +1349,7 @@ export class MessageStore implements SeatMessages {
   }
 
   /** Terminal. `returnQitem` is the sender's queue item, when one could be made. */
-  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: string, evidence: "seat_gone" | "target_replaced" | "far_unbound" = "seat_gone"): boolean {
+  recordUndeliverable(id: MessageId, reason: string, returnQitem: string | null, atIso: Instant, evidence: "seat_gone" | "target_replaced" | "far_unbound" = "seat_gone"): boolean {
     this.firstWrites.delete(id);
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
         message_pause_reason = NULL, delivery_state = 'failed', delivery_path = NULL, ack_evidence = ?, ack_detail = ?
@@ -1359,7 +1359,7 @@ export class MessageStore implements SeatMessages {
   /** S4: ends a row nobody should still deliver (an unwound handover, a superseded reminder, an operator's cancel), with no notice to the
    *  sender. A record that arrives later changes nothing. `actor` is whoever asked for it by hand; it is written to the same columns a
    *  hand-retired row uses (`retired_by`, `retired_at`, `retirement_reason`), so no schema moves. The daemon's own cancels pass none. */
-  cancel(id: MessageId, reason: string, atIso: string, actor: string | null = null): boolean {
+  cancel(id: MessageId, reason: string, atIso: Instant, actor: string | null = null): boolean {
     this.firstWrites.delete(id);
     return this.db.prepare(`UPDATE outbox_entries SET message_state = 'undeliverable', message_closed_reason = ?, message_closed_at = ?, next_attempt_at = NULL,
         message_pause_reason = NULL, delivery_state = 'failed', delivery_path = 'none', ack_evidence = 'superseded', ack_detail = NULL,
@@ -1401,7 +1401,7 @@ export class MessageStore implements SeatMessages {
    * - A row still OPEN that has been attempted gets a new nonce: a record the dying session wrote on disk is of the old (id, nonce), so it no
    *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
    */
-  handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string, target: TargetNode): RetiringOccupantHandOver {
+  handOverFromRetiringOccupant(seat: string, sinceIso: Instant, retiringTag: string, target: TargetNode): RetiringOccupantHandOver {
     return this.db.transaction(() => {
       const taken = this.takenSince(seat, sinceIso);
       const carried: Array<RetiringOccupantHandOver["carried"][number]> = [];
@@ -1426,12 +1426,12 @@ export class MessageStore implements SeatMessages {
   }
 
   /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
-  countTakenSince(seat: string, sinceIso: string): number {
+  countTakenSince(seat: string, sinceIso: Instant): number {
     return this.takenSince(seat, sinceIso).length;
   }
 
   /** The one rule for what a hand-over carries: content and nudges the seat's occupant took (its gate recorded them) from `sinceIso` on. */
-  private takenSince(seat: string, sinceIso: string): Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }> {
+  private takenSince(seat: string, sinceIso: Instant): Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }> {
     const sinceMs = Date.parse(sinceIso);
     if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
     return (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
@@ -1441,7 +1441,7 @@ export class MessageStore implements SeatMessages {
   }
 
   /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */
-  deliveredSinceUnpumped(seat: string, sinceIso: string): MessageId[] {
+  deliveredSinceUnpumped(seat: string, sinceIso: Instant): MessageId[] {
     const sinceMs = Date.parse(sinceIso);
     return (this.db.prepare(`SELECT outbox_id AS id, coalesce(gate_recorded_at, delivered_at) AS at FROM outbox_entries
         WHERE destination_session = ? AND delivery_state = 'delivered' AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
@@ -1460,7 +1460,7 @@ export class MessageStore implements SeatMessages {
 
   /** Decision 4: a held message rejoins its seat's queue when the guard lifts. It keeps its rowid, so it stays ahead of anything
    *  newer, and stays `retained` until received (see the class note). `previousOccupant`: the seat changed hands, so it goes labelled. */
-  adoptHeld(id: MessageId, atIso: string, previousOccupant: string | null): boolean {
+  adoptHeld(id: MessageId, atIso: Instant, previousOccupant: string | null): boolean {
     return this.db.prepare(`UPDATE outbox_entries SET message_state = coalesce(message_state, 'accepted'), message_id = coalesce(message_id, outbox_id), message_hold_released_at = ?, message_previous_occupant = ?, message_pump_owned = 1
       WHERE outbox_id = ? AND delivery_state = 'retained' AND message_hold_released_at IS NULL`).run(atIso, previousOccupant, id).changes === 1;
   }
@@ -1508,19 +1508,19 @@ export class MessageStore implements SeatMessages {
   }
 
   /** How many messages reached each end since `sinceIso`. SELECT only. */
-  endedSince(sinceIso: string): { received: number; returned: number } {
+  endedSince(sinceIso: Instant): { received: number; returned: number } {
     const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };
     const returned = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced', 'far_unbound') AND ack_detail IS NOT NULL AND message_closed_at >= ?").get(sinceIso) as { n: number };
     return { received: received.n, returned: returned.n };
   }
 
-  unboundRemoteClosedSince(sinceIso: string): number {
+  unboundRemoteClosedSince(sinceIso: Instant): number {
     return (this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'undeliverable' AND ack_evidence = 'far_unbound' AND message_closed_at >= ?")
       .get(sinceIso) as { n: number }).n;
   }
 
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
-  unreturnedSince(sinceIso: string): Array<{ id: string; seat: string; reason: string | null }> {
+  unreturnedSince(sinceIso: Instant): Array<{ id: string; seat: string; reason: string | null }> {
     return this.db.prepare(`SELECT outbox_id AS id, destination_session AS seat, message_closed_reason AS reason FROM outbox_entries
       WHERE message_state = 'undeliverable' AND ack_evidence IN ('seat_gone', 'target_replaced', 'far_unbound') AND ack_detail IS NULL AND message_closed_at >= ? ORDER BY message_closed_at, rowid`)
       .all(sinceIso) as Array<{ id: string; seat: string; reason: string | null }>;

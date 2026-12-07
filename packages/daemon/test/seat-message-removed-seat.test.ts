@@ -1,4 +1,5 @@
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -661,13 +662,13 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("includes a replaced target in the returned message count", () => {
       send("returned-target");
-      store.recordUndeliverable(messageId("returned-target"), "replaced", "return-item", "2026-01-01T00:00:00.000Z", "target_replaced");
-      expect(store.endedSince("2025-01-01T00:00:00.000Z").returned).toBe(1);
+      store.recordUndeliverable(messageId("returned-target"), "replaced", "return-item", parseInstant("2026-01-01T00:00:00.000Z"), "target_replaced");
+      expect(store.endedSince(parseInstant("2025-01-01T00:00:00.000Z")).returned).toBe(1);
     });
     it("includes a replaced target in the unreturned message report", () => {
       send("unreturned-target");
-      store.recordUndeliverable(messageId("unreturned-target"), "replaced", null, "2026-01-01T00:00:00.000Z", "target_replaced");
-      expect(store.unreturnedSince("2025-01-01T00:00:00.000Z")).toEqual([expect.objectContaining({ id: "unreturned-target" })]);
+      store.recordUndeliverable(messageId("unreturned-target"), "replaced", null, parseInstant("2026-01-01T00:00:00.000Z"), "target_replaced");
+      expect(store.unreturnedSince(parseInstant("2025-01-01T00:00:00.000Z"))).toEqual([expect.objectContaining({ id: "unreturned-target" })]);
     });
     it.each([
       ["one second before", "2026-01-01T11:59:59.999Z", true, false],

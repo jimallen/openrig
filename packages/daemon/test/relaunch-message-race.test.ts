@@ -51,6 +51,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -262,8 +263,8 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
   it("a repeat of the hand-over is the same carry row, not a second one", () => {
     send("cos-6045");
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-15T23:06:08.000Z' WHERE outbox_id = 'cos-6045'").run();
-    const first = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-    const second = store.handOverFromRetiringOccupant(SEAT, "2026-11-15T23:06:06Z", "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    const first = store.handOverFromRetiringOccupant(SEAT, parseInstant("2026-11-15T23:06:06.000Z"), "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+    const second = store.handOverFromRetiringOccupant(SEAT, parseInstant("2026-11-15T23:06:06.000Z"), "abcd1234", targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
 
     expect(first.carried.map((c) => c.id)).toEqual(["cos-6045.relaunch-abcd1234"]);
     expect(second.carried).toEqual([]);

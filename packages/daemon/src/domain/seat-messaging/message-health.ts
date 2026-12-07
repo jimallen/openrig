@@ -7,6 +7,7 @@ import { socketRefusalNote } from "./endpoint-lost.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
+import { instantOf } from "../time-values.js";
 
 /** A message older than this and still open is stuck. Attempts go on regardless: this says so, it decides nothing. */
 export const MESSAGE_STUCK_AFTER_MS = 15 * 60 * 1000;
@@ -31,9 +32,10 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
 
   coverage(): readonly HealthSourceCoverage[] {
     const now = this.clock();
-    const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: now.toISOString(), status: "notice", partial: false, reason });
+    const nowInstant = instantOf(now);
+    const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: nowInstant, status: "notice", partial: false, reason });
     const rows: HealthSourceCoverage[] = [];
-    const since = new Date(now.getTime() - ENDED_WINDOW_MS).toISOString();
+    const since = instantOf(new Date(now.getTime() - ENDED_WINDOW_MS));
     const ended = this.store.endedSince(since);
     if (ended.received > 0 || ended.returned > 0) {
       rows.push(notice(`${ended.received} message(s) received and ${ended.returned} returned to their senders as undeliverable, in the last 24 h.`));

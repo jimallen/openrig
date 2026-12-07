@@ -1,6 +1,7 @@
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -65,7 +66,7 @@ function fixture(operatorSeat = "") {
   const taken = (original: string, seat = "worker@test", sender = "lead@test"): string => {
     store.accept({ id: messageId(original), seat, sender, body: `body ${original}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat));
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-17T22:00:00.000Z' WHERE outbox_id = ?").run(original);
-    const carried = store.handOverFromRetiringOccupant(seat, "2026-11-17T00:00:00.000Z", "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)).carried.find((c) => c.original === original);
+    const carried = store.handOverFromRetiringOccupant(seat, parseInstant("2026-11-17T00:00:00.000Z"), "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)).carried.find((c) => c.original === original);
     expect(carried?.id).toBe(carryIdOf(original, "abcd1234"));
     return carried!.id;
   };

@@ -10,6 +10,7 @@ import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cance
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { ReplaceKeyError, replaceKeyOf, type ReplaceKey } from "../domain/seat-messaging/replace-key.js";
 import { setOff } from "../domain/active-occupant.js";
+import { instantOf } from "../domain/time-values.js";
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
 // unattributed delivery's success payload and surfaced by the CLI renderers.
@@ -282,7 +283,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.
     const handOff = c.get("sessionTransport")?.messageHandOff;
-    const cancelled = handOff ? handOff.cancel(id, body.reason, actor) : store.cancel(id, body.reason, new Date().toISOString(), actor);
+    const cancelled = handOff ? handOff.cancel(id, body.reason, actor) : store.cancel(id, body.reason, instantOf(new Date()), actor);
     return cancelled ? c.json({ ok: true, id }) : c.json({ error: `Message ${id} is not open; nothing was changed.` }, 409);
   });
 
@@ -306,7 +307,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     }
     const handOff = c.get("sessionTransport")?.messageHandOff;
     const reason = body.reason;
-    const atIso = new Date().toISOString();
+    const atIso = instantOf(new Date());
     const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor) : store.cancel(id, reason, atIso, actor)));
     return c.json({ ok: true, seat, cancelled: [...cancelled].sort() });
   });

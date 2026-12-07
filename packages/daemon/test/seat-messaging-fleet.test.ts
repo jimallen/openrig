@@ -2,6 +2,7 @@
 // health` rows. Real database, real RigRepository, real SeatDeliveryGuard, real QueueRepository. Times are far from wall clock.
 import { beforeEach, describe, expect, it } from "vitest";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { instantOf } from "../src/domain/time-values.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -166,8 +167,8 @@ describe("the fleet, as the pump reads it", () => {
       accept("r1"); accept("r2"); accept("u1"); accept("u2");
       store.recordReceived(gateRecordAt(messageId("r1"), new Date(NOW.getTime() - 1000).toISOString()), 1);
       store.recordReceived(gateRecordAt(messageId("r2"), new Date(NOW.getTime() - 25 * 3_600_000).toISOString()), 1);
-      store.recordUndeliverable(messageId("u1"), "x", null, new Date(NOW.getTime() - 1000).toISOString());
-      store.recordUndeliverable(messageId("u2"), "x", null, new Date(NOW.getTime() - 25 * 3_600_000).toISOString());
+      store.recordUndeliverable(messageId("u1"), "x", null, instantOf(new Date(NOW.getTime() - 1000)));
+      store.recordUndeliverable(messageId("u2"), "x", null, instantOf(new Date(NOW.getTime() - 25 * 3_600_000)));
       const row = reasons();
       expect(row[0]).toBe("1 message(s) received and 0 returned to their senders as undeliverable, in the last 24 h.");
       expect(row[1]).toContain("1 message(s) could not be delivered and have no sender to return them to");
@@ -175,7 +176,7 @@ describe("the fleet, as the pump reads it", () => {
       expect(row).toHaveLength(2);
       expect(source().coverage()[0]).toMatchObject({ source: "seat-messaging", status: "notice", partial: false });
       accept("u3");
-      store.recordUndeliverable(messageId("u3"), "x", "q1", new Date(NOW.getTime() - 1000).toISOString());
+      store.recordUndeliverable(messageId("u3"), "x", "q1", instantOf(new Date(NOW.getTime() - 1000)));
       expect(reasons()[0]).toBe("1 message(s) received and 1 returned to their senders as undeliverable, in the last 24 h.");
       expect(reasons()[1]).toContain("1 message(s) could not");
     });

@@ -2,6 +2,7 @@ import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-comp
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { sameIdRetryIsUnsafe } from "../src/domain/session-transport.js";
 import { replaceKeyOf } from "../src/domain/seat-messaging/replace-key.js";
 // Seat Messaging S3, the pump core, against a stub gate (census-delivery-guarantees-20261101, part 2, "The pump"). A database is real;
@@ -188,7 +189,7 @@ describe("the message pump", () => {
       expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
       expect(outbox.claimDelivery(["cancel-overlap"])).toBeNull();
-      expect(store.cancel(messageId("cancel-overlap"), "cancelled", new Date(T0).toISOString())).toBe(true);
+      expect(store.cancel(messageId("cancel-overlap"), "cancelled", instantOf(new Date(T0)))).toBe(true);
       expect(outbox.getById("cancel-overlap")).toMatchObject({ deliveryPath: "none", ackEvidence: "superseded" });
       expect(sameIdRetryIsUnsafe(outbox.getById("cancel-overlap"))).toBe(true);
     });
@@ -1497,7 +1498,7 @@ describe("the message store", () => {
     store.recordReceived(gateRecordAt(input.id, "1970-01-01T00:00:00.000Z"), 1);
     expect(handler.getById("m1")).toMatchObject({ deliveryState: "delivered", ackEvidence: "gate_seen" });
     store.accept({ ...input, id: messageId("m2") }, targetNode.noLocalNode());
-    store.recordUndeliverable(messageId("m2"), "gone", null, "1970-01-01T00:00:00.000Z");
+    store.recordUndeliverable(messageId("m2"), "gone", null, parseInstant("1970-01-01T00:00:00.000Z"));
     expect(handler.getById("m2")).toMatchObject({ deliveryState: "failed", ackEvidence: "seat_gone" });
   });
 });

@@ -1,4 +1,5 @@
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import Database from "better-sqlite3";
@@ -238,7 +239,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(f.outbox.heldForNode(mintNodeId("a"), 10).total).toBe(1); // control: the held row is there, and held-messages lists it
     const before = await f.get("/api/seat/queued/worker%40test");
     expect((before.body["items"] as Array<Record<string, unknown>>).map((i) => i["id"])).not.toContain("h1");
-    expect(f.store.adoptHeld(messageId("h1"), new Date().toISOString(), null)).toBe(true);
+    expect(f.store.adoptHeld(messageId("h1"), instantOf(new Date()), null)).toBe(true);
     const after = await f.get("/api/seat/queued/worker%40test");
     expect((after.body["items"] as Array<Record<string, unknown>>).map((i) => i["id"])).toEqual(["s1", "c1", "c2", "h1"]);
     f.db.close();
@@ -345,7 +346,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
 describe("a relaunch's re-delivery row written by o9o.7's own writer", () => {
   it("lists the carry row the writer makes as a re-delivery of the message the old occupant took, previewing the ORIGINAL body, redacted", async () => {
     const f = fixture();
-    const since = "2031-03-04T09:00:00.000Z";
+    const since = parseInstant("2031-03-04T09:00:00.000Z");
     const gateAt = "2031-03-04T09:00:02.000Z";
     const original = `taken by the old occupant, token ${SECRET} inside`;
     f.store.accept({ id: messageId("cos-6045"), seat: "worker@test", sender: "cos@test", body: original }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
