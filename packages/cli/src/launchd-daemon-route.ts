@@ -9,6 +9,29 @@ export const LAUNCHD_SUPERVISOR_OVERHEAD_MS = 30_000;
 /** Total monotonic wait ceiling while the launchd supervisor stays alive (workspaces-3ctl). */
 export const LAUNCHD_STARTUP_CEILING_MS = STARTUP_CEILING_MS + LAUNCHD_SUPERVISOR_OVERHEAD_MS;
 export const LAUNCHD_POLL_DELAY_MS = 250;
+/** POSIX EX_TEMPFAIL: `rig daemon start` exit code when the launchd supervisor is still alive past the 210s ceiling (workspaces-cmdh). */
+export const DAEMON_START_PENDING_EXIT_CODE = 75;
+
+/**
+ * Thrown when `waitForLaunchdDaemon` reaches its monotonic ceiling while the launchd
+ * supervisor process is still alive (workspaces-cmdh). Distinguished from dead-supervisor
+ * failures so `rig daemon start` exits 75 (EX_TEMPFAIL) and every caller reports that the
+ * daemon is still starting rather than failed.
+ */
+export class DaemonStartupPendingError extends Error {
+  readonly supervisorPid: number;
+  readonly ceilingMs: number;
+  readonly exitCode = DAEMON_START_PENDING_EXIT_CODE;
+
+  constructor(supervisorPid: number, ceilingMs: number) {
+    super(
+      `Daemon is still starting: The launchd job did not publish a healthy daemon descended from its supervisor within ${Math.round(ceilingMs / 1000)}s (supervisor pid ${supervisorPid} still alive). Do not start a second daemon; check progress with 'rig daemon status' or inspect launchd and daemon logs.`,
+    );
+    this.name = "DaemonStartupPendingError";
+    this.supervisorPid = supervisorPid;
+    this.ceilingMs = ceilingMs;
+  }
+}
 
 /** One service per OpenRig home, including isolated homes used for private tests. */
 export function launchdDaemonLabel(home: string): string {
@@ -100,9 +123,12 @@ export async function waitForLaunchdDaemon(
     await ports.sleep(Math.min(pollDelayMs, remaining));
   }
 
-  throw new Error(
-    `The launchd job did not publish a healthy daemon descended from its supervisor within ${Math.round(ceilingMs / 1000)}s (supervisor pid ${supervisorPid} still alive); inspect launchd and daemon logs.`,
-  );
+  if (!ports.isAlive(supervisorPid)) {
+    throw new Error(
+      `The launchd job did not publish a healthy daemon descended from its supervisor (supervisor pid ${supervisorPid} exited before publishing a healthy daemon); inspect launchd and daemon logs.`,
+    );
+  }
+  throw new DaemonStartupPendingError(supervisorPid, ceilingMs);
 }
 
 export interface LaunchdStartPorts {

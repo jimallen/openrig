@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { acquireDaemonStartLock } from "../daemon-start-lock.js";
 import { observeDaemonChild } from "../daemon-child-supervisor.js";
 import { createNodeLaunchdStartRoute, LAUNCHD_JOB_FILE, readLaunchdDaemonJob, readLoadedLaunchdDaemonJob } from "../node-launchd-daemon.js";
-import { parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
+import { DAEMON_START_PENDING_EXIT_CODE, DaemonStartupPendingError, parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
@@ -373,7 +373,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         }
       } catch (err) {
         console.error(err instanceof Error ? err.message : String(err));
-        process.exitCode = 1;
+        process.exitCode = err instanceof DaemonStartupPendingError ? DAEMON_START_PENDING_EXIT_CODE : 1;
       }
     });
 

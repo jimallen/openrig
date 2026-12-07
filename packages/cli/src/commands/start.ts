@@ -21,6 +21,7 @@ import {
   startDaemon,
   waitForKernelReady,
 } from "../daemon-lifecycle.js";
+import { DaemonStartupPendingError } from "../launchd-daemon-route.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { freshSeatLaunchCommand } from "../fresh-seat-advice.js";
@@ -359,7 +360,11 @@ Examples:
           }, deps.lifecycleDeps);
           status = await getDaemonStatus(deps.lifecycleDeps);
         } catch (err) {
-          console.error(`Daemon start failed: ${err instanceof Error ? err.message : String(err)}`);
+          console.error(
+            err instanceof DaemonStartupPendingError
+              ? err.message
+              : `Daemon start failed: ${err instanceof Error ? err.message : String(err)}`,
+          );
           process.exitCode = 2;
           return;
         }
