@@ -26,13 +26,14 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   if (!address || typeof address === "string") throw new Error("Expected a loopback listener");
   const url = `http://127.0.0.1:${address.port}`;
 
-  async function run(args: string[], entry?: string, opts?: { json?: boolean }) {
+  async function run(args: string[], entry?: string, opts?: { json?: boolean; env?: Record<string, string> }) {
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
       !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(key)));
     Object.assign(env, { HOME: home, OPENRIG_HOME: home, OPENRIG_URL: url,
       OPENRIG_SESSION_NAME: "ob79@stub", XDG_CONFIG_HOME: join(home, "config"),
       XDG_CACHE_HOME: join(home, "cache"), XDG_STATE_HOME: join(home, "state"),
-      AWS_CONFIG_FILE: "/dev/null", AWS_SHARED_CREDENTIALS_FILE: "/dev/null" });
+      AWS_CONFIG_FILE: "/dev/null", AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+      ...opts?.env });
     const cli = entry ?? fileURLToPath(new URL("../../dist/bin-wrapper.js", import.meta.url));
     const argv = opts?.json === false ? [cli, ...args] : [cli, ...args, "--json"];
     const child = spawn(process.execPath, argv, { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });

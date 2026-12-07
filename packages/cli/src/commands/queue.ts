@@ -365,14 +365,14 @@ async function withItemClient<T>(
   }
 }
 
-function printResult(json: boolean, body: unknown, status: number): void {
-  if (reportGuidedRedirect({ status, data: body }, json)) return;
+function printResult(json: boolean, body: unknown, status: number): boolean {
+  if (reportGuidedRedirect({ status, data: body }, json)) return true;
   if (isDaemonResponseError({ status, data: body }) && body && typeof body === "object"
     && (body as { error?: unknown }).error === "remote_queue_write_failed"
     && (body as { outcome?: unknown }).outcome === "indeterminate") {
     console.error("The write outcome is INDETERMINATE if the request may have reached a daemon — reconcile by ID before any retry.");
   }
-  if (json && printJsonRefusal(body)) return;
+  if (json && printJsonRefusal(body)) return true;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -382,11 +382,12 @@ function printResult(json: boolean, body: unknown, status: number): void {
   warnSavedRowRefusal(status, body);
   const exitCode = daemonResponseExitCode({ status, data: body });
   if (exitCode !== 0) process.exitCode = exitCode;
+  return false;
 }
 
 /** OF-136: print a list response, then (stderr) name every row the daemon served flagged `unreadable`. */
 function printListResult(json: boolean, body: unknown, status: number, kind: DamagedKind): void {
-  printResult(json, body, status);
+  if (printResult(json, body, status)) return;
   if (isDaemonResponseOk({ status, data: body })) warnDamagedRows(kind, damagedRowsIn(body));
   if (isDaemonResponseOk({ status, data: body })) warnWithheldBodies(kind, body);
 }
@@ -419,6 +420,8 @@ async function settleReceiptHost(client: DaemonClient, receipt: ReceiptContext):
 }
 
 async function printWriteResult(client: DaemonClient, json: boolean, body: unknown, status: number, receipt: ReceiptContext | null): Promise<void> {
+  if (reportGuidedRedirect({ status, data: body }, json)) return;
+  if (json && printJsonRefusal(body)) return;
   const settled = receipt && isDaemonResponseOk({ status, data: body }) ? await settleReceiptHost(client, receipt) : null;
   const projected = settled ? buildWriteReceipt(body, settled) : null;
   if (!projected) {
@@ -439,6 +442,8 @@ async function printQueueItemResult(
 ): Promise<void> {
   if (isDaemonResponseError({ status, data: body }) && body && typeof body === "object"
     && (body as { error?: unknown }).error === "qitem_not_found") {
+    if (reportGuidedRedirect({ status, data: body }, json)) return;
+    if (json && printJsonRefusal(body)) return;
     let selfHostId: string | undefined;
     try {
       const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
@@ -950,9 +955,13 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
         }
         const createWarning = res.data?.createWarning as { code?: unknown; message?: unknown } | undefined;
         if (isDaemonResponseOk(res) && createWarning?.code === "qitem_body_not_saved" && typeof createWarning.message === "string") {
+          if (reportGuidedRedirect(res, opts.json ?? false)) return;
+          if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           console.error(`Warning: ${createWarning.message}`);
         }
         if (opts.verify && isDaemonResponseOk(res)) {
+          if (reportGuidedRedirect(res, opts.json ?? false)) return;
+          if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           const created = res.data;
           const qitemId = typeof created.qitemId === "string" ? created.qitemId : null;
           const delivery = qitemId
@@ -1373,7 +1382,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (opts.workCandidates) params.set("candidates", "1");
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/whoami?${params.toString()}`);
-        printResult(opts.json ?? false, res.data, res.status);
+        if (printResult(opts.json ?? false, res.data, res.status)) return;
         // OF-136: the recent active items are a listing; a damaged one is served flagged.
         if (isDaemonResponseOk(res)) {
           const recent = (res.data as { asDestination?: { recent?: unknown } } | null)?.asDestination?.recent;
@@ -1410,6 +1419,8 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}`);
         const json = opts.json ?? false;
         const item = res.data;
+        if (reportGuidedRedirect(res, json)) return;
+        if (json && printJsonRefusal(item)) return;
         // --full is a pure passthrough of today's COMPLETE item shape (the
         // compatibility contract — body byte-identical to pre-0.4.3.03). Also
         // passthrough on error responses / non-object payloads, where there is
@@ -1449,6 +1460,8 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const deps = getDeps();
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/transitions`);
+        if (reportGuidedRedirect(res, opts.json ?? false)) return;
+        if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
         // Slice 15 P3: with output.compact on, the recent story; the notice goes to stderr so it stays
         // visible when the array is piped through jq.
         if (!opts.full && isDaemonResponseOk(res) && Array.isArray(res.data) && compactOutputEnabled()) {

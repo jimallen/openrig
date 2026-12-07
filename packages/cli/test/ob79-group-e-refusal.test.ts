@@ -263,3 +263,87 @@ it.each(humanInvarianceRows)(
   },
   20_000,
 );
+
+it("F1.1: queue create --json under OPENRIG_OUTPUT_COMPACT=1 refuses 2xx guided refusal without compact receipt or settleReceiptHost GET /healthz", async () => {
+  const refusal = {
+    ...GUIDED_REFUSAL,
+    qitemId: "qitem-compact-refused",
+    state: "pending",
+    destinationSession: "a@ob79",
+  };
+  const daemon = await guidedRefusalDaemon({
+    responses: { "POST /api/queue/create": { status: 201, body: refusal } },
+  });
+  try {
+    const result = await daemon.run(
+      ["queue", "create", "--id", "qitem-compact-refused", "--destination", "a@ob79", "--body", "hi", "--host", "peer-host"],
+      undefined,
+      { env: { OPENRIG_OUTPUT_COMPACT: "1" } },
+    );
+    expect(result.exit).toBe(1);
+    const parsed: unknown = JSON.parse(result.stdout);
+    expect(parsed).toEqual({ ...refusal, ok: false });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    const postIdx = daemon.requests.indexOf("POST /api/queue/create");
+    expect(postIdx).toBeGreaterThanOrEqual(0);
+    expect(daemon.requests.slice(postIdx + 1)).toEqual([]);
+  } finally { await daemon.close(); }
+}, 20_000);
+
+it("F1.2a: queue create --verify --json prints 2xx guided refusal unchanged without injecting qitemId, persisted, or delivery", async () => {
+  const daemon = await guidedRefusalDaemon({
+    responses: { "POST /api/queue/create": { status: 201, body: GUIDED_REFUSAL } },
+  });
+  try {
+    const result = await daemon.run(
+      ["queue", "create", "--id", "qitem-verify-no-id", "--destination", "a@ob79", "--body", "hi", "--verify"],
+    );
+    expect(result.exit).toBe(1);
+    const parsed: unknown = JSON.parse(result.stdout);
+    expect(parsed).toEqual({ ...GUIDED_REFUSAL, ok: false });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    const postIdx = daemon.requests.indexOf("POST /api/queue/create");
+    expect(postIdx).toBeGreaterThanOrEqual(0);
+    expect(daemon.requests.slice(postIdx + 1)).toEqual([]);
+  } finally { await daemon.close(); }
+}, 20_000);
+
+it("F1.2b: queue create --verify --json stops on 2xx guided refusal carrying qitemId without polling GET /api/queue/:id", async () => {
+  const refusal = { ...GUIDED_REFUSAL, qitemId: "qitem-verify-with-id" };
+  const daemon = await guidedRefusalDaemon({
+    responses: {
+      "POST /api/queue/create": { status: 201, body: refusal },
+      "GET /api/queue/qitem-verify-with-id": { status: 200, body: { qitemId: "qitem-verify-with-id", state: "pending" } },
+    },
+  });
+  try {
+    const result = await daemon.run(
+      ["queue", "create", "--id", "qitem-verify-with-id", "--destination", "a@ob79", "--body", "hi", "--verify"],
+    );
+    expect(result.exit).toBe(1);
+    const parsed: unknown = JSON.parse(result.stdout);
+    expect(parsed).toEqual({ ...refusal, ok: false });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    const postIdx = daemon.requests.indexOf("POST /api/queue/create");
+    expect(postIdx).toBeGreaterThanOrEqual(0);
+    expect(daemon.requests.slice(postIdx + 1)).toEqual([]);
+  } finally { await daemon.close(); }
+}, 20_000);
+
+it("F1.3: queue show --json prints 2xx guided refusal with string body unchanged without bodyBytes, bodyTruncated, or readView", async () => {
+  const refusal = { ...GUIDED_REFUSAL, body: "refusal explanation body" };
+  const daemon = await guidedRefusalDaemon({
+    responses: { "GET /api/queue/q-show-refused": { status: 200, body: refusal } },
+  });
+  try {
+    const result = await daemon.run(
+      ["queue", "show", "q-show-refused"],
+      undefined,
+      { env: { OPENRIG_OUTPUT_COMPACT: "1" } },
+    );
+    expect(result.exit).toBe(1);
+    const parsed: unknown = JSON.parse(result.stdout);
+    expect(parsed).toEqual({ ...refusal, ok: false });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+  } finally { await daemon.close(); }
+}, 20_000);
