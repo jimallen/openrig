@@ -196,3 +196,30 @@ test("run-merge-gate strips ANSI color codes when matching census lines and forc
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("run-merge-gate census set comparison uses LC_ALL=C so UTF-8 locale collation never disagrees on hyphenated names", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-uhju-locale-"));
+  try {
+    // Under en_US.UTF-8, `sort -u` ignores `-` so `hosts-registry` sorts before `host-wiring`,
+    // whereas JS `.sort()` (UTF-16/ASCII) sorts `-` (45) before `s` (115).
+    const { wt, logs } = makeFixtureRepo(root, [
+      "host-wiring-census.test.ts",
+      "hosts-registry-path-census.test.ts",
+    ]);
+    const res = runGate(wt, logs, {
+      LC_ALL: "en_US.UTF-8",
+      LANG: "en_US.UTF-8",
+      MERGE_GATE_BUILD_CMD: "true",
+      MERGE_GATE_LINT_CMD: "true",
+      MERGE_GATE_TEST_REPO_CMD: "true",
+      MERGE_GATE_DAEMON_CMD:
+        'echo "✓ test/hosts-registry-path-census.test.ts (1 test) 5ms"; echo "✓ test/host-wiring-census.test.ts (1 test) 5ms"',
+      MERGE_GATE_CLI_CMD: "true",
+      MERGE_GATE_TUI_CMD: "true",
+    }, "1");
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /census files in the daemon run: 2 {2}of 2 on disk/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

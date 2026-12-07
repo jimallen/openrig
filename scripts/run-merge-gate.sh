@@ -223,7 +223,9 @@ grep -E '^ +(Test Files|Tests) ' "$D/suite-tui.log" || true
 grep -E ' FAIL ' "$D/suite-tui.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
 # F3: compare the EXACT SET of distinct observed census file paths against the set on disk.
-# Strip ANSI SGR sequences first so colored vitest output never hides a census file line.
+# Strip ANSI SGR sequences first so colored vitest output never hides a census file line,
+# and sort both sets with LC_ALL=C so locale collation (e.g. en_US.UTF-8 ignoring `-`) never
+# disagrees with JS UTF-16 code-point order (host-wiring vs hosts-registry).
 observed_set="$(node -e '
   const fs = require("node:fs");
   const text = fs.readFileSync(process.argv[1], "utf8").replace(/\x1b\[[0-9;]*m/g, "");
@@ -233,8 +235,8 @@ observed_set="$(node -e '
     if (m) matches.add(m[1]);
   }
   for (const file of [...matches].sort()) console.log(file);
-' "$D/suite-daemon.log" 2>/dev/null || true)"
-disk_set="$(cd "$W/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | sort -u || true)"
+' "$D/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
+disk_set="$(cd "$W/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
 census_ran="$(printf '%s\n' "$observed_set" | awk 'NF { n++ } END { print n + 0 }')"
 census_disk="$(printf '%s\n' "$disk_set" | awk 'NF { n++ } END { print n + 0 }')"
 echo "census files in the daemon run: $census_ran  of $census_disk on disk"
