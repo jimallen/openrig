@@ -3,11 +3,265 @@
 // runtime's constructor checked them, that every store the runtime runs inside its own transaction reads this connection, then builds the
 // rig directory over it and constructs the runtime.
 import type Database from "better-sqlite3";
-import { WorkflowProjector } from "../domain/workflow-projector.js";
+import {
+  WorkflowProjector,
+  type WorkflowProjectionCommit,
+  type WorkflowProjectionCommitResult,
+  type WorkflowProjectionCommitter,
+} from "../domain/workflow-projector.js";
 import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow-runtime.js";
+import { QueueRepositoryError, type QueueRepository } from "../domain/queue-repository.js";
+import type { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
+import type { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
+import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow-keepalive-arming.js";
+import type { PersistedEvent } from "../domain/types.js";
+import type { QitemId } from "../domain/qitem-id.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
 import { nodeWorkflowGuidanceFiles } from "./node-workflow-guidance-files.js";
 import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
+
+/**
+ * Production SQLite adapter for `WorkflowProjectionCommitter` (workspaces-pocg.9.65, S19 / U9 Slice 2).
+ * Owns the single SQLite transaction pairing queue close/create/wake-intent, frontier/trail/failure updates,
+ * keepalive arm/disarm, and `appendEventInTransaction` so `domain/workflow-projector.ts` holds zero
+ * transaction seams or `EventBus.persistWithinTransaction` calls.
+ */
+export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionCommitter {
+  constructor(
+    private readonly db: Database.Database,
+    private readonly queueRepo: QueueRepository,
+    private readonly instanceStore: WorkflowInstanceStore,
+    private readonly trailLog: WorkflowStepTrailLog,
+    private readonly watchdogJobsRepo?: WatchdogJobsRepository,
+  ) {}
+
+  commitStepProjection(commit: WorkflowProjectionCommit): WorkflowProjectionCommitResult {
+    return this.db.transaction((): WorkflowProjectionCommitResult => {
+      const persistedEvents: PersistedEvent[] = [];
+      const createdPackets: Array<{ qitemId: QitemId; destinationSession: string; nudge: boolean | undefined }> = [];
+      let failureExceptionWake: { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } | null = null;
+
+      // 1. Close/update the current frontier packet.
+      const queueUpdate = this.queueRepo.updateWithinTransaction({
+        qitemId: commit.currentPacketId,
+        actorSession: commit.actorSession,
+        identityProvenance: commit.identityProvenance,
+        viaWorkflowVerb: true,
+        state: commit.closePacket.state,
+        closureReason: commit.closePacket.closureReason,
+        closureTarget: commit.closePacket.closureTarget,
+        handedOffTo: commit.closePacket.handedOffTo,
+        blockedOn: commit.closePacket.blockedOn,
+        transitionNote: commit.closePacket.transitionNote,
+        wakeMaxSeconds: commit.closePacket.wakeMaxSeconds,
+        wakeProgressEvidence: commit.closePacket.wakeProgressEvidence,
+        wakeAfterSeconds: commit.closePacket.wakeAfterSeconds,
+        wakeMessage: commit.closePacket.wakeMessage,
+      });
+      persistedEvents.push(queueUpdate.persistedEvent);
+
+      // 2. Optional DAG binding removal + per-packet keepalive disarm.
+      if (commit.removeCurrentFrontierBinding) {
+        this.instanceStore.removeFrontierBinding(commit.instanceId, commit.currentPacketId);
+      }
+      if (commit.disarmPacketKeepaliveReason && this.watchdogJobsRepo) {
+        disarmWorkflowKeepalive(
+          this.watchdogJobsRepo,
+          commit.instanceId,
+          commit.disarmPacketKeepaliveReason,
+          commit.currentPacketId,
+        );
+      }
+
+      // 3. Create successor packet(s), stage wake intent(s), optional gate park, binding, keepalive, and projected event.
+      for (const pkt of commit.nextPackets) {
+        const created = this.queueRepo.createWithinTransaction({
+          qitemId: pkt.qitemId,
+          sourceSession: pkt.sourceSession,
+          destinationSession: pkt.destinationSession,
+          body: pkt.body,
+          priority: pkt.priority,
+          tier: pkt.tier,
+          tags: pkt.tags,
+          summary: pkt.summary,
+          evidenceRef: pkt.evidenceRef,
+          chainOfRecord: pkt.chainOfRecord,
+          identityProvenance: pkt.identityProvenance,
+        });
+        persistedEvents.push(created.persistedEvent);
+        this.queueRepo.stageWakeIntent(
+          created.qitemId,
+          commit.actorSession,
+          created.destinationSession,
+          commit.identityProvenance,
+          created.nudge,
+        );
+        if (pkt.gatePark) {
+          const parked = this.queueRepo.updateWithinTransaction({
+            qitemId: created.qitemId,
+            actorSession: commit.actorSession,
+            identityProvenance: commit.identityProvenance,
+            state: "blocked",
+            closureReason: "blocked_on",
+            closureTarget: pkt.gatePark.blockedOn,
+            blockedOn: pkt.gatePark.blockedOn,
+            transitionNote: pkt.gatePark.transitionNote,
+          });
+          persistedEvents.push(parked.persistedEvent);
+        }
+        if (pkt.frontierBinding) {
+          this.instanceStore.bindFrontierPacket({
+            instanceId: commit.instanceId,
+            packetId: created.qitemId,
+            stepId: pkt.frontierBinding.stepId,
+            branchDrive: pkt.frontierBinding.branchDrive,
+            hopCount: pkt.frontierBinding.hopCount,
+            hopsBaseline: pkt.frontierBinding.hopsBaseline,
+          });
+        }
+        if (pkt.armPacketKeepalive && this.watchdogJobsRepo) {
+          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
+            instanceId: commit.instanceId,
+            packetId: created.qitemId,
+            targetSession: pkt.destinationSession,
+            registeredBySession: commit.actorSession,
+          });
+        }
+        createdPackets.push({
+          qitemId: created.qitemId,
+          destinationSession: created.destinationSession,
+          nudge: created.nudge,
+        });
+        persistedEvents.push(appendEventInTransaction(this.db, pkt.projectedEvent));
+      }
+
+      // OPR.0.4.6.WF1 FR-1 proof seam: optional test-only mid-txn hold between queue writes and trail/frontier writes.
+      const holdMs = commit.txnHoldMs ?? 0;
+      if (holdMs > 0) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+      }
+
+      // 4. Optional failure occurrence record (DAG unhandled failure).
+      if (commit.failureOccurrence) {
+        this.instanceStore.recordFailureOccurrence({
+          instanceId: commit.instanceId,
+          failedPacketId: commit.currentPacketId,
+          stepId: commit.failureOccurrence.stepId,
+          branchDrive: commit.failureOccurrence.branchDrive,
+          hopCount: commit.failureOccurrence.hopCount,
+          hopsBaseline: commit.failureOccurrence.hopsBaseline,
+          failureReason: commit.failureOccurrence.failureReason,
+        });
+      }
+
+      // 5. Append step trail entry and update instance frontier/status (guarded by expectedVersion).
+      this.trailLog.record({
+        instanceId: commit.instanceId,
+        stepId: commit.trailEntry.stepId,
+        stepRole: commit.trailEntry.stepRole,
+        closedAt: commit.trailEntry.closedAt,
+        closureReason: commit.trailEntry.closureReason,
+        closureEvidence: commit.trailEntry.closureEvidence,
+        actorSession: commit.actorSession,
+        nextQitemId: commit.trailEntry.nextQitemId,
+        priorQitemId: commit.currentPacketId,
+      });
+
+      this.instanceStore.updateFrontier(
+        commit.instanceId,
+        commit.frontierUpdate.nextFrontier,
+        commit.frontierUpdate.nextStatus,
+        {
+          bumpHopCount: commit.frontierUpdate.bumpHopCount,
+          lastContinuationDecision: commit.frontierUpdate.lastContinuationDecision,
+          completedAt: commit.frontierUpdate.completedAt,
+          currentStepId: commit.frontierUpdate.currentStepId,
+          expectedVersion: commit.frontierUpdate.expectedVersion,
+        },
+      );
+
+      // 6. Optional instance-level keepalive arm/disarm (linear path).
+      if (this.watchdogJobsRepo && commit.instanceKeepalive) {
+        if (commit.instanceKeepalive.action === "arm") {
+          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
+            instanceId: commit.instanceId,
+            targetSession: commit.instanceKeepalive.targetSession,
+            registeredBySession: commit.actorSession,
+          });
+        } else {
+          disarmWorkflowKeepalive(
+            this.watchdogJobsRepo,
+            commit.instanceId,
+            commit.instanceKeepalive.reason,
+          );
+        }
+      }
+
+      // 7. Persist workflow domain events inside this SQLite transaction.
+      for (const ev of commit.events) {
+        persistedEvents.push(appendEventInTransaction(this.db, ev));
+      }
+
+      // 8. Optional failure attention item (with lazy human fallback on unknown_destination_rig).
+      if (commit.failureException) {
+        const exc = commit.failureException;
+        const createExceptionItem = (destination: string, tier: string) =>
+          this.queueRepo.createWithinTransaction({
+            sourceSession: exc.sourceSession,
+            destinationSession: destination,
+            body: exc.body,
+            priority: "urgent",
+            tier,
+            tags: exc.tags,
+            summary: exc.summary,
+            evidenceRef: exc.evidenceRef,
+            chainOfRecord: exc.chainOfRecord,
+          });
+        let createdException;
+        try {
+          createdException = createExceptionItem(exc.primaryDestination, exc.primaryTier);
+        } catch (error) {
+          if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || !exc.resolveFallbackDestination) {
+            throw error;
+          }
+          createdException = createExceptionItem(exc.resolveFallbackDestination(), "human-gate");
+        }
+        persistedEvents.push(createdException.persistedEvent);
+        this.queueRepo.stageWakeIntent(
+          createdException.qitemId,
+          exc.sourceSession,
+          createdException.destinationSession,
+          null,
+          createdException.nudge,
+        );
+        failureExceptionWake = {
+          qitemId: createdException.qitemId,
+          destinationSession: createdException.destinationSession,
+          nudge: createdException.nudge,
+        };
+      }
+
+      // 9. P34 wake-intent invariant assertion (last statement of the transaction).
+      if (commit.assertWakeIntent === "first_next_packet" && createdPackets[0]) {
+        this.queueRepo.assertTerminalClosureHasIntent(
+          commit.currentPacketId,
+          createdPackets[0].qitemId,
+          createdPackets[0].nudge,
+        );
+      } else if (commit.assertWakeIntent === "failure_exception" && failureExceptionWake) {
+        this.queueRepo.assertTerminalClosureHasIntent(
+          commit.currentPacketId,
+          failureExceptionWake.qitemId,
+          failureExceptionWake.nudge,
+        );
+      }
+
+      return { persistedEvents, createdPackets, failureExceptionWake };
+    })();
+  }
+}
 
 export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector" | "guidanceFiles" | "lifecycleFiles"> & {
   /** The connection the runtime's transaction runs on (eventBus.withNotifyEnvelope). */
@@ -24,20 +278,21 @@ export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" |
  */
 export function composeWorkflowProjector(db: Database.Database, ...parts: ConstructorParameters<typeof WorkflowProjector>): WorkflowProjector {
   const [rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository, watchdogJobsRepo,
-    exceptionDial, guidanceLibrary, ambient, guidanceFiles = nodeWorkflowGuidanceFiles] = parts;
+    exceptionDial, guidanceLibrary, ambient, guidanceFiles = nodeWorkflowGuidanceFiles,
+    projectionCommitter = new SqliteWorkflowProjectionCommitter(db, queueRepo, instanceStore, trailLog, watchdogJobsRepo)] = parts;
   if (!sessionNames.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: session names must read the same database connection as db");
   }
   if (watchdogJobsRepo && !watchdogJobsRepo.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
   }
-  // Role resolution reads the inventory's assigned work inside this projector's own transaction (eventBus.withNotifyEnvelope): an inventory on another connection would choose the next owner from pre-transaction counts.
+  // Role resolution reads the inventory's assigned work inside this projector's own transaction: an inventory on another connection would choose the next owner from pre-transaction counts.
   if (!inventory.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
   }
   // The one construction of the projector in src, with its arguments named: workspace-repository-wiring.test.ts reads the repository here.
   return new WorkflowProjector(rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository,
-    watchdogJobsRepo, exceptionDial, guidanceLibrary, ambient, guidanceFiles);
+    watchdogJobsRepo, exceptionDial, guidanceLibrary, ambient, guidanceFiles, projectionCommitter);
 }
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {

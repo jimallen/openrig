@@ -59,9 +59,9 @@ const SANCTIONED: Record<string, { sites: number; why: string }> = {
     sites: 2,
     why: "P34 terminal close + successor create (route/handoff) in applyClosure; the non-terminal resolve update in applyResolution (moved from the domain contract to its store adapter, workspaces-pocg.18)",
   },
-  "domain/workflow-projector.ts": {
-    sites: 4,
-    why: "legacy terminal close + gate park; dependency-graph packet close + dependency-graph gate park (parallel successors remain in the same transaction)",
+  "adapters/sqlite-workflow-composition.ts": {
+    sites: 2,
+    why: "P34 unified terminal close + optional gate park in SqliteWorkflowProjectionCommitter.commitStepProjection (moved from domain/workflow-projector.ts, workspaces-pocg.9.65)",
   },
   "domain/workflow-runtime.ts": {
     sites: 6,
@@ -184,7 +184,7 @@ function checkFileGranular(corpus: Corpus[]): { violations: string[]; examined: 
  *  exact shape rev 1 could not see. */
 function corpusWithExtraCallInSanctionedFile(): Corpus[] {
   const corpus = realCorpus();
-  const target = corpus.find((c) => c.path === "domain/workflow-projector.ts");
+  const target = corpus.find((c) => c.path === "adapters/sqlite-workflow-composition.ts");
   if (!target) throw new Error("fixture precondition failed: sanctioned file not in corpus");
   return corpus.map((c) =>
     c === target
@@ -202,16 +202,16 @@ describe("P34 RED 3 — the enumeration guard (rev 2: call-site granularity)", (
   it("the LIVE corpus matches the sanctioned set exactly, by CALL SITE", () => {
     const result = checkCallSites(realCorpus(), SANCTIONED);
     expect(result.violations).toEqual([]);
-    // Counts SITES, not files. 12 sites across 3 files.
+    // Counts SITES, not files. 10 sites across 3 files.
     expect(result.examined).toBe(TOTAL_SITES);
-    expect(result.examined).toBe(12);
+    expect(result.examined).toBe(10);
     expect(result.vacuous).toBe(false);
   });
 
   it("HIGH-1: FIRES BY NAME on a call added inside an ALREADY-SANCTIONED file", () => {
     const result = checkCallSites(corpusWithExtraCallInSanctionedFile(), SANCTIONED);
     expect(result.violations).toEqual([
-      "count-mismatch:domain/workflow-projector.ts (sanctioned 4, found 5)",
+      "count-mismatch:adapters/sqlite-workflow-composition.ts (sanctioned 2, found 3)",
     ]);
   });
 
@@ -260,7 +260,7 @@ describe("P34 RED 3 — the enumeration guard (rev 2: call-site granularity)", (
 
   it("does NOT count comment mentions — a doc reference is not a call site", () => {
     const corpus = realCorpus().map((c) =>
-      c.path === "domain/workflow-projector.ts"
+      c.path === "adapters/sqlite-workflow-composition.ts"
         ? { ...c, content: c.content + "\n// see QueueRepository.updateWithinTransaction for the contract\n" }
         : c,
     );
@@ -270,12 +270,12 @@ describe("P34 RED 3 — the enumeration guard (rev 2: call-site granularity)", (
 
   it("FIRES on list ROT — a sanctioned file that no longer calls the primitive", () => {
     const corpus = realCorpus().map((c) =>
-      c.path === "domain/workflow-projector.ts"
+      c.path === "adapters/sqlite-workflow-composition.ts"
         ? { ...c, content: c.content.split(".updateWithinTransaction(").join(".somethingElse(") }
         : c,
     );
     expect(checkCallSites(corpus, SANCTIONED).violations).toEqual([
-      "stale-entry:domain/workflow-projector.ts (sanctioned for 4, holds 0)",
+      "stale-entry:adapters/sqlite-workflow-composition.ts (sanctioned for 2, holds 0)",
     ]);
   });
 
@@ -308,6 +308,6 @@ describe("P34 RED 5 — KNOWN-NEGATIVE: a guard that examines nothing must FAIL"
   it("the LIVE run is NOT vacuous and examined the expected number of SITES", () => {
     const live = checkCallSites(realCorpus(), SANCTIONED);
     expect(live.vacuous).toBe(false);
-    expect(live.examined).toBe(12);
+    expect(live.examined).toBe(10);
   });
 });

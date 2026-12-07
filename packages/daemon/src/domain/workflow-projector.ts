@@ -28,13 +28,14 @@ import { workflowPlanningContext } from "./workflow-planning-context.js";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { EventBus } from "./event-bus.js";
 import type { QueueRepository } from "./queue-repository.js";
-import type { PersistedEvent } from "./types.js";
+import type { PersistedEvent, RigEvent } from "./types.js";
 import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";
 import type {
   WorkflowExitKind,
   WorkflowInstance,
+  WorkflowInstanceStatus,
   WorkflowSpec,
   WorkflowStepSpec,
 } from "./workflow-types.js";
@@ -47,14 +48,10 @@ import {
   type RoleResolutionContext,
 } from "./workflow-role-context.js";
 import { classifyFailureOccurrence, classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
-import { newQitemId, QueueRepositoryError } from "./queue-repository.js";
+import { newQitemId } from "./queue-repository.js";
 import { resolveExceptionRoute } from "./workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
-import {
-  disarmWorkflowKeepalive,
-  ensureWorkflowKeepaliveArmed,
-} from "./workflow-keepalive-arming.js";
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
 import type { QitemId } from "./qitem-id.js";
@@ -214,6 +211,120 @@ export interface WorkflowAmbient {
   txnHoldMs?: number;
 }
 
+/** One successor packet created atomically inside a workflow step projection commit. */
+export interface ProjectedPacketCreate {
+  readonly qitemId: QitemId;
+  readonly sourceSession: string;
+  readonly destinationSession: string;
+  readonly body: string;
+  readonly priority: "routine" | "urgent";
+  readonly tier: string;
+  readonly tags: string[];
+  readonly summary?: string;
+  readonly evidenceRef?: string;
+  readonly chainOfRecord: QitemId[];
+  readonly identityProvenance: string | null;
+  readonly gatePark?: {
+    readonly blockedOn: string;
+    readonly transitionNote: string;
+  };
+  readonly frontierBinding?: {
+    readonly stepId: string;
+    readonly branchDrive: number;
+    readonly hopCount: number;
+    readonly hopsBaseline: number;
+  };
+  readonly armPacketKeepalive?: boolean;
+  readonly projectedEvent: Extract<RigEvent, { type: "workflow.next_qitem_projected" }>;
+}
+
+/** Failure attention item staged atomically on an unhandled workflow step failure. */
+export interface ProjectedFailureException {
+  readonly sourceSession: string;
+  readonly primaryDestination: string;
+  readonly primaryTier: string;
+  /** Lazy human fallback destination invoked only when primaryDestination fails with unknown_destination_rig. */
+  readonly resolveFallbackDestination: (() => string) | null;
+  readonly body: string;
+  readonly tags: string[];
+  readonly summary: string;
+  readonly evidenceRef: string;
+  readonly chainOfRecord: QitemId[];
+}
+
+/** One coarse atomic persistence command for closing a frontier packet and projecting its successor(s) (workspaces-pocg.9.65, U9 Slice 2). */
+export interface WorkflowProjectionCommit {
+  readonly instanceId: string;
+  readonly currentPacketId: QitemId;
+  readonly actorSession: string;
+  readonly identityProvenance: string | null;
+  readonly closePacket: {
+    readonly state: "handed-off" | "blocked" | "done";
+    readonly closureReason: string;
+    readonly closureTarget?: string;
+    readonly handedOffTo?: string;
+    readonly blockedOn?: string;
+    readonly transitionNote: string;
+    readonly wakeMaxSeconds?: number;
+    readonly wakeProgressEvidence?: Record<string, unknown>;
+    readonly wakeAfterSeconds?: number;
+    readonly wakeMessage?: string;
+  };
+  readonly removeCurrentFrontierBinding?: boolean;
+  readonly disarmPacketKeepaliveReason?: string;
+  readonly nextPackets: readonly ProjectedPacketCreate[];
+  readonly txnHoldMs?: number;
+  readonly failureOccurrence?: {
+    readonly stepId: string;
+    readonly branchDrive: number;
+    readonly hopCount: number;
+    readonly hopsBaseline: number;
+    readonly failureReason: string | null;
+  };
+  readonly failureException?: ProjectedFailureException;
+  readonly trailEntry: {
+    readonly stepId: string;
+    readonly stepRole: string;
+    readonly closedAt: Instant;
+    readonly closureReason: WorkflowExitKind;
+    readonly closureEvidence: Record<string, unknown> | null;
+    readonly nextQitemId: QitemId | null;
+  };
+  readonly frontierUpdate: {
+    readonly nextFrontier: QitemId[];
+    readonly nextStatus: WorkflowInstanceStatus;
+    readonly bumpHopCount: boolean;
+    readonly lastContinuationDecision: Record<string, unknown>;
+    readonly completedAt: Instant | null;
+    readonly currentStepId: string;
+    readonly expectedVersion: number;
+  };
+  readonly instanceKeepalive?:
+    | { readonly action: "arm"; readonly targetSession: string }
+    | { readonly action: "disarm"; readonly reason: string };
+  readonly events: readonly RigEvent[];
+  readonly assertWakeIntent: "first_next_packet" | "failure_exception" | "none";
+}
+
+export interface WorkflowProjectionCommitResult {
+  readonly persistedEvents: readonly PersistedEvent[];
+  readonly createdPackets: readonly {
+    readonly qitemId: QitemId;
+    readonly destinationSession: string;
+    readonly nudge: boolean | undefined;
+  }[];
+  readonly failureExceptionWake: {
+    readonly qitemId: QitemId;
+    readonly destinationSession: string;
+    readonly nudge: boolean | undefined;
+  } | null;
+}
+
+/** Outbound atomic persistence port for WorkflowProjector (implemented over SQLite in adapters/sqlite-workflow-composition.ts). */
+export interface WorkflowProjectionCommitter {
+  commitStepProjection(commit: WorkflowProjectionCommit): WorkflowProjectionCommitResult;
+}
+
 /** Builds the projector a runtime runs (workspaces-fs3h): the runtime hands it the collaborators it constructs. The runtime composition
  *  (adapters/sqlite-workflow-composition.ts) supplies composeWorkflowProjector, which checks them against the connection first. */
 export type WorkflowProjectorBuilder = (...parts: ConstructorParameters<typeof WorkflowProjector>) => WorkflowProjector;
@@ -224,16 +335,16 @@ export class WorkflowProjector {
     private readonly rigDirectory: WorkflowRigDirectory,
     private readonly sessionNames: SessionNameLookup,
     private readonly inventory: SeatInventory,
-    private readonly eventBus: EventBus,
+    private readonly eventBus: Pick<EventBus, "notifySubscribers">,
     private readonly queueRepo: QueueRepository,
     private readonly instanceStore: WorkflowInstanceStore,
     private readonly trailLog: WorkflowStepTrailLog,
     private readonly specCache: WorkflowSpecCache,
     private readonly now: () => Date = () => new Date(),
-    /** OPR.0.4.6.WF1 FR-3: optional — arms/disarms packet or legacy-instance keepalives in-txn. */
     /** The workspace repository the guidance locates a catalog's work tree through (WorkflowRuntime hands it). */
     private readonly workspaceRepository: WorkspaceRepository,
-    private readonly watchdogJobsRepo?: WatchdogJobsRepository,
+    /** OPR.0.4.6.WF1 FR-3: optional — composeWorkflowProjector threads this into SqliteWorkflowProjectionCommitter. */
+    _watchdogJobsRepo?: WatchdogJobsRepository,
     /** OPR.0.4.6.WF5 FR-2: the maturity-dial inputs, injected at startup
      *  (the validateRig precedent — the projector never reads config
      *  itself). hostDefault is read LIVE per exception (dial flips apply
@@ -249,10 +360,13 @@ export class WorkflowProjector {
       readText: () => { throw new Error("WorkflowProjector: guidanceFiles port not wired"); },
       realpath: (p) => p,
     },
+    private readonly projectionCommitter: WorkflowProjectionCommitter = {
+      commitStepProjection: () => { throw new Error("WorkflowProjector: projectionCommitter port not wired"); },
+    },
   ) {
-    // workspaces-pocg.9.52: the projector holds no connection. Where it is composed over one (composeWorkflowProjector,
-    // adapters/sqlite-workflow-composition.ts; workspaces-fs3h), the session names, the watchdog jobs and the inventory are checked to read
-    // that connection, so role resolution still reads assigned work inside the transaction.
+    void _watchdogJobsRepo;
+    // workspaces-pocg.9.52 / pocg.9.65: the projector holds no connection and opens no EventBus envelope.
+    // composeWorkflowProjector (adapters/sqlite-workflow-composition.ts) verifies connection identity and supplies SqliteWorkflowProjectionCommitter.
   }
 
   private nodeRuntimeOf(session: string): string | null {
@@ -496,67 +610,204 @@ export class WorkflowProjector {
     let nextQitemId: QitemId | null = null;
     let nextOwnerSession: string | null = null;
     let nextStepId: string | null = null;
-    type PostCommitNudge = { destinationSession: string; nudge: boolean | undefined };
-    let nextQitemCreatePostCommit: PostCommitNudge | null = null;
-    // OPR.0.4.6.WF5 FR-2 class (a): the exception item's post-commit nudge
-    // (delivery is best-effort; the durable item is the guarantee).
-    let exceptionItemPostCommit: (PostCommitNudge & { qitemId: QitemId }) | null = null;
-    const persistedEvents: PersistedEvent[] = [];
-    this.eventBus.withNotifyEnvelope((register) => {
-      const registerEvent = (event: PersistedEvent): void => {
-        persistedEvents.push(event);
-        register(event);
-      };
-      // 1. Resolve next owner BEFORE closing prior so closure_target is set.
-      // OPR.0.4.6.WF2: owner resolution runs for ANY route (structural
-      // handoff or branch-mapped exit). A gated target step compiles to
-      // the gate destination instead of the step's role owner (FR-5).
-      let resolvedNextOwner: string | null = null;
-      let gateCompile: GateCompileResult | null = null;
-      if (routes) {
-        if (!nextStep) {
-          throw new WorkflowProjectorError(
-            "no_next_step",
-            `workflow instance ${instance.instanceId} reached terminal step "${currentStep.id}" but exit was handoff; use exit=done for terminal steps or extend the spec with a next step`,
-            { instanceId: instance.instanceId, currentStepId: currentStep.id },
-          );
-        }
-        if (nextStep.gate) {
-          gateCompile = compileGate(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
-          resolvedNextOwner = gateCompile.destinationSession;
-        } else if (input.nextOwnerSession) {
-          reconcileExplicitOwnerHarness(nextStep, input.nextOwnerSession, (s) =>
-            this.nodeRuntimeOf(s),
-          );
-          resolvedNextOwner = input.nextOwnerSession;
-        } else {
-          const owner = resolveDefaultOwner(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
-          if (!owner) {
-            throw new WorkflowProjectorError(
-              "next_owner_unresolved",
-              `cannot resolve next owner for step "${nextStep.id}" (role "${nextStep.actor_role}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
-              { instanceId: instance.instanceId, nextStepId: nextStep.id, nextRole: nextStep.actor_role },
-            );
-          }
-          resolvedNextOwner = owner;
-        }
-      }
 
-      // 2. R1 fix (guard blocker 1): close the current packet via Phase A's
-      // QueueRepository.updateWithinTransaction. This validates closure
-      // (Phase A hot-potato strict-rejection invariants), persists closure
-      // metadata (closure_reason, closure_target, handed_off_to / blocked_on),
-      // appends queue_transitions, and emits queue.updated — all inside this
-      // outer transaction. The Phase A closure authority is preserved.
-      const closure = workflowExitToQueueClosure(
-        { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
-        resolvedNextOwner,
-      );
-      const queueUpdate = this.queueRepo.updateWithinTransaction({
-        qitemId: input.currentPacketId,
-        actorSession: input.actorSession,
+    // 1. Resolve next owner BEFORE closing prior so closure_target is set.
+    // OPR.0.4.6.WF2: owner resolution runs for ANY route (structural
+    // handoff or branch-mapped exit). A gated target step compiles to
+    // the gate destination instead of the step's role owner (FR-5).
+    let resolvedNextOwner: string | null = null;
+    let gateCompile: GateCompileResult | null = null;
+    if (routes) {
+      if (!nextStep) {
+        throw new WorkflowProjectorError(
+          "no_next_step",
+          `workflow instance ${instance.instanceId} reached terminal step "${currentStep.id}" but exit was handoff; use exit=done for terminal steps or extend the spec with a next step`,
+          { instanceId: instance.instanceId, currentStepId: currentStep.id },
+        );
+      }
+      if (nextStep.gate) {
+        gateCompile = compileGate(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
+        resolvedNextOwner = gateCompile.destinationSession;
+      } else if (input.nextOwnerSession) {
+        reconcileExplicitOwnerHarness(nextStep, input.nextOwnerSession, (s) =>
+          this.nodeRuntimeOf(s),
+        );
+        resolvedNextOwner = input.nextOwnerSession;
+      } else {
+        const owner = resolveDefaultOwner(spec, nextStep, (s) => this.nodeRuntimeOf(s), roleCtx);
+        if (!owner) {
+          throw new WorkflowProjectorError(
+            "next_owner_unresolved",
+            `cannot resolve next owner for step "${nextStep.id}" (role "${nextStep.actor_role}"); supply nextOwnerSession explicitly or add preferred_targets to the role in the spec`,
+            { instanceId: instance.instanceId, nextStepId: nextStep.id, nextRole: nextStep.actor_role },
+          );
+        }
+        resolvedNextOwner = owner;
+      }
+    }
+
+    // 2. Plan the current packet closure and optional next-step packet.
+    const closure = workflowExitToQueueClosure(
+      { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
+      resolvedNextOwner,
+    );
+    const nextPackets: ProjectedPacketCreate[] = [];
+    if (routes && nextStep && resolvedNextOwner) {
+      nextOwnerSession = resolvedNextOwner;
+      nextStepId = nextStep.id;
+      effectiveClosureEvidence = {
+        ...(effectiveClosureEvidence ?? {}),
+        owner_resolution: {
+          mode: gateCompile
+            ? "gate"
+            : input.nextOwnerSession
+              ? "explicit"
+              : (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length > 0
+                ? "preferred_targets"
+                : "role",
+          role: nextStep.actor_role,
+          ...(instance.boundRig ? { boundRig: instance.boundRig } : {}),
+          seat: resolvedNextOwner,
+        },
+      };
+      const nextPacketId = newQitemId();
+      nextQitemId = nextPacketId;
+      const gateException =
+        gateCompile
+          ? classifyGateTrip({
+              workflowName: instance.workflowName,
+              instanceId: instance.instanceId,
+              gatedStepId: nextStep.id,
+              gateKind: gateCompile.kind,
+              gatePacketId: nextPacketId,
+              parkOn: gateCompile.parkOn,
+            })
+          : null;
+      nextPackets.push({
+        qitemId: nextPacketId,
+        sourceSession: input.actorSession,
+        destinationSession: resolvedNextOwner,
+        body: workflowHandoffBody({
+          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
+          spec,
+          instance,
+          currentStep,
+          nextStep,
+          actorSession: input.actorSession,
+          resultNote: effectiveResultNote,
+          gate: gateCompile,
+          packetId: nextPacketId,
+          ownerSession: resolvedNextOwner,
+        }),
+        priority: "routine",
+        tier: gateCompile?.tier ?? "mode2",
+        tags: [
+          "workflow",
+          gateCompile ? "gate" : "handoff",
+          `workflow:${spec.id}`,
+          `instance:${instance.instanceId}`,
+          ...(gateException ? workflowExceptionTags(gateException.identity).filter((t) => !t.startsWith("workflow:") && !t.startsWith("instance:")) : []),
+        ],
+        summary: gateCompile?.summary ?? undefined,
+        evidenceRef: gateCompile?.evidenceRef ?? undefined,
+        chainOfRecord: [input.currentPacketId],
         identityProvenance: input.identityProvenance ?? null,
-        viaWorkflowVerb: true,
+        ...(gateCompile?.parkOn
+          ? {
+              gatePark: {
+                blockedOn: gateCompile.parkOn,
+                transitionNote: `workflow gate: parked on ${gateCompile.parkOn} pending sign-off`,
+              },
+            }
+          : {}),
+        projectedEvent: {
+          type: "workflow.next_qitem_projected",
+          instanceId: instance.instanceId,
+          nextQitemId: nextPacketId,
+          nextOwner: resolvedNextOwner,
+          nextStepId: nextStep.id,
+        },
+      });
+    }
+
+    // 3. Plan frontier + status + keepalive + workflow events + optional failure exception.
+    const remainingFrontier = instance.currentFrontier.filter(
+      (id) => id !== input.currentPacketId,
+    );
+    let nextFrontier: QitemId[];
+    if (nextQitemId) {
+      nextFrontier = [...remainingFrontier, nextQitemId];
+    } else if (effectiveExit === "waiting") {
+      nextFrontier = [...remainingFrontier, input.currentPacketId];
+    } else {
+      nextFrontier = remainingFrontier;
+    }
+    let nextStatus: WorkflowInstance["status"];
+    let completedAt: Instant | null = null;
+    if (routes) {
+      nextStatus = gateCompile ? "waiting" : "active";
+    } else if (effectiveExit === "waiting") {
+      nextStatus = "waiting";
+    } else if (effectiveExit === "failed") {
+      nextStatus = "failed";
+      completedAt = evaluatedAt;
+    } else if (nextFrontier.length === 0) {
+      nextStatus = "completed";
+      completedAt = evaluatedAt;
+    } else {
+      nextStatus = "active";
+    }
+    let currentStepIdUpdate: string;
+    if (routes && nextStep) {
+      currentStepIdUpdate = nextStep.id;
+    } else if (effectiveExit === "waiting") {
+      currentStepIdUpdate = "preserve";
+    } else {
+      currentStepIdUpdate = "clear";
+    }
+
+    const events: RigEvent[] = [
+      {
+        type: "workflow.step_closed",
+        instanceId: instance.instanceId,
+        stepId: currentStep.id,
+        closureReason: effectiveExit,
+        actorSession: input.actorSession,
+        priorQitemId: input.currentPacketId,
+      },
+    ];
+    let failureException: ProjectedFailureException | undefined;
+    if (nextStatus === "completed") {
+      events.push({
+        type: "workflow.completed",
+        instanceId: instance.instanceId,
+        workflowName: instance.workflowName,
+      });
+    } else if (nextStatus === "failed") {
+      events.push({
+        type: "workflow.failed",
+        instanceId: instance.instanceId,
+        workflowName: instance.workflowName,
+        reason: effectiveResultNote ?? "workflow_step_failed",
+      });
+      failureException = this.planFailureException(
+        input, instance, spec, currentStep, effectiveResultNote ?? null,
+      );
+    }
+
+    const instanceKeepalive: WorkflowProjectionCommit["instanceKeepalive"] =
+      routes && resolvedNextOwner
+        ? { action: "arm", targetSession: resolvedNextOwner }
+        : nextStatus === "completed" || nextStatus === "failed"
+          ? { action: "disarm", reason: `workflow_${nextStatus}` }
+          : undefined;
+
+    const committed = this.projectionCommitter.commitStepProjection({
+      instanceId: instance.instanceId,
+      currentPacketId: input.currentPacketId,
+      actorSession: input.actorSession,
+      identityProvenance: input.identityProvenance ?? null,
+      closePacket: {
         state: closure.state,
         closureReason: closure.closureReason,
         closureTarget: closure.closureTarget ?? undefined,
@@ -580,210 +831,21 @@ export class WorkflowProjector {
                 files: this.guidanceFiles,
               })
             : undefined,
-      });
-      registerEvent(queueUpdate.persistedEvent);
-
-      // 3. If this close routes (structural handoff OR branch-mapped
-      // exit): create the next-step qitem in the same txn. A gated
-      // target compiles to the gate item (FR-5) — the SHIPPED write
-      // path (tier/summary/evidence_ref) — instead of an ordinary
-      // step packet; the instance then PARKS (status ladder below).
-      let createdNext: { qitemId: QitemId; persistedEvent: PersistedEvent; destinationSession: string; nudge: boolean | undefined } | null = null;
-      if (routes && nextStep && resolvedNextOwner) {
-        nextOwnerSession = resolvedNextOwner;
-        nextStepId = nextStep.id;
-        // OPR.0.4.6.FAC1 (arch-endorsed): the ADDITIVE owner_resolution
-        // trail evidence — which tier resolved this routing decision
-        // (the branch_taken precedent; structured evidence JSON, NEVER
-        // closure_reason). Makes the determinism proofs readable and
-        // gives trace a rendering cell.
-        effectiveClosureEvidence = {
-          ...(effectiveClosureEvidence ?? {}),
-          owner_resolution: {
-            mode: gateCompile
-              ? "gate"
-              : input.nextOwnerSession
-                ? "explicit"
-                : (spec.roles?.[nextStep.actor_role]?.preferred_targets ?? []).length > 0
-                  ? "preferred_targets"
-                  : "role",
-            role: nextStep.actor_role,
-            ...(instance.boundRig ? { boundRig: instance.boundRig } : {}),
-            seat: resolvedNextOwner,
-          },
-        };
-        // OPR.0.4.6.WF5 FR-1 class (c) (guard code-review fold): a HUMAN
-        // gate reach IS the exception, and the WF-2 compiled item IS the
-        // attention item (no second item ever) — so the class-(c)
-        // exception identity rides THIS packet's tags. The packet id is
-        // PREALLOCATED so occurrence:<gatePacketId> exists at create
-        // (identity queryable from birth — arch cell-2). Handler-role
-        // gates stay negative (deterministic handoffs, not exceptions).
-        const nextPacketId = newQitemId();
-        const gateException =
-          gateCompile
-            ? classifyGateTrip({
-                workflowName: instance.workflowName,
-                instanceId: instance.instanceId,
-                gatedStepId: nextStep.id,
-                gateKind: gateCompile.kind,
-                gatePacketId: nextPacketId,
-                parkOn: gateCompile.parkOn,
-              })
-            : null;
-        // P34 (site :466, the ROUTES branch) — the stage call follows the create
-        // immediately below; see the seam assert at the end of this transaction.
-        createdNext = this.queueRepo.createWithinTransaction({
-          qitemId: nextPacketId,
-          sourceSession: input.actorSession,
-          destinationSession: resolvedNextOwner,
-          body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
-            spec,
-            instance,
-            currentStep,
-            nextStep,
-            actorSession: input.actorSession,
-            resultNote: effectiveResultNote,
-            gate: gateCompile,
-            packetId: nextPacketId,
-            ownerSession: resolvedNextOwner,
-          }),
-          priority: "routine",
-          tier: gateCompile?.tier ?? "mode2",
-          tags: [
-            "workflow",
-            gateCompile ? "gate" : "handoff",
-            `workflow:${spec.id}`,
-            `instance:${instance.instanceId}`,
-            ...(gateException ? workflowExceptionTags(gateException.identity).filter((t) => !t.startsWith("workflow:") && !t.startsWith("instance:")) : []),
-          ],
-          summary: gateCompile?.summary ?? undefined,
-          evidenceRef: gateCompile?.evidenceRef ?? undefined,
-          chainOfRecord: [input.currentPacketId],
-          identityProvenance: input.identityProvenance ?? null,
-        });
-        nextQitemId = createdNext.qitemId;
-        nextQitemCreatePostCommit = {
-          destinationSession: createdNext.destinationSession,
-          nudge: createdNext.nudge,
-        };
-        // P34: stage the next-step packet's wake intent in THIS transaction, so
-        // the close and the durable wake are one act or none.
-        this.queueRepo.stageWakeIntent(
-          createdNext.qitemId,
-          input.actorSession,
-          createdNext.destinationSession,
-          input.identityProvenance ?? null,
-          createdNext.nudge,
-        );
-        // OPR.0.4.6.WF2 FR-5 (guard blocker 1): a HUMAN gate packet PARKS
-        // in the same txn — state=blocked, blocked_on=<human seat> — the
-        // exact leg-1 shape the shipped `rig queue resolve` verb acts on
-        // (validateHumanPark enforces summary + evidence_ref here, carried
-        // from create). Resolve unparks it for the step owner to resume.
-        if (gateCompile?.parkOn) {
-          const parked = this.queueRepo.updateWithinTransaction({
-            qitemId: createdNext.qitemId,
-            actorSession: input.actorSession,
-            identityProvenance: input.identityProvenance ?? null,
-            state: "blocked",
-            closureReason: "blocked_on",
-            closureTarget: gateCompile.parkOn,
-            blockedOn: gateCompile.parkOn,
-            transitionNote: `workflow gate: parked on ${gateCompile.parkOn} pending sign-off`,
-          });
-          registerEvent(parked.persistedEvent);
-        }
-      }
-
-      // OPR.0.4.6.WF1 FR-1 proof seam (ACK Rev-2, reviewer-approved
-      // shape): an env-gated hold INSIDE the transaction, between the
-      // queue close / next-qitem create and the trail append, giving
-      // the fr1-midtxn-process-kill VM proof a deterministic window to
-      // SIGKILL the daemon mid-transaction. Default off/absent = zero
-      // effect (test-only; never set in production). Synchronous by
-      // design — better-sqlite3 transactions are sync.
-      const holdMs = this.ambient.txnHoldMs ?? 0;
-      if (holdMs > 0) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
-      }
-
-      // 4. Append step trail entry (prior + next ids).
-      this.trailLog.record({
-        instanceId: instance.instanceId,
+      },
+      nextPackets,
+      txnHoldMs: this.ambient.txnHoldMs,
+      failureException,
+      trailEntry: {
         stepId: currentStep.id,
         stepRole: currentStep.actor_role,
         closedAt: evaluatedAt,
         closureReason: effectiveExit,
         closureEvidence: effectiveClosureEvidence ?? null,
-        actorSession: input.actorSession,
         nextQitemId,
-        priorQitemId: input.currentPacketId,
-      });
-
-      // 5. Update instance frontier + status.
-      // R1 fix (guard blocker 2b): on exit=waiting, PRESERVE the closed
-      // packet on the frontier. workflow-keepalive treats waiting as
-      // eligible and resolves owners from current_frontier_json; removing
-      // the packet would leave a single-packet waiting workflow with no
-      // owner to wake.
-      const remainingFrontier = instance.currentFrontier.filter(
-        (id) => id !== input.currentPacketId,
-      );
-      let nextFrontier: QitemId[];
-      if (nextQitemId) {
-        // OPR.0.4.6.WF2: a ROUTED close (structural handoff OR a
-        // branch-mapped exit — including a mapped `waiting`) moves the
-        // frontier to the new packet. Checked FIRST so a mapped waiting
-        // routes instead of re-parking the closed packet.
-        nextFrontier = [...remainingFrontier, nextQitemId];
-      } else if (effectiveExit === "waiting") {
-        // Unrouted waiting: keep the closed packet on frontier; the
-        // watchdog uses it to wake the owner.
-        nextFrontier = [...remainingFrontier, input.currentPacketId];
-      } else {
-        nextFrontier = remainingFrontier;
-      }
-      // R1 fix (guard blocker 2a): exit=failed sets status=failed, NOT
-      // completed. Emits workflow.failed instead of workflow.completed.
-      // OPR.0.4.6.WF2: a ROUTED close keeps the instance ACTIVE bound to
-      // the route target (the branch execution contract) — UNLESS the
-      // target step is GATED, in which case the instance parks honestly
-      // (`waiting`) on the gate item until resolve/close continues it.
-      // Non-routed exits keep today's ladder byte-identically.
-      let nextStatus: WorkflowInstance["status"];
-      let completedAt: Instant | null = null;
-      if (routes) {
-        nextStatus = gateCompile ? "waiting" : "active";
-      } else if (effectiveExit === "waiting") {
-        nextStatus = "waiting";
-      } else if (effectiveExit === "failed") {
-        nextStatus = "failed";
-        completedAt = evaluatedAt;
-      } else if (nextFrontier.length === 0) {
-        nextStatus = "completed";
-        completedAt = evaluatedAt;
-      } else {
-        nextStatus = "active";
-      }
-      // R2 fix: set durable current_step_id transition.
-      //   routed (handoff or branch) → route target step
-      //   waiting (unrouted)         → preserve (resume on same packet/step)
-      //   done / failed (unrouted)   → clear (terminal)
-      let currentStepIdUpdate: string;
-      if (routes && nextStep) {
-        currentStepIdUpdate = nextStep.id;
-      } else if (effectiveExit === "waiting") {
-        currentStepIdUpdate = "preserve";
-      } else {
-        // done or failed
-        currentStepIdUpdate = "clear";
-      }
-      this.instanceStore.updateFrontier(instance.instanceId, nextFrontier, nextStatus, {
-        // A branch route IS an advance (arch PIN 2): it bumps the hop
-        // count and the FR-5 version guard under the identical
-        // discipline as the linear path.
+      },
+      frontierUpdate: {
+        nextFrontier,
+        nextStatus,
         bumpHopCount: routes,
         lastContinuationDecision: {
           exit: effectiveExit,
@@ -793,136 +855,37 @@ export class WorkflowProjector {
           resultNote: effectiveResultNote ?? null,
           blockedOn: input.blockedOn ?? null,
           currentStep: currentStep.id,
-          // OPR.0.4.6.WF2 FR-1 (arch PIN 1): ADDITIVE branch-taken
-          // record — null on every non-branch close.
           branchTaken: routes && branchRouted && nextStep ? nextStep.id : null,
         },
         completedAt,
         currentStepId: currentStepIdUpdate,
-        // FR-5: the optimistic-concurrency guard — this write commits
-        // only if no other writer advanced the instance since our read;
-        // a stale writer throws instance_version_conflict and the whole
-        // scribe transaction rolls back.
         expectedVersion: instance.version,
-      });
-
-      // 5b. OPR.0.4.6.WF1 FR-3: keepalive arm/disarm INSIDE the scribe
-      // txn. A handoff ensures the per-instance job is armed (idempotent
-      // — also heals pre-WF-1 instances on their first post-upgrade
-      // hop); a terminal status disarms it (no orphaned watchdog
-      // noise). Waiting keeps the deadline-gated job armed but quiet while
-      // blocked; an authored re-presentation rule uses the separate one-shot
-      // park timer above. Plain INSERT/UPDATE, verified txn-composable.
-      if (this.watchdogJobsRepo) {
-        if (routes && resolvedNextOwner) {
-          // Any route arms the keepalive for the new owner — including a gate
-          // park, whose delivery attention is handled by the queue wake intent.
-          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-            instanceId: instance.instanceId,
-            targetSession: resolvedNextOwner,
-            registeredBySession: input.actorSession,
-          });
-        } else if (nextStatus === "completed" || nextStatus === "failed") {
-          disarmWorkflowKeepalive(
-            this.watchdogJobsRepo,
-            instance.instanceId,
-            `workflow_${nextStatus}`,
-          );
-        }
-      }
-
-      // 6. Persist workflow events within the same txn.
-      registerEvent(
-        this.eventBus.persistWithinTransaction({
-          type: "workflow.step_closed",
-          instanceId: instance.instanceId,
-          stepId: currentStep.id,
-          closureReason: effectiveExit,
-          actorSession: input.actorSession,
-          priorQitemId: input.currentPacketId,
-        }),
-      );
-      if (createdNext && nextStep && resolvedNextOwner) {
-        registerEvent(createdNext.persistedEvent);
-        registerEvent(
-          this.eventBus.persistWithinTransaction({
-            type: "workflow.next_qitem_projected",
-            instanceId: instance.instanceId,
-            nextQitemId: createdNext.qitemId,
-            nextOwner: createdNext.destinationSession,
-            nextStepId: nextStep.id,
-          }),
-        );
-      }
-      if (nextStatus === "completed") {
-        registerEvent(
-          this.eventBus.persistWithinTransaction({
-            type: "workflow.completed",
-            instanceId: instance.instanceId,
-            workflowName: instance.workflowName,
-          }),
-        );
-      } else if (nextStatus === "failed") {
-        registerEvent(
-          this.eventBus.persistWithinTransaction({
-            type: "workflow.failed",
-            instanceId: instance.instanceId,
-            workflowName: instance.workflowName,
-            reason: effectiveResultNote ?? "workflow_step_failed",
-          }),
-        );
-        exceptionItemPostCommit = this.admitFailureException(
-          input, instance, spec, currentStep, effectiveResultNote ?? null, registerEvent,
-        );
-      }
-
-      // P34: the W1 seam, LAST statement of this transaction. The two successor
-      // branches are MUTUALLY EXCLUSIVE — nextStatus==="failed" requires
-      // routes===false (see the status ladder above), so :466 and :729 are
-      // alternatives within one execution, never two successors. Each branch is
-      // therefore asserted on its own. A park (`waiting`) or a no-successor
-      // closure reaches neither arm: the primitive itself returns early on a
-      // non-terminal source, and a closure with no successor has no wake to make
-      // durable.
-      const excStaged = exceptionItemPostCommit;
-      if (createdNext) {
-        this.queueRepo.assertTerminalClosureHasIntent(
-          input.currentPacketId,
-          createdNext.qitemId,
-          createdNext.nudge,
-        );
-      } else if (excStaged) {
-        this.queueRepo.assertTerminalClosureHasIntent(
-          input.currentPacketId,
-          excStaged.qitemId,
-          excStaged.nudge,
-        );
-      }
+      },
+      instanceKeepalive,
+      events,
+      assertWakeIntent: nextPackets.length > 0 ? "first_next_packet" : failureException ? "failure_exception" : "none",
     });
 
-    // OPR.0.4.6.WF5 FR-2: best-effort nudge for the exception item (the
-    // shipped non-fatal delivery pattern — the durable item is the
-    // guarantee, the nudge is a courtesy).
-    // P34: both deliveries go through the SHARED staged-intent path, which claims
-    // and finalizes the row staged in the transaction above. maybeNudge would send
-    // without finalizing, leaving the intent `pending` for the startup recovery
-    // sweep to deliver a SECOND time. With no intent store attached the shared
-    // path falls back to the same best-effort nudge as before.
-    const excPost = exceptionItemPostCommit as (PostCommitNudge & { qitemId: QitemId }) | null;
-    if (excPost) {
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
+    }
+
+    // OPR.0.4.6.WF5 FR-2: best-effort nudge for the exception item and projected successor.
+    if (committed.failureExceptionWake) {
       await this.queueRepo.deliverWakeForSuccessor(
-        excPost.qitemId,
-        excPost.destinationSession,
-        excPost.nudge,
+        committed.failureExceptionWake.qitemId,
+        committed.failureExceptionWake.destinationSession,
+        committed.failureExceptionWake.nudge,
         input.actorSession,
       );
     }
-    const postCommit = nextQitemCreatePostCommit as PostCommitNudge | null;
-    if (nextQitemId && postCommit) {
+    const createdPrimary = committed.createdPackets[0];
+    if (createdPrimary) {
       await this.queueRepo.deliverWakeForSuccessor(
-        nextQitemId,
-        postCommit.destinationSession,
-        postCommit.nudge,
+        createdPrimary.qitemId,
+        createdPrimary.destinationSession,
+        createdPrimary.nudge,
         input.actorSession,
       );
     }
@@ -935,21 +898,19 @@ export class WorkflowProjector {
       nextQitemId,
       nextOwnerSession,
       nextStepId,
-      emittedEventTypes: persistedEvents.map((e) => e.type),
+      emittedEventTypes: committed.persistedEvents.map((e) => e.type),
     };
   }
 
-  /** Failure, owning task and wake commit together on both executor paths.
-   * Caller invokes only for an unhandled failure, never mapped remediation. */
-  private admitFailureException(
+  /** Pure domain planner for unhandled step failure attention items (committed atomically by WorkflowProjectionCommitter). */
+  private planFailureException(
     input: ProjectStepInput,
     instance: WorkflowInstance,
     spec: WorkflowSpec,
     currentStep: WorkflowStepSpec,
     failureReason: string | null,
-    registerEvent: (event: PersistedEvent) => void,
     occurrenceId?: string,
-  ): { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } {
+  ): ProjectedFailureException {
     const exception = classifyFailureOccurrence({
       instance, failedStepId: currentStep.id, failedPacketId: input.currentPacketId, failureReason,
     });
@@ -957,13 +918,6 @@ export class WorkflowProjector {
       exceptionClass: exception.identity.exceptionClass,
       spec,
       hostDialDefault: this.exceptionDial?.hostDefault() ?? null,
-      // FAC-1 (arch Q3 — routing uniformity, bounded): declared
-      // preferred_targets stay the override; a bound instance's
-      // orchestrator-role dial position falls through to a
-      // capability pick on the bound rig (evidenced no-match →
-      // registered-human selection, with an explicit error if no
-      // human can be selected). Evidence-read failures propagate
-      // and roll back the close. Fresh decision per episode.
       resolveRoleTarget: (role) =>
         spec.roles?.[role]?.preferred_targets?.[0] ??
         tryResolveRoleByCapability(roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig), role),
@@ -979,35 +933,19 @@ export class WorkflowProjector {
       `reason: ${exception.reason}\n` +
       `evidence: ${evidenceRef}\n` +
       `resolve: diagnose via the trace above, then \`rig workflow resume ${instance.instanceId}${occurrenceId ? ` --occurrence ${occurrenceId}` : ""} [--decision <text>]\` re-drives from this step (completed steps never re-run).`;
-    const createExceptionItem = (destination: string, tier: string) =>
-      this.queueRepo.createWithinTransaction({
-        sourceSession: input.actorSession,
-        destinationSession: destination,
-        body: itemBody,
-        priority: "urgent",
-        tier,
-        tags: workflowExceptionTags(exception.identity),
-        summary: exception.reason,
-        evidenceRef,
-        chainOfRecord: [input.currentPacketId],
-      });
-    let createdException;
-    try {
-      createdException = createExceptionItem(route.destinationSession, route.tier);
-    } catch (error) {
-      if (!(error instanceof QueueRepositoryError) || error.code !== "unknown_destination_rig" || route.humanRouted) throw error;
-      // Only an unavailable agent rig invokes human selection. Other
-      // admission/storage failures propagate unchanged and roll back the
-      // close, retaining the failure+attention-item atomic contract.
-      createdException = createExceptionItem(
-        workflowHumanDestination(this.exceptionDial?.humanFallbackSeat),
-        "human-gate",
-      );
-    }
-    registerEvent(createdException.persistedEvent);
-    this.queueRepo.stageWakeIntent(createdException.qitemId, input.actorSession,
-      createdException.destinationSession, null, createdException.nudge);
-    return { qitemId: createdException.qitemId, destinationSession: createdException.destinationSession, nudge: createdException.nudge };
+    return {
+      sourceSession: input.actorSession,
+      primaryDestination: route.destinationSession,
+      primaryTier: route.tier,
+      resolveFallbackDestination: route.humanRouted
+        ? null
+        : () => workflowHumanDestination(this.exceptionDial?.humanFallbackSeat),
+      body: itemBody,
+      tags: workflowExceptionTags(exception.identity),
+      summary: exception.reason,
+      evidenceRef,
+      chainOfRecord: [input.currentPacketId],
+    };
   }
 
   private async projectDependencyGraph(args: {
@@ -1104,39 +1042,128 @@ export class WorkflowProjector {
     const isFailureOccurrence = effectiveExit === "failed" && (!mappedTarget || maxHopsTripped);
 
     const evaluatedAt = instantOf(this.now());
-    const emitted: PersistedEvent[] = [];
-    let exceptionWake: ReturnType<WorkflowProjector["admitFailureException"]> | null = null;
-    const createdPackets: Array<{ qitemId: QitemId; step: WorkflowStepSpec; owner: string; nudge: boolean | undefined; blocked: boolean }> = [];
-    this.eventBus.withNotifyEnvelope((register) => {
-      const addEvent = (event: PersistedEvent): void => { emitted.push(event); register(event); };
-      const ownerPlans = nextSteps.map((step) => {
-        const gate = step.gate
-          ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
-          : null;
-        const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
-        if (!owner) {
-          throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
-        }
-        return { step, gate, owner, packetId: newQitemId() };
-      });
+    const ownerPlans = nextSteps.map((step) => {
+      const gate = step.gate
+        ? compileGate(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig))
+        : null;
+      const owner = gate?.destinationSession ?? resolveDefaultOwner(spec, step, (session) => this.nodeRuntimeOf(session), roleResolutionContext(this.rigDirectory, this.inventory, instance.boundRig));
+      if (!owner) {
+        throw new WorkflowProjectorError("next_owner_unresolved", `cannot resolve next owner for dependency step "${step.id}"`, { instanceId: instance.instanceId, stepId: step.id });
+      }
+      return { step, gate, owner, packetId: newQitemId() };
+    });
 
-      const closureOwner = ownerPlans.length === 1 ? ownerPlans[0]!.owner : null;
-      const closure = effectiveExit === "handoff" && ownerPlans.length !== 1
-        ? {
-            state: "done" as const,
-            closureReason: "no-follow-on",
-            closureTarget: null,
-            transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${ownerPlans.length} successors projected transactionally`,
-          }
-        : workflowExitToQueueClosure(
-            { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
-            closureOwner,
-          );
-      const updated = this.queueRepo.updateWithinTransaction({
-        qitemId: input.currentPacketId,
+    const closureOwner = ownerPlans.length === 1 ? ownerPlans[0]!.owner : null;
+    const closure = effectiveExit === "handoff" && ownerPlans.length !== 1
+      ? {
+          state: "done" as const,
+          closureReason: "no-follow-on",
+          closureTarget: null,
+          transitionNote: `workflow graph: ${input.actorSession} completed ${currentStep.id}; ${ownerPlans.length} successors projected transactionally`,
+        }
+      : workflowExitToQueueClosure(
+          { ...input, exit: effectiveExit, resultNote: effectiveResultNote },
+          closureOwner,
+        );
+
+    const nextPackets: ProjectedPacketCreate[] = ownerPlans.map((plan) => ({
+      qitemId: plan.packetId,
+      sourceSession: input.actorSession,
+      destinationSession: plan.owner,
+      body: workflowHandoffBody({
+        library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
+        spec,
+        instance,
+        currentStep,
+        nextStep: plan.step,
         actorSession: input.actorSession,
-        identityProvenance: input.identityProvenance ?? null,
-        viaWorkflowVerb: true,
+        resultNote: effectiveResultNote,
+        gate: plan.gate,
+        packetId: plan.packetId,
+        ownerSession: plan.owner,
+      }),
+      priority: "routine",
+      tier: plan.gate?.tier ?? "mode2",
+      tags: ["workflow", plan.gate ? "gate" : "handoff", `workflow:${spec.id}`, `instance:${instance.instanceId}`, `step:${plan.step.id}`],
+      summary: plan.gate?.summary ?? undefined,
+      evidenceRef: plan.gate?.evidenceRef ?? undefined,
+      chainOfRecord: [input.currentPacketId],
+      identityProvenance: input.identityProvenance ?? null,
+      ...(plan.gate?.parkOn
+        ? {
+            gatePark: {
+              blockedOn: plan.gate.parkOn,
+              transitionNote: `workflow gate: parked on ${plan.gate.parkOn} pending sign-off`,
+            },
+          }
+        : {}),
+      frontierBinding: {
+        stepId: plan.step.id,
+        branchDrive: packetBinding.branchDrive + (ownerPlans.length > 1 ? 1 : 0),
+        hopCount: packetBinding.hopCount + 1,
+        hopsBaseline: packetBinding.hopsBaseline,
+      },
+      armPacketKeepalive: true,
+      projectedEvent: {
+        type: "workflow.next_qitem_projected",
+        instanceId: instance.instanceId,
+        nextQitemId: plan.packetId,
+        nextOwner: plan.owner,
+        nextStepId: plan.step.id,
+      },
+    }));
+
+    const failureException = isFailureOccurrence
+      ? this.planFailureException(input, instance, spec, currentStep, effectiveResultNote ?? null, input.currentPacketId)
+      : undefined;
+
+    const remainingFrontier = instance.currentFrontier.filter((packetId) => packetId !== input.currentPacketId);
+    const nextFrontier = effectiveExit === "waiting"
+      ? [...remainingFrontier, input.currentPacketId]
+      : [...remainingFrontier, ...ownerPlans.map((plan) => plan.packetId)];
+    const unresolvedCount =
+      this.instanceStore.listFailureOccurrences(instance.instanceId, "unresolved").length
+      + (isFailureOccurrence ? 1 : 0);
+    const remainingAllBlocked = remainingFrontier.every((packetId) => this.queueRepo.getById(packetId)?.state === "blocked");
+    const allFrontierBlocked = remainingAllBlocked && (
+      effectiveExit === "waiting"
+        ? closure.state === "blocked"
+        : ownerPlans.every((plan) => Boolean(plan.gate?.parkOn))
+    );
+    const nextStatus: WorkflowInstance["status"] = nextFrontier.length > 0
+      ? allFrontierBlocked ? "waiting" : "active"
+      : unresolvedCount > 0 ? "failed" : "completed";
+    const remainingBindings = this.instanceStore
+      .listFrontierBindings(instance.instanceId)
+      .filter((binding) => effectiveExit === "waiting" || binding.packetId !== input.currentPacketId);
+    const nextBindingStepIds = [
+      ...remainingBindings.map((binding) => binding.stepId),
+      ...ownerPlans.map((plan) => plan.step.id),
+    ];
+    const singletonStep = nextBindingStepIds.length === 1 ? nextBindingStepIds[0]! : null;
+
+    const events: RigEvent[] = [
+      {
+        type: "workflow.step_closed",
+        instanceId: instance.instanceId,
+        stepId: currentStep.id,
+        closureReason: effectiveExit,
+        actorSession: input.actorSession,
+        priorQitemId: input.currentPacketId,
+      },
+    ];
+    if (nextStatus === "completed") {
+      events.push({ type: "workflow.completed", instanceId: instance.instanceId, workflowName: instance.workflowName });
+    } else if (nextStatus === "failed") {
+      events.push({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: effectiveResultNote ?? "workflow_step_failed" });
+    }
+
+    const committed = this.projectionCommitter.commitStepProjection({
+      instanceId: instance.instanceId,
+      currentPacketId: input.currentPacketId,
+      actorSession: input.actorSession,
+      identityProvenance: input.identityProvenance ?? null,
+      closePacket: {
         state: closure.state,
         closureReason: closure.closureReason,
         closureTarget: closure.closureTarget ?? undefined,
@@ -1160,109 +1187,32 @@ export class WorkflowProjector {
                 files: this.guidanceFiles,
               })
             : undefined,
-      });
-      addEvent(updated.persistedEvent);
-
-      if (effectiveExit !== "waiting") {
-        this.instanceStore.removeFrontierBinding(instance.instanceId, input.currentPacketId);
-        if (this.watchdogJobsRepo) {
-          disarmWorkflowKeepalive(
-            this.watchdogJobsRepo,
-            instance.instanceId,
-            `workflow_packet_${effectiveExit}`,
-            input.currentPacketId,
-          );
-        }
-      }
-
-      for (const plan of ownerPlans) {
-        const created = this.queueRepo.createWithinTransaction({
-          qitemId: plan.packetId,
-          sourceSession: input.actorSession,
-          destinationSession: plan.owner,
-          body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
-            spec,
-            instance,
-            currentStep,
-            nextStep: plan.step,
-            actorSession: input.actorSession,
-            resultNote: effectiveResultNote,
-            gate: plan.gate,
-            packetId: plan.packetId,
-            ownerSession: plan.owner,
-          }),
-          priority: "routine",
-          tier: plan.gate?.tier ?? "mode2",
-          tags: ["workflow", plan.gate ? "gate" : "handoff", `workflow:${spec.id}`, `instance:${instance.instanceId}`, `step:${plan.step.id}`],
-          summary: plan.gate?.summary ?? undefined,
-          evidenceRef: plan.gate?.evidenceRef ?? undefined,
-          chainOfRecord: [input.currentPacketId],
-          identityProvenance: input.identityProvenance ?? null,
-        });
-        addEvent(created.persistedEvent);
-        this.queueRepo.stageWakeIntent(created.qitemId, input.actorSession, created.destinationSession, input.identityProvenance ?? null, created.nudge);
-        if (plan.gate?.parkOn) {
-          const parked = this.queueRepo.updateWithinTransaction({
-            qitemId: created.qitemId,
-            actorSession: input.actorSession,
-            identityProvenance: input.identityProvenance ?? null,
-            state: "blocked",
-            closureReason: "blocked_on",
-            closureTarget: plan.gate.parkOn,
-            blockedOn: plan.gate.parkOn,
-            transitionNote: `workflow gate: parked on ${plan.gate.parkOn} pending sign-off`,
-          });
-          addEvent(parked.persistedEvent);
-        }
-        this.instanceStore.bindFrontierPacket({
-          instanceId: instance.instanceId,
-          packetId: created.qitemId,
-          stepId: plan.step.id,
-          branchDrive: packetBinding.branchDrive + (ownerPlans.length > 1 ? 1 : 0),
-          hopCount: packetBinding.hopCount + 1,
-          hopsBaseline: packetBinding.hopsBaseline,
-        });
-        if (this.watchdogJobsRepo) {
-          ensureWorkflowKeepaliveArmed(this.watchdogJobsRepo, {
-            instanceId: instance.instanceId,
-            packetId: created.qitemId,
-            targetSession: plan.owner,
-            registeredBySession: input.actorSession,
-          });
-        }
-        createdPackets.push({ qitemId: created.qitemId, step: plan.step, owner: plan.owner, nudge: created.nudge, blocked: Boolean(plan.gate?.parkOn) });
-        addEvent(this.eventBus.persistWithinTransaction({ type: "workflow.next_qitem_projected", instanceId: instance.instanceId, nextQitemId: created.qitemId, nextOwner: plan.owner, nextStepId: plan.step.id }));
-      }
-
-      if (isFailureOccurrence) {
-        this.instanceStore.recordFailureOccurrence({
-          instanceId: instance.instanceId,
-          failedPacketId: input.currentPacketId,
-          stepId: currentStep.id,
-          branchDrive: packetBinding.branchDrive,
-          hopCount: packetBinding.hopCount,
-          hopsBaseline: packetBinding.hopsBaseline,
-          failureReason: effectiveResultNote ?? null,
-        });
-        exceptionWake = this.admitFailureException(
-          input, instance, spec, currentStep, effectiveResultNote ?? null, addEvent, input.currentPacketId,
-        );
-      }
-
-      const remainingFrontier = instance.currentFrontier.filter((packetId) => packetId !== input.currentPacketId);
-      const nextFrontier = effectiveExit === "waiting"
-        ? [...remainingFrontier, input.currentPacketId]
-        : [...remainingFrontier, ...createdPackets.map((packet) => packet.qitemId)];
-      const unresolvedCount = this.instanceStore.listFailureOccurrences(instance.instanceId, "unresolved").length;
-      const packetRows = nextFrontier.map((packetId) => this.queueRepo.getById(packetId));
-      const nextStatus: WorkflowInstance["status"] = nextFrontier.length > 0
-        ? packetRows.every((packet) => packet?.state === "blocked") ? "waiting" : "active"
-        : unresolvedCount > 0 ? "failed" : "completed";
-      const nextBindings = this.instanceStore.listFrontierBindings(instance.instanceId);
-      const singletonStep = nextBindings.length === 1 ? nextBindings[0]!.stepId : null;
-      this.instanceStore.updateFrontier(instance.instanceId, nextFrontier, nextStatus, {
-        bumpHopCount: createdPackets.length > 0,
+      },
+      removeCurrentFrontierBinding: effectiveExit !== "waiting",
+      disarmPacketKeepaliveReason: effectiveExit !== "waiting" ? `workflow_packet_${effectiveExit}` : undefined,
+      nextPackets,
+      failureOccurrence: isFailureOccurrence
+        ? {
+            stepId: currentStep.id,
+            branchDrive: packetBinding.branchDrive,
+            hopCount: packetBinding.hopCount,
+            hopsBaseline: packetBinding.hopsBaseline,
+            failureReason: effectiveResultNote ?? null,
+          }
+        : undefined,
+      failureException,
+      trailEntry: {
+        stepId: currentStep.id,
+        stepRole: currentStep.actor_role,
+        closedAt: evaluatedAt,
+        closureReason: effectiveExit,
+        closureEvidence: { ...(effectiveClosureEvidence ?? {}), next_qitem_ids: ownerPlans.map((plan) => plan.packetId) },
+        nextQitemId: ownerPlans[0]?.packetId ?? null,
+      },
+      frontierUpdate: {
+        nextFrontier,
+        nextStatus,
+        bumpHopCount: ownerPlans.length > 0,
         currentStepId: singletonStep ?? "clear",
         expectedVersion: instance.version,
         completedAt: nextStatus === "completed" || nextStatus === "failed" ? evaluatedAt : null,
@@ -1271,48 +1221,39 @@ export class WorkflowProjector {
           actorSession: input.actorSession,
           closedPacket: input.currentPacketId,
           currentStep: currentStep.id,
-          nextPackets: createdPackets.map((packet) => packet.qitemId),
+          nextPackets: ownerPlans.map((plan) => plan.packetId),
         },
-      });
-      this.trailLog.record({
-        instanceId: instance.instanceId,
-        stepId: currentStep.id,
-        stepRole: currentStep.actor_role,
-        closedAt: evaluatedAt,
-        closureReason: effectiveExit,
-        closureEvidence: { ...(effectiveClosureEvidence ?? {}), next_qitem_ids: createdPackets.map((packet) => packet.qitemId) },
-        actorSession: input.actorSession,
-        nextQitemId: createdPackets[0]?.qitemId ?? null,
-        priorQitemId: input.currentPacketId,
-      });
-      addEvent(this.eventBus.persistWithinTransaction({ type: "workflow.step_closed", instanceId: instance.instanceId, stepId: currentStep.id, closureReason: effectiveExit, actorSession: input.actorSession, priorQitemId: input.currentPacketId }));
-      if (nextStatus === "completed") {
-        addEvent(this.eventBus.persistWithinTransaction({ type: "workflow.completed", instanceId: instance.instanceId, workflowName: instance.workflowName }));
-      } else if (nextStatus === "failed") {
-        addEvent(this.eventBus.persistWithinTransaction({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: effectiveResultNote ?? "workflow_step_failed" }));
-      }
-      if (exceptionWake) this.queueRepo.assertTerminalClosureHasIntent(
-        input.currentPacketId, exceptionWake.qitemId, exceptionWake.nudge,
-      );
+      },
+      events,
+      assertWakeIntent: failureException ? "failure_exception" : "none",
     });
 
-    const failureWake = exceptionWake as ReturnType<WorkflowProjector["admitFailureException"]> | null;
-    if (failureWake) await this.queueRepo.deliverWakeForSuccessor(
-      failureWake.qitemId, failureWake.destinationSession, failureWake.nudge, input.actorSession,
-    );
-    for (const created of createdPackets) {
-      await this.queueRepo.deliverWakeForSuccessor(created.qitemId, created.owner, created.nudge, input.actorSession);
+    const lastEvent = committed.persistedEvents[committed.persistedEvents.length - 1];
+    if (lastEvent) {
+      this.eventBus.notifySubscribers(lastEvent);
+    }
+
+    if (committed.failureExceptionWake) {
+      await this.queueRepo.deliverWakeForSuccessor(
+        committed.failureExceptionWake.qitemId,
+        committed.failureExceptionWake.destinationSession,
+        committed.failureExceptionWake.nudge,
+        input.actorSession,
+      );
+    }
+    for (const created of committed.createdPackets) {
+      await this.queueRepo.deliverWakeForSuccessor(created.qitemId, created.destinationSession, created.nudge, input.actorSession);
     }
     return {
       instance: this.instanceStore.getByIdOrThrow(instance.instanceId),
       closurePriorPacketId: input.currentPacketId,
       closureReason: effectiveExit,
-      nextQitemId: createdPackets[0]?.qitemId ?? null,
-      nextOwnerSession: createdPackets[0]?.owner ?? null,
-      nextStepId: createdPackets[0]?.step.id ?? null,
-      nextQitemIds: createdPackets.map((packet) => packet.qitemId),
-      nextStepIds: createdPackets.map((packet) => packet.step.id),
-      emittedEventTypes: emitted.map((event) => event.type),
+      nextQitemId: ownerPlans[0]?.packetId ?? null,
+      nextOwnerSession: ownerPlans[0]?.owner ?? null,
+      nextStepId: ownerPlans[0]?.step.id ?? null,
+      nextQitemIds: ownerPlans.map((plan) => plan.packetId),
+      nextStepIds: ownerPlans.map((plan) => plan.step.id),
+      emittedEventTypes: committed.persistedEvents.map((event) => event.type),
     };
   }
 }
