@@ -91,7 +91,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(Number(process.exitCode)).toBeGreaterThan(0);
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = label === "down" || ((status < 200 || status >= 300) && (label === "add" || label === "edge add" || label === "edge list"));
+          const updated = label === "down" || label === "spec-source show" || label === "spec-source set" || ((status < 200 || status >= 300) && (label === "add" || label === "edge add" || label === "edge list"));
           expect(JSON.parse(stdout.join("\n"))).toEqual(updated ? { ...body, ok: false } : body);
           expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
         }
@@ -115,7 +115,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(process.exitCode).not.toBeUndefined();
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = label === "add" || label === "down" || label === "edge add" || label === "edge list";
+          const updated = label === "add" || label === "down" || label === "edge add" || label === "edge list" || label === "spec-source show" || label === "spec-source set";
           expect(JSON.parse(stdout.join("\n"))).toMatchObject({ error: "outside_tailnet", what_to_do: hint, ...(updated ? { ok: false } : {}) });
           expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
         }
