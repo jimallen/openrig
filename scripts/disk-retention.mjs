@@ -573,7 +573,7 @@ export function buildRetentionPlan({
     allKept.push(...kept);
   };
 
-  merge(classifyDeployEntries(snapshot.rsiDeploys, {
+  const rsiDeploysResult = classifyDeployEntries(snapshot.rsiDeploys, {
     category: "rsi-deploys",
     keepCount: options.keepDeploys,
     minAgeMs: options.deployMinAgeHours * HOUR_MS,
@@ -582,7 +582,31 @@ export function buildRetentionPlan({
     liveInstallCommit: liveDeployInfo.liveInstallCommit,
     protectedDeployNames: liveDeployInfo.protectedDeployNames,
     protectedDeployPaths: liveDeployInfo.protectedDeployPaths,
-  }));
+  });
+
+  // R8: when a live commit is known (with no explicit deploy pointer) yet 0 rsi/deploys entries
+  // matched it, refuse fail-closed (applies to rsi/deploys only, not handover).
+  const hasDeployPointer = (liveDeployInfo.protectedDeployNames ?? []).length > 0
+    || (liveDeployInfo.protectedDeployPaths ?? []).length > 0;
+  if (
+    snapshot.rsiDeploys.length > 0
+    && liveDeployInfo.liveInstallCommit
+    && !hasDeployPointer
+    && !rsiDeploysResult.kept.some((k) => k.reason === "live-install-deploy")
+  ) {
+    return {
+      refused: true,
+      refusals: [
+        `live deploy unmatched: installed commit ${liveDeployInfo.liveInstallCommit} matched 0 entries in rsi/deploys (refusing to prune without identifying the live deploy)`,
+      ],
+      candidates: [],
+      kept: [],
+      totalBytes: 0,
+      byCategory: {},
+    };
+  }
+
+  merge(rsiDeploysResult);
 
   merge(classifyDeployEntries(snapshot.handover, {
     category: "handover",

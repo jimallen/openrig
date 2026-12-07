@@ -722,6 +722,74 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
   }
 });
 
+test("R8: known live commit with no pointer matching 0 rsi/deploys entries refuses fail-closed (rsi/deploys only, not handover)", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-r8-"));
+  try {
+    const orHome = join(base, "oh");
+    const trashDir = join(base, "trash");
+    // R8 fixture: rel-e, rel-d, rel-c, rel-b with no release-record.json and no hex token in names.
+    for (const [idx, name] of ["rel-b", "rel-c", "rel-d", "rel-e"].entries()) {
+      const p = join(orHome, "rsi", "deploys", name);
+      mkdirSync(p, { recursive: true });
+      const mtime = OLD_10D + idx * 1000;
+      touchWithAge(join(p, "cli.tgz"), "pkg", mtime);
+      setDirMtime(p, mtime);
+    }
+
+    const deps = {
+      nowMs: NOW,
+      readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({
+        liveInstallCommit: "542a1e4e",
+        liveDeployError: null,
+        protectedDeployNames: [],
+        protectedDeployPaths: [],
+      }),
+    };
+
+    // Dry-run explicitly reports the unmatched live deploy and refuses (exit 3, 0 candidates).
+    const dryHuman = [];
+    const dryRc = main(["--openrig-home", orHome, "--keep-deploys", "1"], { ...deps, log: (s) => dryHuman.push(s), logErr: () => {} });
+    assert.equal(dryRc, EXIT_REFUSED);
+    assert.match(dryHuman.join("\n"), /REFUSED/);
+    assert.match(dryHuman.join("\n"), /live deploy unmatched.*542a1e4e.*rsi\/deploys/);
+
+    // --apply refuses (exit 3, 0 candidates, nothing moved, no trash dir).
+    const applyJson = [];
+    const applyRc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      { ...deps, log: (s) => applyJson.push(s), logErr: () => {} },
+    );
+    assert.equal(applyRc, EXIT_REFUSED);
+    const applyPayload = JSON.parse(applyJson.join("\n"));
+    assert.equal(applyPayload.refused, true);
+    assert.equal(applyPayload.candidates.length, 0);
+    for (const name of ["rel-b", "rel-c", "rel-d", "rel-e"]) {
+      assert.equal(existsSync(join(orHome, "rsi", "deploys", name)), true);
+    }
+    assert.equal(existsSync(trashDir), false);
+
+    // Control: applies to rsi/deploys only, NOT handover (handover-only non-hex entries still succeed).
+    const hoHome = join(base, "ho-only");
+    for (const [idx, name] of ["rel-b", "rel-c", "rel-d", "rel-e"].entries()) {
+      const p = join(hoHome, "handover", name);
+      mkdirSync(p, { recursive: true });
+      const mtime = OLD_10D + idx * 1000;
+      touchWithAge(join(p, "cli.tgz"), "pkg", mtime);
+      setDirMtime(p, mtime);
+    }
+    const hoJson = [];
+    const hoRc = main(["--openrig-home", hoHome, "--keep-deploys", "1", "--json"], { ...deps, log: (s) => hoJson.push(s), logErr: () => {} });
+    assert.equal(hoRc, EXIT_OK);
+    const hoPayload = JSON.parse(hoJson.join("\n"));
+    assert.equal(hoPayload.refused, false);
+    assert.equal(hoPayload.candidates.length, 3);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test("F2: a file held open only by descriptor (not cwd or argv) is protected by readActiveProcessPathsFromHost", async () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "xdez-f2-")));
   let child = null;
