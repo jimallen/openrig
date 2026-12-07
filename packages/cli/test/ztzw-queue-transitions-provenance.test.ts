@@ -16,11 +16,11 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
 let logs: string[];
 let errors: string[];
 
-async function run(argv: string[], transitions: unknown): Promise<{ stdout: string; stderr: string }> {
+async function run(argv: string[], transitions: unknown, status = 200): Promise<{ stdout: string; stderr: string }> {
   logs = [];
   errors = [];
   const program = createProgram({
-    queueDeps: makeDeps({ [`GET /api/queue/${ID}/transitions`]: { status: 200, data: transitions } }),
+    queueDeps: makeDeps({ [`GET /api/queue/${ID}/transitions`]: { status, data: transitions } }),
   });
   program.exitOverride();
   await program.parseAsync(["node", "rig", "queue", ...argv]);
@@ -97,6 +97,32 @@ describe("workspaces-ztzw: rig queue transitions relayed provenance notice", () 
       const { stdout, stderr } = await run(["transitions", ID, "--json"], rows);
       expect(JSON.parse(stdout)).toEqual(rows);
       expect(stderr).toBe("");
+    }
+  });
+
+  it("refusals (403, 500, and 307 guided redirect): emits no relayed notice even if the body carries a relay:v1 row", async () => {
+    const relayedRow = {
+      ...transition(1, "handed-off", "relayed"),
+      actorSession: "peer-op@peer-rig@sparky",
+      identityProvenance: "relay:v1",
+    };
+    const guidedArray = Object.assign([relayedRow], { what_to_do: "Use the peer daemon URL." });
+    const cases: Array<{ status: number; body: unknown; expectedExit: number }> = [
+      { status: 403, body: { ok: false, error: "unauthorized", what_to_do: "Authenticate first." }, expectedExit: 1 },
+      { status: 403, body: [relayedRow], expectedExit: 1 },
+      { status: 500, body: [relayedRow], expectedExit: 2 },
+      { status: 307, body: { ok: false, error: "redirect", what_to_do: "Use the peer daemon URL." }, expectedExit: 1 },
+      { status: 307, body: guidedArray, expectedExit: 1 },
+    ];
+    for (const compact of ["0", "1"]) {
+      vi.stubEnv("OPENRIG_OUTPUT_COMPACT", compact);
+      for (const { status, body, expectedExit } of cases) {
+        process.exitCode = undefined;
+        const { stderr } = await run(["transitions", ID, "--json"], body, status);
+        expect(process.exitCode).toBe(expectedExit);
+        expect(stderr).not.toContain("relayed, unverified");
+        expect(stderr).not.toContain("peer-op@peer-rig@sparky");
+      }
     }
   });
 });

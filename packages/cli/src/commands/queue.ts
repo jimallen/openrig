@@ -1458,7 +1458,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           return;
         }
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
-        if (res.status < 400) warnRelayedActors("transition", res.data);
+        if (isDaemonResponseOk(res)) warnRelayedActors("transition", res.data);
       }, { json: opts.json });
     });
 
