@@ -3,7 +3,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { getOpenRigHome, isFixtureScopedHome, readOpenRigEnv } from "../openrig-compat.js";
 import { ConfigStore } from "../config-store.js";
@@ -196,6 +204,26 @@ const STATUS_SYMBOLS: Record<string, string> = {
   red: "✗",
 };
 
+function handleRestoreCheckGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
+
 export function restoreCheckCommand(depsOverride?: RestoreCheckDeps): Command {
   const cmd = new Command("restore-check")
     .description("Check restore readiness across running rigs")
@@ -330,7 +358,7 @@ Examples:
         const path = `/api/restore-check${query ? `?${query}` : ""}`;
 
         const response = await client.get<RestoreCheckResult>(path);
-        if (reportGuidedRedirect(response, Boolean(opts.json))) return;
+        if (handleRestoreCheckGuidedRefusal(response, Boolean(opts.json))) return;
 
         if (isDaemonServerError(response)) {
           const result = localRestoreResult({

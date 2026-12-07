@@ -1,11 +1,40 @@
 import nodePath from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { buildUpBody } from "../up-request.js";
+
+function handleRequirementsGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
 
 export function requirementsCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("requirements").description("Check requirements for a rig spec or bundle");
@@ -33,7 +62,7 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
         ...(/\.rigbundle$/i.test(sourceRef) ? { sourceKind: "rig_bundle" } : {}),
       }));
 
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleRequirementsGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (isDaemonResponseError(res)) {
         if (opts.json) console.log(JSON.stringify(res.data));

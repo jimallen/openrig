@@ -10,7 +10,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  isGuidedRedirect,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+} from "../daemon-refusal.js";
 import { attestationLineage, type AttestationLineage } from "../lib/scope/attestation-lineage.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -93,6 +102,26 @@ import {
 
 interface Stdout {
   write: (text: string) => void;
+}
+
+function handleScopeGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+  out: Stdout,
+): boolean {
+  const payload = decodeRefusalPayload(res.data);
+  if (!isGuidedRedirect(res) && refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload, {}, (line) => { out.write(`${line}\n`); })) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
 }
 
 function makeStdout(): Stdout {
@@ -2072,13 +2101,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
           reason: opts.reason ?? null,
           lockedArtifacts: lockedArtifactsList,
         });
-        if (isGuidedRedirect(res)) {
-          throw new ScopeCliError({
-            fact: formatHumanRefusal(res.data, res.status),
-            consequence: "No stamp and no audit row were left behind (no half-stamp).",
-            action: refusalHintLine(res.data)?.replace(/^what to do:\s*/, "") ?? "Fix the named issue and re-run.",
-          });
-        }
+        if (handleScopeGuidedRefusal(res, json, out)) return;
         if (isDaemonResponseError(res)) {
           const err = res.data;
           throw new ScopeCliError({

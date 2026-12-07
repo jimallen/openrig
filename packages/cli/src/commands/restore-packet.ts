@@ -13,7 +13,7 @@ import { Command } from "commander";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { resolve as resolvePath, join as joinPath } from "node:path";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import { detectRuntime } from "../restore-packet/runtime-detect.js";
@@ -158,9 +158,10 @@ async function fetchSourceTranscriptViaDaemon(
   const path = `/api/transcripts/${encodeURIComponent(session)}/full`;
   // workspaces-omm9: /api/transcripts is behind the terminal guard; DaemonClient sends this home's token (workspaces-1tob).
   const response = await client.get<{ content: string; cwd?: string | null }>(path);
-  if (isGuidedRedirect(response)) {
-    const hint = refusalHintLine(response.data);
-    throw new Error(hint ? `${formatHumanRefusal(response.data, response.status)}\n${hint}` : formatHumanRefusal(response.data, response.status));
+  const payload = decodeRefusalPayload(response.data);
+  const hint = refusalHintLine(payload);
+  if (isGuidedRedirect(response) || hint !== null) {
+    throw new Error(hint ? `${formatHumanRefusal(payload, response.status)}\n${hint}` : formatHumanRefusal(payload, response.status));
   }
   if (isDaemonResponseError(response) || !response.data) {
     throw new Error(

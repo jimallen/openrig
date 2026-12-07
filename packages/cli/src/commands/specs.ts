@@ -14,7 +14,17 @@ import {
 import { basename, join } from "node:path";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { DaemonClient } from "../client.js";
-import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  isGuidedRedirect,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -152,6 +162,31 @@ export class GuidedLibrarySpecRefusalError extends Error {
   }
 }
 
+function handleSpecsGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (reportGuidedRedirect(res, json, partial)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload, partial)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
+
+function handleSpecsGuidedRefusalError(err: unknown, json: boolean): boolean {
+  if (!(err instanceof GuidedLibrarySpecRefusalError)) return false;
+  return handleSpecsGuidedRefusal({ status: err.status, data: err.payload }, json);
+}
 /**
  * Shared name resolution for library specs.
  * Returns the matching entry, or throws with guidance on ambiguity/not-found.
@@ -241,6 +276,7 @@ Examples:
         const client = await getClient();
         const url = opts.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library";
         const res = await client.get<LibraryEntry[]>(url);
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
         const entries = res.data ?? [];
 
@@ -287,6 +323,7 @@ Examples:
         console.log(`Path:     ${entry.sourcePath}`);
         console.log(`ID:       ${entry.id}`);
       } catch (err) {
+        if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
@@ -315,6 +352,7 @@ Examples:
           [key: string]: unknown;
         }
         const res = await client.get<SpecReviewResponse>(`/api/specs/library/${encodeURIComponent(entry.id)}/review`);
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         const review = res.data;
         const teamChoice = entry.sourceType === "builtin" && entry.kind === "rig" && ["starter", "factory"].includes(entry.name)
           ? "First-team choices: starter (builder + reviewer, one bounded change), workshop (lead + builder + QA + reviewer, ongoing repository work; installed from its pinned listing), and factory (seven agents, sustained product work). Unless you already picked a team, the next conversation should sketch all three, recommend one for your goal, and let you choose before anything starts."
@@ -340,6 +378,7 @@ Examples:
         }
         if (teamChoice) console.log(`  Next: ${teamChoice}`);
       } catch (err) {
+        if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
@@ -360,11 +399,11 @@ Examples:
         // Validate via daemon
         let kind = "rig";
         let res = await client.post<Record<string, unknown>>("/api/specs/review/rig", { yaml });
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (isDaemonResponseError(res)) {
           res = await client.post<Record<string, unknown>>("/api/specs/review/agent", { yaml });
           kind = "agent";
-          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+          if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         }
         if (isDaemonResponseError(res)) {
           throw new Error("File is not a valid RigSpec or AgentSpec. Fix validation errors before adding.");
@@ -373,11 +412,12 @@ Examples:
         // Copy to user library
         const userRoot = getDefaultOpenRigPath("specs");
         const dest = installSpecSource(source, userRoot);
+        const name = (res.data["name"] as string | undefined) ?? source.installName;
 
         // Sync and find the new entry
         const syncRes = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        if (handleSpecsGuidedRefusal(syncRes, Boolean(opts.json), { name, kind, path: dest })) return;
         const entries = syncRes.data ?? [];
-        const name = (res.data["name"] as string | undefined) ?? source.installName;
         const newEntry = entries.find((e) => (
           e.name === name &&
           normalizePathForMatch(e.sourcePath).endsWith(source.libraryEntrySuffix)
@@ -407,6 +447,7 @@ Examples:
       try {
         const client = await getClient();
         const res = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         const entries = res.data ?? [];
 
         if (opts.json) {
@@ -433,7 +474,7 @@ Examples:
         const entry = await resolveLibrarySpec(client, nameOrId);
         const res = await client.delete<Record<string, unknown>>(`/api/specs/library/${encodeURIComponent(entry.id)}`);
 
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
           if (isDaemonResponseError(res)) process.exitCode = 1;
@@ -449,6 +490,7 @@ Examples:
         const removedName = typeof res.data["name"] === "string" ? res.data["name"] : entry.name;
         console.log(`Removed ${removedName} from the library`);
       } catch (err) {
+        if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
@@ -469,7 +511,7 @@ Examples:
           name: newName,
         });
 
-        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (opts.json) {
           console.log(JSON.stringify(res.data, null, 2));
           if (isDaemonResponseError(res)) process.exitCode = 1;
@@ -485,6 +527,7 @@ Examples:
         const renamed = (res.data["entry"] as { name?: string } | undefined) ?? {};
         console.log(`Renamed ${entry.name} to ${renamed.name ?? newName}`);
       } catch (err) {
+        if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;

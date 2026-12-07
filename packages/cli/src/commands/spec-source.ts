@@ -8,8 +8,38 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  daemonResponseExitCode,
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+
+function handleSpecSourceGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
+}
 
 export function specSourceCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("spec-source")
@@ -20,6 +50,9 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
   async function resolveRig(client: DaemonClient, handle: string, json?: boolean): Promise<string | null> {
     const resolution = await resolveRigHandle(client, handle);
     if (resolution.kind === "refused") {
+      if (handleSpecSourceGuidedRefusal({ status: resolution.status, data: resolution.body }, Boolean(json))) {
+        return null;
+      }
       reportRigHandleRefusal(resolution, json);
       process.exitCode = 1;
       return null;
@@ -55,7 +88,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
         hostOverlay?: string | null;
       }
       const res = await client.get<SpecSourceShowResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`);
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleSpecSourceGuidedRefusal(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         const exitCode = daemonResponseExitCode(res);
@@ -133,7 +166,7 @@ Examples:
       const res = await client.post<SpecSourceSetResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
         path: nodePath.resolve(path), ...(opts.operator ? { operator: opts.operator } : {}),
       });
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleSpecSourceGuidedRefusal(res, Boolean(opts.json))) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         const exitCode = daemonResponseExitCode(res);

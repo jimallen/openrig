@@ -1,6 +1,15 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -47,6 +56,26 @@ interface AuditResponse {
   mirrorDriftError?: string;
   mirrorDriftSkipped?: string;
   error?: string;
+}
+
+function handleSkillGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json) {
+    if (printJsonRefusal(payload)) {
+      if (isDaemonServerError(res)) process.exitCode = 2;
+      return true;
+    }
+    return false;
+  }
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = isDaemonServerError(res) ? 2 : 1;
+  return true;
 }
 
 /** `options.catalogPathJudgeIo` (workspaces-n31): the catalog root's path judge; the real one (node:fs) unless a test passes another. */
@@ -125,7 +154,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const res = await client.get<AuditResponse>("/api/skills/audit");
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleSkillGuidedRefusal(res, Boolean(opts.json))) return;
       if (isDaemonResponseError(res) || !res.data.ok) {
         console.error(res.data.error ?? `Audit failed (HTTP ${res.status})`);
         process.exitCode = 1;
