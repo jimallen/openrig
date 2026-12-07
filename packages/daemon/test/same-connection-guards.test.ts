@@ -126,7 +126,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
-import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -364,13 +363,13 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
   // workspaces-yn3o.1: these guards compared a handle with rigRepo.db; they ask the repository now, and each has its row.
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: rigRepo must share the same db handle",
-    act: (db, other) => composeNodeLauncher(on(other).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment() })) },
+    act: (db, other) => composeNodeLauncher(on(other).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment() })) },
   ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
-    site: "domain/node-launcher.ts", text: `NodeLauncher: ${member} must share the same db handle`,
-    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), [member]: on(other)[member] })),
+    site: "adapters/sqlite-lifecycle-a-composition.ts", text: `NodeLauncher: ${member} must share the same db handle`,
+    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), [member]: on(other)[member] })),
   })),
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
-    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
     act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ rotationStore: new SqliteSeatRotationStore(db), personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
@@ -410,8 +409,8 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: nodeLauncher must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
       ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
-  { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
-    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: seatWriter must share the same db handle",
+    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "adapters/sqlite-reconciler-records.ts", text: "Reconciler: sessionRecords must share the same db handle",
     act: (db, other) => composeReconciler(db, partial<Parameters<typeof composeReconciler>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   { site: "adapters/sqlite-reconciler-records.ts", text: "Reconciler: eventBus must share the same db handle",
@@ -1025,7 +1024,7 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   it("accepts all three composers when every collaborator shares db", () => {
     const db = database();
     expect(() => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
-      ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
+      ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
     }))).not.toThrow();
     expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
       ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
@@ -1038,7 +1037,7 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   it("reports node launcher persona before a foreign rig repository", () => {
     const db = database(), foreign = database();
     expect(() => composeNodeLauncher(on(foreign).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
-      ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(),
+      ...on(db), host: fixedHostEnvironment(),
       personaLaunchWriter: new SqlitePersonaLaunchWriter(foreign),
     }))).toThrow("NodeLauncher: personaLaunchWriter must share the same db handle");
   });

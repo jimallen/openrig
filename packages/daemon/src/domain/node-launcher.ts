@@ -4,8 +4,6 @@ import { CredentialFileRefusedError, type CredentialFileReader } from "./credent
 import type { LaunchGenerations } from "./launch-ledger.js";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/claude/claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
-import type { SessionRecords } from "./session-records.js";
-import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
@@ -19,8 +17,7 @@ import {
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict } from "./pane-binding-observation.js";
-import { identityOfVerdict, seatId } from "./seat/seat.js";
-import type { SeatWriter } from "./seat/seat-writer.js";
+import { identityOfVerdict, seatId, type SeatId, type SeatIdentity } from "./seat/seat.js";
 import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/codex/codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
@@ -28,18 +25,44 @@ import type { OccupantKind } from "./session-registry.js";
 import { getSeatCwdFault, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
 import { recreateProjectRigWorkspace, type ProjectRigFiles } from "./project-rig.js";
 
-import type { Session, Binding } from "./types.js";
+import type { Session, Binding, BindingFields } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { seatBeadsActor } from "./seat-beads-actor.js";
 
+export interface NodeLaunchCommit {
+  readonly rigId: RigId;
+  readonly nodeId: NodeId;
+  readonly logicalId: LogicalId;
+  readonly sessionName: SessionName;
+  readonly occupantKind: OccupantKind;
+  readonly occupantGeneration: string | null;
+  readonly freshStart: boolean;
+  readonly continuesConversation: boolean;
+  readonly binding: BindingFields;
+  readonly buildIdentityVerdict?: (sessionId: string) => {
+    readonly seatId: SeatId;
+    readonly identity: SeatIdentity;
+  };
+}
+
+export interface NodeLaunchCommitResult {
+  readonly sessionId: string;
+  readonly persistedEvent: PersistedEvent;
+}
+
 export interface NodeLauncherStorage {
+  /** TRANSITIONAL (workspaces-pocg.9.58): asked by RestoreOrchestrator, RigInstantiator, and PodRigInstantiator composers. */
   sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
-  runInTransaction<T>(fn: () => T): T;
+  commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult;
+  readLaunchedSession(rigId: RigId, nodeId: NodeId, sessionId: string): {
+    readonly session: Session | undefined;
+    readonly binding: Binding | null;
+  };
 }
 
 export type LaunchResult =
@@ -66,17 +89,12 @@ interface LaunchOpts {
 }
 
 interface NodeLauncherDeps {
-  personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
-  /** Records the identity observation of an unresolved pane inside the launch transaction (workspaces-pocg.10.5.3). It must write on `storage`'s connection (refused at construction otherwise), so the write is part of the transaction. */
-  seatWriter: SeatWriter;
   storage: NodeLauncherStorage;
   rigRepo: RigRepository;
-  sessionRegistry: SessionRegistry;
-  sessionRecords: SessionRecords;
   /** U12c-4c: the in-flight launch ledger's service, shared with SeatHandoverService and the hook route (one instance, built in the composition root). */
   launchGenerations: LaunchGenerations;
   /** workspaces-8en0: mints each launch's seat credential (OPENRIG_SEAT_CREDENTIAL), bound to the launch's reserved generation. Absent: the
@@ -118,11 +136,8 @@ interface NodeLauncherDeps {
 }
 
 export class NodeLauncher {
-  private readonly personaLaunchWriter: NodeLauncherDeps["personaLaunchWriter"];
   private readonly storage: NodeLauncherStorage;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
-  private sessionRecords: SessionRecords;
   private readonly launchGenerations: LaunchGenerations;
   private readonly seatCredentials: SeatCredentials | null;
   private eventBus: EventBus;
@@ -143,27 +158,12 @@ export class NodeLauncher {
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
 
   private readonly workspaceRepository: WorkspaceRepository;
-  private readonly seatWriter: SeatWriter;
 
   constructor(deps: NodeLauncherDeps) {
-    this.personaLaunchWriter = deps.personaLaunchWriter;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.host = deps.host;
-    if (!deps.storage.isConnectionSharedBy(deps.sessionRegistry)) {
-      throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
-    }
-    if (!deps.storage.isConnectionSharedBy(deps.eventBus)) {
-      throw new Error("NodeLauncher: eventBus must share the same db handle");
-    }
-    if (!deps.storage.isConnectionSharedBy(deps.seatWriter)) {
-      throw new Error("NodeLauncher: seatWriter must share the same db handle");
-    }
-    this.seatWriter = deps.seatWriter;
-
     this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
-    this.sessionRecords = deps.sessionRecords;
     this.launchGenerations = deps.launchGenerations;
     this.seatCredentials = deps.seatCredentials ?? null;
     this.eventBus = deps.eventBus;
@@ -407,43 +407,39 @@ export class NodeLauncher {
         }
       }
 
-      // 4. DB transaction: session + binding + event (atomic)
+      // 4. Atomic launch commit: session + binding + launch generation + optional persona/verdict + node.launched event
       let persistedEvent: PersistedEvent;
-      let createdSessionId: string | null = null;
+      let createdSessionId: string;
       try {
-        persistedEvent = this.storage.runInTransaction(() => {
-          const session = this.sessionRecords.registerSession(node.id, sessionName, {
-            kind: opts?.occupantKind ?? "initial",
-            reservedGeneration: occupantGeneration,
-            freshStart: opts?.freshStart === true,
-            continuesConversation: opts?.continuesConversation === true,
-          });
-          createdSessionId = session.id;
-          this.sessionRecords.transition(session.id, "running");
-          // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
-          this.launchGenerations.applyHeld(node.id, session.id, occupantGeneration);
-          this.sessionRecords.bind(node.id, {
+        const committed = this.storage.commitNodeLaunch({
+          rigId,
+          nodeId: node.id,
+          logicalId: node.logicalId,
+          sessionName,
+          occupantKind: opts?.occupantKind ?? "initial",
+          occupantGeneration,
+          freshStart: opts?.freshStart === true,
+          continuesConversation: opts?.continuesConversation === true,
+          binding: {
             tmuxSession: sessionName,
             ...paneBindingFields(this.host.hostKind(), paneObservation.ok ? paneObservation.pane : null),
-          });
-          try { this.personaLaunchWriter?.beginOccupant(node.id, session.id); }
-          catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
-          if (!paneObservation.ok) {
-            this.seatWriter.recordIdentityVerdict(seatId(rigId, node.logicalId), identityOfVerdict(paneObservationVerdict({
-              nodeId: node.id,
-              sessionId: session.id,
-              sessionName,
-              observation: paneObservation,
-            })));
-          }
-          return this.eventBus.persistWithinTransaction({
-            type: "node.launched",
-            rigId,
-            nodeId: node.id,
-            logicalId: node.logicalId,
-            sessionName,
-          });
+          },
+          ...(!paneObservation.ok
+            ? {
+                buildIdentityVerdict: (sessionId: string) => ({
+                  seatId: seatId(rigId, node.logicalId),
+                  identity: identityOfVerdict(paneObservationVerdict({
+                    nodeId: node.id,
+                    sessionId,
+                    sessionName,
+                    observation: paneObservation,
+                  })),
+                }),
+              }
+            : {}),
         });
+        createdSessionId = committed.sessionId;
+        persistedEvent = committed.persistedEvent;
       } catch (err) {
         // DB failed — best-effort tmux cleanup
         await this.tmuxAdapter.killSession(sessionName);
@@ -461,9 +457,7 @@ export class NodeLauncher {
       this.eventBus.notifySubscribers(persistedEvent);
 
       // 6. Fetch the created session + binding for the caller
-      const sessions = this.sessionRecords.sessionsOfRig(rigId);
-      const session = sessions.find((s) => s.id === createdSessionId);
-      const binding = this.sessionRecords.bindingOf(node.id);
+      const { session, binding } = this.storage.readLaunchedSession(rigId, node.id, createdSessionId);
 
       launched = true;
       return {

@@ -46,6 +46,8 @@ describe("persona launch writer census", () => {
   });
   it("keeps the launch writer and pre-cutover marker on their classified paths", () => {
     const node = readFileSync(join(root, "domain/node-launcher.ts"), "utf8");
+    const nodeCommit = readFileSync(join(root, "adapters/sqlite-node-launcher-storage.ts"), "utf8");
+    const nodeComposition = readFileSync(join(root, "adapters/sqlite-lifecycle-a-composition.ts"), "utf8");
     const startup = readFileSync(join(root, "domain/startup-orchestrator.ts"), "utf8");
     const handover = readFileSync(join(root, "domain/seat-handover-service.ts"), "utf8");
     const handoverCommit = readFileSync(join(root, "adapters/sqlite-seat-handover-transitions.ts"), "utf8");
@@ -55,8 +57,10 @@ describe("persona launch writer census", () => {
     const restore = readFileSync(join(root, "domain/restore-orchestrator.ts"), "utf8");
     const restoreComposition = readFileSync(join(root, "adapters/sqlite-restore-composition.ts"), "utf8");
     const daemonStartup = readFileSync(join(root, "startup.ts"), "utf8");
-    expect(classified(node, ["beginOccupant"])).toBe(true);
-    expect(classified(node.replaceAll(".beginOccupant(", ".bypassed("), ["beginOccupant"])).toBe(false); // writer-bypass control
+    expect(classified(node, ["commitNodeLaunch"])).toBe(true);
+    expect(classified(nodeCommit, ["beginOccupant"])).toBe(true);
+    expect(classified(nodeCommit.replaceAll(".beginOccupant(", ".bypassed("), ["beginOccupant"])).toBe(false); // writer-bypass control
+    expect(nodeComposition).toContain("personaLaunchWriter,");
     expect(classified(startup, ["nonceForSession", "recordDelivered"])).toBe(true);
     expect(handover).toContain('type: "seat.handover_started"');
     expect(classified(handoverCommit, ["beginOccupant"])).toBe(true);

@@ -1,10 +1,13 @@
 import type Database from "better-sqlite3";
 import { NodeLauncher } from "../domain/node-launcher.js";
 import type { OutboxPorts } from "../domain/outbox-ports.js";
+import type { PersonaLaunchWriter } from "../domain/persona-release-drift.js";
 import type { RuntimePaneComposerParsers } from "../domain/runtime-adapter.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 import type { SeatInventoryFacts } from "../domain/seat/seat-inventory-facts.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
+import type { SessionRecords } from "../domain/session-records.js";
+import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionTransport } from "../domain/session-transport.js";
 import { StartupOrchestrator } from "../domain/startup-orchestrator.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
@@ -20,7 +23,10 @@ type StartupOrchestratorDomainDeps = ConstructorParameters<typeof StartupOrchest
 
 type NodeLauncherDeps = Omit<NodeLauncherDomainDeps, "rigRepo" | "storage" | "codexSeatHomeFs" | "cwdFs" | "projectRigFiles"> & {
   db: Database.Database;
-  storage?: NodeLauncherDomainDeps["storage"];
+  sessionRegistry: SessionRegistry;
+  sessionRecords: SessionRecords;
+  seatWriter: SeatWriter;
+  personaLaunchWriter?: PersonaLaunchWriter;
   codexSeatHomeFs?: NodeLauncherDomainDeps["codexSeatHomeFs"];
   cwdFs?: NodeLauncherDomainDeps["cwdFs"];
   projectRigFiles?: NodeLauncherDomainDeps["projectRigFiles"];
@@ -36,12 +42,21 @@ export interface StartupOrchestratorDeps extends Omit<StartupOrchestratorDomainD
   sessionTransport?: SessionTransport;
 }
 
-/** Bind a launcher to the repository used by its SQLite transaction. */
+/** Bind a launcher to the repository used by its SQLite transaction, enforcing all 5 same-connection guards in refusal order. */
 export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): NodeLauncher {
-  const { db, storage, codexSeatHomeFs, cwdFs, projectRigFiles, ...domainDeps } = deps;
-  if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
+  const { db, sessionRegistry, sessionRecords, seatWriter, personaLaunchWriter, codexSeatHomeFs, cwdFs, projectRigFiles, ...domainDeps } = deps;
+  if (personaLaunchWriter && !personaLaunchWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("NodeLauncher: rigRepo must share the same db handle");
-  return new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage: storage ?? new SqliteNodeLauncherStorage(db), codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead });
+  if (!sessionRegistry.sharesConnectionWith(db)) throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
+  if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("NodeLauncher: eventBus must share the same db handle");
+  if (!seatWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: seatWriter must share the same db handle");
+  const storage = new SqliteNodeLauncherStorage(db, {
+    sessionRecords,
+    launchGenerations: deps.launchGenerations,
+    seatWriter,
+    personaLaunchWriter,
+  });
+  return new NodeLauncher({ ...domainDeps, rigRepo: rig.repository, storage, codexSeatHomeFs: codexSeatHomeFs ?? nodeCodexSeatHomeFs, cwdFs: cwdFs ?? nodeCwdFs, projectRigFiles: projectRigFiles ?? nodeProjectRigFiles, host: deps.host, workspaceRepository: deps.workspaceRepository, codexConfigWritePolicy: deps.codexConfigWritePolicy, launchGenerations: deps.launchGenerations, claudeHomeRead: deps.claudeHomeRead });
 }
 
 /** Bind a startup to the repository used by its SQLite transaction. */
