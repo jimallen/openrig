@@ -39,6 +39,7 @@ class FakeSeatMessages implements SeatMessages {
   headOf(): StoredMessage | null { return null; }
   urgentBehind() { return this.unused("urgentBehind"); }
   sendersWaiting() { return this.unused("sendersWaiting"); }
+  openMessageIds() { return this.unused("openMessageIds"); }
   groupOf() { return this.unused("groupOf"); }
   claimAttempts() { return this.unused("claimAttempts"); }
   nonceOf() { return this.unused("nonceOf"); }

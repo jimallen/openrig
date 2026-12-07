@@ -146,8 +146,9 @@ import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
 import { hcHopInput } from "./adapters/seat-hops.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
-import { GuardHeldMessages, QueueBlockedSeatTeller, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
+import { GuardHeldMessages, QueueBlockedSeatTeller, QueueRunnerHeldEscalationTeller, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
 import { BlockedSeatNotices } from "./domain/seat-messaging/blocked-seat-notice.js";
+import { RunnerHeldEscalations } from "./domain/seat-messaging/runner-held-escalation.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "./domain/gateway/destination-resolver.js";
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
 import { watchdogDeliveryOutcome, watchdogThrownOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
@@ -1741,11 +1742,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const heldMessages = new GuardHeldMessages(deliveryGuard);
   const { SeatLostHealthSource, inventoryOfLiveRigs } = await import("./domain/seat-lost-health.js");
   const archivedRigFacts = new SqliteArchivedRigFacts(db);
-  const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, undefined, (seat) => {
-    // The restart command a stuck hold names needs the seat's rig id and logical id, which the node inventory holds against its session name.
+  const seatMessagingSeatRef = (seat: string) => {
+    // The restart command and rig CoS lookup for a stuck hold need the seat's rig id and logical id from the live node inventory.
     const entry = inventoryOfLiveRigs(archivedRigFacts, seatInventory).find((e) => e.canonicalSessionName === seat);
     return entry ? { rigId: entry.rigId, logicalId: entry.logicalId } : null;
-  })] : [];
+  };
+  const seatMessagingHealth = messagePumpEnabled ? [new SeatMessagingHealthSource(seatMessages, seatMessagingPorts, undefined, seatMessagingSeatRef)] : [];
   // OF-243: a long message's part the gate stopped resending, because its text never showed on the agent's file.
   const { GateUnconfirmedHealthSource } = await import("./domain/seat-messaging/gate-unconfirmed-health.js");
   const gateUnconfirmedHealth = messagePumpEnabled ? [new GateUnconfirmedHealthSource(new HookSeenStore(seatGateRoot(OPENRIG_HOME)))] : [];
@@ -3242,6 +3244,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         log: (line) => console.warn(`[seat-messaging] ${line}`),
       });
       setInterval(() => { blockedSeatNotices.pass().catch((err: unknown) => console.warn(`[seat-messaging] blocked-seat notices: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
+      // workspaces-1ozn: a Pi/OMP seat holding messages behind a hung tool call (runner_held) escalates proactively to its rig Chief of Staff.
+      const runnerHeldEscalations = new RunnerHeldEscalations({
+        store: seatMessages, teller: new QueueRunnerHeldEscalationTeller(queueRepoInstance),
+        seatRef: seatMessagingSeatRef, chiefOfStaff: (rigId) => rigChiefOfStaff(rigTopologyFacts, rigId),
+        human: LOCAL_HUMAN_INBOX_ADDRESS, log: (line) => console.warn(`[seat-messaging] ${line}`),
+      });
+      setInterval(() => { runnerHeldEscalations.pass().catch((err: unknown) => console.warn(`[seat-messaging] runner-held escalations: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
     }
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
     void postRestart.rederiveFromLog().catch((err) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));

@@ -3,7 +3,9 @@ import type { SeatDeliveryGuard } from "../seat-delivery-guard.js";
 import type { HeldBinding, HeldMessages, HoldStatus, SenderReturn, SenderReturnResult } from "./pump-ports.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { createHash } from "node:crypto";
+import { shellWord } from "../active-occupant.js";
 import type { BlockedSeatNote, BlockedSeatTeller } from "./blocked-seat-notice.js";
+import type { RunnerHeldEscalationNote, RunnerHeldEscalationStage, RunnerHeldEscalationTeller } from "./runner-held-escalation.js";
 import { socketRefusalNote } from "./endpoint-lost.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
@@ -56,6 +58,55 @@ export class QueueSenderReturn implements SenderReturn {
 /** The notice's queue item id, one per (head message, destination), so a repeat after a restart is the same item (workspaces-7w59). */
 export function blockedSeatQitemId(headId: string, destination: string): QitemId {
   return mintQitemId(`qitem-blocked-${createHash("sha256").update(`${headId}\0${destination}`).digest("hex").slice(0, 24)}`);
+}
+
+/** The runner_held escalation queue item id, one per (head message, stage, destination), so a daemon restart repeats on the same item (workspaces-1ozn). */
+export function runnerHeldQitemId(headId: string, stage: RunnerHeldEscalationStage, destination: string): QitemId {
+  return mintQitemId(`qitem-runner-held-${stage}-${createHash("sha256").update(`${headId}\0${stage}\0${destination}`).digest("hex").slice(0, 24)}`);
+}
+
+const MAX_LISTED_HELD_IDS = 20;
+
+/** The runner_held CoS escalation as a queue item from the daemon: a CoS item wakes it; a human-inbox fallback item is read, not woken. */
+export class QueueRunnerHeldEscalationTeller implements RunnerHeldEscalationTeller {
+  constructor(private readonly queue: Pick<QueueRepository, "create">) {}
+
+  async tell(note: RunnerHeldEscalationNote): Promise<void> {
+    if (!note.toHuman && !hasReturnQueue(note.destination)) return;
+    const shown = note.heldMessageIds.slice(0, MAX_LISTED_HELD_IDS);
+    const omitted = note.heldMessageIds.length - shown.length;
+    const idList = omitted > 0 ? `${shown.join(", ")} (+${omitted} more)` : shown.join(", ");
+    const stagePrefix = note.stage === 2
+      ? `Continued runner_held escalation (past ${note.secondBoundMinutes} min): `
+      : "";
+    const launchCmd = note.rigId && note.logicalId
+      ? `rig launch ${shellWord(note.rigId)} ${shellWord(note.logicalId)}`
+      : "rig launch <rig id> <logical id>";
+    const body = `${stagePrefix}${note.seat} has held ${note.heldCount} message(s) behind a running tool call (pauseReason: runner_held) for ${note.ageMinutes} min (since ${note.since}).\n`
+      + `Held message ids (FIFO): ${idList}\n`
+      + `No held message was dropped or reordered; each stays on its outbox row until the tool call ends or you intervene.\n`
+      + `Inspect: rig seat queued ${shellWord(note.seat)}\n`
+      + `Restart the hung runner on its own conversation (in order):\n`
+      + `  rig seat stop ${shellWord(note.seat)} --reason "<why>"\n`
+      + `  ${launchCmd}\n`
+      + `Or cancel the head message:\n`
+      + `  rig seat cancel-message ${shellWord(note.seat)} ${shellWord(note.headId)} --reason "<why>"`;
+    const summary = `runner_held (stage ${note.stage}): ${note.seat} held ${note.heldCount} message(s) for ${note.ageMinutes} min (head ${note.headId})`;
+    try {
+      await this.queue.create({
+        qitemId: runnerHeldQitemId(note.headId, note.stage, note.destination),
+        sourceSession: "daemon@kernel",
+        destinationSession: note.destination,
+        tags: ["seat-messaging:runner-held", `stage:${note.stage}`],
+        summary,
+        body,
+        ...(note.toHuman ? { nudge: false, evidenceRef: `seat-messaging runner_held head ${note.headId} on ${note.seat}` } : {}),
+      });
+    } catch (error) {
+      if (error instanceof QueueRepositoryError && error.code === "unknown_destination_rig") return;
+      throw error;
+    }
+  }
 }
 
 /** The blocked-seat notice as a queue item from the daemon: a sender's item wakes it, the human inbox's is read, not woken. */

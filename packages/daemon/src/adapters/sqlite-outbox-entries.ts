@@ -1507,6 +1507,12 @@ export class MessageStore implements SeatMessages {
     return rows.map((row) => row.sender);
   }
 
+  openMessageIds(seat: string): MessageId[] {
+    const rows = this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN}
+      ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, rowid ASC`).all(seat) as Array<{ id: string }>;
+    return rows.map((row) => messageId(row.id));
+  }
+
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: Instant): { received: number; returned: number } {
     const received = this.db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE message_state = 'received' AND gate_recorded_at >= ?").get(sinceIso) as { n: number };

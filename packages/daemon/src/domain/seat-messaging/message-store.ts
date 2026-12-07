@@ -267,6 +267,8 @@ export interface SeatMessages {
   openBySeat(): OpenSeatSummary[];
   /** Who sent the seat's open messages, each once, oldest first (workspaces-7w59: who is told when the seat is blocked). SELECT only. */
   sendersWaiting(seat: string): string[];
+  /** Open message ids for `seat`, oldest first (workspaces-1ozn: named in runner_held CoS escalations). SELECT only. */
+  openMessageIds(seat: string): MessageId[];
   /** How many messages reached each end since `sinceIso`. SELECT only. */
   endedSince(sinceIso: Instant): { received: number; returned: number };
   /** Messages that ended with nobody told, oldest first: their seat is gone, and no queue can reach their sender. Their text stays on the row. SELECT only. */
