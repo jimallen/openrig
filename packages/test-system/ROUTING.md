@@ -19,8 +19,7 @@ against the locked/ruled shape so it drops in when the dependency lands.
 - **R-02. Scenario-resolved stub scripts (scripted-response contract) — LANDED (host
   mode).** A scenario maps a seat to a script path (relative to the scenario file) with
   `env.stub_scripts`; the pipeline writes it to `<seat cwd>/.openrig/stub/script.json`,
-  which the stub reads at launch. Container mode refuses `env.stub_scripts`
-  (`ScenarioModeUnsupportedError`). The default come-up-ready script (51-01 built-in)
+  which the stub reads at launch. The default come-up-ready script (51-01 built-in)
   covers the lifecycle/queue/send scenarios now; no behavior scripts are authored under
   `scripts/` yet.
 - **R-03. Stub ctx% eligibility (A5 item 5).** No scenario here asserts `ps` ctx% for a
@@ -44,7 +43,7 @@ against the locked/ruled shape so it drops in when the dependency lands.
   rigs to prove ps scope honesty. The locked format's `topology:` is scenario-singular; #9
   names the second rig with a per-step `up: {topology: ./rig-beta-stub.yaml}`, resolved
   against the scenario's folder. `down` stops every rig the run brought up, latest first;
-  `restart` keeps the scenario's own rig. A staged (`env.stub_scripts`) or container topology
+  `restart` keeps the scenario's own rig. A staged (`env.stub_scripts`) topology
   has no scenario folder to offer, so there a per-step topology fails loud.
 - **R-13. `equals` cross-surface normalizer (#10) — LANDED; #10 converted (workspaces-o9o.132).**
   The declarative normalizer ships as a per-surface projection mapping,

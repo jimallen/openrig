@@ -32,7 +32,6 @@ import {
 } from "./scenario-daemon.js";
 import { buildRealDeps, type RealDepsOptions } from "./scenario-real-deps.js";
 import { notRunResult, runValidatedScenario, type RunScenarioResult } from "./scenario-runner.js";
-import type { RunRecord } from "./scenario-run-record.js";
 import { stageTopologyRoot, deliverStubScripts, resolveStubScriptTargets } from "./scenario-stage.js";
 import { provisionTui, spawnShippedTui, type ProvisionedTui, type TuiProcessLike } from "./scenario-tui.js";
 
@@ -54,14 +53,6 @@ export class ScenarioPreconditionError extends Error {
   constructor(detail: string) {
     super(`scenario precondition failed: ${detail}`);
     this.name = "ScenarioPreconditionError";
-  }
-}
-
-/** Thrown when a scenario asks for a capability this daemon mode cannot honor. */
-export class ScenarioModeUnsupportedError extends Error {
-  constructor(detail: string) {
-    super(detail);
-    this.name = "ScenarioModeUnsupportedError";
   }
 }
 
@@ -210,7 +201,7 @@ export function loadScenarioFile(path: string, opts: LoadScenarioOptions = {}): 
 }
 
 export interface RunScenarioFileOptions {
-  /** Path to the shipped `rig` bin (the single 51-04 invocation seam). */
+  /** Path to the shipped `rig` bin (the single injectable invocation seam). */
   rigBin: string;
   topologyKind?: "stub" | "real";
   /** Base environment for the hermetic scaffold (HOME/PATH/TERM). */
@@ -218,18 +209,11 @@ export interface RunScenarioFileOptions {
   /** Overrides forwarded to buildRealDeps, including an explicit test fault controller. */
   deps?: Partial<Pick<RealDepsOptions, "now" | "sleep" | "appendRecord" | "defaults" | "normalizer" | "seedRegression">>;
   /**
-   * 51-04 opt-in: how the scenario-local daemon is stood up. ABSENT => host-mode,
-   * byte-identical to pre-51-04 (`defaultHostDaemon` = spawnScenarioDaemon with rigBin).
-   * Container-mode supplied its own spawner here (its spawner was retired in workspaces-p584); nothing else
-   * on the host-mode path changes, so the 51-02 contract stays byte-intact.
+   * Opt-in override for standing up or wrapping the scenario-local daemon
+   * (e.g. CI durability fault wrappers, integration leftover checks, and unit-test
+   * fake daemons). ABSENT => `defaultHostDaemon` (`spawnScenarioDaemon` with `rigBin`).
    */
   daemon?: ScenarioDaemonSpawner;
-  /**
-   * 51-04 container-mode: the testbed image manifest identity (digest) this run
-   * executed against. When set, it is stamped onto every results-ledger record so
-   * runs are comparable across image versions (plan §4). ABSENT in host-mode.
-   */
-  imageId?: string;
   /**
    * D7: how the shipped TUI is spawned when a scenario declares `env.tui: true`
    * (the tui_socket surface reads a control socket that exists only inside a
@@ -258,38 +242,21 @@ export interface RunScenarioFileOptions {
 }
 
 /**
- * Stamp the image manifest id onto every record an appendRecord sink receives. Returns
- * the ORIGINAL sink unchanged when no image id is supplied (host-mode: the ledger rows
- * stay byte-for-byte pre-51-04) or when there is no sink to record into. The stamp is a
- * COPY — the caller's record object is never mutated.
- */
-export function withImageId(
-  appendRecord: ((rec: RunRecord) => void) | undefined,
-  imageId: string | undefined,
-): ((rec: RunRecord) => void) | undefined {
-  if (!imageId || !appendRecord) return appendRecord;
-  return (rec) => appendRecord({ ...rec, imageId });
-}
-
-/**
  * Stand a scenario-local daemon up and return the ScenarioDaemon contract. The default
- * is host-mode (`defaultHostDaemon`); 51-04 container-mode injects its own spawner via
- * RunScenarioFileOptions.daemon. runScenarioFile binds to whatever this returns purely
- * through the ScenarioDaemon interface, so the two modes are interchangeable.
+ * is `defaultHostDaemon`; CI fault wrappers, integration hooks, and unit tests inject
+ * their own spawner via `RunScenarioFileOptions.daemon`.
  */
 export type ScenarioDaemonSpawner = (
   scaffold: HermeticScaffold,
   opts: RunScenarioFileOptions,
 ) => Promise<ScenarioDaemon>;
 
-/** Host-mode default — the verbatim pre-51-04 standup (spawnScenarioDaemon + rigBin). */
+/** Default host-mode daemon standup (`spawnScenarioDaemon` with `rigBin`). */
 export const defaultHostDaemon: ScenarioDaemonSpawner = (scaffold, opts) =>
   spawnScenarioDaemon(scaffold, { rigBin: opts.rigBin });
 
 /**
- * Pick the daemon spawner: the caller's opt-in override, else host-mode. An ABSENT
- * override yields the exact host-mode standup unchanged (the additive-opt-in fence that
- * keeps the 51-02 host-mode contract byte-intact — no PM 51-02 gate crossed).
+ * Pick the daemon spawner: the caller's opt-in override, else `defaultHostDaemon`.
  */
 export function resolveScenarioDaemonSpawner(opts: RunScenarioFileOptions): ScenarioDaemonSpawner {
   return opts.daemon ?? defaultHostDaemon;
@@ -324,7 +291,7 @@ export async function runScenarioFile(
       step: null,
       verb: "env.pre_existing_tmux",
       reason: "the pre-existing tmux server fixture is not built (ROUTING R-14), so this scenario cannot run as written",
-    }, { appendRecord: withImageId(opts.deps?.appendRecord, opts.imageId) });
+    }, { appendRecord: opts.deps?.appendRecord });
   }
 
   const preconditions = extractQueuePreconditions(loaded.loaded.scenario.env);
@@ -362,40 +329,19 @@ export async function runScenarioFile(
   let tui: ProvisionedTui | undefined;
   let returned: RunScenarioResult | undefined;
   try {
-    // Container-mode STEP-0 — container-mode translates the HOST topology path to the in-container staged path
-    // (host-mode has no stageTopology → the host path passes through unchanged). A stage/fence
-    // failure throws here (loud, named) and the finally tears the container down — never a mystery
-    // "Source not found" from `rig up` reading a host path it cannot see inside the container.
-    // D1 per-seat scripts (host-mode only). Container mode translates host paths
-    // into the container; composing that with host-side per-seat staging is not
-    // proven, so a scripted scenario there fails LOUD and named (routed to 51-04)
-    // rather than silently delivering scripts the container cannot see. Container
-    // mode WITHOUT scripts keeps its existing stage path byte-untouched.
-    const wantsStubScripts = Object.keys(stubScripts).length > 0;
-    if (wantsStubScripts && daemon.stageTopology) {
-      throw new ScenarioModeUnsupportedError(
-        "env.stub_scripts is not supported in container mode yet: per-seat script delivery stages a " +
-          "host-side topology root with per-seat CWDs, which the container's own path translation does " +
-          "not yet compose with. Run this scenario in host mode (51-04 owns the container binding).",
-      );
-    }
-
-    // Host mode with scripts: stage a SELF-CONTAINED topology root (the relative
+    // D1 per-seat scripts: stage a SELF-CONTAINED topology root (the relative
     // culture_file / local: agent closure travels), author a distinct cwd per seat
     // in the staged copy, and deliver each mapped seat's script into its own cwd.
     // No `--cwd` override then — resolveLaunchCwd would make one dir win for every
     // seat, which is exactly what makes per-seat scripts impossible.
+    const wantsStubScripts = Object.keys(stubScripts).length > 0;
     let staged: ReturnType<typeof stageTopologyRoot> | undefined;
     if (wantsStubScripts) {
       staged = stageTopologyRoot(loaded.loaded.topologyPath, join(scaffold.root, "topology"));
       deliverStubScripts(staged, stubScripts, dirname(path));
     }
 
-    const upTopologyPath = staged
-      ? staged.topologyPath
-      : daemon.stageTopology
-        ? await daemon.stageTopology(loaded.loaded.topologyPath)
-        : loaded.loaded.topologyPath;
+    const upTopologyPath = staged ? staged.topologyPath : loaded.loaded.topologyPath;
     const baseDeps = buildRealDeps({
       daemon,
       rigBin: opts.rigBin,
@@ -403,16 +349,13 @@ export async function runScenarioFile(
       // Staged runs author per-seat cwds IN the spec; a --cwd override would
       // collapse them back to one directory.
       seatCwd: staged ? undefined : seatCwd,
-      // workspaces-o9o.132 (R-12): a per-step `up: {topology}` resolves against the scenario's folder in plain host mode; a staged or
-      // container topology has no such folder to offer, so there the step fails loud.
-      scenarioDir: staged || daemon.stageTopology ? undefined : dirname(path),
+      // workspaces-o9o.132 (R-12): a per-step `up: {topology}` resolves against the scenario's folder in plain host mode; a staged
+      // topology has no such folder to offer, so there the step fails loud.
+      scenarioDir: staged ? undefined : dirname(path),
       scopeMission: typeof loaded.loaded.scenario.env?.scope_mission === "string"
         ? (loaded.loaded.scenario.env.scope_mission)
         : undefined,
       ...opts.deps,
-      // Container-mode stamps the image id onto every ledger row; host-mode (no
-      // imageId) leaves opts.deps.appendRecord exactly as supplied (byte-intact).
-      appendRecord: withImageId(opts.deps?.appendRecord, opts.imageId),
     });
 
     // Fixture-level preconditions (the baton) are applied RIGHT AFTER the topology
@@ -463,7 +406,7 @@ export async function runScenarioFile(
   }
 }
 
-/** The shipped TUI entry (built package main); overridable for container/test runs. */
+/** The shipped TUI entry (built package main); overridable for test runs. */
 function resolveTuiBin(opts: RunScenarioFileOptions): string {
   return opts.tuiBin ?? resolve(TUI_PACKAGE_ROOT, "dist", "main.js");
 }

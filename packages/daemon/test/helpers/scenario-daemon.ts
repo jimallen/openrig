@@ -7,8 +7,8 @@
  * boundary (a direct in-process method call would not be a transport proof) and
  * makes the assertions read exactly what a user/agent observes (product-is-truth).
  *
- * The `rig` bin is a SINGLE injectable seam (`rigBin`) so 51-04 container-mode can
- * point it at the container's installed `rig` without touching this host-mode
+ * The `rig` bin is a SINGLE injectable seam (`rigBin`) so CI and test callers can
+ * point it at an installed or stand-in `rig` without touching this host-mode
  * contract.
  */
 
@@ -58,13 +58,6 @@ export interface ScenarioDaemon {
   restart: () => Promise<void>;
   /** Stop the daemon (via the shipped `rig daemon stop`) and remove the scaffold. */
   stop: () => Promise<void>;
-  /**
-   * L6 STEP-0 — translate a HOST topology path to a path the daemon can read. Host-mode omits this
-   * (identity: the daemon reads the host path directly). CONTAINER-mode implements it by staging the
-   * topology's directory INTO the container and returning the in-container path, so `rig up` is never
-   * handed a host-absolute path a container daemon cannot resolve ("Source not found").
-   */
-  stageTopology?: (hostTopologyPath: string) => Promise<string>;
 }
 
 export interface SpawnScenarioDaemonOptions {

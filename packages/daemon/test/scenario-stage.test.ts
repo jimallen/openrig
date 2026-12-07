@@ -10,7 +10,6 @@ import {
   StubScriptTargetError,
   type StagedTopology,
 } from "./helpers/scenario-stage.js";
-import { stubOf } from "./helpers/tmux-stub.js";
 
 // 51-02 delta D1 (guard rev-3 bindings) — per-seat stub scripts.
 //
@@ -179,7 +178,7 @@ describe("D1 — delivery writes each script to ITS OWN seat cwd; unmapped seats
   });
 });
 
-describe("D1 R4/R5 — pipeline-level fences", () => {
+describe("D1 R4 — pipeline-level fence", () => {
   it("R4: a bad script-map key fails BEFORE any filesystem or process effect", async () => {
     const { runScenarioFile } = await import("./helpers/scenario-pipeline.js");
     const src = sourceTopologyDir();
@@ -219,45 +218,5 @@ describe("D1 R4/R5 — pipeline-level fences", () => {
     expect(readdirSync(priv)).toEqual([]);
     if (savedTmp === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = savedTmp;
-  });
-
-  it("R5: container mode REFUSES scripted scenarios by name, and is untouched without scripts", async () => {
-    const { runScenarioFile, ScenarioModeUnsupportedError } = await import("./helpers/scenario-pipeline.js");
-    const src = sourceTopologyDir();
-    const scriptsDir = scratch();
-    writeFileSync(join(scriptsDir, "a.json"), JSON.stringify({ steps: [{ kind: "say", text: "hi" }] }));
-    const scenarioPath = join(src.dir, "scripted.yaml");
-    writeFileSync(
-      scenarioPath,
-      [
-        "scenario: scripted",
-        "topology: ./topo.yaml",
-        "env:",
-        "  stub_scripts:",
-        `    dev-alpha: ${join(scriptsDir, "a.json")}`,
-        "steps:",
-        "  - up: {}",
-        "",
-      ].join("\n"),
-    );
-    let staged = 0;
-    let stopped = 0;
-    type DaemonFactory = NonNullable<NonNullable<Parameters<typeof runScenarioFile>[1]>["daemon"]>;
-    const containerish: DaemonFactory = (scaffold) => Promise.resolve(stubOf<Awaited<ReturnType<DaemonFactory>>>({
-      readEnv: {}, baseUrl: "http://127.0.0.1:1",
-      sigterm: () => Promise.resolve(), restart: () => Promise.resolve(),
-      // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-      stop: () => { stopped++; scaffold.cleanup(); return Promise.resolve(); },
-      stageTopology: (p: string) => { staged++; return Promise.resolve(p); },
-    }));
-    await expect(
-      runScenarioFile(scenarioPath, {
-        rigBin: "/nonexistent/rig",
-        baseEnv: { HOME: "/tmp/x", PATH: process.env.PATH, TERM: "xterm" },
-        daemon: containerish,
-      }),
-    ).rejects.toBeInstanceOf(ScenarioModeUnsupportedError);
-    expect(staged).toBe(0);   // never reached the container stage path
-    expect(stopped).toBe(1);  // teardown still ran
   });
 });
