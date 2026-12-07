@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 
 const serveMock = vi.fn<(options: { websocket?: unknown; createServer?: unknown; [key: string]: unknown }) => typeof serverMock>();
 const createDaemonMock = vi.fn();
@@ -24,8 +24,10 @@ vi.mock("../src/startup.js", () => ({
 // (sparky has a tailnet address; a CI box does not).
 const tailnetIp = vi.hoisted(() => ({ value: null as string | null }));
 const ownershipTestRoot = vi.hoisted(() => ({ value: "" }));
+const claimedDatabasePaths = vi.hoisted((): Array<{ dbPath: string; device: bigint; inode: bigint }> => []);
 vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/daemon-database-claim.js")>();
+  const { realpathSync } = await import("node:fs");
   const { createDatabaseOwnershipClaim, createCooperativeLockPruner } = await import("../src/adapters/sqlite-database-ownership.js");
   const { default: Database } = await import("better-sqlite3");
   const claim = createDatabaseOwnershipClaim(() => Database, () => ownershipTestRoot.value);
@@ -34,7 +36,17 @@ vi.mock("../src/daemon-database-claim.js", async (importOriginal) => {
   return {
     ...actual,
     claimDatabaseOwnership: claim,
-    claimDaemonDatabase: (path: string) => actual.claimDaemonDatabase(path, claim),
+    claimDaemonDatabase: (dbPath: string) => {
+      const identity = actual.claimDaemonDatabase(dbPath, claim);
+      if (identity) {
+        claimedDatabasePaths.push({
+          dbPath: realpathSync(dbPath),
+          device: identity.device,
+          inode: identity.inode,
+        });
+      }
+      return identity;
+    },
     sweepOwnershipLocksCooperatively: (held: Parameters<typeof actual.sweepOwnershipLocksCooperatively>[0]) => actual.sweepOwnershipLocksCooperatively(held, prune),
   };
 });
@@ -44,6 +56,18 @@ vi.mock("../src/middleware/peer-trust-gate.js", async (importOriginal) => {
 });
 
 describe("daemon startServer", () => {
+  // workspaces-t2sz: Daemon claims retain file identities for the process lifetime while
+  // createDaemon is mocked (so no open fd pins the inode). Keep claimed temp roots on disk
+  // until this file finishes so ext4 cannot reuse a locked inode on a later test (same rule
+  // as s4jl-database-ownership.test.ts).
+  const claimedTempDirs: string[] = [];
+  afterAll(async () => {
+    const fs = await import("node:fs");
+    for (const dir of claimedTempDirs.splice(0)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   beforeEach(() => {
     ownershipTestRoot.value = `${process.env.OPENRIG_HOME}/test-db-owner`;
     signalListenersBefore = {
@@ -68,7 +92,7 @@ describe("daemon startServer", () => {
     tailnetIp.value = null;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     // startServer installs shutdown handlers; keep this mock-only fixture isolated.
     for (const signal of ["SIGINT", "SIGTERM"] as const) {
       for (const listener of process.listeners(signal)) {
@@ -81,6 +105,16 @@ describe("daemon startServer", () => {
     delete process.env.RIGGED_HOST;
     delete process.env.OPENRIG_BIND_HOST;
     delete process.env.OPENRIG_TEST_LISTENER;
+    // workspaces-t2sz: claimDaemonDatabase retains every claimed identity lock for the process lifetime,
+    // while createDaemon is mocked so the database file itself is never kept open. No test may delete a
+    // claimed database file before afterAll, or ext4 can reuse its freed inode on a later temp DB and
+    // self-deadlock this worker on owned_elsewhere.
+    const fs = await import("node:fs");
+    for (const claimed of claimedDatabasePaths) {
+      expect(fs.existsSync(claimed.dbPath), `workspaces-t2sz: claimed database deleted while lock is still held: ${claimed.dbPath}`).toBe(true);
+      const st = fs.statSync(claimed.dbPath, { bigint: true });
+      expect([st.dev, st.ino], `workspaces-t2sz: claimed database inode changed while lock is still held: ${claimed.dbPath}`).toEqual([claimed.device, claimed.inode]);
+    }
   });
 
   const listenedHosts = (): string[] => serveMock.mock.calls.map(([o]) => (o as { hostname: string }).hostname);
@@ -298,6 +332,7 @@ describe("daemon startServer", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "o9o74-db-"));
+    claimedTempDirs.push(base);
     try {
       const dir = path.join(base, "db");
       fs.mkdirSync(dir);
@@ -316,7 +351,6 @@ describe("daemon startServer", () => {
       expect({ dir: modeOf(dir), db: modeOf(db), wal: modeOf(`${db}-wal`) }).toEqual({ dir: 0o700, db: 0o600, wal: 0o600 });
     } finally {
       vi.unstubAllEnvs();
-      fs.rmSync(base, { recursive: true, force: true });
     }
   });
 
@@ -326,6 +360,7 @@ describe("daemon startServer", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "o9o74-dblink-"));
+    claimedTempDirs.push(base);
     const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
       const target = path.join(base, "real.sqlite");
@@ -346,7 +381,6 @@ describe("daemon startServer", () => {
     } finally {
       errors.mockRestore();
       vi.unstubAllEnvs();
-      fs.rmSync(base, { recursive: true, force: true });
     }
   });
 
@@ -409,6 +443,7 @@ describe("daemon startServer", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const base = fs.mkdtempSync(path.join(os.tmpdir(), "g0ec-alias-"));
+    if (kind === "database") claimedTempDirs.push(base);
     try {
       const target = path.join(base, "target");
       fs.mkdirSync(target);
@@ -420,7 +455,7 @@ describe("daemon startServer", () => {
       expect(createDaemonMock).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllEnvs();
-      fs.rmSync(base, { recursive: true, force: true });
+      if (kind !== "database") fs.rmSync(base, { recursive: true, force: true });
     }
   });
 
@@ -444,6 +479,28 @@ describe("daemon startServer", () => {
       secure.mockRestore();
       vi.unstubAllEnvs();
       fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-t2sz: every held <dev>-<ino>.owner lock in this worker's private lock root must map
+  // to a live database file on disk with that exact inode, so concurrent /tmp churn cannot recycle a
+  // freed inode into a later OPENRIG_DB test and self-deadlock on owned_elsewhere.
+  it("workspaces-t2sz: every held ownership lock in this worker maps to a live claimed database on disk", async () => {
+    const fs = await import("node:fs");
+    const { startServer } = await import("../src/index.js");
+    await startServer(7441);
+    expect(claimedDatabasePaths.length).toBeGreaterThan(0);
+    const liveKeys = new Set<string>();
+    for (const claimed of claimedDatabasePaths) {
+      expect(fs.existsSync(claimed.dbPath), `claimed database was deleted while its lock is still held: ${claimed.dbPath}`).toBe(true);
+      const st = fs.statSync(claimed.dbPath, { bigint: true });
+      expect([st.dev, st.ino]).toEqual([claimed.device, claimed.inode]);
+      liveKeys.add(`${st.dev}-${st.ino}.owner`);
+    }
+    const ownerLocks = fs.readdirSync(ownershipTestRoot.value).filter((name) => /^[0-9]+-[0-9]+\.owner$/.test(name));
+    expect(ownerLocks.length).toBeGreaterThan(0);
+    for (const lockName of ownerLocks) {
+      expect(liveKeys.has(lockName), `dangling held lock ${lockName} has no live claimed database on disk`).toBe(true);
     }
   });
 
