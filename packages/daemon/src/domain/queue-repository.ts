@@ -1147,7 +1147,7 @@ export class QueueRepository {
     // put to the outbox's reader, which is the attached custody or, with none, a reader over this same connection.
     const rows = (this.outbox ?? (this.pumpRowReader ??= readerOf())).pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
-    if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
+    if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: open.at.at !== null ? Date.parse(open.at.at) : Number.NaN };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
     if (last?.state === "received") return { kind: "received", nudgeResult: "verified" };
     if (last?.state === "undeliverable") return { kind: "ended", nudgeResult: `failed:${last.reason ?? "the wake ended undelivered"}` };

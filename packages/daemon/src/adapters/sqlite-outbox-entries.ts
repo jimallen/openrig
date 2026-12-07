@@ -841,9 +841,10 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   }
 
   pumpedNudgesFor(qitemId: string): PumpedNudge[] {
-    return this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
+    const rows = this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
       FROM outbox_entries WHERE audit_pointer = ? AND class = 'nudge' AND (message_pump_owned = 1 OR delivery_state = 'retained') ORDER BY rowid`)
-      .all(qitemId) as PumpedNudge[];
+      .all(qitemId) as Array<Omit<PumpedNudge, "at"> & { at: string }>;
+    return rows.map((row) => ({ ...row, at: storedTimeOf(row.at) }));
   }
 
   isCarriedByPump(outboxId: string): boolean {

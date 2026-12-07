@@ -5,7 +5,7 @@ import type { MessagePauseReason } from "./seat-messaging/message-store.js";
 import type { MessageWaitReason } from "./seat-messaging/message-wait-reason.js";
 import type { NodeId } from "./node-id.js";
 import type { TargetNode } from "./seat-messaging/target-node.js";
-import type { Instant } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 import type { MessageLedger } from "./seat-messaging/message-ledger.js";
 
 /**
@@ -457,7 +457,7 @@ export interface OutboxCustody {
 }
 
 /** One nudge row as the wake's state is read from it. */
-export interface PumpedNudge { state: string | null; delivery: string; seat: string; at: string; reason: string | null; evidence: string | null }
+export interface PumpedNudge { state: string | null; delivery: string; seat: string; at: StoredTime; reason: string | null; evidence: string | null }
 
 /** One group of the outbox-unsettled read (RSI D8): un-retired rows of one provenance, delivery state and age band. */
 export interface OutboxUnsettledGroup { prov: string; state: string; band: string; n: number; first_id: number; last_id: number; first_seen: string; last_seen: string; damaged: number }
