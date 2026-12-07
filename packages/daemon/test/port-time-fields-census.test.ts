@@ -54,15 +54,18 @@ import ts from "typescript";
 // Instant | null (computed via instantOf(new Date(maxMs)) in SliceIndexer.computeLastActivity, never raw DB text — corrects the 2026-11-30
 // StoredTime note) and OpenToolCall.startedAt becomes Instant (minted via instantOf at the CodexRolloutOpenCalls adapter and openToolCallsIn).
 // PENDING_LENGTH 5 -> 3.
+// workspaces-pocg.15 final slice StoredEvent.createdAt (2026-12-07): StoredEvent.createdAt becomes StoredTime, minted via storedTimeOf in
+// SqliteRigEventLog (matching latestSeatSkillsDriftObservation on the same port). Display readers keep .text verbatim; decision readers
+// (post-restart-wiring, seat-restart-in-place) read .at without ad-hoc string surgery. AgentActivity.eventAt/sampledAt stay for workspaces-pocg.27.
+// PENDING_LENGTH 3 -> 2.
 const PENDING_OWNER = "workspaces-pocg.15";
 // The exact length of PENDING (workspaces-pocg.15.2, from verify-sec's N1 on slice 4b). A slice that retires entries lowers it by
 // the same count in the same commit; it is never raised. Without it, a new bare-string time field could be added to a port together
 // with its own PENDING line, and every other row here would still pass.
-const PENDING_LENGTH = 3;
+const PENDING_LENGTH = 2;
 const PENDING: readonly string[] = [
   "agent-activity.ts#AgentActivity.eventAt",
   "agent-activity.ts#AgentActivity.sampledAt",
-  "rig-event-log.ts#StoredEvent.createdAt",
 ];
 
 type Sources = { adapters: Record<string, string>; domain: Record<string, string> };

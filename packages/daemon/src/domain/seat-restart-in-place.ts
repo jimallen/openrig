@@ -681,13 +681,14 @@ export class CodexInPlaceRestart {
       return { ok: false, code: "restart_in_progress", message: "Another in-place restart of this seat ran while this request waited; not restarting again. Inspect its result first (--plan shows it as lastRestart)." };
     }
     if (latest?.type !== RESTART_STARTED) return lastRestart;
-    const startedAt = new Date(`${latest.createdAt.replace(" ", "T")}Z`);
+    const startedAt = latest.createdAt.at;
     const started = readStoredJsonObject<{ oldPid?: number; pane?: string }>(latest.payload) ?? {};
-    if (!(startedAt.getTime() < this.daemonStartedAt.getTime())) {
-      return { ok: false, code: "restart_in_progress", message: `An in-place restart of this seat started at ${startedAt.toISOString()} under this daemon and has not recorded a result yet; it is still running. --plan shows its result once it finishes.` };
+    if (startedAt === null || !(Date.parse(startedAt) < this.daemonStartedAt.getTime())) {
+      const startedText = startedAt ?? latest.createdAt.text;
+      return { ok: false, code: "restart_in_progress", message: `An in-place restart of this seat started at ${startedText} under this daemon and has not recorded a result yet; it is still running. --plan shows its result once it finishes.` };
     }
     return { ...lastRestart, staleRestart: {
-      startedAt: startedAt.toISOString(), oldPid: started.oldPid ?? null, pane: started.pane ?? null,
+      startedAt, oldPid: started.oldPid ?? null, pane: started.pane ?? null,
       detail: `Started before this daemon did (${this.daemonStartedAt.toISOString()}) and never recorded a result, so it is not running. The seat's state above is observed now.`,
     } };
   }

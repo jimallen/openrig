@@ -95,7 +95,14 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
         try {
           const payload = JSON.parse(r.payload) as { result?: RestoreResult };
           if (!payload.result || !Array.isArray(payload.result.nodes)) return [];
-          return await run({ seq: r.seq, rigId: mintRigId(r.rigId as string), result: payload.result, createdAt: r.createdAt, pumpOnly: !(nowMs() - Date.parse(sqliteUtcToIso(r.createdAt)) < windowMs) });
+          const createdMs = r.createdAt.at === null ? null : Date.parse(r.createdAt.at);
+          return await notifier.onRestoreCompleted({
+            seq: r.seq,
+            rigId: mintRigId(r.rigId as string),
+            result: payload.result,
+            createdAt: r.createdAt.at ?? r.createdAt.text,
+            pumpOnly: createdMs === null || !(nowMs() - createdMs < windowMs),
+          });
         } catch (err) {
           o.log(`[post-restart] restore.completed seq ${r.seq} not re-derived: ${err instanceof Error ? err.message : String(err)}`);
           return [];

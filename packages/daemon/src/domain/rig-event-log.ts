@@ -18,7 +18,7 @@ export interface StoredEvent {
   nodeId: NodeId | null;
   type: string;
   payload: string;
-  createdAt: string;
+  createdAt: StoredTime;
 }
 
 /**

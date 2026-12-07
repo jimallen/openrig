@@ -929,7 +929,7 @@ export class SeatLifecycleService {
     if (!row) return null;
     try {
       const payload = JSON.parse(row.payload) as { to?: string | null; reason?: string; operator?: string | null };
-      return { value: payload.to ?? null, at: row.createdAt, reason: payload.reason ?? "", operator: payload.operator ?? null };
+      return { value: payload.to ?? null, at: row.createdAt.text, reason: payload.reason ?? "", operator: payload.operator ?? null };
     } catch {
       return null;
     }

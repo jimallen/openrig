@@ -27,6 +27,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import {
   RigLifecycleService,
@@ -125,7 +126,7 @@ function makeInMemoryEventLog(): {
         nodeId: "nodeId" in ev ? (ev.nodeId ?? null) : null,
         type: ev.type,
         payload: JSON.stringify(ev),
-        createdAt: ev.createdAt,
+        createdAt: storedTimeOf(ev.createdAt),
       });
     },
   };

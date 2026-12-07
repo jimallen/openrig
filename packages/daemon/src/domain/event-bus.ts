@@ -310,7 +310,7 @@ export class EventBus {
     return {
       ...event,
       seq: row.seq,
-      createdAt: row.createdAt,
+      createdAt: row.createdAt.text,
     };
   }
 }

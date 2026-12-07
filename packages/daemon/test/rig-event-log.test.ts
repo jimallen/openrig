@@ -42,7 +42,7 @@ class FakeLog implements RigEventLog {
     const rigId = "rigId" in event ? (event as { rigId: typeof RIG }).rigId : null;
     const nodeId = "nodeId" in event ? event.nodeId : null;
     const createdAt = `2026-05-04T00:00:${String(seq).padStart(2, "0")}Z`;
-    this.rows.push({ seq, rigId, nodeId, type: event.type, payload: JSON.stringify(event), createdAt });
+    this.rows.push({ seq, rigId, nodeId, type: event.type, payload: JSON.stringify(event), createdAt: storedTimeOf(createdAt) });
     return { ...event, seq, createdAt };
   }
   appendInCallerTransaction(event: RigEvent): PersistedEvent { return this.append(event); }
@@ -61,7 +61,7 @@ class FakeLog implements RigEventLog {
   recentAgentActivityPayloads(nodeId: string, limit: number): string[] { return this.activity(nodeId).map(({ row }) => row.payload).reverse().slice(0, limit); }
   latestSeatSkillsDriftObservation(nodeId: string): { payload: string; createdAt: StoredTime } | undefined {
     const row = this.ofType("seat.skills_drift_observed").filter((r) => r.nodeId === nodeId).at(-1);
-    return row ? { payload: row.payload, createdAt: storedTimeOf(row.createdAt) } : undefined;
+    return row ? { payload: row.payload, createdAt: row.createdAt } : undefined;
   }
   freshLaunchEvents(rigId: typeof RIG): Array<{ nodeId: NodeId | null; payload: string }> { return this.ofType("seat.fresh_launched").filter((r) => r.rigId === rigId).map((r) => ({ nodeId: r.nodeId, payload: r.payload })); }
   restoreStartedEvent(seq: number): StoredEvent | undefined { return this.ofType("restore.started").find((r) => r.seq === seq); }
@@ -115,8 +115,8 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     const b = bus(log);
     b.emit(archived(RIG));
     b.emit(archived(mintRigId("rig-2")));
-    log.rows.push({ seq: 3, rigId: RIG, nodeId: null, type: "x", payload: "{not json", createdAt: "t" });
-    log.rows.push({ seq: 4, rigId: RIG, nodeId: null, type: "x", payload: JSON.stringify({ no: "type" }), createdAt: "t" });
+    log.rows.push({ seq: 3, rigId: RIG, nodeId: null, type: "x", payload: "{not json", createdAt: storedTimeOf("t") });
+    log.rows.push({ seq: 4, rigId: RIG, nodeId: null, type: "x", payload: JSON.stringify({ no: "type" }), createdAt: storedTimeOf("t") });
     b.emit(archived(RIG));
     expect(b.replaySince(0, RIG).map((event) => event.seq)).toEqual([1, 5]);
     expect(b.replayAll(0).map((event) => event.seq)).toEqual([1, 2, 5, 6, 7]);
@@ -174,7 +174,7 @@ describe("one contract table over the fake and the SQLite log", () => {
       expect(log.eventsForRigAfter(RIG, 0).map((row) => row.seq)).toEqual([1, 3]);
       expect(log.eventsForRigAfter(RIG, 1).map((row) => row.seq)).toEqual([3]);
       const stored = log.eventsAfter(1)[0]!;
-      expect(stored.createdAt, "the time a read row carries is the time the append returned").toBe(b.createdAt);
+      expect(stored.createdAt, "the time a read row carries is the time the append returned").toEqual(storedTimeOf(b.createdAt));
       expect(stored).toMatchObject({ seq: 2, rigId: mintRigId("rig-2"), nodeId: "node-1", type: "node.removed" });
       expect(JSON.parse(stored.payload)).toMatchObject({ type: "node.removed", nodeId: "node-1" });
     });
@@ -186,7 +186,7 @@ type Seed = { rigId: string | null; nodeId: string | null; type: string; payload
 describe("the question methods answer what the SQL they replaced answered (one table over the fake and the SQLite log)", () => {
   const N1 = mintNodeId("n1"); const N2 = mintNodeId("n2"); const R2 = mintRigId("rig-2");
   const makers: Array<[string, () => { log: RigEventLog; seed: (row: Seed) => void }]> = [
-    ["fake", () => { const log = new FakeLog(); return { log, seed: (row) => { log.rows.push({ seq: log.rows.length + 1, rigId: row.rigId === null ? null : mintRigId(row.rigId), nodeId: row.nodeId === null ? null : mintNodeId(row.nodeId), type: row.type, payload: row.payload, createdAt: row.createdAt }); } }; }],
+    ["fake", () => { const log = new FakeLog(); return { log, seed: (row) => { log.rows.push({ seq: log.rows.length + 1, rigId: row.rigId === null ? null : mintRigId(row.rigId), nodeId: row.nodeId === null ? null : mintNodeId(row.nodeId), type: row.type, payload: row.payload, createdAt: storedTimeOf(row.createdAt) }); } }; }],
     ["sqlite", () => { const db = sqliteDb(); return { log: new SqliteRigEventLog(db), seed: (row) => { db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)").run(row.rigId, row.nodeId, row.type, row.payload, row.createdAt); } }; }],
   ];
   const activity = (nodeId: string, rawEvent: string, eventAt: string, state = "idle"): Seed => ({ rigId: "rig-1", nodeId, type: "agent.activity", payload: JSON.stringify({ type: "agent.activity", activity: { state, rawEvent, eventAt } }), createdAt: eventAt });
@@ -242,7 +242,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
       seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":2,"nodeId":"n1"}', createdAt: at(5) }); // seq 6
       seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"two"}', createdAt: at(6) });              // seq 7
       seed({ rigId: "rig-2", nodeId: null, type: "restore.started", payload: '{"other":true}', createdAt: at(7) });                 // seq 8
-      expect(log.restoreStartedEvent(1)).toMatchObject({ seq: 1, rigId: RIG, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });
+      expect(log.restoreStartedEvent(1)).toMatchObject({ seq: 1, rigId: RIG, type: "restore.started", payload: '{"attempt":1}', createdAt: storedTimeOf(at(0)) });
       expect(log.restoreStartedEvent(2), "a seq that is not a restore.started").toBeUndefined();
       expect(log.restoreStartedEvent(99)).toBeUndefined();
       expect(log.nextRestoreStartedSeq(RIG, 1)).toBe(5);
@@ -274,7 +274,7 @@ describe("the question methods answer what the SQL they replaced answered (one t
       expect(seqs(log.nodeEventsNewestFirst(N1, STARTUP, 1))).toEqual([4]);
       expect(seqs(log.nodeEventsNewestFirst(N1, ["node.startup_ready"], 2))).toEqual([4]);
       expect(log.nodeEventsNewestFirst(mintNodeId("n9"), STARTUP)).toEqual([]);
-      expect(log.nodeEventsNewestFirst(N1, STARTUP, 1)[0]).toMatchObject({ seq: 4, rigId: R2, nodeId: N1, type: "node.startup_ready", payload: '{"c":3}', createdAt: at(3) });
+      expect(log.nodeEventsNewestFirst(N1, STARTUP, 1)[0]).toMatchObject({ seq: 4, rigId: R2, nodeId: N1, type: "node.startup_ready", payload: '{"c":3}', createdAt: storedTimeOf(at(3)) });
       expect(seqs(log.rigEventsNewestFirst(RIG, STARTUP)), "this rig only").toEqual([3, 2, 1]);
       expect(seqs(log.rigEventsNewestFirst(RIG, ["restore.completed", "node.startup_ready"], 1))).toEqual([6]);
       expect(seqs(log.eventsNewestFirst(["node.startup_ready"]))).toEqual([4, 2]);
@@ -390,7 +390,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
         const committed = run(() => log.appendInCallerTransaction(nodeEvent()));
         const row = log.eventsAfter(standalone.seq)[0];
         expect(committed.seq).toBe(standalone.seq + 1);
-        expect(committed.createdAt).toBe(row?.createdAt);
+        expect(row?.createdAt).toEqual(storedTimeOf(committed.createdAt));
         expect(typeof committed.createdAt).toBe(typeof standalone.createdAt);
         expect(row).toMatchObject({ seq: committed.seq, type: committed.type });
       } finally { close(); }

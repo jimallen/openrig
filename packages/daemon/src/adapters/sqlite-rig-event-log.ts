@@ -22,7 +22,7 @@ const toStored = (row: EventRow): StoredEvent => ({
   nodeId: row.node_id,
   type: row.type,
   payload: row.payload,
-  createdAt: row.created_at,
+  createdAt: storedTimeOf(row.created_at),
 });
 
 /**

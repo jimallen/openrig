@@ -74,7 +74,7 @@ export function deriveRestoreAttemptReceipt(
     }
     const reconciliations = reconciliationRows.flatMap((row) => {
       const event = JSON.parse(row.payload) as { nodeId: NodeId; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: unknown };
-      return intendedIds.has(event.nodeId) ? [{ ...event, seq: row.seq, createdAt: row.createdAt }] : [];
+      return intendedIds.has(event.nodeId) ? [{ ...event, seq: row.seq, createdAt: row.createdAt.text }] : [];
     });
     const recovered = new Set(reconciliations.map((event) => event.nodeId));
     const originalByNode = new Map(originalResult.nodes.map((node) => [node.nodeId, node]));

@@ -34,6 +34,7 @@ import {
 import { paneObservationVerdict } from "../src/domain/pane-binding-observation.js";
 import { identityOfVerdict, seatId } from "../src/domain/seat/seat.js";
 import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -156,7 +157,7 @@ function makeInMemoryEventLog(): {
         nodeId: "nodeId" in ev ? (ev.nodeId ?? null) : null,
         type: ev.type,
         payload: JSON.stringify(ev),
-        createdAt: ev.createdAt,
+        createdAt: storedTimeOf(ev.createdAt),
       });
     },
   };
