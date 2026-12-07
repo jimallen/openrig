@@ -494,6 +494,8 @@ export interface AppDeps {
   mcpTrust?: import("./domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"];
   /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
   specHostSelector?: import("./domain/rigspec-host-overlay.js").SpecHostSelectorResolver;
+  /** Optional override for the installed kernel specs directory (default: shipped specs/rigs/launch/kernel/). */
+  kernelSpecRoot?: string;
   /** The file-system reads of the path trust rule, for the routes that judge an agents-release persona folder; absent, such a ref is refused. */
   pathJudgeIo?: import("./domain/provider/codex/codex-mcp-servers.js").PathJudgeIo;
   /** workspaces-o9o.8: seat leases (rig seat lease), read by a fresh launch's relaunch checks. */
@@ -918,6 +920,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("libraryProfileSource", deps.libraryProfileSource);
     c.set("mcpTrust", deps.mcpTrust);
     c.set("specHostSelector", specHostSelector);
+    c.set("kernelSpecRoot", deps.kernelSpecRoot);
     c.set("pathJudgeIo", deps.pathJudgeIo);
     c.set("seatLeases", deps.seatLeases);
     c.set("healthProjection", deps.healthProjection);

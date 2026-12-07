@@ -119,10 +119,10 @@ export const declarationSha256 = (declaration: Record<string, unknown>) =>
 export type DeclaredServerRead =
   | { ok: true; entry: StoredSeatMcpServer }
   | { ok: false; code: "mcp_spec_source_unrecorded" | "mcp_spec_source_unavailable" | "mcp_spec_source_changed" | "mcp_server_undeclared" | "mcp_server_unusable"
-      | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous"; message: string };
+      | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous" | "mcp_spec_host_identity_unavailable"; message: string };
 
 /** Why a spec could not be read for a seat; each caller maps a kind to its own refusal code. */
-export type TrustedSeatSpecFailureKind = "unrecorded" | "unavailable" | "file_unavailable" | "untrusted" | "file_untrusted" | "rig_mismatch" | "host_ambiguous";
+export type TrustedSeatSpecFailureKind = "unrecorded" | "unavailable" | "file_unavailable" | "untrusted" | "file_untrusted" | "rig_mismatch" | "host_ambiguous" | "host_identity_unavailable";
 export type TrustedSeatSpecRead =
   | { ok: true; specPath: string; specSha256: string; operator: boolean; raw: Record<string, unknown>; spec: RigSpec; matchedHost: string | null; pod?: RigSpecPod; member?: RigSpecPodMember;
       /** True when `member` is the base member of a surge seat (`<member><N>`, see surge-seat.ts), not the seat's own declaration. */
@@ -231,7 +231,13 @@ export function readTrustedSeatSpec(input: {
   const validation = RigSpecSchema.validate(raw);
   if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`);
   const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, input.hostSelector ?? {});
-  if (!resolved.ok) return { ok: false, kind: "host_ambiguous", message: resolved.message };
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      kind: resolved.error === "spec_host_identity_unavailable" ? "host_identity_unavailable" : "host_ambiguous",
+      message: resolved.message,
+    };
+  }
   const { raw: effectiveRaw, spec, matchedHost } = resolved;
   const node = input.node;
   if (operator && !declaresRig(effectiveRaw, input.rigName, node.cwd)) {
@@ -251,7 +257,7 @@ export function readTrustedSeatSpec(input: {
 const MCP_REFUSAL_CODE = {
   unrecorded: "mcp_spec_source_unrecorded", unavailable: "mcp_spec_source_unavailable", file_unavailable: "mcp_spec_file_unavailable",
   untrusted: "mcp_spec_source_untrusted", file_untrusted: "mcp_spec_file_untrusted", rig_mismatch: "mcp_spec_rig_mismatch",
-  host_ambiguous: "mcp_spec_host_ambiguous",
+  host_ambiguous: "mcp_spec_host_ambiguous", host_identity_unavailable: "mcp_spec_host_identity_unavailable",
 } as const;
 
 /**

@@ -100,7 +100,7 @@ export type ResumePreparation =
   | { ok: true; intendedAction: string; freshRequired: boolean; reason: string | null | undefined;
       launch(): Promise<ResumeLaunchResult> };
 export type KernelSeatLaunch =
-  | { matches: false }
+  | { matches: false; code?: string; reason?: string }
   | { matches: true; launch(): Promise<KernelLaunched> };
 
 /** What starting a seat does once the rules allow it. Every one of these is an effect somebody else owns. */
@@ -133,7 +133,7 @@ export type SeatStartDecision =
   | { kind: "provider_prerequisite"; runtime: string }
   | { kind: "history_present" }
   | { kind: "fresh_launched"; result: Reported }
-  | { kind: "kernel_definition_differs" }
+  | { kind: "kernel_definition_differs"; code?: string; reason?: string }
   | { kind: "kernel_launched"; result: KernelLaunched; observed: SeatObserved; ok: boolean }
   | { kind: "resume_not_prepared"; code: string; message: string }
   | { kind: "resume_unavailable"; freshRequired: boolean; reason: string | null | undefined }
@@ -172,7 +172,13 @@ export async function decideSeatStart(seat: SeatStartSeat, request: { action: Se
   // Never-occupied builtin seats reuse materialization's existing launch effect.
   if (priorConversations === 0 && seat.rigName === "kernel") {
     const kernel = await effects.kernelSeat();
-    if (!kernel.matches) return { kind: "kernel_definition_differs" };
+    if (!kernel.matches) {
+      return {
+        kind: "kernel_definition_differs",
+        ...(kernel.code ? { code: kernel.code } : {}),
+        ...(kernel.reason ? { reason: kernel.reason } : {}),
+      };
+    }
     const result = await kernel.launch();
     await effects.refreshNativeMetadata();
     effects.captureRehydrate();

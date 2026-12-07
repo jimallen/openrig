@@ -55,6 +55,11 @@ export type HostRigSpecResolution =
       error: "spec_host_ambiguous";
       candidates: readonly [string, string];
       message: string;
+    }
+  | {
+      ok: false;
+      error: "spec_host_identity_unavailable";
+      message: string;
     };
 
 /**

@@ -8,5 +8,7 @@ declare module "hono" {
   interface ContextVariableMap {
     /** Resolves this host's overlay selector (`host.name` + `self_host_identity`). */
     specHostSelector: SpecHostSelectorResolver | undefined;
+    /** Optional override for the installed kernel specs directory (default: shipped specs/rigs/launch/kernel/). */
+    kernelSpecRoot: string | undefined;
   }
 }

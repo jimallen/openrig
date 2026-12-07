@@ -44,7 +44,7 @@ export class RigExpansionService {
     // structured-front (validate + preflight + persistence core) and the launch
     // core directly.
     const pod = request.pod;
-    const specObject = this.buildExpansionSpecObject(rig.rig.name, pod, request.crossPodEdges);
+    const specObject = this.buildExpansionSpecObject(rig.rig.name, pod, request.crossPodEdges, request.hosts);
 
     // A declared Codex MCP server is read by `rig seat set-mcp` from the rig's recorded spec file, which an
     // expansion fragment never reaches; accepting it here would record a declaration nothing can use.
@@ -151,6 +151,7 @@ export class RigExpansionService {
     rigName: string,
     pod: ExpansionRequest["pod"],
     crossPodEdges?: ExpansionRequest["crossPodEdges"],
+    hosts?: unknown,
   ): Record<string, unknown> {
     const syntheticSpec: Record<string, unknown> = {
       version: "0.2",
@@ -230,6 +231,7 @@ export class RigExpansionService {
         from: edge.from,
         to: edge.to,
       })),
+      ...(hosts !== undefined ? { hosts } : {}),
     };
 
     return syntheticSpec;
@@ -255,6 +257,8 @@ export interface ExpansionRequest {
   rigRoot?: string;
   /** workspaces-gy8r: the open task every seat this expansion adds is for (`rig expand --task`, `rig grow --new-pod --task`). Unchecked here: admission validates it. */
   task?: unknown;
+  /** workspaces-j6qm: optional per-host runtime overlay block, validated and resolved through resolveRigSpecForHost. */
+  hosts?: unknown;
 }
 
 export type ExpansionResult =

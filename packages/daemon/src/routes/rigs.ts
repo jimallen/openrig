@@ -750,7 +750,14 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
   const crossPodEdges = Array.isArray(body["crossPodEdges"]) ? body["crossPodEdges"] as Array<{ from: string; to: string; kind: string }> : undefined;
   const rigRoot = typeof body["rigRoot"] === "string" ? body["rigRoot"] : undefined;
 
-  const result = await expansionService.expand({ rigId, pod, crossPodEdges, rigRoot, ...("task" in body ? { task: body["task"] } : {}) });
+  const result = await expansionService.expand({
+    rigId,
+    pod,
+    crossPodEdges,
+    rigRoot,
+    ...("task" in body ? { task: body["task"] } : {}),
+    ...("hosts" in body && body["hosts"] !== undefined ? { hosts: body["hosts"] } : {}),
+  });
 
   if (!result.ok) {
     switch (result.code) {
@@ -759,12 +766,14 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
         return c.json(result, 404);
       case "materialize_conflict":
       case "task_not_open":
+      case "spec_host_ambiguous":
         return c.json(result, 409);
       case "validation_failed":
       case "preflight_failed":
       case "task_required":
         return c.json(result, 400);
       case "task_unknown":
+      case "spec_host_identity_unavailable":
         return c.json(result, 503);
       default:
         return c.json(result, 500);

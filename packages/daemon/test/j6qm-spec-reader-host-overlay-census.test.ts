@@ -59,6 +59,44 @@ function isRigSpecSchemaSpecifier(specifier: string): boolean {
   return /(?:^|\/)rigspec-schema(?:\.js|\.ts)?$/.test(specifier);
 }
 
+function unwrapExpr(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  for (;;) {
+    if (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAwaitExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isTypeAssertionExpression(current)
+    ) {
+      current = current.expression;
+      continue;
+    }
+    return current;
+  }
+}
+
+function getMemberAccess(expr: ts.Expression): { object: ts.Expression; property: string } | null {
+  const unwrapped = unwrapExpr(expr);
+  if (ts.isPropertyAccessExpression(unwrapped)) {
+    return { object: unwrapped.expression, property: unwrapped.name.text };
+  }
+  if (ts.isElementAccessExpression(unwrapped) && ts.isStringLiteral(unwrapped.argumentExpression)) {
+    return { object: unwrapped.expression, property: unwrapped.argumentExpression.text };
+  }
+  return null;
+}
+
+function isRigSpecSchemaDynamicImport(expr: ts.Expression): boolean {
+  const unwrapped = unwrapExpr(expr);
+  if (!ts.isCallExpression(unwrapped) || unwrapped.expression.kind !== ts.SyntaxKind.ImportKeyword) {
+    return false;
+  }
+  const firstArg = unwrapped.arguments[0];
+  return firstArg !== undefined && ts.isStringLiteral(firstArg) && isRigSpecSchemaSpecifier(firstArg.text);
+}
+
 interface ScanFindings {
   rawNormalizeLines: number[];
   callsResolveRigSpecForHost: boolean;
@@ -71,8 +109,42 @@ export function scanSourceForRawRigSpecNormalize(sourceText: string, fileName: s
   const namespaceIdentifiers = new Set<string>();
   const resolverIdentifiers = new Set<string>();
 
+  const isModuleExpr = (expr: ts.Expression): boolean => {
+    const unwrapped = unwrapExpr(expr);
+    if (ts.isIdentifier(unwrapped) && namespaceIdentifiers.has(unwrapped.text)) return true;
+    return isRigSpecSchemaDynamicImport(unwrapped);
+  };
+
+  const isSchemaExpr = (expr: ts.Expression): boolean => {
+    const unwrapped = unwrapExpr(expr);
+    if (ts.isIdentifier(unwrapped) && schemaIdentifiers.has(unwrapped.text)) return true;
+    const member = getMemberAccess(unwrapped);
+    return member !== null && member.property === "RigSpecSchema" && isModuleExpr(member.object);
+  };
+
+  const isResolverExpr = (expr: ts.Expression): boolean => {
+    const unwrapped = unwrapExpr(expr);
+    if (ts.isIdentifier(unwrapped) && resolverIdentifiers.has(unwrapped.text)) return true;
+    const member = getMemberAccess(unwrapped);
+    return member !== null && member.property === "resolveRigSpecForHost" && isModuleExpr(member.object);
+  };
+
+  const bindModuleTarget = (target: ts.BindingName): void => {
+    if (ts.isObjectBindingPattern(target)) {
+      for (const el of target.elements) {
+        if (!ts.isIdentifier(el.name)) continue;
+        const exported = el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : el.name.text;
+        const local = el.name.text;
+        if (exported === "RigSpecSchema") schemaIdentifiers.add(local);
+        if (exported === "resolveRigSpecForHost") resolverIdentifiers.add(local);
+      }
+    } else if (ts.isIdentifier(target)) {
+      namespaceIdentifiers.add(target.text);
+    }
+  };
+
   // First pass: collect every static and dynamic binding to RigSpecSchema / resolveRigSpecForHost
-  // imported from rigspec-schema.js.
+  // imported from rigspec-schema.js (including namespace aliases, inline dynamic imports, and .then callbacks).
   function collectBindings(node: ts.Node): void {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const mod = node.moduleSpecifier.text;
@@ -102,28 +174,22 @@ export function scanSourceForRawRigSpecNormalize(sourceText: string, fileName: s
     }
 
     if (ts.isVariableDeclaration(node) && node.initializer) {
-      let init: ts.Expression = node.initializer;
-      while (ts.isAwaitExpression(init) || ts.isParenthesizedExpression(init)) {
-        init = init.expression;
+      if (isModuleExpr(node.initializer)) {
+        bindModuleTarget(node.name);
+      } else if (isSchemaExpr(node.initializer) && ts.isIdentifier(node.name)) {
+        schemaIdentifiers.add(node.name.text);
+      } else if (isResolverExpr(node.initializer) && ts.isIdentifier(node.name)) {
+        resolverIdentifiers.add(node.name.text);
       }
-      const firstArg = ts.isCallExpression(init) ? init.arguments[0] : undefined;
-      if (
-        ts.isCallExpression(init) &&
-        init.expression.kind === ts.SyntaxKind.ImportKeyword &&
-        firstArg !== undefined &&
-        ts.isStringLiteral(firstArg) &&
-        isRigSpecSchemaSpecifier(firstArg.text)
-      ) {
-        if (ts.isObjectBindingPattern(node.name)) {
-          for (const el of node.name.elements) {
-            if (!ts.isIdentifier(el.name)) continue;
-            const exported = el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : el.name.text;
-            const local = el.name.text;
-            if (exported === "RigSpecSchema") schemaIdentifiers.add(local);
-            if (exported === "resolveRigSpecForHost") resolverIdentifiers.add(local);
-          }
-        } else if (ts.isIdentifier(node.name)) {
-          namespaceIdentifiers.add(node.name.text);
+    }
+
+    // `import("./rigspec-schema.js").then((m) => ...)` / `.then(({ RigSpecSchema }) => ...)`
+    if (ts.isCallExpression(node)) {
+      const member = getMemberAccess(node.expression);
+      if (member !== null && member.property === "then" && isRigSpecSchemaDynamicImport(member.object)) {
+        const cb = node.arguments[0];
+        if (cb !== undefined && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0]) {
+          bindModuleTarget(cb.parameters[0].name);
         }
       }
     }
@@ -138,31 +204,16 @@ export function scanSourceForRawRigSpecNormalize(sourceText: string, fileName: s
   function visitCalls(node: ts.Node): void {
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
-      // Direct `resolveRigSpecForHost(...)` or `ns.resolveRigSpecForHost(...)`
-      if (ts.isIdentifier(expr) && resolverIdentifiers.has(expr.text)) {
-        callsResolveRigSpecForHost = true;
-      } else if (
-        ts.isPropertyAccessExpression(expr) &&
-        expr.name.text === "resolveRigSpecForHost" &&
-        ts.isIdentifier(expr.expression) &&
-        namespaceIdentifiers.has(expr.expression.text)
-      ) {
+      if (isResolverExpr(expr)) {
         callsResolveRigSpecForHost = true;
       }
 
-      // Raw `<RigSpecSchema>.normalize(...)` or `<ns>.RigSpecSchema.normalize(...)`
-      if (ts.isPropertyAccessExpression(expr) && expr.name.text === "normalize") {
-        const receiver = expr.expression;
-        const isDirect = ts.isIdentifier(receiver) && schemaIdentifiers.has(receiver.text);
-        const isNamespaced =
-          ts.isPropertyAccessExpression(receiver) &&
-          receiver.name.text === "RigSpecSchema" &&
-          ts.isIdentifier(receiver.expression) &&
-          namespaceIdentifiers.has(receiver.expression.text);
-        if (isDirect || isNamespaced) {
-          const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-          rawNormalizeLines.push(line);
-        }
+      // Raw `<RigSpecSchema>.normalize(...)`, `<ns>.RigSpecSchema.normalize(...)`,
+      // `(await import("./rigspec-schema.js")).RigSpecSchema.normalize(...)`, bracket access, etc.
+      const callMember = getMemberAccess(expr);
+      if (callMember !== null && callMember.property === "normalize" && isSchemaExpr(callMember.object)) {
+        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        rawNormalizeLines.push(line);
       }
     }
     ts.forEachChild(node, visitCalls);
@@ -170,6 +221,45 @@ export function scanSourceForRawRigSpecNormalize(sourceText: string, fileName: s
   visitCalls(sf);
 
   return { rawNormalizeLines, callsResolveRigSpecForHost };
+}
+
+/**
+ * Scan composition roots (`startup.ts`, `server.ts`) to ensure `specHostSelector`
+ * never falls back to `os.hostname()`, `hostname()`, or `process.env`.
+ */
+export function scanSpecHostSelectorForForbiddenSources(sourceText: string, fileName: string): string[] {
+  const sf = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const violations: string[] = [];
+
+  function inspectNode(node: ts.Node): void {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === "hostname") {
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      violations.push(`${fileName}:${line}: specHostSelector must not read .hostname()`);
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "hostname") {
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      violations.push(`${fileName}:${line}: specHostSelector must not call hostname()`);
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "process" &&
+      node.name.text === "env"
+    ) {
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      violations.push(`${fileName}:${line}: specHostSelector must not read process.env directly`);
+    }
+    ts.forEachChild(node, inspectNode);
+  }
+
+  function findSelectors(node: ts.Node): void {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "specHostSelector" && node.initializer) {
+      inspectNode(node.initializer);
+    }
+    ts.forEachChild(node, findSelectors);
+  }
+  findSelectors(sf);
+  return violations;
 }
 
 describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => {
@@ -248,6 +338,36 @@ describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => 
     `;
     expect(scanSourceForRawRigSpecNormalize(dynamicBypass, "synthetic-dynamic.ts").rawNormalizeLines).toEqual([4]);
 
+    const inlineDynamicBypass = `
+      export async function read(raw: Record<string, unknown>) {
+        return (await import("./rigspec-schema.js")).RigSpecSchema.normalize(raw);
+      }
+    `;
+    expect(scanSourceForRawRigSpecNormalize(inlineDynamicBypass, "synthetic-inline-dynamic.ts").rawNormalizeLines).toEqual([3]);
+
+    const dynamicNsBypass = `
+      export async function read(raw: Record<string, unknown>) {
+        const mod = await import("./rigspec-schema.js");
+        return mod.RigSpecSchema.normalize(raw);
+      }
+    `;
+    expect(scanSourceForRawRigSpecNormalize(dynamicNsBypass, "synthetic-dynamic-ns.ts").rawNormalizeLines).toEqual([4]);
+
+    const dynamicAliasBypass = `
+      export async function read(raw: Record<string, unknown>) {
+        const S = (await import("./rigspec-schema.js")).RigSpecSchema;
+        return S.normalize(raw);
+      }
+    `;
+    expect(scanSourceForRawRigSpecNormalize(dynamicAliasBypass, "synthetic-dynamic-alias.ts").rawNormalizeLines).toEqual([4]);
+
+    const dynamicThenBypass = `
+      export function read(raw: Record<string, unknown>) {
+        return import("./rigspec-schema.js").then((m) => m.RigSpecSchema.normalize(raw));
+      }
+    `;
+    expect(scanSourceForRawRigSpecNormalize(dynamicThenBypass, "synthetic-dynamic-then.ts").rawNormalizeLines).toEqual([3]);
+
     const cleanResolver = `
       import { resolveRigSpecForHost } from "./rigspec-schema.js";
       export function read(raw: Record<string, unknown>) { return resolveRigSpecForHost(raw, { hostName: "stu" }); }
@@ -255,5 +375,23 @@ describe("workspaces-j6qm.2: daemon spec-reader host-overlay AST census", () => 
     const clean = scanSourceForRawRigSpecNormalize(cleanResolver, "synthetic-clean.ts");
     expect(clean.rawNormalizeLines).toEqual([]);
     expect(clean.callsResolveRigSpecForHost).toBe(true);
+  });
+
+  it("H1 guard: composition-root specHostSelector in startup.ts and server.ts never reads os.hostname() or process.env", () => {
+    for (const rel of ["startup.ts", "server.ts"]) {
+      const text = fs.readFileSync(path.join(DAEMON_SRC_ROOT, rel), "utf8");
+      expect(scanSpecHostSelectorForForbiddenSources(text, rel)).toEqual([]);
+    }
+
+    const osHostnameMutant = `
+      import os from "node:os";
+      const specHostSelector = () => ({ hostName: os.hostname(), selfHostId: null });
+    `;
+    expect(scanSpecHostSelectorForForbiddenSources(osHostnameMutant, "synthetic-h1.ts")).toHaveLength(1);
+
+    const envMutant = `
+      const specHostSelector = () => ({ hostName: process.env.HOSTNAME ?? null, selfHostId: null });
+    `;
+    expect(scanSpecHostSelectorForForbiddenSources(envMutant, "synthetic-h1-env.ts")).toHaveLength(1);
   });
 });

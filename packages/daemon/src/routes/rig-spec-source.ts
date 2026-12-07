@@ -19,7 +19,7 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function statusOf(code: SpecSourceRefusalCode): 400 | 404 | 409 | 503 {
-  if (code === "rig_records_unavailable") return 503;
+  if (code === "rig_records_unavailable" || code === "spec_host_identity_unavailable") return 503;
   if (code === "rig_not_found") return 404;
   if (code === "missing_operator" || code === "missing_path" || code === "path_not_absolute") return 400;
   return 409;

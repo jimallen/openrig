@@ -512,7 +512,9 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
     expect(res.ok).toBe(false);
     if (!res.ok) {
       expect(res.error).toBe("spec_host_ambiguous");
-      expect(res.candidates).toEqual(["stu", "sparky"]);
+      if (res.error === "spec_host_ambiguous") {
+        expect(res.candidates).toEqual(["stu", "sparky"]);
+      }
       expect(res.message).toContain("stu");
       expect(res.message).toContain("sparky");
     }

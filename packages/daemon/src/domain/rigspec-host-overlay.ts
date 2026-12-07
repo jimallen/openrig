@@ -88,6 +88,11 @@ export type HostOverlaySelection =
       error: "spec_host_ambiguous";
       candidates: readonly [string, string];
       message: string;
+    }
+  | {
+      ok: false;
+      error: "spec_host_identity_unavailable";
+      message: string;
     };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -219,12 +224,20 @@ export function selectSpecHostOverlay(
   selector: SpecHostSelector,
 ): HostOverlaySelection {
   const rawHosts = raw["hosts"];
-  if (!isPlainRecord(rawHosts)) {
+  if (!isPlainRecord(rawHosts) || Object.keys(rawHosts).length === 0) {
     return { ok: true, raw: { ...raw }, matchedHost: null };
   }
 
   const hostName = normalizeSelectableHostKey(selector.hostName);
   const selfHostId = normalizeSelectableHostKey(selector.selfHostId);
+
+  if (hostName === null && selfHostId === null) {
+    return {
+      ok: false,
+      error: "spec_host_identity_unavailable",
+      message: "Cannot select rig spec host overlay: spec declares hosts: but this daemon has no readable host identity (both host.name and self_host_identity are absent or reserved). Refusing to fall back to the base spec.",
+    };
+  }
 
   const hostNameMatched = hostName !== null && Object.prototype.hasOwnProperty.call(rawHosts, hostName) ? hostName : null;
   const selfHostMatched = selfHostId !== null && Object.prototype.hasOwnProperty.call(rawHosts, selfHostId) ? selfHostId : null;

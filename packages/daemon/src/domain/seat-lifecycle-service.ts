@@ -136,7 +136,7 @@ class ApplySpecNotSaved extends Error {}
 const APPLY_SPEC_REFUSAL_CODE: Record<TrustedSeatSpecFailureKind, SeatRefusal["code"]> = {
   unrecorded: "apply_spec_source_unrecorded", unavailable: "apply_spec_source_unavailable", file_unavailable: "apply_spec_file_unavailable",
   untrusted: "apply_spec_source_untrusted", file_untrusted: "apply_spec_file_untrusted", rig_mismatch: "apply_spec_rig_mismatch",
-  host_ambiguous: "apply_spec_host_ambiguous",
+  host_ambiguous: "apply_spec_host_ambiguous", host_identity_unavailable: "apply_spec_host_identity_unavailable",
 };
 
 /** The raw (snake_case) member of a parsed spec, for the validator that checks the spec's own spelling. */
@@ -175,11 +175,11 @@ export interface SeatRefusal {
     // rig seat set-mcp
     | "missing_actor" | "invalid_mcp_server" | "invalid_mcp_state" | "mcp_unsupported_runtime" | "mcp_unavailable"
     | "mcp_spec_source_unrecorded" | "mcp_spec_source_unavailable" | "mcp_spec_source_changed" | "mcp_server_undeclared" | "mcp_server_unusable"
-    | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "invalid_mcp_spec_file" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous"
+    | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "invalid_mcp_spec_file" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous" | "mcp_spec_host_identity_unavailable"
     // rig seat apply-spec (OF-283)
     | "apply_spec_unsupported_runtime" | "apply_spec_runtime_mismatch" | "apply_spec_seat_undeclared" | "apply_spec_invalid_spec_file"
     | "apply_spec_source_unrecorded" | "apply_spec_source_unavailable" | "apply_spec_source_untrusted"
-    | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_host_ambiguous" | "apply_spec_fields_refused" | "apply_spec_not_saved"
+    | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_host_ambiguous" | "apply_spec_host_identity_unavailable" | "apply_spec_fields_refused" | "apply_spec_not_saved"
     | "apply_spec_code_mode_needs_home" | "code_mode_needs_home"
     | "missing_model"
     | "missing_reason"

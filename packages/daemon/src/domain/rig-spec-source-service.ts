@@ -20,7 +20,7 @@ import type { RigId } from "./rig-id.js";
 export type SpecSourceRefusalCode =
   | "rig_not_found" | "missing_operator" | "missing_path" | "path_not_absolute"
   | "spec_untrusted" | "spec_unreadable" | "spec_invalid" | "spec_mismatch" | "spec_packaged_elsewhere"
-  | "spec_host_ambiguous"
+  | "spec_host_ambiguous" | "spec_host_identity_unavailable"
   /** The rig records port is not wired: the change cannot be committed, so nothing is changed. */
   | "rig_records_unavailable";
 
@@ -52,7 +52,7 @@ export type OperatorIdentity = "transport:v1" | "claimed:v1";
 type Declared = { runtime: string | null; agentRef: string | null; profile: string | null };
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; matchedHost: string | null; declared: (logicalId: LogicalId) => Declared | null }
-  | { ok: false; code: "spec_unreadable" | "spec_invalid" | "spec_host_ambiguous"; message: string };
+  | { ok: false; code: "spec_unreadable" | "spec_invalid" | "spec_host_ambiguous" | "spec_host_identity_unavailable"; message: string };
 
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
  *  running install when it is a shipped spec); `set` reads exactly the file it judges and records (`reanchor: false`). */
@@ -80,7 +80,7 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true, h
   }
   const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
   if (!resolved.ok) {
-    return { ok: false, code: "spec_host_ambiguous", message: resolved.message };
+    return { ok: false, code: resolved.error, message: resolved.message };
   }
   const { spec, raw: effectiveRaw, matchedHost } = resolved;
   const declared = (logicalId: LogicalId): Declared | null => {

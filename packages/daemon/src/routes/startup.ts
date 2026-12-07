@@ -137,10 +137,10 @@ startupRoutes.get("/:rigId", async (c) => {
 // The kernel seat's installed definition, and the launch that reuses materialization's effect. The rule that a seat must match its
 // definition is the domain's (kernel-boot.ts matchKernelSeat, workspaces-egy6.9); reading the spec and launching are this adapter's.
 function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): KernelSeatLaunch {
-  const root = kernelRoot();
+  const root = c.get("kernelSpecRoot") ?? kernelRoot();
   const raw = RigSpecCodec.parse(readFileSync(root + kernelVariantOfRuntime(node.runtime ?? ""), "utf8"));
   const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, dep<PodRigInstantiator>(c, "podInstantiator").resolveSpecHostSelector?.() ?? {});
-  if (!resolved.ok) return { matches: false };
+  if (!resolved.ok) return { matches: false, code: resolved.error, reason: resolved.message };
   const spec = resolved.spec;
   const found = matchKernelSeat(node, spec.pods);
   if (!found) return { matches: false };
@@ -201,7 +201,11 @@ function startAnswer(decision: SeatStartDecision): { status: 200 | 409; body: Re
     case "history_present": return answer(false, { ok: false, code: "history_present",
       message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." });
     case "fresh_launched": return answer(decision.result.ok, { ...decision.result });
-    case "kernel_definition_differs": return answer(false, { ok: false, message: "This kernel seat differs from the installed definition; its owner must repair the startup source." });
+    case "kernel_definition_differs": return answer(false, {
+      ok: false,
+      ...(decision.code ? { code: decision.code } : {}),
+      message: decision.reason ?? "This kernel seat differs from the installed definition; its owner must repair the startup source.",
+    });
     case "kernel_launched": {
       const after = observedBody(decision.observed);
       return answer(decision.ok, { ...decision.result, ok: decision.ok, observed: after, ...(!decision.ok ? { message: after.detail, freshAllowed: false } : {}) });

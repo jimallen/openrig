@@ -3,6 +3,7 @@
 // runtime-mismatch safety, and fails closed on `spec_host_ambiguous`.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -16,6 +17,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
+import { resolveRigSpecForHost } from "../src/domain/rigspec-schema.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -23,6 +25,10 @@ import type { SpecHostSelector } from "../src/domain/rigspec-host-overlay.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { NodeSettingsFile } from "../src/adapters/node-settings-file.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
+import { createDaemon } from "../src/startup.js";
+import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
+import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -600,5 +606,358 @@ ${extraHostsYaml}`,
     expect(applyRes.status).toBe(200);
     const applyJson: unknown = await applyRes.json();
     expect(isRecord(applyJson) && applyJson["hostOverlay"]).toBe("stu");
+  });
+
+  it("N2: expansion launch applies hosts: overlay through resolveRigSpecForHost (pi launched on stu, base agy on unmatched host, ambiguous refuses)", async () => {
+    const launched: Array<{ runtime: string; model?: string }> = [];
+    const trackingAdapter = (runtime: string): RuntimeAdapter => ({
+      runtime,
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: (files) => Promise.resolve({ delivered: files.length, failed: [] }),
+      launchHarness: (ctx) => {
+        launched.push({ runtime, model: ctx.model });
+        return Promise.resolve({ ok: true });
+      },
+      checkReady: () => Promise.resolve({ ready: true }),
+    });
+
+    const strictTmux = new TmuxAdapter(() => Promise.resolve(""));
+    const stuApp = createTestApp(db, {
+      tmux: strictTmux,
+      adapters: { agy: trackingAdapter("agy"), pi: trackingAdapter("pi") },
+      wireRuntimeAdapters: true,
+      podInstantiatorFsOps: {
+        readFile: (p: string) => readFileSync(p, "utf-8"),
+        exists: (p: string) => existsSync(p),
+      },
+      appDeps: {
+        specHostSelector: () => ({ hostName: "stu", selfHostId: "host-abc12345" }),
+        mcpTrust: {
+          exactDepthRoot: testSharedDocsRigsRoot,
+          io: trustIo,
+          specRoots: () => [specDir],
+        },
+      },
+    });
+    const rig = stuApp.rigRepo.createRig("expand-rig");
+
+    const expandHosts = {
+      stu: {
+        members: {
+          "extra.worker": {
+            runtime: "pi",
+            model: "gemini-app/gemini-neon",
+          },
+        },
+      },
+      sparky: {
+        members: {
+          "extra.worker": {
+            runtime: "agy",
+          },
+        },
+      },
+    };
+    const res = await stuApp.app.request(`/api/rigs/${encodeURIComponent(rig.id)}/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rigRoot: specDir,
+        task: "workspaces-j6qm.2",
+        pod: {
+          id: "extra",
+          label: "Extra",
+          members: [
+            {
+              id: "worker",
+              runtime: "agy",
+              agentRef: "local:agents/worker",
+              profile: "default",
+              cwd: seatCwd,
+            },
+          ],
+          edges: [],
+        },
+        hosts: expandHosts,
+      }),
+    });
+    expect(res.status).toBe(201);
+    const expandedRig = stuApp.rigRepo.getRig(rig.id);
+    const expandedNode = expandedRig?.nodes.find((n) => n.logicalId === "extra.worker");
+    expect(expandedNode?.runtime).toBe("pi");
+    expect(expandedNode?.model).toBe("gemini-app/gemini-neon");
+    // Step 5 (launchValidatedSpec) MUST receive the host-resolved spec, launching pi — never raw base agy.
+    expect(launched).toEqual([{ runtime: "pi", model: "gemini-app/gemini-neon" }]);
+
+    // Unmatched host with readable host identity keeps base agy.
+    const unmatchedLaunched: Array<{ runtime: string; model?: string }> = [];
+    const unmatchedAdapter = (runtime: string): RuntimeAdapter => ({
+      runtime,
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: (files) => Promise.resolve({ delivered: files.length, failed: [] }),
+      launchHarness: (ctx) => {
+        unmatchedLaunched.push({ runtime, model: ctx.model });
+        return Promise.resolve({ ok: true });
+      },
+      checkReady: () => Promise.resolve({ ready: true }),
+    });
+    const unmatchedApp = createTestApp(db, {
+      tmux: new TmuxAdapter(() => Promise.resolve("")),
+      adapters: { agy: unmatchedAdapter("agy"), pi: unmatchedAdapter("pi") },
+      wireRuntimeAdapters: true,
+      podInstantiatorFsOps: {
+        readFile: (p: string) => readFileSync(p, "utf-8"),
+        exists: (p: string) => existsSync(p),
+      },
+      appDeps: {
+        specHostSelector: () => ({ hostName: "localhost", selfHostId: "host-e7df0828" }),
+        mcpTrust: {
+          exactDepthRoot: testSharedDocsRigsRoot,
+          io: trustIo,
+          specRoots: () => [specDir],
+        },
+      },
+    });
+    const unmatchedRig = unmatchedApp.rigRepo.createRig("expand-unmatched");
+    const unmatchedRes = await unmatchedApp.app.request(`/api/rigs/${encodeURIComponent(unmatchedRig.id)}/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rigRoot: specDir,
+        task: "workspaces-j6qm.2",
+        pod: {
+          id: "extra",
+          label: "Extra",
+          members: [
+            {
+              id: "worker",
+              runtime: "agy",
+              agentRef: "local:agents/worker",
+              profile: "default",
+              cwd: seatCwd,
+            },
+          ],
+          edges: [],
+        },
+        hosts: expandHosts,
+      }),
+    });
+    expect(unmatchedRes.status).toBe(201);
+    expect(unmatchedLaunched).toEqual([{ runtime: "agy", model: undefined }]);
+
+    // Ambiguous selector fails closed on expansion.
+    const ambigApp = makeApp(() => ({ hostName: "stu", selfHostId: "sparky" }));
+    const ambigRig = ambigApp.rigRepo.createRig("expand-ambig");
+    const ambigRes = await ambigApp.app.request(`/api/rigs/${encodeURIComponent(ambigRig.id)}/expand`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        rigRoot: specDir,
+        task: "workspaces-j6qm.2",
+        pod: {
+          id: "extra",
+          label: "Extra",
+          members: [
+            {
+              id: "worker",
+              runtime: "agy",
+              agentRef: "local:agents/worker",
+              profile: "default",
+              cwd: seatCwd,
+            },
+          ],
+          edges: [],
+        },
+        hosts: expandHosts,
+      }),
+    });
+    expect(ambigRes.status).toBe(400);
+    const ambigBody: unknown = await ambigRes.json();
+    expect(isRecord(ambigBody) && ambigBody["ok"]).toBe(false);
+    expect(JSON.stringify(ambigBody)).toContain("stu");
+    expect(JSON.stringify(ambigBody)).toContain("sparky");
+  });
+
+  it("H1: startup.ts createDaemon production specHostSelector uses configured host.name + selfHostId, never os.hostname()", async () => {
+    const prevHostNameEnv = process.env["OPENRIG_HOST_NAME"];
+    const prevSelfHostId = getSelfHostId();
+    const machineHost = os.hostname();
+    const configuredHost = machineHost === "j6qm-configured-host" ? "j6qm-configured-host-alt" : "j6qm-configured-host";
+    const daemonDbPath = join(root, "h1-daemon.db");
+    process.env["OPENRIG_HOST_NAME"] = configuredHost;
+    const daemon = await createDaemon({ dbPath: daemonDbPath, tmuxExec: () => Promise.resolve("") });
+    try {
+      // At boot, selfHostId reconciles to configuredHost. Now switch OPENRIG_HOST_NAME to "stu":
+      // startup.ts's selector reads live host.name ("stu") + boot selfHostId (configuredHost).
+      process.env["OPENRIG_HOST_NAME"] = "stu";
+      const ambigYaml = `version: "0.2"
+name: h1-check
+pods:
+  - id: operator
+    label: Operator
+    members:
+      - id: agent
+        runtime: agy
+        agent_ref: local:agents/operator
+        profile: default
+        cwd: .
+hosts:
+  stu:
+    members:
+      operator.agent:
+        runtime: pi
+        model: gemini-app/gemini-neon
+  ${configuredHost}:
+    members:
+      operator.agent:
+        runtime: agy
+`;
+      const res = await daemon.app.request("/api/rigs/import/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "text/yaml", "X-Rig-Root": specDir },
+        body: ambigYaml,
+      });
+      expect(res.status).toBe(200);
+      const body: unknown = await res.json();
+      expect(isRecord(body)).toBe(true);
+      if (!isRecord(body)) return;
+      // Production selector saw host.name="stu" AND selfHostId=configuredHost -> ambiguous refusal naming both.
+      // A mutant returning os.hostname() for hostName misses "stu" and fails to refuse!
+      expect(body["ready"]).toBe(false);
+      expect(JSON.stringify(body["errors"])).toContain("stu");
+      expect(JSON.stringify(body["errors"])).toContain(configuredHost);
+    } finally {
+      daemon.eventLoopMonitor.stop();
+      daemon.contextMonitor.stop();
+      daemon.db.close();
+      if (prevHostNameEnv === undefined) delete process.env["OPENRIG_HOST_NAME"];
+      else process.env["OPENRIG_HOST_NAME"] = prevHostNameEnv;
+      setSelfHostId(prevSelfHostId);
+    }
+  });
+
+  it("A4: kernel seat check via POST /api/startup/:rigId/:logicalId refuses ambiguous host overlay and names the ambiguity", async () => {
+    const kernelSpecDir = join(root, "kernel-spec");
+    mkdirSync(kernelSpecDir, { recursive: true });
+    writeFileSync(join(kernelSpecDir, "rig-claude-only.yaml"), readFileSync(specPath, "utf-8"));
+
+    const launched: string[] = [];
+    const trackingAdapter = (runtime: string): RuntimeAdapter => ({
+      runtime,
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: (files) => Promise.resolve({ delivered: files.length, failed: [] }),
+      launchHarness: () => {
+        launched.push(runtime);
+        return Promise.resolve({ ok: true });
+      },
+      checkReady: () => Promise.resolve({ ready: true }),
+    });
+
+    const strictTmux = new TmuxAdapter(() => Promise.resolve(""));
+    const appSetup = createTestApp(db, {
+      tmux: strictTmux,
+      adapters: { agy: trackingAdapter("agy"), pi: trackingAdapter("pi") },
+      wireRuntimeAdapters: true,
+      podInstantiatorFsOps: {
+        readFile: (p: string) => readFileSync(p, "utf-8"),
+        exists: (p: string) => existsSync(p),
+      },
+      appDeps: {
+        specHostSelector: () => ({ hostName: "stu", selfHostId: "sparky" }),
+        kernelSpecRoot: `${kernelSpecDir}/`,
+        mcpTrust: {
+          exactDepthRoot: testSharedDocsRigsRoot,
+          io: trustIo,
+          specRoots: () => [specDir, kernelSpecDir],
+        },
+      },
+    });
+    const rig = appSetup.rigRepo.createRig("kernel");
+    const node = appSetup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), {
+      runtime: "agy",
+      cwd: seatCwd,
+      agentRef: "local:agents/operator",
+      profile: "default",
+    });
+    appSetup.tmuxAdapter.probeSession = () => Promise.resolve({ state: "absent" as const });
+
+    const res = await appSetup.app.request(`/api/startup/${encodeURIComponent(rig.id)}/operator.agent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "start", revision: startupRevision(db, node) }),
+    });
+    expect(res.status).toBe(409);
+    const body: unknown = await res.json();
+    expect(isRecord(body)).toBe(true);
+    if (!isRecord(body)) return;
+    expect(body["ok"]).toBe(false);
+    expect(body["code"]).toBe("spec_host_ambiguous");
+    expect(String(body["message"])).toContain("Ambiguous");
+    expect(String(body["message"])).toContain("stu");
+    expect(String(body["message"])).toContain("sparky");
+    expect(launched).toEqual([]);
+  });
+
+  it("Ruling (a): when spec declares hosts: and daemon cannot read its own host identity, resolution fails closed (never falls back to base)", async () => {
+    const raw = RigSpecCodec.parse(readFileSync(specPath, "utf-8"));
+    expect(isRecord(raw)).toBe(true);
+    if (!isRecord(raw)) return;
+
+    // 1. Missing/unreadable host identity (both hostName and selfHostId normalize to null) fails closed.
+    const noIdentity = resolveRigSpecForHost(raw, { hostName: "localhost", selfHostId: null });
+    expect(noIdentity.ok).toBe(false);
+    if (!noIdentity.ok) {
+      expect(noIdentity.error).toBe("spec_host_identity_unavailable");
+      expect(noIdentity.message).toContain("host identity");
+    }
+    const emptySelector = resolveRigSpecForHost(raw, {});
+    expect(emptySelector.ok).toBe(false);
+    if (!emptySelector.ok) {
+      expect(emptySelector.error).toBe("spec_host_identity_unavailable");
+    }
+
+    // Positive control: an unmatched host WITH a readable host identity still gets the base spec unchanged.
+    const unmatched = resolveRigSpecForHost(raw, { hostName: "localhost", selfHostId: "host-e7df0828" });
+    expect(unmatched.ok).toBe(true);
+    if (unmatched.ok) {
+      expect(unmatched.matchedHost).toBeNull();
+      expect(unmatched.spec.pods[0]!.members[0]!.runtime).toBe("agy");
+    }
+
+    // 2. Through HTTP /api/rigs/:id/spec-source, an unreadable/malformed config.json fails loudly (never silently returns base).
+    const badConfigPath = join(root, "corrupt-config.json");
+    writeFileSync(badConfigPath, "{not valid json");
+    const corruptSettings = new SettingsStore(new NodeSettingsFile(badConfigPath), root, {});
+    const prevSelfHostId = getSelfHostId();
+    setSelfHostId("host-e7df0828");
+    try {
+      const strictTmux = new TmuxAdapter(() => Promise.resolve(""));
+      const appWithCorruptSettings = createTestApp(db, {
+        tmux: strictTmux,
+        adapters: { agy: readyAdapter("agy"), pi: readyAdapter("pi") },
+        wireRuntimeAdapters: true,
+        podInstantiatorFsOps: {
+          readFile: (p: string) => readFileSync(p, "utf-8"),
+          exists: (p: string) => existsSync(p),
+        },
+        appDeps: {
+          settingsStore: corruptSettings,
+          mcpTrust: {
+            exactDepthRoot: testSharedDocsRigsRoot,
+            io: trustIo,
+            specRoots: () => [specDir],
+          },
+        },
+      });
+      const rig = appWithCorruptSettings.rigRepo.createRig("kernel");
+      appWithCorruptSettings.rigRepo.setRigSpecSource(rig.id, specPath);
+      const res = await appWithCorruptSettings.app.request(`/api/rigs/${encodeURIComponent(rig.id)}/spec-source`);
+      expect(res.status).toBe(500);
+    } finally {
+      setSelfHostId(prevSelfHostId);
+    }
   });
 });
