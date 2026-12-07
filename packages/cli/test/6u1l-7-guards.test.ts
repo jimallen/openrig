@@ -555,4 +555,16 @@ describe("workspaces-6u1l.7: mock-daemon-client.ts G6 and runtime response valid
     });
     await expect(badText.getText("/x")).rejects.toThrow(TypeError);
   });
+
+  it("preserves non-index own properties attached to stubbed arrays (e.g. 307 guided redirect metadata)", async () => {
+    const guidedArray = Object.assign([{ id: 1 }], { what_to_do: "Use the peer daemon URL." });
+    const client = asDaemonClient({
+      get: vi.fn(() => Promise.resolve({ status: 307, data: guidedArray })),
+    });
+    const res = await client.get<Array<{ id: number }> & { what_to_do?: string }>("/api/queue/q1/transitions");
+    expect(res.status).toBe(307);
+    expect(Array.isArray(res.data)).toBe(true);
+    expect(res.data[0]).toEqual({ id: 1 });
+    expect(res.data.what_to_do).toBe("Use the peer daemon URL.");
+  });
 });

@@ -92,7 +92,17 @@ class StubDaemonClient extends DaemonClient {
     });
     wire.originSelfHostId = "stub";
     wire.remoteTarget = true;
-    return wire.get<T>("/stub");
+    const response = await wire.get<T>("/stub");
+    if (Array.isArray(data) && Array.isArray(response.data)) {
+      // Preserve non-index own properties attached to stubbed arrays (e.g. guided-redirect metadata
+      // via Object.assign([row], { what_to_do: "..." })), which JSON.stringify omits.
+      const extras: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(data)) {
+        if (!(key in response.data)) extras[key] = value;
+      }
+      if (Object.keys(extras).length > 0) Object.assign(response.data, extras);
+    }
+    return response;
   }
 
   override homeFetch(): HomeFetch {
