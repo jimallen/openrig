@@ -125,10 +125,20 @@ append_excluded_args() {
   node -e '
     const fs = require("node:fs");
     const plan = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-    const excluded = plan.mode === "reach-only" ? (plan.packages[process.argv[3]]?.excludedSlow ?? []) : [];
+    if (!plan || typeof plan !== "object" || (plan.mode !== "full" && plan.mode !== "reach-only") || !plan.packages || typeof plan.packages !== "object") {
+      throw new Error("invalid gate-selection.json shape");
+    }
+    const pkgPlan = plan.packages[process.argv[3]];
+    if (!pkgPlan || !Array.isArray(pkgPlan.excludedSlow)) {
+      throw new Error(`missing packages.${process.argv[3]}.excludedSlow in gate-selection.json`);
+    }
+    const excluded = plan.mode === "reach-only" ? pkgPlan.excludedSlow : [];
     const quote = (s) => "\x27" + String(s).replace(/\x27/g, "\x27\\\x27\x27") + "\x27";
     let out = process.argv[1];
     for (const item of excluded) {
+      if (!item || typeof item.pkgRel !== "string" || !item.pkgRel) {
+        throw new Error("invalid excludedSlow item in gate-selection.json");
+      }
       out += " --exclude " + quote(item.pkgRel);
     }
     process.stdout.write(out);
@@ -142,17 +152,28 @@ if [ "$REACH_ONLY" = "1" ]; then
   node "$SCRIPT_DIR/gate-selector.mjs" "${SELECTOR_ARGS[@]}" | tee "$D/gate-selection.txt"
   rc_sel=${PIPESTATUS[0]}
   if [ "$rc_sel" -ne 0 ]; then
-    echo "run-merge-gate.sh: gate-selector failed (exit $rc_sel); refusing to narrow" >&2
-    exit 2
-  fi
-  if [ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]; then
-    DAEMON_CMD="$(append_excluded_args "$DAEMON_CMD" "$D/gate-selection.json" daemon)" || exit 2
-  fi
-  if [ "${MERGE_GATE_CLI_CMD+set}" != "set" ]; then
-    CLI_CMD="$(append_excluded_args "$CLI_CMD" "$D/gate-selection.json" cli)" || exit 2
-  fi
-  if [ "${MERGE_GATE_TUI_CMD+set}" != "set" ]; then
-    TUI_CMD="$(append_excluded_args "$TUI_CMD" "$D/gate-selection.json" tui)" || exit 2
+    echo "gate-selector: fallback: selector error (exit $rc_sel); running full suite" | tee -a "$D/gate-selection.txt" >&2
+  else
+    next_daemon="$DAEMON_CMD"
+    next_cli="$CLI_CMD"
+    next_tui="$TUI_CMD"
+    parse_ok=1
+    if [ "${MERGE_GATE_DAEMON_CMD+set}" != "set" ]; then
+      if ! next_daemon="$(append_excluded_args "$DAEMON_CMD" "$D/gate-selection.json" daemon)"; then parse_ok=0; fi
+    fi
+    if [ "$parse_ok" = "1" ] && [ "${MERGE_GATE_CLI_CMD+set}" != "set" ]; then
+      if ! next_cli="$(append_excluded_args "$CLI_CMD" "$D/gate-selection.json" cli)"; then parse_ok=0; fi
+    fi
+    if [ "$parse_ok" = "1" ] && [ "${MERGE_GATE_TUI_CMD+set}" != "set" ]; then
+      if ! next_tui="$(append_excluded_args "$TUI_CMD" "$D/gate-selection.json" tui)"; then parse_ok=0; fi
+    fi
+    if [ "$parse_ok" = "1" ]; then
+      DAEMON_CMD="$next_daemon"
+      CLI_CMD="$next_cli"
+      TUI_CMD="$next_tui"
+    else
+      echo "gate-selector: fallback: selector error (invalid gate-selection.json); running full suite" | tee -a "$D/gate-selection.txt" >&2
+    fi
   fi
 fi
 

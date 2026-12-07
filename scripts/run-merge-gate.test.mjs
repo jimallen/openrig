@@ -474,3 +474,132 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json falls back to full unnarrowed suite (never aborts or narrows)", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-qlw7-err-"));
+  try {
+    // Case A: real run-merge-gate.sh + real gate-selector.mjs on a non-git worktree (selector exits 2)
+    // with a pre-seeded stale narrow gate-selection.json in the log dir.
+    // Must NOT exit 2 and must NOT narrow using the stale JSON (kills verify-qa M6).
+    const nonGitWt = join(root, "non-git-wt");
+    mkdirSync(join(nonGitWt, "packages", "daemon", "test"), { recursive: true });
+    mkdirSync(join(nonGitWt, "packages", "cli"), { recursive: true });
+    mkdirSync(join(nonGitWt, "packages", "tui"), { recursive: true });
+    writeFileSync(join(nonGitWt, "packages", "daemon", "test", "sample-census.test.ts"), "// census\n");
+
+    const logsA = join(root, "logs-selector-fail");
+    mkdirSync(logsA, { recursive: true });
+    writeFileSync(
+      join(logsA, "gate-selection.json"),
+      JSON.stringify({
+        mode: "reach-only",
+        packages: {
+          daemon: { excludedSlow: [{ pkgRel: "test/unrelated.real.test.ts" }] },
+          cli: { excludedSlow: [{ pkgRel: "test/cli-unrelated.real.test.ts" }] },
+          tui: { excludedSlow: [{ pkgRel: "test/tui-unrelated.real.test.ts" }] },
+        },
+      }),
+    );
+
+    const logA = join(root, "npx-fail.jsonl");
+    const binA = makeStubNpxBin(join(root, "bin-fail"), logA);
+    const rFail = spawnSync(
+      "bash",
+      [SCRIPT, "--worktree", nonGitWt, "--log-dir", logsA, "--workers", "2", "--reach-only"],
+      {
+        encoding: "utf8",
+        env: {
+          PATH: `${binA}:${process.env.PATH ?? ""}`,
+          HOME: process.env.HOME ?? "",
+          MERGE_GATE_BUILD_CMD: "true",
+          MERGE_GATE_LINT_CMD: "true",
+          MERGE_GATE_TEST_REPO_CMD: "true",
+        },
+      },
+    );
+    assert.equal(rFail.status, 0, rFail.stdout + rFail.stderr);
+    assert.match(rFail.stderr, /gate-selector: fallback: selector error \(exit 2\); running full suite/);
+    const invA = readFileSync(logA, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .sort((a, b) => a.cwd.localeCompare(b.cwd));
+    assert.deepEqual(invA, [
+      { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
+      { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
+      { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
+    ]);
+
+    // Case B: selector exits 0 but writes corrupt JSON or partially invalid package schema.
+    // Copy run-merge-gate.sh alongside a stub gate-selector.mjs so we exercise the exact shell parsing path.
+    const { wt, baseSha, nightlyDir } = makeQlw7FixtureRepo(root);
+    const fakeScriptsDir = join(root, "scripts-copy");
+    mkdirSync(fakeScriptsDir, { recursive: true });
+    const copiedGate = join(fakeScriptsDir, "run-merge-gate.sh");
+    writeFileSync(copiedGate, readFileSync(SCRIPT, "utf8"));
+
+    const corruptPayloads = [
+      ["syntax-error", "{not valid json"],
+      [
+        "partial-schema-error",
+        JSON.stringify({
+          mode: "reach-only",
+          packages: {
+            daemon: { excludedSlow: [{ pkgRel: "test/unrelated.real.test.ts" }] },
+            cli: { excludedSlow: [] },
+            tui: null,
+          },
+        }),
+      ],
+    ];
+
+    for (const [label, payload] of corruptPayloads) {
+      writeFileSync(
+        join(fakeScriptsDir, "gate-selector.mjs"),
+        [
+          'import { writeFileSync } from "node:fs";',
+          'const idx = process.argv.indexOf("--json-out");',
+          `if (idx !== -1) writeFileSync(process.argv[idx + 1], ${JSON.stringify(payload)}, "utf8");`,
+          'console.log("gate-selector: stub-wrote-corrupt-json");',
+        ].join("\n"),
+      );
+      const logB = join(root, `npx-${label}.jsonl`);
+      const binB = makeStubNpxBin(join(root, `bin-${label}`), logB);
+      const rCorrupt = spawnSync(
+        "bash",
+        [copiedGate, "--worktree", wt, "--log-dir", join(root, `logs-${label}`), "--workers", "2", "--reach-only", "--base", baseSha, "--nightly-dir", nightlyDir],
+        {
+          encoding: "utf8",
+          env: {
+            PATH: `${binB}:${process.env.PATH ?? ""}`,
+            HOME: process.env.HOME ?? "",
+            MERGE_GATE_BUILD_CMD: "true",
+            MERGE_GATE_LINT_CMD: "true",
+            MERGE_GATE_TEST_REPO_CMD: "true",
+          },
+        },
+      );
+      assert.equal(rCorrupt.status, 0, `${label}: ${rCorrupt.stdout}${rCorrupt.stderr}`);
+      assert.match(
+        rCorrupt.stderr,
+        /gate-selector: fallback: selector error \(invalid gate-selection\.json\); running full suite/,
+      );
+      const invB = readFileSync(logB, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .sort((a, b) => a.cwd.localeCompare(b.cwd));
+      assert.deepEqual(
+        invB,
+        [
+          { cwd: "cli", args: ["vitest", "run", "--maxWorkers=1"] },
+          { cwd: "daemon", args: ["vitest", "run", "--maxWorkers=2"] },
+          { cwd: "tui", args: ["vitest", "run", "--maxWorkers=1"] },
+        ],
+        `${label}: every package must stay unnarrowed when JSON parse fails`,
+      );
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

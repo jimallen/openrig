@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   NIGHTLY_FILENAME_RE,
+  extractPackageBinSources,
   formatSelectionReport,
   normalizeRelPath,
   selectGatePlan,
@@ -89,30 +90,40 @@ export function collectPackageTests(worktree) {
   return result;
 }
 
-function loadWorkspaceExports(worktree) {
-  const map = new Map();
-  for (const pkg of ["daemon", "cli", "tui", "ui"]) {
-    const pkgJsonPath = join(worktree, "packages", pkg, "package.json");
+function loadWorkspaceMetadata(worktree) {
+  const exportsMap = new Map();
+  const binEntryFiles = new Set();
+  const packagesDir = join(worktree, "packages");
+  const pkgDirs = existsSync(packagesDir)
+    ? readdirSync(packagesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort()
+    : [];
+  for (const pkg of pkgDirs) {
+    const pkgJsonPath = join(packagesDir, pkg, "package.json");
     if (!existsSync(pkgJsonPath)) continue;
     try {
       const pkgJson = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
       const pkgName = pkgJson.name;
-      if (!pkgName) continue;
-      map.set(pkgName, `packages/${pkg}/src/index.ts`);
-      if (pkgJson.exports && typeof pkgJson.exports === "object") {
-        for (const [sub, target] of Object.entries(pkgJson.exports)) {
-          const raw = typeof target === "string" ? target : target?.import ?? target?.default;
-          if (typeof raw !== "string") continue;
-          const mapped = raw.replace(/^\.\/dist\//, `./packages/${pkg}/src/`).replace(/\.js$/, ".ts");
-          const spec = sub === "." ? pkgName : `${pkgName}/${sub.replace(/^\.\//, "")}`;
-          map.set(spec, normalizeRelPath(mapped));
+      if (pkgName) {
+        exportsMap.set(pkgName, `packages/${pkg}/src/index.ts`);
+        if (pkgJson.exports && typeof pkgJson.exports === "object") {
+          for (const [sub, target] of Object.entries(pkgJson.exports)) {
+            const raw = typeof target === "string" ? target : target?.import ?? target?.default;
+            if (typeof raw !== "string") continue;
+            const mapped = raw.replace(/^\.\/dist\//, `./packages/${pkg}/src/`).replace(/\.js$/, ".ts");
+            const spec = sub === "." ? pkgName : `${pkgName}/${sub.replace(/^\.\//, "")}`;
+            exportsMap.set(spec, normalizeRelPath(mapped));
+          }
         }
+      }
+      for (const candidate of extractPackageBinSources(pkg, pkgJson)) {
+        const resolved = tryResolveFile(resolve(worktree, candidate), worktree);
+        binEntryFiles.add(resolved ?? candidate);
       }
     } catch {
       // Ignore malformed fixture package.json
     }
   }
-  return map;
+  return { exportsMap, binEntryFiles: [...binEntryFiles].sort() };
 }
 
 function tryResolveFile(absBase, worktree) {
@@ -221,8 +232,8 @@ export function runGateSelector(opts) {
   }
 
   const packageTests = collectPackageTests(worktree);
-  const workspaceExports = loadWorkspaceExports(worktree);
-  const resolveImport = makeRepoImportResolver(worktree, workspaceExports);
+  const { exportsMap, binEntryFiles } = loadWorkspaceMetadata(worktree);
+  const resolveImport = makeRepoImportResolver(worktree, exportsMap);
   const fileSources = new LazySourceMap(worktree);
 
   const plan = selectGatePlan({
@@ -235,6 +246,7 @@ export function runGateSelector(opts) {
     resolveImport,
     nightlyEntries,
     nowMs,
+    binEntryFiles,
   });
 
   if (opts.jsonOut) {

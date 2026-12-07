@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
 import {
   MAX_NIGHTLY_AGE_MS,
@@ -11,6 +11,7 @@ import {
   evaluateNightlyReports,
   extractChangedIdentifiers,
   extractImportSpecifiers,
+  extractPackageBinSources,
   formatSelectionReport,
   isCensusTestFile,
   isSlowTestFile,
@@ -60,9 +61,15 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
     ["test/hermetic-env.setup.ts", "test-helpers-and-harnesses"],
     ["packages/daemon/test/helpers/scenario-daemon.ts", "test-helpers-and-harnesses"],
     ["packages/daemon/test/harness/tmux-exec-load.ts", "test-helpers-and-harnesses"],
+    ["packages/daemon/test/hc-private-core.ts", "test-helpers-and-harnesses"],
+    ["packages/daemon/test/review-fixtures.ts", "test-helpers-and-harnesses"],
     ["packages/cli/test/helpers/fake-daemon.ts", "test-helpers-and-harnesses"],
+    ["packages/cli/test/fetch-guard.ts", "test-helpers-and-harnesses"],
+    ["packages/cli/test/live-daemon-guard.ts", "test-helpers-and-harnesses"],
     ["packages/cli/test/hermetic-env.setup.ts", "test-helpers-and-harnesses"],
     ["packages/tui/test/helpers/tui-harness.ts", "test-helpers-and-harnesses"],
+    ["packages/ui/test/setup.ts", "test-helpers-and-harnesses"],
+    ["packages/ui/test/palette-classes.ts", "test-helpers-and-harnesses"],
     ["vitest.config.ts", "vitest-configs"],
     ["packages/daemon/vitest.config.ts", "vitest-configs"],
     ["packages/cli/vitest.opt-in.config.ts", "vitest-configs"],
@@ -83,7 +90,9 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
     ["packages/daemon/src/adapters/compose-rig-repository.ts", "daemon-entry-and-composition-roots"],
     ["packages/daemon/src/adapters/sqlite-lifecycle-b-composition.ts", "daemon-entry-and-composition-roots"],
     ["packages/cli/src/index.ts", "daemon-entry-and-composition-roots"],
+    ["packages/cli/src/bin-wrapper.ts", "daemon-entry-and-composition-roots"],
     ["packages/tui/src/index.ts", "daemon-entry-and-composition-roots"],
+    ["packages/tui/src/main.ts", "daemon-entry-and-composition-roots"],
   ];
 
   for (const [file, expectedId] of positiveCases) {
@@ -92,14 +101,152 @@ test("SHARED_ARTERIES pins all eight required artery categories and excludes ord
     assert.equal(hits[0].arteryId, expectedId, `expected ${file} -> ${expectedId}, got ${hits[0].arteryId}`);
   }
 
+  // Dynamic package.json bin entries catch any future bin source even outside static filenames.
+  assert.deepEqual(
+    extractPackageBinSources("foo", { bin: { tool: "dist/custom-entry.js" } }),
+    ["packages/foo/src/custom-entry.ts"],
+  );
+  const dynamicBinHits = matchSharedArteries(["packages/foo/src/custom-entry.ts"], {
+    extraEntryFiles: ["packages/foo/src/custom-entry.ts"],
+  });
+  assert.equal(dynamicBinHits.length, 1);
+  assert.equal(dynamicBinHits[0].arteryId, "daemon-entry-and-composition-roots");
+
   const nonArteryLeafFiles = [
     "packages/daemon/src/domain/policies/parked-owner-lifecycle.ts",
     "packages/cli/src/commands/seat.ts",
     "packages/cli/src/daemon-refusal.ts",
     "packages/tui/src/view/status-bar.ts",
     "packages/daemon/test/workspaces-k5id-pump-watchdog-hygiene.test.ts",
+    "packages/daemon/test/hc-tripwire-probe.opt-in.ts",
   ];
   assert.deepEqual(matchSharedArteries(nonArteryLeafFiles), []);
+});
+
+test("repo census: every shared non-test harness under packages/*/test/ and every package.json bin target hits SHARED_ARTERIES (qlw7 F2)", () => {
+  const packagesDir = join(REPO_ROOT, "packages");
+  const pkgNames = readdirSync(packagesDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort();
+
+  const walk = (dir, out = []) => {
+    if (!existsSync(dir)) return out;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, out);
+      else if (entry.isFile()) out.push(full);
+    }
+    return out;
+  };
+
+  // 1. Census every non-test file under packages/*/test/ that is imported by another test file
+  //    or referenced in a package vitest.config.ts setupFiles/globalSetup.
+  const allTestFiles = [];
+  for (const pkg of pkgNames) {
+    for (const file of walk(join(packagesDir, pkg, "test"))) {
+      if (/\.test\.[cm]?[jt]sx?$/.test(file)) allTestFiles.push(file);
+    }
+  }
+  const importedSharedHarnesses = new Set();
+  const resolveLocal = (fromAbs, spec) => {
+    const base = resolve(dirname(fromAbs), spec);
+    const stem = base.replace(/\.[cm]?js$/, "");
+    for (const candidate of [
+      base,
+      `${stem}.ts`,
+      `${stem}.tsx`,
+      `${stem}.mts`,
+      `${stem}.js`,
+      `${stem}.mjs`,
+      `${stem}.cjs`,
+      `${base}.ts`,
+      `${base}.tsx`,
+      `${base}.js`,
+      `${base}.mjs`,
+      join(base, "index.ts"),
+      join(base, "index.js"),
+    ]) {
+      try {
+        if (statSync(candidate).isFile()) return relative(REPO_ROOT, candidate).replace(/\\/g, "/");
+      } catch {
+        // continue
+      }
+    }
+    return null;
+  };
+
+  for (const testAbs of allTestFiles) {
+    const src = readFileSync(testAbs, "utf8");
+    for (const spec of extractImportSpecifiers(src)) {
+      if (!spec.startsWith(".")) continue;
+      const resolved = resolveLocal(testAbs, spec);
+      if (
+        resolved
+        && /^packages\/[^/]+\/test\//.test(resolved)
+        && !/\.test\.[cm]?[jt]sx?$/.test(resolved)
+      ) {
+        importedSharedHarnesses.add(resolved);
+      }
+    }
+  }
+  // Also include every setupFiles / globalSetup target under packages/*/test/ from packages/*/vitest*.config.*
+  for (const pkg of pkgNames) {
+    for (const entry of readdirSync(join(packagesDir, pkg))) {
+      if (!/^vitest(?:\.[^/]+)?\.config\.[cm]?[jt]s$/.test(entry)) continue;
+      const cfgPath = join(packagesDir, pkg, entry);
+      const cfgSrc = readFileSync(cfgPath, "utf8");
+      const re = /["']((?:\.\.?\/|test\/)[^"']+)["']/g;
+      let m;
+      while ((m = re.exec(cfgSrc)) !== null) {
+        const resolved = resolveLocal(cfgPath, m[1]);
+        if (resolved && /^packages\/[^/]+\/test\//.test(resolved)) {
+          importedSharedHarnesses.add(resolved);
+        }
+      }
+    }
+  }
+
+  assert.ok(importedSharedHarnesses.size > 0, "expected non-empty shared test harness census");
+  for (const expected of [
+    "packages/daemon/test/hc-private-core.ts",
+    "packages/cli/test/fetch-guard.ts",
+    "packages/daemon/test/review-fixtures.ts",
+    "packages/cli/test/live-daemon-guard.ts",
+    "packages/ui/test/setup.ts",
+  ]) {
+    assert.ok(importedSharedHarnesses.has(expected), `census should discover ${expected}`);
+  }
+  const missedHarnesses = [...importedSharedHarnesses]
+    .sort()
+    .filter((rel) => !matchSharedArteries([rel]).some((h) => h.arteryId === "test-helpers-and-harnesses"));
+  assert.deepEqual(
+    missedHarnesses,
+    [],
+    `shared test harnesses missing from SHARED_ARTERIES: ${missedHarnesses.join(", ")}`,
+  );
+
+  // 2. Census every package.json "bin" target across root and packages/*
+  const binSources = new Set();
+  for (const pkg of pkgNames) {
+    const pkgJsonPath = join(packagesDir, pkg, "package.json");
+    if (!existsSync(pkgJsonPath)) continue;
+    const pkgJson = JSON.parse(readFileSync(pkgJsonPath, "utf8"));
+    for (const srcRel of extractPackageBinSources(pkg, pkgJson)) {
+      assert.equal(existsSync(join(REPO_ROOT, srcRel)), true, `bin source must exist on disk: ${srcRel}`);
+      binSources.add(srcRel);
+    }
+  }
+  assert.ok(binSources.has("packages/cli/src/bin-wrapper.ts"), "census must discover packages/cli/src/bin-wrapper.ts");
+  assert.ok(binSources.has("packages/tui/src/main.ts"), "census must discover packages/tui/src/main.ts");
+  const missedBins = [...binSources]
+    .sort()
+    .filter((rel) => !matchSharedArteries([rel]).some((h) => h.arteryId === "daemon-entry-and-composition-roots"));
+  assert.deepEqual(
+    missedBins,
+    [],
+    `package.json bin targets missing from SHARED_ARTERIES: ${missedBins.join(", ")}`,
+  );
 });
 
 test("parseNightlyReport and evaluateNightlyReports follow verify-ops nightly-gate.sh format and 26 h boundary", () => {
@@ -329,6 +476,72 @@ test("selectGatePlan falls back to full suite on shared artery, red/stale nightl
   assert.ok(emptyPlan.fallbackReasons.some((r) => r.includes("no changed files")));
 });
 
+test("selectGatePlan catches selector errors (throwing resolveImport, throwing fileSources, malformed diffText) and falls back to full suite with zero exclusions (qlw7 F1)", () => {
+  const baseInput = {
+    baseRef: "0d8a20f5e",
+    headRef: "111111111",
+    changedFiles: ["packages/daemon/src/domain/widget-core.ts"],
+    diffText: "+export function fooBar() {}",
+    packageTests: {
+      daemon: ["packages/daemon/test/unrelated-a.real.test.ts"],
+      cli: ["packages/cli/test/unrelated-b.real.test.ts"],
+      tui: ["packages/tui/test/unrelated-c.real.test.ts"],
+    },
+    fileSources: new Map([
+      ["packages/daemon/test/unrelated-a.real.test.ts", 'import { x } from "./a.js";\n'],
+      ["packages/cli/test/unrelated-b.real.test.ts", 'import { y } from "./b.js";\n'],
+      ["packages/tui/test/unrelated-c.real.test.ts", "// none\n"],
+    ]),
+    resolveImport: () => null,
+    nightlyEntries: [{ filename: "2026-12-08.md", content: makeNightlyMd() }],
+    nowMs: NOW_MS,
+  };
+
+  // 1. resolveImport throws on the 2nd package (after daemon already excluded one file):
+  //    must catch and return a full-suite plan with excludedSlow=[] across ALL 3 packages.
+  const throwingResolvePlan = selectGatePlan({
+    ...baseInput,
+    resolveImport: (fromFile) => {
+      if (fromFile === "packages/cli/test/unrelated-b.real.test.ts") {
+        throw new Error("boom: import-graph failure");
+      }
+      return null;
+    },
+  });
+  assert.equal(throwingResolvePlan.mode, "full");
+  assert.ok(throwingResolvePlan.fallbackReasons.some((r) => r.includes("selector error: boom: import-graph failure")));
+  assert.deepEqual(throwingResolvePlan.packages.daemon.excludedSlow, []);
+  assert.deepEqual(throwingResolvePlan.packages.cli.excludedSlow, []);
+  assert.deepEqual(throwingResolvePlan.packages.tui.excludedSlow, []);
+  assert.equal(throwingResolvePlan.packages.daemon.selectedSlow.length, 1);
+  assert.equal(throwingResolvePlan.packages.cli.selectedSlow.length, 1);
+  assert.equal(throwingResolvePlan.packages.tui.selectedSlow.length, 1);
+
+  // 2. fileSources.get throws -> full suite, zero exclusions
+  const throwingSourcePlan = selectGatePlan({
+    ...baseInput,
+    fileSources: {
+      get() {
+        throw new Error("boom: unreadable source");
+      },
+    },
+  });
+  assert.equal(throwingSourcePlan.mode, "full");
+  assert.ok(throwingSourcePlan.fallbackReasons.some((r) => r.includes("selector error: boom: unreadable source")));
+  assert.deepEqual(throwingSourcePlan.packages.daemon.excludedSlow, []);
+  assert.deepEqual(throwingSourcePlan.packages.cli.excludedSlow, []);
+  assert.deepEqual(throwingSourcePlan.packages.tui.excludedSlow, []);
+
+  // 3. Malformed (non-string) diffText -> full suite, zero exclusions
+  const badDiffPlan = selectGatePlan({
+    ...baseInput,
+    diffText: { not: "a string" },
+  });
+  assert.equal(badDiffPlan.mode, "full");
+  assert.ok(badDiffPlan.fallbackReasons.some((r) => r.includes("selector error: diffText must be a string")));
+  assert.deepEqual(badDiffPlan.packages.daemon.excludedSlow, []);
+});
+
 test("extractImportSpecifiers and extractChangedIdentifiers handle ESM imports, dynamic imports, and route/symbol diffs", () => {
   const specs = extractImportSpecifiers([
     'import { a } from "./alpha.js";',
@@ -396,6 +609,29 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
     assert.equal(plan.mode, "reach-only");
     assert.deepEqual(plan.packages.daemon.selectedSlow.map((s) => s.pkgRel), ["test/leaf-reach.real.test.ts"]);
     assert.deepEqual(plan.packages.daemon.excludedSlow.map((s) => s.pkgRel), ["test/other-skip.real.test.ts"]);
+
+    // Editing a dynamic package.json "bin" entry target outside static filenames triggers full fallback through gate-selector.mjs.
+    writeFileSync(
+      join(wt, "packages", "cli", "package.json"),
+      JSON.stringify({ name: "@openrig/cli", bin: { custom: "dist/custom-entry.js" } }),
+    );
+    mkdirSync(join(wt, "packages", "cli", "src"), { recursive: true });
+    writeFileSync(join(wt, "packages", "cli", "src", "custom-entry.ts"), "export const v = 1;\n");
+    execFileSync("git", ["add", "-A"], { cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "add custom bin"], { cwd: wt });
+    const binBaseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+    writeFileSync(join(wt, "packages", "cli", "src", "custom-entry.ts"), "export const v = 2;\n");
+    execFileSync("git", ["add", "-A"], { cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "edit custom bin"], { cwd: wt });
+    const resBin = spawnSync(
+      process.execPath,
+      [SELECTOR_CLI, "--worktree", wt, "--base", binBaseSha, "--nightly-dir", nightlyDir, "--now", NOW_ISO, "--json-out", jsonOut],
+      { encoding: "utf8" },
+    );
+    assert.equal(resBin.status, 0, resBin.stdout + resBin.stderr);
+    const binPlan = JSON.parse(readFileSync(jsonOut, "utf8"));
+    assert.equal(binPlan.mode, "full");
+    assert.ok(binPlan.arteryHits.some((h) => h.file === "packages/cli/src/custom-entry.ts"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

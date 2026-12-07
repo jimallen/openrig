@@ -25,7 +25,10 @@ export const SHARED_ARTERIES = Object.freeze([
       /^test\//,
       /^packages\/[^/]+\/test\/helpers\//,
       /^packages\/[^/]+\/test\/harness\//,
-      /^packages\/[^/]+\/test\/hermetic-env[^/]*\.ts$/,
+      // Class rule: any non-test, non-opt-in code file anywhere under packages/*/test/
+      // (covers top-level shared harnesses like hc-private-core.ts, fetch-guard.ts,
+      // review-fixtures.ts, live-daemon-guard.ts, setup.ts, hermetic-env.setup.ts, etc.).
+      /^packages\/[^/]+\/test\/(?!.*\.(?:test|opt-in)\.[cm]?[jt]sx?$).*\.[cm]?[jt]sx?$/,
     ]),
   }),
   Object.freeze({
@@ -67,25 +70,69 @@ export const SHARED_ARTERIES = Object.freeze([
     patterns: Object.freeze([
       /^packages\/daemon\/src\/(?:index|startup|server)\.ts$/,
       /^packages\/daemon\/src\/adapters\/(?:compose-[^/]+|[^/]+-composition)\.ts$/,
-      /^packages\/(?:cli|tui)\/src\/index\.ts$/,
+      /^packages\/(?:cli|tui)\/src\/(?:index|main|bin-wrapper)\.ts$/,
     ]),
   }),
 ]);
+
+/**
+ * Pure mapper from one workspace `package.json`'s `"bin"` field to candidate
+ * TypeScript/JS source entry paths (workspaces-qlw7 F2).
+ */
+export function extractPackageBinSources(pkgDirName, pkgJson) {
+  if (!pkgJson || typeof pkgJson !== "object" || !pkgJson.bin) return [];
+  const rawTargets = typeof pkgJson.bin === "string"
+    ? [pkgJson.bin]
+    : typeof pkgJson.bin === "object"
+      ? Object.values(pkgJson.bin).filter((v) => typeof v === "string")
+      : [];
+  const sources = [];
+  const seen = new Set();
+  for (const raw of rawTargets) {
+    const clean = normalizeRelPath(raw);
+    let mapped;
+    if (clean.startsWith("dist/")) {
+      mapped = `packages/${pkgDirName}/src/${clean.slice("dist/".length)}`.replace(/\.[cm]?js$/, ".ts");
+    } else {
+      const sibling = /^([a-z0-9-]+)\/dist\/(.+)$/.exec(clean);
+      if (sibling) {
+        mapped = `packages/${sibling[1]}/src/${sibling[2]}`.replace(/\.[cm]?js$/, ".ts");
+      } else {
+        mapped = `packages/${pkgDirName}/${clean}`;
+      }
+    }
+    if (mapped && !seen.has(mapped)) {
+      seen.add(mapped);
+      sources.push(mapped);
+    }
+  }
+  return sources.sort();
+}
 
 export function normalizeRelPath(filePath) {
   return String(filePath).replace(/\\/g, "/").replace(/^\.\//, "");
 }
 
-/** Return every changed file that hits a shared artery. */
-export function matchSharedArteries(changedFiles) {
+/** Return every changed file that hits a shared artery (static rules + dynamic package.json bin entries). */
+export function matchSharedArteries(changedFiles, { extraEntryFiles = [] } = {}) {
+  const extraEntrySet = new Set(extraEntryFiles.map(normalizeRelPath));
   const hits = [];
   for (const raw of changedFiles) {
     const file = normalizeRelPath(raw);
+    let matched = false;
     for (const artery of SHARED_ARTERIES) {
       if (artery.patterns.some((re) => re.test(file))) {
         hits.push({ file, arteryId: artery.id, label: artery.label });
+        matched = true;
         break;
       }
+    }
+    if (!matched && extraEntrySet.has(file)) {
+      hits.push({
+        file,
+        arteryId: "daemon-entry-and-composition-roots",
+        label: "daemon entry and composition roots",
+      });
     }
   }
   return hits;
@@ -412,8 +459,46 @@ function packageRelPath(pkg, repoRelPath) {
   return repoRelPath.startsWith(prefix) ? repoRelPath.slice(prefix.length) : repoRelPath;
 }
 
+function buildFullFallbackPackages(packageTests, fallbackReason) {
+  const packages = {};
+  for (const pkg of ["daemon", "cli", "tui"]) {
+    const files = [...new Set((packageTests?.[pkg] ?? []).map(normalizeRelPath))].sort();
+    let censusCount = 0;
+    let fastCount = 0;
+    let slowTotal = 0;
+    const selectedSlow = [];
+    for (const file of files) {
+      if (isCensusTestFile(file)) {
+        censusCount += 1;
+        continue;
+      }
+      if (!isSlowTestFile(file)) {
+        fastCount += 1;
+        continue;
+      }
+      slowTotal += 1;
+      selectedSlow.push({
+        file,
+        pkgRel: packageRelPath(pkg, file),
+        reason: `full-suite-fallback: ${fallbackReason}`,
+      });
+    }
+    packages[pkg] = {
+      total: files.length,
+      censusCount,
+      fastCount,
+      slowTotal,
+      selectedSlow,
+      excludedSlow: [],
+    };
+  }
+  return packages;
+}
+
 /**
  * Pure gate-selection planner (workspaces-qlw7 Parts 2 & 3).
+ * Any selector error (throwing resolveImport/fileSources, malformed diffText/inputs)
+ * falls back cleanly to a full-suite plan with zero excluded slow files.
  */
 export function selectGatePlan({
   baseRef,
@@ -426,104 +511,150 @@ export function selectGatePlan({
   nightlyEntries,
   nowMs,
   maxNightlyAgeMs = MAX_NIGHTLY_AGE_MS,
+  binEntryFiles = [],
 }) {
-  const normChanged = [...new Set(changedFiles.map(normalizeRelPath))].sort();
-  const changedSet = new Set(normChanged);
-  const arteryHits = matchSharedArteries(normChanged);
-  const nightly = evaluateNightlyReports(nightlyEntries, nowMs, maxNightlyAgeMs);
-  const changedIdentifiers = extractChangedIdentifiers(diffText ?? "");
-
+  let normChanged = [];
+  let arteryHits = [];
+  let nightly;
+  let changedIdentifiers = [];
   const fallbackReasons = [];
-  if (normChanged.length === 0) {
-    fallbackReasons.push("no changed files detected between base and HEAD (fail-closed to full suite)");
-  }
-  if (arteryHits.length > 0) {
-    const summary = arteryHits.map((h) => `${h.file} [${h.arteryId}]`).join(", ");
-    fallbackReasons.push(`shared artery touched: ${summary}`);
-  }
-  if (!nightly.ok) {
-    fallbackReasons.push(nightly.reason);
-  }
 
-  const mode = fallbackReasons.length > 0 ? "full" : "reach-only";
-  const findImportReach = makeReachFinder(changedSet, fileSources, resolveImport);
-  const identifierMatchers = changedIdentifiers.map((ident) => ({
-    ident,
-    re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),
-  }));
+  try {
+    if (!Array.isArray(changedFiles)) {
+      throw new TypeError("changedFiles must be an array");
+    }
+    normChanged = [...new Set(changedFiles.map(normalizeRelPath))].sort();
+    const changedSet = new Set(normChanged);
+    arteryHits = matchSharedArteries(normChanged, { extraEntryFiles: binEntryFiles });
+    nightly = evaluateNightlyReports(nightlyEntries ?? [], nowMs, maxNightlyAgeMs);
+    if (diffText !== undefined && diffText !== null && typeof diffText !== "string") {
+      throw new TypeError("diffText must be a string");
+    }
+    changedIdentifiers = extractChangedIdentifiers(diffText ?? "");
 
-  const packages = {};
-  for (const pkg of ["daemon", "cli", "tui"]) {
-    const files = [...new Set((packageTests[pkg] ?? []).map(normalizeRelPath))].sort();
-    let censusCount = 0;
-    let fastCount = 0;
-    let slowTotal = 0;
-    const selectedSlow = [];
-    const excludedSlow = [];
-
-    for (const file of files) {
-      if (isCensusTestFile(file)) {
-        censusCount += 1;
-        continue;
-      }
-      if (!isSlowTestFile(file)) {
-        fastCount += 1;
-        continue;
-      }
-      slowTotal += 1;
-      const pkgRel = packageRelPath(pkg, file);
-
-      if (mode === "full") {
-        selectedSlow.push({ file, pkgRel, reason: `full-suite-fallback: ${fallbackReasons[0]}` });
-        continue;
-      }
-
-      if (changedSet.has(file)) {
-        selectedSlow.push({ file, pkgRel, reason: "changed-file" });
-        continue;
-      }
-
-      const importHit = findImportReach(file);
-      if (importHit) {
-        selectedSlow.push({ file, pkgRel, reason: `import-graph:${importHit}` });
-        continue;
-      }
-
-      const source = fileSources.get(file) ?? "";
-      const identHit = findIdentifierMatch(source, identifierMatchers);
-      if (identHit) {
-        selectedSlow.push({ file, pkgRel, reason: `identifier-grep:${identHit}` });
-        continue;
-      }
-
-      excludedSlow.push({
-        file,
-        pkgRel,
-        reason: `does not reach diff via import graph or changed identifiers (${nightly.reason})`,
-      });
+    if (normChanged.length === 0) {
+      fallbackReasons.push("no changed files detected between base and HEAD (fail-closed to full suite)");
+    }
+    if (arteryHits.length > 0) {
+      const summary = arteryHits.map((h) => `${h.file} [${h.arteryId}]`).join(", ");
+      fallbackReasons.push(`shared artery touched: ${summary}`);
+    }
+    if (!nightly.ok) {
+      fallbackReasons.push(nightly.reason);
     }
 
-    packages[pkg] = {
-      total: files.length,
-      censusCount,
-      fastCount,
-      slowTotal,
-      selectedSlow,
-      excludedSlow,
+    if (fallbackReasons.length > 0) {
+      return {
+        mode: "full",
+        baseRef,
+        headRef,
+        changedFiles: normChanged,
+        changedIdentifiers,
+        arteryHits,
+        nightly,
+        fallbackReasons,
+        packages: buildFullFallbackPackages(packageTests, fallbackReasons[0]),
+      };
+    }
+
+    const findImportReach = makeReachFinder(changedSet, fileSources, resolveImport);
+    const identifierMatchers = changedIdentifiers.map((ident) => ({
+      ident,
+      re: ident.startsWith("/") ? new RegExp(escapeRegExp(ident)) : new RegExp(`\\b${escapeRegExp(ident)}\\b`),
+    }));
+
+    const packages = {};
+    for (const pkg of ["daemon", "cli", "tui"]) {
+      const files = [...new Set((packageTests?.[pkg] ?? []).map(normalizeRelPath))].sort();
+      let censusCount = 0;
+      let fastCount = 0;
+      let slowTotal = 0;
+      const selectedSlow = [];
+      const excludedSlow = [];
+
+      for (const file of files) {
+        if (isCensusTestFile(file)) {
+          censusCount += 1;
+          continue;
+        }
+        if (!isSlowTestFile(file)) {
+          fastCount += 1;
+          continue;
+        }
+        slowTotal += 1;
+        const pkgRel = packageRelPath(pkg, file);
+
+        if (changedSet.has(file)) {
+          selectedSlow.push({ file, pkgRel, reason: "changed-file" });
+          continue;
+        }
+
+        const importHit = findImportReach(file);
+        if (importHit) {
+          selectedSlow.push({ file, pkgRel, reason: `import-graph:${importHit}` });
+          continue;
+        }
+
+        const source = fileSources.get(file) ?? "";
+        const identHit = findIdentifierMatch(source, identifierMatchers);
+        if (identHit) {
+          selectedSlow.push({ file, pkgRel, reason: `identifier-grep:${identHit}` });
+          continue;
+        }
+
+        excludedSlow.push({
+          file,
+          pkgRel,
+          reason: `does not reach diff via import graph or changed identifiers (${nightly.reason})`,
+        });
+      }
+
+      packages[pkg] = {
+        total: files.length,
+        censusCount,
+        fastCount,
+        slowTotal,
+        selectedSlow,
+        excludedSlow,
+      };
+    }
+
+    return {
+      mode: "reach-only",
+      baseRef,
+      headRef,
+      changedFiles: normChanged,
+      changedIdentifiers,
+      arteryHits,
+      nightly,
+      fallbackReasons,
+      packages,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const reason = `selector error: ${message}`;
+    const reasons = [...fallbackReasons, reason];
+    const safeNightly = nightly ?? {
+      ok: false,
+      status: "MISSING",
+      filename: null,
+      verdict: null,
+      endedAt: null,
+      ageHours: null,
+      reason: "nightly not evaluated due to selector error",
+    };
+    return {
+      mode: "full",
+      baseRef,
+      headRef,
+      changedFiles: normChanged,
+      changedIdentifiers,
+      arteryHits,
+      nightly: safeNightly,
+      fallbackReasons: reasons,
+      packages: buildFullFallbackPackages(packageTests, reason),
     };
   }
-
-  return {
-    mode,
-    baseRef,
-    headRef,
-    changedFiles: normChanged,
-    changedIdentifiers,
-    arteryHits,
-    nightly,
-    fallbackReasons,
-    packages,
-  };
 }
 
 /** Build the vitest CLI argv for one package suite. */
