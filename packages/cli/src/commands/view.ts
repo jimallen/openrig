@@ -18,10 +18,11 @@ export type ViewDeps = StatusDeps;
 
 async function withClient<T>(
   deps: ViewDeps,
-  fn: (client: DaemonClient) => Promise<T>
+  json: boolean | undefined,
+  fn: (client: DaemonClient) => Promise<T>,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -52,7 +53,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
     .option("--json", "JSON output for agents")
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>("/api/views/list");
         printResult(opts.json ?? false, res.data, res.status);
       });
@@ -76,7 +77,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
       if (opts.mission) params.set("mission", opts.mission);
       if (opts.project) params.set("project", opts.project);
       const query = params.toString();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const path = `/api/views/${encodeURIComponent(viewName)}${query ? `?${query}` : ""}`;
         const res = await client.get<unknown>(path);
         printResult(opts.json ?? false, res.data, res.status);
@@ -92,7 +93,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
     .option("--json", "JSON output for agents")
     .action(async (opts: { name: string; definition: string; session: string; json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<unknown>("/api/views/custom/register", {
           viewName: opts.name,
           definition: opts.definition,

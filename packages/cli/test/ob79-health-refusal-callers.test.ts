@@ -1,16 +1,18 @@
-// workspaces-ob79.5 Slices 5a + 5b: CLI --json callers of getDaemonStatus/daemonStatusGuard propagate guided
-// /healthz refusals (ob79 contract: one JSON document { ok: false, error, what_to_do, ... } on stdout,
-// `what to do:` hint on stderr, non-zero exit, no follow-on daemon request). Human mode stays unchanged.
-import { readFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+// workspaces-ob79.5 Slices 5a + 5b + 5c: all CLI --json callers of getDaemonStatus/daemonStatusGuard
+// propagate guided /healthz refusals (ob79 contract: one JSON document { ok: false, error, what_to_do, ... }
+// on stdout, `what to do:` hint on stderr, non-zero exit, no follow-on daemon request). Human mode stays unchanged.
+import { readdirSync, readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { daemonStatusGuard, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { seatCommand } from "../src/commands/seat.js";
+import { localBundleClient, printBundleLinkError } from "../src/lib/bundle-source.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
+const CLI_SRC_ROOT = fileURLToPath(new URL("../src", import.meta.url));
 const CLI_SRC_COMMANDS = fileURLToPath(new URL("../src/commands", import.meta.url));
 
 const SLICE_5A_FILES = [
@@ -56,6 +58,106 @@ const SLICE_5B_FILES = [
   "unarchive.ts",
   "up.ts",
 ] as const;
+
+const SLICE_5C_GUARD_FILES = [
+  "usage.ts",
+  "view.ts",
+  "watchdog.ts",
+  "workflow.ts",
+  "workspace.ts",
+] as const;
+
+const SLICE_5C_CUSTOM_FILES = [
+  "commands/agent-image.ts",
+  "commands/compact-plan.ts",
+  "commands/compact.ts",
+  "commands/context.ts",
+  "commands/db.ts",
+  "commands/health.ts",
+  "commands/plugin.ts",
+  "commands/restore-check.ts",
+  "commands/scope.ts",
+  "commands/specs.ts",
+  "commands/start.ts",
+  "commands/walk.ts",
+  "commands/whoami.ts",
+  "lib/bundle-source.ts",
+] as const;
+
+/** Documented non---json or non-refusal getDaemonStatus callers in packages/cli/src (72-caller full population). */
+const DOCUMENTED_NON_JSON_OR_NON_REFUSAL_CALLERS = new Set([
+  // Human-only commands (no --json option; human mode stays byte-identical per ob79 ruling)
+  "commands/export.ts",
+  "commands/import.ts",
+  "commands/mcp.ts",
+  "commands/package.ts",
+  "commands/snapshot.ts",
+  "commands/status.ts",
+  "commands/ui.ts",
+  // Only offline `validate` takes --json; daemon-backed `write` is human-only
+  "commands/restore-packet.ts",
+  // Deliberate non-gating callers (RULING 1ae863d2 / diagnostic bind-health read)
+  "commands/send.ts",
+  "commands/host.ts",
+  // Non-command preflight / restart-notice probes
+  "commands/config.ts",
+  "commands/preflight.ts",
+  "daemon-auto-start.ts",
+  "system-preflight.ts",
+]);
+
+function walkTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTsFiles(full));
+    else if (entry.name.endsWith(".ts")) out.push(full);
+  }
+  return out.sort();
+}
+
+function filesCallingGetDaemonStatus(): string[] {
+  const callers: string[] = [];
+  for (const fullPath of walkTsFiles(CLI_SRC_ROOT)) {
+    const rel = path.relative(CLI_SRC_ROOT, fullPath).split("\\").join("/");
+    if (rel === "daemon-lifecycle.ts") continue;
+    const sf = ts.createSourceFile(fullPath, readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true);
+    let calls = false;
+    const visit = (node: ts.Node): void => {
+      if (calls) return;
+      if (ts.isIdentifier(node) && node.text === "getDaemonStatus") {
+        // Ignore pure type-only imports (`import type ...`) or type references (`typeof getDaemonStatus` alone without runtime call)
+        if (!ts.isImportSpecifier(node.parent) && !ts.isTypeQueryNode(node.parent)) calls = true;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    if (calls) callers.push(rel);
+  }
+  return callers;
+}
+
+function filePropagatesHealthRefusal(rel: string): boolean {
+  const fullPath = path.join(CLI_SRC_ROOT, rel);
+  const sf = ts.createSourceFile(fullPath, readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true);
+  let propagated = false;
+  const visit = (node: ts.Node): void => {
+    if (propagated) return;
+    if (
+      ts.isIdentifier(node)
+      && (node.text === "healthRefusal"
+        || node.text === "reportGuidedHealthRefusal"
+        || node.text === "GuidedHealthRefusalError"
+        || node.text === "reportGuidedHealthRefusalError")
+      && !ts.isImportSpecifier(node.parent)
+    ) {
+      propagated = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return propagated;
+}
 
 function findMissingJsonGuardCalls(files: readonly string[]): string[] {
   const missing: string[] = [];
@@ -149,6 +251,36 @@ describe("workspaces-ob79.5 Slice 5a: daemonStatusGuard --json guided health ref
 
   it("AST pin: every daemonStatusGuard call in the 20 Slice 5b command files forwards an options object with json", () => {
     expect(findMissingJsonGuardCalls(SLICE_5B_FILES)).toEqual([]);
+  });
+
+  it("AST pin: every daemonStatusGuard call in the 5 Slice 5c guard command files forwards an options object with json", () => {
+    expect(findMissingJsonGuardCalls(SLICE_5C_GUARD_FILES)).toEqual([]);
+  });
+
+  it("full 72-caller CLI AST census: every getDaemonStatus caller in packages/cli/src either propagates guided health refusals or is explicitly documented", () => {
+    const callers = filesCallingGetDaemonStatus();
+    expect(callers.length).toBeGreaterThanOrEqual(72);
+
+    const guardSet = new Set([
+      ...SLICE_5A_FILES.map((f) => `commands/${f}`),
+      ...SLICE_5B_FILES.map((f) => `commands/${f}`),
+      ...SLICE_5C_GUARD_FILES.map((f) => `commands/${f}`),
+    ]);
+    const customSet = new Set(["commands/daemon.ts", ...SLICE_5C_CUSTOM_FILES]);
+
+    const uncategorized: string[] = [];
+    const missingCustomPropagation: string[] = [];
+    for (const rel of callers) {
+      if (guardSet.has(rel)) continue;
+      if (customSet.has(rel)) {
+        if (!filePropagatesHealthRefusal(rel)) missingCustomPropagation.push(rel);
+        continue;
+      }
+      if (DOCUMENTED_NON_JSON_OR_NON_REFUSAL_CALLERS.has(rel)) continue;
+      uncategorized.push(rel);
+    }
+    expect(uncategorized).toEqual([]);
+    expect(missingCustomPropagation).toEqual([]);
   });
 });
 
@@ -318,5 +450,117 @@ describe("workspaces-ob79.5 Slice 5b: real built CLI child matrix on guided /hea
     expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, ...GUIDED_REFUSAL });
     expect(stderr).toHaveBeenCalledWith(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     expect(process.exitCode).toBe(1);
+  });
+});
+
+const SLICE_5C_CLI_ROWS: readonly CliRow[] = [
+  { label: "usage top", args: () => ["usage", "top"] },
+  { label: "view list", args: () => ["view", "list"] },
+  { label: "watchdog list", args: () => ["watchdog", "list"] },
+  { label: "workflow list", args: () => ["workflow", "list"] },
+  { label: "workspace doctor", args: () => ["workspace", "doctor"] },
+  { label: "agent-image list", args: () => ["agent-image", "list"] },
+  { label: "context list", args: () => ["context", "list"] },
+  { label: "db prune --dry-run", args: () => ["db", "prune", "--dry-run"] },
+  { label: "health", args: () => ["health"] },
+  { label: "plugin list", args: () => ["plugin", "list"] },
+  { label: "specs ls", args: () => ["specs", "ls"] },
+  { label: "walk (--through file)", args: (f) => ["walk", "seat@ob79", "--through", f] },
+  { label: "walk (--through-profile)", args: () => ["walk", "seat@ob79", "--through-profile", "packs/ob79", "--situation", "fresh"] },
+  { label: "compact-plan", args: () => ["compact-plan"] },
+  { label: "compact", args: () => ["compact", "seat@ob79"] },
+  { label: "restore-check", args: () => ["restore-check"] },
+  { label: "start", args: () => ["start"] },
+  { label: "whoami", args: () => ["whoami"] },
+];
+
+describe("workspaces-ob79.5 Slice 5c: remaining CLI --json commands + bundle-source on guided /healthz refusal", () => {
+  it.each(SLICE_5C_CLI_ROWS)(
+    "$label emits one ob79 refusal document, stderr hint, non-zero exit, and stops at GET /healthz (403)",
+    async ({ args }) => {
+      const daemon = await guidedRefusalDaemon({
+        responses: { "GET /healthz": { status: 403, body: GUIDED_REFUSAL } },
+      });
+      try {
+        const fixturePath = path.join(daemon.home, "piece.md");
+        await writeFile(fixturePath, "name: ob79-piece\n", "utf8");
+        const result = await daemon.run(args(fixturePath));
+        expect(daemon.requests).toEqual(["GET /healthz"]);
+        expect(typeof result.exit).toBe("number");
+        expect(result.exit).not.toBe(0);
+        expect(JSON.parse(result.stdout)).toEqual({ ok: false, ...GUIDED_REFUSAL });
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      } finally {
+        await daemon.close();
+      }
+    },
+    20_000,
+  );
+
+  it("scope slice approve --json emits one ob79 refusal document, stderr hint, non-zero exit, and stops at GET /healthz (403)", async () => {
+    const daemon = await guidedRefusalDaemon({
+      responses: { "GET /healthz": { status: 403, body: GUIDED_REFUSAL } },
+    });
+    try {
+      const workspaceDir = path.join(daemon.home, "ws");
+      const sliceDir = path.join(workspaceDir, "missions", "m1", "slices", "01-test");
+      await mkdir(sliceDir, { recursive: true });
+      await writeFile(path.join(workspaceDir, "missions", "m1", "SPEC.md"), "---\nstatus: active\n---\n# Mission 1\n", "utf8");
+      await writeFile(path.join(sliceDir, "SPEC.md"), "---\nstatus: active\n---\n# Slice 1\n", "utf8");
+      const result = await daemon.run(["scope", "--workspace", workspaceDir, "slice", "approve", "01-test", "--mission", "m1"]);
+      expect(daemon.requests).toEqual(["GET /healthz"]);
+      expect(typeof result.exit).toBe("number");
+      expect(result.exit).not.toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual({ ok: false, ...GUIDED_REFUSAL });
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it("lib/bundle-source localBundleClient + printBundleLinkError propagates guided /healthz refusal in --json mode while preserving human mode", async () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const clientFactory = vi.fn();
+    const lifecycleDeps: LifecycleDeps = {
+      spawn: vi.fn(),
+      fetch: vi.fn(() => Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ ...GUIDED_REFUSAL }) })),
+      fetchListenerHealth: vi.fn(() => Promise.reject(new Error("unexpected listener health probe"))),
+      kill: vi.fn(() => true),
+      readFile: vi.fn((p: string) => p.endsWith("daemon.json") ? JSON.stringify({ pid: 4242, port: 7433 }) : null),
+      writeFile: vi.fn(),
+      removeFile: vi.fn(),
+      exists: vi.fn((p: string) => p.endsWith("daemon.json")),
+      mkdirp: vi.fn(),
+      openForAppend: vi.fn(() => 0),
+      isProcessAlive: vi.fn(() => true),
+      sleep: () => Promise.resolve(),
+      homeDir: "/tmp/ob79-bundle-source-home",
+    };
+
+    let caught: unknown;
+    try {
+      await localBundleClient({ lifecycleDeps, clientFactory });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect(clientFactory).not.toHaveBeenCalled();
+
+    process.exitCode = 0;
+    printBundleLinkError(caught, true);
+    expect(stdout).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, ...GUIDED_REFUSAL });
+    expect(stderr).toHaveBeenCalledWith(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    expect(process.exitCode).toBe(1);
+
+    stdout.mockClear();
+    stderr.mockClear();
+    process.exitCode = 0;
+    printBundleLinkError(caught, false);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr).toHaveBeenCalledTimes(1);
+    expect(String(stderr.mock.calls[0]?.[0])).toContain("verified local daemon");
+    expect(process.exitCode).toBe(2);
   });
 });

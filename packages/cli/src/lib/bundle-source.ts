@@ -6,7 +6,7 @@ import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
 import { DaemonClient } from "../client.js";
-import { getDaemonStatus, getDaemonUrl } from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError } from "../daemon-lifecycle.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { readLocalOrigin } from "../local-origin.js";
 import { getOpenRigHome } from "../openrig-compat.js";
@@ -87,7 +87,10 @@ export function selectGitHubBundleSource(input: string, refs: string): BundleSou
 export async function localBundleClient(deps: StatusDeps, host?: string): Promise<DaemonClient> {
   if (resolveEffectiveHost(host)) throw new Error(BUNDLE_LOCALITY_HELP);
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (status.state !== "running" || status.healthy === false) throw new Error(BUNDLE_LOCALITY_HELP);
+  if (status.state !== "running" || status.healthy === false) {
+    if (status.healthRefusal !== undefined) throw new GuidedHealthRefusalError(status.healthRefusal, BUNDLE_LOCALITY_HELP);
+    throw new Error(BUNDLE_LOCALITY_HELP);
+  }
   const client = deps.clientFactory(getDaemonUrl(status));
   const localId = readLocalOrigin();
   if (!localId) throw new Error(BUNDLE_LOCALITY_HELP);
@@ -354,6 +357,7 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
 }
 
 export function printBundleLinkError(error: unknown, json?: boolean): void {
+  if (reportGuidedHealthRefusalError(error, json)) return;
   const message = error instanceof Error ? error.message : "Bundle link preparation failed";
   if (json) console.log(JSON.stringify({ error: message }));
   else console.error(message);

@@ -15,7 +15,7 @@ import { basename, join } from "node:path";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { DaemonClient } from "../client.js";
 import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
-import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
@@ -208,7 +208,10 @@ Examples:
     const status = await getDaemonStatus(deps.lifecycleDeps);
     if (status.state !== "running" || status.healthy === false) {
       // B8-1b: epistemic-matched language via the one helper (down ≠ busy).
-      const gm = statusGuardMessage(status); throw new Error(`${gm.fact} ${gm.action}`);
+      const gm = statusGuardMessage(status);
+      const msg = `${gm.fact} ${gm.action}`;
+      if (status.healthRefusal !== undefined) throw new GuidedHealthRefusalError(status.healthRefusal, msg);
+      throw new Error(msg);
     }
     return deps.clientFactory(getDaemonUrl(status));
   }
@@ -240,6 +243,7 @@ Examples:
           console.log(`${e.name.padEnd(24)} ${e.kind.padEnd(8)} ${e.version.padEnd(8)} ${e.sourceType.padEnd(12)} ${e.sourcePath}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -268,6 +272,7 @@ Examples:
         console.log(`Path:     ${entry.sourcePath}`);
         console.log(`ID:       ${entry.id}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -320,6 +325,7 @@ Examples:
         }
         if (teamChoice) console.log(`  Next: ${teamChoice}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -372,6 +378,7 @@ Examples:
           console.log(`  ID: ${newEntry.id}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -394,6 +401,7 @@ Examples:
 
         console.log(`Library synced: ${entries.length} spec(s) indexed.`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -426,6 +434,7 @@ Examples:
         const removedName = typeof res.data["name"] === "string" ? res.data["name"] : entry.name;
         console.log(`Removed ${removedName} from the library`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -461,6 +470,7 @@ Examples:
         const renamed = (res.data["entry"] as { name?: string } | undefined) ?? {};
         console.log(`Renamed ${entry.name} to ${renamed.name ?? newName}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

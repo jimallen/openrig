@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedHealthRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -59,6 +59,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
     const deps = getDepsF();
 
     const status = await getDaemonStatus(deps.lifecycleDeps);
+    if (reportGuidedHealthRefusal(status, opts.json)) return;
     if (status.state !== "running" || status.healthy === false) {
       console.error("Daemon is not running. Start it with: rig daemon start");
       process.exitCode = 1;

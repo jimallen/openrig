@@ -16,7 +16,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
-import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import type { NativeRuntime } from "@openrig/daemon/runtime";
@@ -145,7 +145,10 @@ Examples:
     const status = await getDaemonStatus(deps.lifecycleDeps);
     if (status.state !== "running" || status.healthy === false) {
       // B8-1b: epistemic-matched language via the one helper (down ≠ busy).
-      const gm = statusGuardMessage(status); throw new Error(`${gm.fact} ${gm.action}`);
+      const gm = statusGuardMessage(status);
+      const msg = `${gm.fact} ${gm.action}`;
+      if (status.healthRefusal !== undefined) throw new GuidedHealthRefusalError(status.healthRefusal, msg);
+      throw new Error(msg);
     }
     return deps.clientFactory(getDaemonUrl(status));
   }
@@ -175,6 +178,7 @@ Examples:
           console.log(`${e.name.padEnd(28)} v${String(e.version).padEnd(6)} ${e.runtime.padEnd(12)} forks: ${String(e.stats.forkCount).padStart(3)}  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}${pinned}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -214,6 +218,7 @@ Examples:
           console.log(`  ${entry.notes.replaceAll("\n", "\n  ")}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -247,6 +252,7 @@ Examples:
         console.log("# Starter snippet (paste into agent.yaml):");
         console.log(preview.starterSnippet);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -301,6 +307,7 @@ Examples:
         }
         console.log(`Captured ${r.manifest.name} v${r.manifest.version} (${r.manifest.runtime}) at ${r.imagePath}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -332,6 +339,7 @@ Examples:
         }
         console.log(`Deleted ${entry.id}${opts.force ? " (forced)" : ""}.`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -354,6 +362,7 @@ Examples:
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Pinned ${entry.id}.`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -376,6 +385,7 @@ Examples:
         if (opts.json) console.log(JSON.stringify(res.data, null, 2));
         else console.log(`Unpinned ${entry.id}.`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -422,6 +432,7 @@ Examples:
           for (const err of r.errors ?? []) console.log(`  error: ${err.imageId}: ${err.message ?? err.error}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -444,6 +455,7 @@ Examples:
         console.log(`Indexed ${res.data.count} agent image(s).`);
         for (const e of res.data.errors) console.log(`  error: ${e.source}: ${e.error}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
-import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { getOpenRigHome, isFixtureScopedHome, readOpenRigEnv } from "../openrig-compat.js";
 import { ConfigStore } from "../config-store.js";
 import { realDeps } from "./daemon.js";
@@ -253,6 +253,7 @@ Examples:
       }
       const deps = getDepsF();
       const status = await getDaemonStatus(deps.lifecycleDeps);
+      if (reportGuidedHealthRefusal(status, opts.json)) return;
       if (status.state !== "running" || status.healthy === false) {
         // OPR.0.4.3.12 — fixture-home isolation guard. A leaked fixture
         // OPENRIG_HOME with a divergent daemon target makes getDaemonStatus

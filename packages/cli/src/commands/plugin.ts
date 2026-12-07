@@ -50,7 +50,7 @@ import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { DaemonClient } from "../client.js";
 import { reportGuidedRedirect } from "../daemon-refusal.js";
-import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { VENDORS, type Vendor } from "@openrig/daemon/runtime";
@@ -141,7 +141,10 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
     const status = await getDaemonStatus(deps.lifecycleDeps);
     if (status.state !== "running" || status.healthy === false) {
       // B8-1b: epistemic-matched language via the one helper (down ≠ busy).
-      const gm = statusGuardMessage(status); throw new Error(`${gm.fact} ${gm.action}`);
+      const gm = statusGuardMessage(status);
+      const msg = `${gm.fact} ${gm.action}`;
+      if (status.healthRefusal !== undefined) throw new GuidedHealthRefusalError(status.healthRefusal, msg);
+      throw new Error(msg);
     }
     return deps.clientFactory(getDaemonUrl(status));
   }
@@ -194,6 +197,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           );
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -286,6 +290,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           }
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -327,6 +332,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
           for (const r of definitions) console.log(`${r.agentName.padEnd(36)} ${r.sourcePath}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

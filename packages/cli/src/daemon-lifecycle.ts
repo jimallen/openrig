@@ -14,7 +14,14 @@ import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership"
 import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answer";
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
-import { printJsonRefusal, refusalHintLine } from "./daemon-refusal.js";
+import {
+  GuidedHealthRefusalError,
+  refusalHintLine,
+  reportGuidedHealthRefusal,
+  reportGuidedHealthRefusalError,
+} from "./daemon-refusal.js";
+
+export { GuidedHealthRefusalError, reportGuidedHealthRefusal, reportGuidedHealthRefusalError };
 import { daemonStartRefusal, seatDaemonControlRefusal } from "./seat-daemon-guard.js";
 import { OPENRIG_HOME, LEGACY_RIGGED_HOME, getCompatibleOpenRigPath, readOpenRigEnv } from "./openrig-compat.js";
 import { TRANSCRIPTS_FOLDER } from "@openrig/daemon/local-reading";
@@ -175,7 +182,7 @@ export function statusGuardMessage(status: DaemonStatus): DaemonNotRunningError 
  *  present), sets exit 1, returns false. Replaces the ~55 hand-rolled verbatim guards. */
 export function daemonStatusGuard(status: DaemonStatus, opts?: { json?: boolean }): boolean {
   if (status.state === "running" && status.healthy !== false) return true;
-  if (opts?.json && status.healthRefusal && printJsonRefusal(status.healthRefusal)) {
+  if (reportGuidedHealthRefusal(status, opts?.json)) {
     return false;
   }
   const err = statusGuardMessage(status);

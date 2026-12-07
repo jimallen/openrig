@@ -32,7 +32,7 @@ import { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isGuidedRedirect, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
-import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
@@ -448,7 +448,10 @@ Examples:
     }
     if (status.state !== "running" || status.healthy === false) {
       // B8-1b: epistemic-matched language via the one helper (down ≠ busy).
-      const gm = statusGuardMessage(status); throw new Error(`${gm.fact} ${gm.action}`);
+      const gm = statusGuardMessage(status);
+      const msg = `${gm.fact} ${gm.action}`;
+      if (status.healthRefusal !== undefined) throw new GuidedHealthRefusalError(status.healthRefusal, msg);
+      throw new Error(msg);
     }
     return deps.clientFactory(getDaemonUrl(status));
   }
@@ -564,6 +567,7 @@ Examples:
           console.log(`${e.relativePath.padEnd(36)} ${e.name.padEnd(24)} v${String(e.version).padEnd(6)} ${(e.taxonomy ?? "—").padEnd(8)} ${String(e.files.length).padStart(2)} files  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}  ${e.sourcePath}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -600,6 +604,7 @@ Examples:
           if (f.summary) console.log(`    ${f.summary}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -630,6 +635,7 @@ Examples:
         console.log("# ---");
         console.log(preview.bundleText);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -699,6 +705,7 @@ Examples:
         }
         console.log(bundle.bundleText);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -801,6 +808,7 @@ Examples:
           console.log("");
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -867,6 +875,7 @@ Examples:
           for (const e of data.errors) console.log(`  - ${e.source}: ${e.error}`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -957,6 +966,7 @@ Examples:
           if (gitSelection) console.log(`Git ${gitSelection.revision} from ${gitSelection.checkout}; inspect/update with rig context source.`);
         }
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -990,6 +1000,7 @@ Examples:
           // in both terminal and machine use, without a second status renderer.
           console.log(JSON.stringify(result, null, 2));
         } catch (err) {
+          if (reportGuidedHealthRefusalError(err, opts.json)) return;
           const message = (err as Error).message;
           console.error(opts.json ? JSON.stringify({ error: message }) : message);
           process.exitCode = 1;
@@ -1021,6 +1032,7 @@ Examples:
         }
         console.log(`Removed context pack '${res.data.ref}'.${typeof res.data.count === "number" ? ` Library now has ${res.data.count} context pack(s).` : ""}`);
       } catch (err) {
+        if (reportGuidedHealthRefusalError(err, opts.json)) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

@@ -36,10 +36,11 @@ export type WorkflowDeps = StatusDeps;
 
 async function withClient<T>(
   deps: WorkflowDeps,
+  json: boolean | undefined,
   fn: (client: DaemonClient) => Promise<T>,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -155,7 +156,7 @@ Examples:
 `)
     .action(async (specPath: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<unknown>("/api/workflow/validate", { specPath: resolve(specPath) });
         printResult(opts.json ?? false, res.data, res.status);
       });
@@ -169,7 +170,7 @@ Examples:
     .option("--json", "JSON output for agents")
     .action(async (missionPath: string, opts: { operationKey?: string; json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<unknown>("/api/workflow/compile", {
           missionPath: resolve(missionPath),
           operationKey: opts.operationKey,
@@ -194,7 +195,7 @@ Examples:
         emit3PartError(opts.json ?? false, "The inspected revision identity and decision are required.", "No revision was sent.", "Run rig workflow revise " + instanceId + " and use its apply command.");
         return;
       }
-      await withClient(getDeps(), async client => {
+      await withClient(getDeps(), opts.json, async client => {
         const route = "/api/workflow/" + encodeURIComponent(instanceId) + "/revision";
         const res = opts.apply ? await client.post<unknown>(route, {
           expectedVersion: Number(opts.expectedVersion), expectedDigest: opts.expectedDigest,
@@ -215,7 +216,7 @@ Examples:
     .description("Recover a lifecycle creation or revision effect by its stable key, even after a lost response or source edit")
     .option("--json", "Complete original receipt and current instance")
     .action(async (key: string, opts: { json?: boolean }) => {
-      await withClient(getDeps(), async client => {
+      await withClient(getDeps(), opts.json, async client => {
         const res = await client.get<unknown>("/api/workflow/operations/" + encodeURIComponent(key));
         printResult(opts.json ?? false, res.data, res.status);
       });
@@ -239,7 +240,7 @@ Examples:
       json?: boolean;
     }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           instance?: { instanceId?: string; status?: string };
           entryQitemId?: string;
@@ -291,7 +292,7 @@ Examples:
       json?: boolean;
     }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           instance?: { instanceId?: string; status?: string; boundRig?: string | null };
           entryQitemId?: string;
@@ -395,7 +396,7 @@ Examples:
         return;
       }
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         let attention: { scope: string; revision: string } | undefined;
         if (opts.waitForProof) {
           const proof = await client.get<{ attention?: { scope: string; revision: string } }>(`/api/proof?scope=${encodeURIComponent(opts.waitForProof)}`);
@@ -467,7 +468,7 @@ Examples:
       const params = new URLSearchParams();
       if (opts.status) params.set("status", opts.status);
       const qs = params.toString();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>(`/api/workflow/list${qs ? `?${qs}` : ""}`);
         // WF3 FR-2: human mode renders the table; --json byte-identical (BR-2).
         if (opts.json || isDaemonResponseError(res)) {
@@ -500,7 +501,7 @@ Examples:
 `)
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<{ specs: Array<{
           name: string; version: string; purpose: string | null;
           targetRig: string | null; coordinationTerminalTurnRule: string;
@@ -540,7 +541,7 @@ Examples:
     .option("--full", "Expand complete relevant prose and selection; preserves authored caveats")
     .option("--json", "Structured guidance and source identities")
     .action(async (instanceId: string, opts: {packet?: string; component?: string; full?: boolean; json?: boolean}) => {
-      await withClient(getDeps(), async client => {
+      await withClient(getDeps(), opts.json, async client => {
         const query = new URLSearchParams();
         if (opts.packet) query.set("packet", opts.packet);
         if (opts.component) query.set("component", opts.component);
@@ -568,7 +569,7 @@ exception routes only. Existing obligations keep their owners and evidence.
 `)
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>(`/api/workflow/${encodeURIComponent(instanceId)}`);
         // WF3 FR-2: human summary headed by the status line; --json byte-identical (BR-2).
         if (opts.json || isDaemonResponseError(res)) {
@@ -590,7 +591,7 @@ Examples:
 `)
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<{ instance?: unknown; reconciliation?: unknown; trail?: unknown[]; frontier?: unknown[]; failures?: unknown[]; boundaryObligations?: unknown[]; unknowns?: string[] }>(
           `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
         );
@@ -637,7 +638,7 @@ Examples:
 `)
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           instance?: { status?: string; currentFrontier?: string[]; currentStepId?: string | null };
           trail?: unknown[];
@@ -718,7 +719,7 @@ Examples:
       json?: boolean;
     }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           instanceId?: string;
           instance?: { instanceId?: string };
@@ -766,7 +767,7 @@ Examples:
 `)
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const code = await followInstance(client, instanceId, { json: opts.json ?? false });
         if (code !== 0) process.exitCode = code;
       });
@@ -801,7 +802,7 @@ Examples:
       json?: boolean;
     }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           stepId?: string | null;
           closedPacketId?: string;
@@ -854,7 +855,7 @@ Examples:
       json?: boolean;
     }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{
           stepId?: string;
           newPacketId?: string;
@@ -884,7 +885,7 @@ Examples:
     .option("--json", "JSON output for agents")
     .action(async (instanceId: string, opts: { reason: string; actorSession: string; json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<{ closedPacketIds?: string[]; status?: string }>(
           `/api/workflow/${encodeURIComponent(instanceId)}/abort`,
           { reason: opts.reason, actorSession: opts.actorSession },
@@ -922,7 +923,7 @@ Examples:
 `)
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>("/api/workflow/list");
         if (isDaemonResponseError(res)) {
           printResult(opts.json ?? false, res.data, res.status);

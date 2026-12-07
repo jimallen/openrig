@@ -23,10 +23,11 @@ export type WatchdogDeps = StatusDeps;
 
 async function withClient<T>(
   deps: WatchdogDeps,
+  json: boolean | undefined,
   fn: (client: DaemonClient) => Promise<T>,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -165,7 +166,7 @@ export function watchdogCommand(depsOverride?: WatchdogDeps): Command {
           "",
         ].join("\n");
       }
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<unknown>("/api/watchdog/register", {
           policy: opts.policy,
           specYaml,
@@ -199,7 +200,7 @@ Use --all for stopped/terminal history and --full for complete per-job fields.
 The pre-0.5.8 complete array remains available with: rig watchdog list --all --full`)
     .action(async (opts: { all?: boolean; full?: boolean; limit?: number; json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>("/api/watchdog/list");
         if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
           printResult(opts.json ?? false, res.data, res.status);
@@ -236,7 +237,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .option("--json", "JSON output for agents")
     .action(async (jobId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}`);
         printResult(opts.json ?? false, res.data, res.status);
       });
@@ -248,7 +249,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .option("--json", "JSON output for agents")
     .action(async (jobId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/status`);
         printResult(opts.json ?? false, res.data, res.status);
         // OF-136: history entries whose saved notes are damaged are served flagged; name them (stderr).
@@ -264,7 +265,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
     .option("--json", "JSON output for agents")
     .action(async (jobId: string, opts: { reason?: string; json?: boolean }) => {
       const deps = getDeps();
-      await withClient(deps, async (client) => {
+      await withClient(deps, opts.json, async (client) => {
         const res = await client.post<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/stop`, {
           reason: opts.reason,
         });

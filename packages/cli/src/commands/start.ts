@@ -9,6 +9,7 @@ import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../clie
 import {
   getDaemonStatus,
   getDaemonUrl,
+  reportGuidedHealthRefusal,
   startDaemon,
   waitForKernelReady,
 } from "../daemon-lifecycle.js";
@@ -243,6 +244,7 @@ Examples:
         }
       }
 
+      if (reportGuidedHealthRefusal(status, opts.json)) return;
       if (status.state !== "running" || status.healthy === false) {
         console.error("Daemon is not healthy. Check with: rig daemon status");
         process.exitCode = 1;

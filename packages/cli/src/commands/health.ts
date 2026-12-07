@@ -17,6 +17,7 @@ import {
 import {
   getDaemonStatus,
   getDaemonUrl,
+  reportGuidedHealthRefusal,
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -194,6 +195,7 @@ function responseError(status: number, data: unknown): HealthCliError {
 
 async function readyClient(deps: HealthDeps, json: boolean): Promise<DaemonClient | null> {
   const status = await getDaemonStatus(deps.lifecycleDeps, { cleanupStaleState: false });
+  if (reportGuidedHealthRefusal(status, json)) return null;
   if (status.state !== "running" || status.healthy === false) {
     emitError(daemonError(statusGuardMessage(status)), json);
     return null;

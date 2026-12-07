@@ -12,7 +12,7 @@ import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { attestationLineage, type AttestationLineage } from "../lib/scope/attestation-lineage.js";
-import { getDaemonStatus, getDaemonUrl , statusGuardMessage} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
 import {
@@ -2036,6 +2036,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
 
         const lifecycleDeps = realDeps();
         const status = await getDaemonStatus(lifecycleDeps);
+        if (reportGuidedHealthRefusal(status, json)) return;
         if (status.state !== "running" || status.healthy === false) {
           throw new ScopeCliError({
             fact: statusGuardMessage(status).fact, // B8-1b: down ≠ busy

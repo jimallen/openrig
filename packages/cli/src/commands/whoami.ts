@@ -4,7 +4,7 @@ import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
 import { isDaemonResponseError, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
-import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -323,6 +323,7 @@ left out. --all-peers lists every one (today's compact output).`)
         return;
       }
       const status = await getDaemonStatus(deps.lifecycleDeps);
+      if (reportGuidedHealthRefusal(status, opts.json)) return;
       if (status.state !== "running" || status.healthy === false) {
         const partial = buildPartialWhoamiResult(source);
         if (opts.json) {

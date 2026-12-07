@@ -158,3 +158,30 @@ export function printJsonRefusal(body: unknown, partial: Record<string, unknown>
   process.exitCode = 1;
   return true;
 }
+
+/** Typed error carrying a guided `/healthz` refusal from a throw-based `getDaemonStatus` helper (workspaces-ob79.5). */
+export class GuidedHealthRefusalError extends Error {
+  constructor(readonly refusal: Record<string, unknown>, message: string) {
+    super(message);
+    this.name = "GuidedHealthRefusalError";
+  }
+}
+
+/**
+ * Emit a guided `/healthz` refusal in `--json` mode via ob79's shared `printJsonRefusal`.
+ * Returns `true` iff `--json` is enabled and `status.healthRefusal` carries guidance (`what_to_do`).
+ */
+export function reportGuidedHealthRefusal(
+  status: { healthRefusal?: Record<string, unknown> },
+  json?: boolean,
+): boolean {
+  return Boolean(json) && status.healthRefusal !== undefined && printJsonRefusal(status.healthRefusal);
+}
+
+/**
+ * Emit a guided `/healthz` refusal carried on a `GuidedHealthRefusalError` in `--json` mode.
+ * Returns `true` iff `--json` is enabled and `err` carries a guided refusal (`what_to_do`).
+ */
+export function reportGuidedHealthRefusalError(err: unknown, json?: boolean): boolean {
+  return Boolean(json) && err instanceof GuidedHealthRefusalError && printJsonRefusal(err.refusal);
+}
