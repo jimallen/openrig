@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SeatNameResolution } from "./seat-name-resolution.js";
+import { instantOf, type Instant } from "./time-values.js";
 
 /** A binding is captured before waiting. Never rebind an old operation to a new occupant. */
 export interface GuardTarget {
@@ -35,10 +36,10 @@ export interface GuardPreference {
 }
 
 export interface SeatDeliveryGuardStorage {
-  recoverActivation(effectiveAt: string): void;
+  recoverActivation(effectiveAt: Instant): void;
   preference(nodeId: NodeId): GuardPreference;
-  recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: string): number | bigint;
-  activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: string): void;
+  recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: Instant): number | bigint;
+  activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: Instant): void;
   isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
 }
 
@@ -78,7 +79,7 @@ export class SeatDeliveryGuard {
   /** Startup-only, before exposing routes or starting writers. A stopped operation cannot
    * retain an in-memory lease. Persisted desired protection applies at the new boundary. */
   recoverActivation(): void {
-    this.storage.recoverActivation(new Date().toISOString());
+    this.storage.recoverActivation(instantOf(new Date()));
   }
 
   preference(nodeId: NodeId): GuardPreference {
@@ -124,10 +125,10 @@ export class SeatDeliveryGuard {
 
   async set(nodeId: NodeId, enabled: boolean, actor: string, reason: string, timeoutMs = 2000): Promise<GuardPreference> {
     if (!actor.trim() || !reason.trim()) throw new DeliveryGuardError("guard_reason_required", "Actor and reason are required.");
-    const at = new Date().toISOString();
+    const at = instantOf(new Date());
     const change = this.storage.recordPreferenceChange(nodeId, enabled, actor, reason, at);
     const activation = this.serial(nodeId, () => {
-      this.storage.activatePreferenceChange(nodeId, enabled, change, new Date().toISOString());
+      this.storage.activatePreferenceChange(nodeId, enabled, change, instantOf(new Date()));
       return Promise.resolve();
     });
     let timer: ReturnType<typeof setTimeout> | undefined;

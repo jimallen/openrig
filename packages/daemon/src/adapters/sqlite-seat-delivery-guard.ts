@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SeatNameResolution } from "../domain/seat-name-resolution.js";
+import type { Instant } from "../domain/time-values.js";
 import {
   SeatDeliveryGuard,
   selectGuardTarget,
@@ -18,7 +19,7 @@ export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage 
     return other.sharesConnectionWith(this.db);
   }
 
-  recoverActivation(effectiveAt: string): void {
+  recoverActivation(effectiveAt: Instant): void {
     this.db.transaction(() => {
       this.db.prepare("UPDATE seat_delivery_guards SET effective = desired WHERE effective != desired").run();
       this.db.prepare("UPDATE seat_delivery_guard_changes SET effective_at = ? WHERE effective_at IS NULL")
@@ -32,7 +33,7 @@ export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage 
     return { nodeId, desired: !!row?.desired, effective: !!row?.effective, pending: row !== undefined && row.desired !== row.effective };
   }
 
-  recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: string): number | bigint {
+  recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: Instant): number | bigint {
     return this.db.transaction(() => {
       const old = this.preference(nodeId);
       this.db.prepare(`INSERT INTO seat_delivery_guards(node_id, desired, effective, actor, reason, changed_at)
@@ -44,7 +45,7 @@ export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage 
     })();
   }
 
-  activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: string): void {
+  activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: Instant): void {
     this.db.transaction(() => {
       // Later requests are serialized too. Apply each accepted transition, in order.
       this.db.prepare("UPDATE seat_delivery_guards SET effective = ? WHERE node_id = ?").run(Number(enabled), nodeId);

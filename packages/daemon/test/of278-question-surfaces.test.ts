@@ -27,13 +27,13 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { parseInstant } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
-const iso = (ms: number) => new Date(ms).toISOString();
+const iso = (ms: number) => instantOf(new Date(ms));
 
 describe("the activity store names a question dialog", () => {
   let db: Database.Database; let store: AgentActivityStore; let nodeId: string; let sessionName: string; let now = T0;

@@ -24,6 +24,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -93,7 +94,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     // The seat is mid-turn: its REPL call is running, and it has a question open.
     store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent: "PreToolUse", subtype: "REPL", toolCallId: "toolu_repl", occurredAt: T0 });
     questions.insert({ id: "q1", rigId: rig.id, nodeId: node.id, sessionName: mintSessionName("dev-impl@r"), generation: null, state: "waiting",
-      toolInput: { questions: [{ question: "Which one?" }] }, askedAt: T0, dueAt: null, note: null });
+      toolInput: { questions: [{ question: "Which one?" }] }, askedAt: parseInstant(T0), dueAt: null, note: null });
     return { db, store, questions, nodeId: node.id };
   };
   // What the relay at release-6 744ee7692 posts for the captured code output (its source becomes the subtype), as a seat still running an

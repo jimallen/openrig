@@ -2,6 +2,7 @@
 // migration 132): which seats' projections still want each file in a seat plugin copy.
 import type Database from "better-sqlite3";
 import type { PluginCopyClaims } from "../domain/plugin-copy-prune.js";
+import type { Instant } from "../domain/time-values.js";
 
 /** `dir` plus a trailing separator, so a prefix compare (not LIKE) selects only paths strictly inside it. */
 const under = (dir: string): string => (dir.endsWith("/") ? dir : `${dir}/`);
@@ -22,7 +23,7 @@ export class SqlitePluginCopyClaims implements PluginCopyClaims {
       .all(targetPath) as Array<{ owner_node_id: string }>).map((row) => row.owner_node_id);
   }
 
-  setClaims(dir: string, owner: string, targets: ReadonlySet<string>, at: string): void {
+  setClaims(dir: string, owner: string, targets: ReadonlySet<string>, at: Instant): void {
     const prefix = under(dir);
     const clear = this.db.prepare(`DELETE FROM plugin_copy_claims WHERE owner_node_id = ? AND substr(target_path, 1, ?) = ?`);
     const insert = this.db.prepare(`INSERT OR REPLACE INTO plugin_copy_claims (target_path, owner_node_id, claimed_at) VALUES (?, ?, ?)`);

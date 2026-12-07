@@ -2,6 +2,7 @@ import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCo
 import { formatHeldAge, HELD_NOTICE_AFTER_MS, type HeldMessages } from "./seat-messaging/held-messages.js";
 import type { SeatQuestionRepository } from "./seat-question-policy.js";
 import type { SessionName } from "./session-name.js";
+import { instantOf } from "./time-values.js";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -22,7 +23,8 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
 
   coverage(): readonly HealthSourceCoverage[] {
     const now = this.clock();
-    const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: now.toISOString(), status: "notice", partial: false, reason });
+    const nowInstant = instantOf(now);
+    const notice = (reason: string): HealthSourceCoverage => ({ source: this.name, evaluatedAt: nowInstant, status: "notice", partial: false, reason });
     const rows: HealthSourceCoverage[] = [];
     for (const q of this.store.openUnanswered()) {
       const ageMs = now.getTime() - Date.parse(q.askedAt.text);
@@ -37,7 +39,7 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
     }
     // Three different things, said apart: an answer the seat reported landed (took), one sent that the seat has not reported (sent), and one the daemon
     // holds back because the event or the note to the human is not written yet (withheld: the hook is retrying, the question is open for the human).
-    const taken = this.store.autoAnsweredSince(new Date(now.getTime() - WINDOW_MS).toISOString());
+    const taken = this.store.autoAnsweredSince(instantOf(new Date(now.getTime() - WINDOW_MS)));
     const names = (list: Array<{ sessionName: SessionName }>) => list.map((t) => t.sessionName).join(", ");
     const confirmed = taken.filter((t) => t.state === "confirmed_auto");
     const sent = taken.filter((t) => t.state === "answered_auto" && t.logged && t.noted);

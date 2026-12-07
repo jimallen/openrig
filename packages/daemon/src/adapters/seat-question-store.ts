@@ -3,7 +3,7 @@ import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQ
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
@@ -33,19 +33,19 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
     return row ? toRow(row) : null;
   }
 
-  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: Instant; dueAt: Instant | null; note: string | null }): boolean {
     return this.db.prepare(`INSERT OR IGNORE INTO seat_questions (id, rig_id, node_id, session_name, generation, state, tool_input, asked_at, due_at, note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.rigId, row.nodeId, row.sessionName, row.generation, row.state, JSON.stringify(row.toolInput), row.askedAt, row.dueAt, row.note).changes === 1;
   }
 
   /** waiting -> answered_auto, once. The single writer of the answer: a second caller gets false and answers nothing. */
-  claimAutoAnswer(id: string, atIso: string, answers: Record<string, string>): boolean {
+  claimAutoAnswer(id: string, atIso: Instant, answers: Record<string, string>): boolean {
     return this.db.prepare("UPDATE seat_questions SET state = 'answered_auto', settled_at = ?, answers = ? WHERE id = ? AND state = 'waiting'")
       .run(atIso, JSON.stringify(answers), id).changes === 1;
   }
 
   /** Moves a question that is still open to `to`. Returns whether it moved. */
-  settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: string, note?: string): boolean {
+  settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: Instant, note?: string): boolean {
     const marks = from.map(() => "?").join(", ");
     return this.db.prepare(`UPDATE seat_questions SET state = ?, settled_at = ?, note = coalesce(?, note) WHERE id = ? AND state IN (${marks})`)
       .run(to, atIso, note ?? null, id, ...from).changes === 1;
@@ -58,7 +58,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
    *  order and the digest cannot say whose this is: it settles none of them, and the waiting ones are held as ambiguous, so none is
    *  auto-answered or confirmed by a guess (review of 00eb2e90d). Any other end of the turn abandons what waited, as `turnEndAbandons` decides
    *  (a seat that asks from code keeps its questions across a turn's end, workspaces-0k8). SELECT then CAS per row. */
-  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey: string | null = null): number {
+  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: Instant, questionKey: string | null = null): number {
     const answered = (rawEvent === "PostToolUse" || rawEvent === "PostToolUseFailure") && rawSubtype === "AskUserQuestion";
     const ended = turnEndAbandons(rawEvent, () => this.asksFromCode(nodeId));
     if (!answered && !ended) return 0;
@@ -87,17 +87,17 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   }
 
   /** Records that an auto-answer's event and note are written. */
-  markLogged(id: string, atIso: string): boolean {
+  markLogged(id: string, atIso: Instant): boolean {
     return this.db.prepare("UPDATE seat_questions SET logged_at = ? WHERE id = ? AND state IN ('answered_auto', 'confirmed_auto') AND logged_at IS NULL").run(atIso, id).changes === 1;
   }
 
   /** Records that an auto-answer's note to the human is filed. */
-  markNoted(id: string, atIso: string): boolean {
+  markNoted(id: string, atIso: Instant): boolean {
     return this.db.prepare("UPDATE seat_questions SET noted_at = ? WHERE id = ? AND state IN ('answered_auto', 'confirmed_auto') AND noted_at IS NULL").run(atIso, id).changes === 1;
   }
 
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). SELECT only. */
-  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }> {
+  autoAnsweredSince(sinceIso: Instant): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }> {
     return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as Array<{ id: string; session_name: SessionName; state: string; logged: number; noted: number }>)
       .map((r) => ({ id: r.id, sessionName: r.session_name, state: r.state as SeatQuestionState, logged: r.logged === 1, noted: r.noted === 1 }));
   }

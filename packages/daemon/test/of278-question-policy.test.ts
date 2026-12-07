@@ -27,6 +27,7 @@ import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf, parseInstant, storedInstantOf } from "../src/domain/time-values.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -119,7 +120,7 @@ describe("SeatQuestionService", () => {
     const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, (a.eventAt ? storedInstantOf(a.eventAt) : null) ?? instantOf(new Date(clock))); } });
   });
   afterEach(() => db.close());
 
@@ -481,7 +482,7 @@ describe("SeatQuestionService", () => {
 
 describe("SeatQuestionStore.settleFromActivity", () => {
   let db: Database.Database; let store: SeatQuestionStore;
-  const row = (id: string, state: "waiting" | "held") => store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId("n1"), sessionName: mintSessionName("s@r"), generation: null, state, toolInput: {}, askedAt: "2031-03-04T10:00:00.000Z", dueAt: null, note: null });
+  const row = (id: string, state: "waiting" | "held") => store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId("n1"), sessionName: mintSessionName("s@r"), generation: null, state, toolInput: {}, askedAt: parseInstant("2031-03-04T10:00:00.000Z"), dueAt: null, note: null });
   beforeEach(() => { db = createFullTestDb(); store = new SeatQuestionStore(db); });
   afterEach(() => db.close());
 
@@ -493,25 +494,25 @@ describe("SeatQuestionStore.settleFromActivity", () => {
     ["UserPromptSubmit", null, "abandoned"],
   ])("%s %s settles a waiting question as %s", (event, subtype, state) => {
     row("q1", "waiting");
-    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, "2031-03-04T10:01:00.000Z")).toBe(1);
+    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, parseInstant("2031-03-04T10:01:00.000Z"))).toBe(1);
     expect(store.get("q1")?.state).toBe(state);
   });
   it.each([["PostToolUse", "Bash"], ["PreToolUse", "AskUserQuestion"], ["Notification", "permission_prompt"], ["PermissionRequest", "AskUserQuestion"]])("%s %s settles nothing", (event, subtype) => {
     row("q1", "waiting");
-    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, "2031-03-04T10:01:00.000Z")).toBe(0);
+    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, parseInstant("2031-03-04T10:01:00.000Z"))).toBe(0);
     expect(store.get("q1")?.state).toBe("waiting");
   });
   it("settles only the seat's own questions, and a held one too", () => {
     row("q1", "held");
-    expect(store.settleFromActivity(mintNodeId("another-node"), "Stop", null, "2031-03-04T10:01:00.000Z")).toBe(0);
-    expect(store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", "2031-03-04T10:01:00.000Z")).toBe(1);
+    expect(store.settleFromActivity(mintNodeId("another-node"), "Stop", null, parseInstant("2031-03-04T10:01:00.000Z"))).toBe(0);
+    expect(store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", parseInstant("2031-03-04T10:01:00.000Z"))).toBe(1);
     expect(store.get("q1")?.state).toBe("answered_human");
   });
   it("an answer the daemon sent is confirmed, never credited to the human", () => {
     row("q1", "waiting");
-    expect(store.claimAutoAnswer("q1", "2031-03-04T10:02:00.000Z", { Q: "A" })).toBe(true);
-    expect(store.claimAutoAnswer("q1", "2031-03-04T10:02:01.000Z", { Q: "B" })).toBe(false);
-    store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", "2031-03-04T10:03:00.000Z");
+    expect(store.claimAutoAnswer("q1", parseInstant("2031-03-04T10:02:00.000Z"), { Q: "A" })).toBe(true);
+    expect(store.claimAutoAnswer("q1", parseInstant("2031-03-04T10:02:01.000Z"), { Q: "B" })).toBe(false);
+    store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", parseInstant("2031-03-04T10:03:00.000Z"));
     expect(store.get("q1")).toMatchObject({ state: "confirmed_auto", answers: { Q: "A" } });
   });
 });

@@ -25,6 +25,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatQuestionService, activityBackedPorts, questionKeyOf, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -240,7 +241,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
   it("RED (review F1): A auto-answered, identical B waiting, B's human end lands first: A is NOT confirmed and B is NOT auto-answered", async () => {
     await relayed(provider("UserPromptSubmit", null));
     const a = await opens("req-colour-0001", COLOUR, "toolu_colour_0001");
-    expect(questions.claimAutoAnswer(a.rowId, new Date(clock).toISOString(), { "Pick a colour": "Red (Recommended)" })).toBe(true);
+    expect(questions.claimAutoAnswer(a.rowId, instantOf(new Date(clock)), { "Pick a colour": "Red (Recommended)" })).toBe(true);
     clock += MIN;
     const b = await opens("req-colour-0002", COLOUR, "toolu_colour_0002");
     await ends(COLOUR, "toolu_colour_0002", { "Pick a colour": "Blue" });   // B's human answer, first to arrive
@@ -261,7 +262,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     await relayed(provider("UserPromptSubmit", null));
     const a = await opens("req-colour-0001", COLOUR, "toolu_colour_0001");
     const b = await opens("req-size-00001", SIZE, "toolu_size_00001");
-    expect(questions.claimAutoAnswer(b.rowId, new Date(clock).toISOString(), { "Pick a size": "Small (Recommended)" })).toBe(true);
+    expect(questions.claimAutoAnswer(b.rowId, instantOf(new Date(clock)), { "Pick a size": "Small (Recommended)" })).toBe(true);
     await ends(COLOUR, "toolu_colour_0001", { "Pick a colour": "Blue" });
     expect([state(a.rowId), state(b.rowId)]).toEqual(["answered_human", "answered_auto"]);
     await ends(SIZE, "toolu_size_00001", { "Pick a size": "Small (Recommended)" });

@@ -6,6 +6,7 @@
 // plugin folder (verify-sec review). Pure policy over three ports: the filesystem, the manifest and the claims.
 import nodePath from "node:path";
 import { hashContent } from "./conflict-detector.js";
+import { instantOf, type Instant } from "./time-values.js";
 
 /** What OpenRig recorded writing (projection_manifest, through ProjectionManifest). */
 export interface ProjectionLedger {
@@ -20,7 +21,7 @@ export interface PluginCopyClaims {
   /** Every seat that claims `targetPath`. */
   claimants(targetPath: string): string[];
   /** Make `owner`'s claims inside `dir` exactly `targets`. */
-  setClaims(dir: string, owner: string, targets: ReadonlySet<string>, at: string): void;
+  setClaims(dir: string, owner: string, targets: ReadonlySet<string>, at: Instant): void;
   /** Drop `owner`'s claim on a file, never another seat's (o9o.25 review r2). */
   forgetClaim(targetPath: string, owner: string): void;
   /**
@@ -62,12 +63,12 @@ export function pruneDroppedPluginFiles(input: {
   ledger?: ProjectionLedger;
   claims?: PluginCopyClaims;
   fs: PluginCopyPruneFs;
-  now?: () => string;
+  now?: () => Instant;
 }): string[] {
   const { cwd, targetDir, wanted, owner, ledger, claims, fs } = input;
   if (!owner || !ledger || !claims || !fs.lstat || !fs.removeFile || !inside(cwd, targetDir)) return [];
   const previous = claims.claimedUnder(targetDir, owner);
-  claims.setClaims(targetDir, owner, wanted, (input.now ?? (() => new Date().toISOString()))());
+  claims.setClaims(targetDir, owner, wanted, (input.now ?? (() => instantOf(new Date())))());
   const warnings: string[] = [];
   for (const targetPath of previous) {
     if (wanted.has(targetPath) || !inside(targetDir, targetPath)) continue;

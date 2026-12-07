@@ -15,7 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import { instantOf, type Instant, type StoredTime } from "./time-values.js";
+import { instantOf, storedInstantOf, type Instant, type StoredTime } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
@@ -130,26 +130,26 @@ export interface SeatQuestionRepository {
   /** False when a row with this id exists already (the first writer's row stands). */
   insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: Instant; dueAt: Instant | null; note: string | null }): boolean;
   /** waiting -> answered_auto, once. The single writer of the answer: a second caller gets false and answers nothing. */
-  claimAutoAnswer(id: string, atIso: string, answers: Record<string, string>): boolean;
+  claimAutoAnswer(id: string, atIso: Instant, answers: Record<string, string>): boolean;
   /** Moves a question that is still in one of `from` to `to`. Returns whether it moved. */
-  settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: string, note?: string): boolean;
+  settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: Instant, note?: string): boolean;
   /** The seat moved on: its open questions settle by what happened. The end of an AskUserQuestion call is an answer (a human's unless the
    *  daemon sent one) to its own question: with a `questionKey`, the oldest open question with those questions, and no other (workspaces-o9o.56);
    *  without one (a relay copy from before), every open question. The end of the turn abandons what waited, except on a seat that asks
    *  from code (Code Mode, `asksFromCode`): there only SessionEnd or SessionStart does, as `turnEndAbandons` decides (workspaces-0k8).
    *  Returns how many moved. */
-  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey?: string | null): number;
+  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: Instant, questionKey?: string | null): number;
   /** workspaces-0k8: whether the seat's conversation asks its questions from code (its newest session runs in Claude Code's Code Mode,
    *  sessions.code_mode), so a question can outlive the turn that asked it. False when nothing says so. */
   asksFromCode(nodeId: NodeId): boolean;
   /** Open questions with no answer from anyone: held ones, and waiting ones. */
   openUnanswered(): SeatQuestionRow[];
   /** Records that an auto-answer's event and note are written. */
-  markLogged(id: string, atIso: string): boolean;
+  markLogged(id: string, atIso: Instant): boolean;
   /** Records that an auto-answer's note to the human is filed. */
-  markNoted(id: string, atIso: string): boolean;
+  markNoted(id: string, atIso: Instant): boolean;
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). */
-  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }>;
+  autoAnsweredSince(sinceIso: Instant): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }>;
   /** The rig's stored wait in minutes: null is the default, 0 is off. */
   rigWaitMinutes(rigId: RigId): number | null;
 }
@@ -282,7 +282,7 @@ export class SeatQuestionService {
 
   private async take(row: SeatQuestionRow): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
-    const atIso = now().toISOString();
+    const atIso = instantOf(now());
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.
     if (autoAnswerWaitMs(store.rigWaitMinutes(row.rigId)) === 0) {
       const reason = "the rig turned auto-answer off while this question waited";
@@ -339,19 +339,23 @@ export class SeatQuestionService {
         summary: `${row.sessionName}: unanswered question took its recommended answer`,
         body: `${row.sessionName} asked a question and nobody answered it within ${Math.round(waitConfiguredMs / 60_000)} min, so OpenRig sent the (Recommended) answer at ${takenAt}:\n${lines}\n\nHow to override: ${this.deps.howToOverride(row.sessionName)}`,
       });
-      this.deps.store.markNoted(row.id, this.deps.now().toISOString());
+      this.deps.store.markNoted(row.id, instantOf(this.deps.now()));
     }
     if (row.loggedAt === null) {
       this.deps.emit({ type: "seat.question_auto_answered", rigId: row.rigId, nodeId: row.nodeId, sessionName: row.sessionName, questionId: row.id, askedAt: row.askedAt.text, takenAt, waitedMs, waitConfiguredMs, questions: chosen });
-      this.deps.store.markLogged(row.id, this.deps.now().toISOString());
+      this.deps.store.markLogged(row.id, instantOf(this.deps.now()));
     }
   }
 }
 
 /** The daemon's listener on recorded activity: the seat's open questions settle from it. One definition, used by startup and by the tests. */
-export function settleQuestionsOnActivity(store: Pick<SeatQuestionRepository, "settleFromActivity">): (activity: import("./agent-activity.js").AgentActivity, seat: { nodeId: NodeId }) => void {
+export function settleQuestionsOnActivity(
+  store: Pick<SeatQuestionRepository, "settleFromActivity">,
+  now: () => Date = () => new Date(),
+): (activity: import("./agent-activity.js").AgentActivity, seat: { nodeId: NodeId }) => void {
   return (activity, seat) => {
-    store.settleFromActivity(seat.nodeId, activity.rawEvent ?? null, activity.rawSubtype ?? null, activity.eventAt ?? new Date().toISOString(), activity.questionKey ?? null);
+    const atIso = (activity.eventAt ? storedInstantOf(activity.eventAt) : null) ?? instantOf(now());
+    store.settleFromActivity(seat.nodeId, activity.rawEvent ?? null, activity.rawSubtype ?? null, atIso, activity.questionKey ?? null);
   };
 }
 

@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { closeHttpServer, createDaemonShutdown, trackHttpServerResponses } from "../src/daemon-shutdown.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { instantOf, storedInstantOf } from "../src/domain/time-values.js";
 
 // workspaces-wcwk: every release restart on Sparky and stu timed out in phase=connections. A Claude seat with an open AskUserQuestion dialog
 // holds POST /api/activity/question-wait for 55 s at a time (OF-278) and the shutdown waited for it. The hook asks again after a `wait` or a
@@ -57,7 +58,7 @@ describe("wcwk: question waits end when the daemon stops", () => {
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(sessionName)).id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, (a.eventAt ? storedInstantOf(a.eventAt) : null) ?? instantOf(new Date(clock))); } });
   });
   afterEach(() => { db.close(); for (const d of dirs.splice(0)) { const receipt = path.join(d, "result.json"); if (fs.existsSync(receipt)) fs.unlinkSync(receipt); fs.rmdirSync(d); } });
 

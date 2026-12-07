@@ -11,7 +11,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf, type Instant } from "../src/domain/time-values.js";
 import { SqlitePluginCopyClaims } from "../src/adapters/sqlite-plugin-copy-claims.js";
 import Database from "better-sqlite3";
 import { pluginCopyClaimsSchema } from "../src/db/migrations/132_plugin_copy_claims.js";
@@ -197,12 +197,12 @@ describe("o9o.25 review r2: the claim check and the delete are one unit", () => 
     const ledger = new SqliteProjectionManifest(db);
     const claims = new SqlitePluginCopyClaims(db);
     ledger.record({ targetPath: target, lastHash: hashContent("shared\n"), writtenAt: timeTextOf("2026-11-17T10:00:00Z"), category: "plugin" });
-    claims.setClaims(dir, "node-A", new Set([target]), "2026-11-17T10:00:00Z");
+    claims.setClaims(dir, "node-A", new Set([target]), parseInstant("2026-11-17T10:00:00.000Z"));
     // A's hash read is inside the window between its first claimants check and its unlink: seat B writes the same
     // bytes and claims the file right there.
     let injected = false;
     const raceFs = { ...fsOps, readFile: (p: string) => {
-      if (p === target && !injected) { injected = true; fs.writeFileSync(target, "shared\n"); claims.setClaims(dir, "node-B", new Set([target]), "2026-11-17T10:00:01Z"); }
+      if (p === target && !injected) { injected = true; fs.writeFileSync(target, "shared\n"); claims.setClaims(dir, "node-B", new Set([target]), parseInstant("2026-11-17T10:00:01.000Z")); }
       return fsOps.readFile(p);
     } };
     pruneDroppedPluginFiles({ cwd, targetDir: dir, wanted: new Set(), owner: "node-A", ledger, claims, fs: raceFs });
@@ -216,8 +216,9 @@ describe("o9o.25 review r2: the claim check and the delete are one unit", () => 
     const claims = new SqlitePluginCopyClaims(fileDb(root));
     const dir = "/seat/.claude/plugins/openrig-core";
     const target = `${dir}/hooks/a.cjs`;
-    claims.setClaims(dir, "node-A", new Set([target]), "t");
-    claims.setClaims(dir, "node-B", new Set([target]), "t");
+    const t = parseInstant("2026-11-17T10:00:00.000Z");
+    claims.setClaims(dir, "node-A", new Set([target]), t);
+    claims.setClaims(dir, "node-B", new Set([target]), t);
     claims.forgetClaim(target, "node-A");
     expect(claims.claimants(target)).toEqual(["node-B"]);
   });
@@ -230,11 +231,11 @@ describe("o9o.25 review r2: the claim check and the delete are one unit", () => 
     const dir = "/seat/.claude/plugins/openrig-core";
     let blocked: unknown = null;
     claims.withTargetLock(dir, () => {
-      try { otherClaims.setClaims(dir, "node-B", new Set([`${dir}/a.cjs`]), "t"); } catch (err) { blocked = err; }
+      try { otherClaims.setClaims(dir, "node-B", new Set([`${dir}/a.cjs`]), parseInstant("2026-11-17T10:00:00.000Z")); } catch (err) { blocked = err; }
     });
     expect(String((blocked as { code?: string } | null)?.code ?? blocked)).toMatch(/SQLITE_BUSY/);
     // Once the lock is released, the other process's claim goes through.
-    otherClaims.setClaims(dir, "node-B", new Set([`${dir}/a.cjs`]), "t");
+    otherClaims.setClaims(dir, "node-B", new Set([`${dir}/a.cjs`]), parseInstant("2026-11-17T10:00:00.000Z"));
     expect(claims.claimants(`${dir}/a.cjs`)).toEqual(["node-B"]);
   });
 });
@@ -255,7 +256,7 @@ describe.each(["claude", "codex"] as const)("o9o.25 review r2 (%s): the adapter 
     const claims = {
       claimedUnder: (d: string, o: string) => real.claimedUnder(d, o),
       claimants: (t: string) => real.claimants(t),
-      setClaims: (d: string, o: string, t: ReadonlySet<string>, at: string) => { if (held === 0) outside.push(`setClaims ${d}`); real.setClaims(d, o, t, at); },
+      setClaims: (d: string, o: string, t: ReadonlySet<string>, at: Instant) => { if (held === 0) outside.push(`setClaims ${d}`); real.setClaims(d, o, t, at); },
       forgetClaim: (t: string, o: string) => real.forgetClaim(t, o),
       withTargetLock: <T>(d: string, fn: () => T): T => { held++; try { return real.withTargetLock(d, fn); } finally { held--; } },
     };
