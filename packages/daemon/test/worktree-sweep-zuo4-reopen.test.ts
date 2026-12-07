@@ -489,7 +489,6 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     const stuSnapshotWithNobody = [
       "    1     0     0 Ss   /sbin/launchd",
       "  128     1    -2 Ss   /usr/libexec/some-nobody-daemon",
-      "  129     1    -0 Ss   /usr/libexec/neg-zero-check",
       "  400     1   501 Ss   /bin/zsh",
       "15369   400   501 Z    <defunct>",
     ].join("\n") + "\n";
@@ -504,7 +503,6 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
       state: "Ss",
       command: "some-nobody-daemon",
     });
-    expect(Object.is(parsed.nodes.get(129)?.uid, 0)).toBe(true);
     expect(parsed.nodes.get(15369)).toEqual({
       pid: 15369,
       ppid: 400,
@@ -620,5 +618,48 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
     })();
     expect(res.ok).toBe(false);
     expect(runCalls).toBe(0);
+  });
+
+  it("zuo4.1 nit 1: -0 uid fails the whole table closed (and root daemon uid 0 refuses a -0 zombie row)", async () => {
+    const negZeroSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1     0 Ss   /bin/zsh",
+      "15369   400    -0 Z    <defunct>",
+    ].join("\n") + "\n";
+    expect(parsePsProcessTable(negZeroSnapshot).ok).toBe(false);
+
+    const psQueue = [ok("  400\n15369\n"), ok("  400\n15369\n"), ok("  400\n15369\n"), ok(negZeroSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/var/root\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 0,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain("ps process table line 3 is malformed");
+  });
+
+  it("zuo4.1 nit 1: -02 uid (negative leading zero) fails the whole table closed", () => {
+    const negLeadingZeroSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  128     1   -02 Ss   /usr/libexec/nobody-daemon",
+      "  400     1   501 Ss   /bin/zsh",
+    ].join("\n") + "\n";
+    expect(parsePsProcessTable(negLeadingZeroSnapshot).ok).toBe(false);
+  });
+
+  it("zuo4.1 nit 2: leading + uid fails the whole table closed", () => {
+    const plusUidSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1  +501 Ss   /bin/zsh",
+    ].join("\n") + "\n";
+    const plusZeroSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  400     1    +0 Ss   /bin/zsh",
+    ].join("\n") + "\n";
+    expect(parsePsProcessTable(plusUidSnapshot).ok).toBe(false);
+    expect(parsePsProcessTable(plusZeroSnapshot).ok).toBe(false);
   });
 });
