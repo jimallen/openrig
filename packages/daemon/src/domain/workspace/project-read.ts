@@ -20,7 +20,7 @@ export interface ProjectSelectionInput {
 
 export interface ProjectReadRefusal {
   readonly code: string;
-  readonly message: string;
+  readonly message: unknown;
 }
 
 function requireProjectReader(reader: ProjectReader | undefined): ProjectReader {
@@ -122,8 +122,8 @@ function usableProject(reader: ProjectReader, p: ProjectRead): ProjectRead {
 }
 /** One catalog project by id, with the same resolution and checks as `?project=` selection. */
 export function projectById(deps: ProjectReadDeps, id: string): ProjectRead {
-  const p = lookupProject(deps, id);
-  return usableProject(requireProjectReader(deps.reader), p);
+  const reader = requireProjectReader(deps.reader);
+  return usableProject(reader, lookupProject(deps, id));
 }
 export function selectedProject(deps: ProjectReadDeps, selection: ProjectSelectionInput): ProjectRead | null {
   const id = selection.projectId;
@@ -132,10 +132,19 @@ export function selectedProject(deps: ProjectReadDeps, selection: ProjectSelecti
   if (selection.expectedRoot && selection.expectedRoot !== p.root) throw new ProjectReadError("project_changed", `Project ${id} root changed; choose it again`);
   return usableProject(requireProjectReader(deps.reader), p);
 }
+function refusalMessage(err: unknown): unknown {
+  if (err === null || err === undefined) {
+    throw new TypeError(`Cannot read properties of ${String(err)} (reading 'message')`);
+  }
+  if (typeof err === "object" || typeof err === "function") {
+    return "message" in err ? err.message : undefined;
+  }
+  return undefined;
+}
 export function projectReadRefusal(err: unknown): ProjectReadRefusal {
   return {
     code: err instanceof ProjectReadError ? err.code : "project_source_unavailable",
-    message: err instanceof Error ? err.message : String(err),
+    message: refusalMessage(err),
   };
 }
 export function projectMission(reader: ProjectReader, p: ProjectRead, mission: string): string {
