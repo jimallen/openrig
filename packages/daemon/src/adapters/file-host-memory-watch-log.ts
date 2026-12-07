@@ -1,9 +1,27 @@
-// workspaces-goc1 U1: File adapters for HostMemoryWatchLog and HostMemoryAlertLedger (domain/host-memory-watch.ts).
+// workspaces-goc1 U1 + workspaces-x7u4: File adapters for HostMemoryWatchLog and HostMemoryAlertLedger (domain/host-memory-watch.ts).
 // - Log: append-only JSONL under <OPENRIG_HOME>/host-memory-watch/watch.jsonl with atomic renameSync rotation
-//   (10 MiB per file, active file + up to 5 rotated backups = 60 MiB cap; zero unlinkSync/rmSync calls).
-// - Alert ledger: atomic temp+rename JSON at <OPENRIG_HOME>/host-memory-watch/alert-state.json. Unreadable state
-//   returns EMPTY_HOST_MEMORY_ALERT_STATE so alerts are never silently lost.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+//   (10 MiB per file, active file + up to 5 rotated backups = 60 MiB cap), owner-only 0700 folder and
+//   0600 file permissions regardless of umask with O_NOFOLLOW (matches workspaces-5bkq).
+// - Alert ledger: atomic exclusive-temp (0600, O_EXCL | O_NOFOLLOW) + rename JSON at
+//   <OPENRIG_HOME>/host-memory-watch/alert-state.json. Unreadable state returns EMPTY_HOST_MEMORY_ALERT_STATE
+//   so alerts are never silently lost.
+import { randomBytes } from "node:crypto";
+import {
+  chmodSync,
+  closeSync,
+  constants,
+  existsSync,
+  fchmodSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+  type Stats,
+} from "node:fs";
 import path from "node:path";
 import {
   EMPTY_HOST_MEMORY_ALERT_STATE,
@@ -25,6 +43,31 @@ export interface RotatingJsonlLogOptions {
   readonly maxBackups?: number;
 }
 
+function ensureOwnerOnlyDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
+}
+
+function tightenExistingRegularFile(filePath: string): void {
+  const fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    fchmodSync(fd, 0o600);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function lstatOrNull(filePath: string): Stats | null {
+  try {
+    return lstatSync(filePath);
+  } catch (err) {
+    if (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
 export function fileHostMemoryWatchLog(openrigHome: string, opts: RotatingJsonlLogOptions = {}): HostMemoryWatchLog {
   const dir = path.join(openrigHome, HOST_MEMORY_WATCH_DIR);
   const logPath = path.join(dir, HOST_MEMORY_WATCH_LOG_FILE);
@@ -33,16 +76,34 @@ export function fileHostMemoryWatchLog(openrigHome: string, opts: RotatingJsonlL
 
   return {
     append(report: HostMemoryWatchReport): Promise<void> {
-      mkdirSync(dir, { recursive: true });
-      const line = `${JSON.stringify(report)}\n`;
-      if (existsSync(logPath)) {
-        const size = statSync(logPath).size;
-        if (size + Buffer.byteLength(line, "utf8") > maxBytes) {
-          rotateLogFiles(logPath, maxBackups);
+      try {
+        ensureOwnerOnlyDir(dir);
+        const line = `${JSON.stringify(report)}\n`;
+        const st = lstatOrNull(logPath);
+        if (st !== null) {
+          if (st.isSymbolicLink()) {
+            return Promise.reject(new Error(`refused to follow symlink at ${logPath}`));
+          }
+          if (st.size + Buffer.byteLength(line, "utf8") > maxBytes) {
+            tightenExistingRegularFile(logPath);
+            rotateLogFiles(logPath, maxBackups);
+          }
         }
+        const fd = openSync(
+          logPath,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW,
+          0o600,
+        );
+        try {
+          fchmodSync(fd, 0o600);
+          writeSync(fd, line, null, "utf8");
+        } finally {
+          closeSync(fd);
+        }
+        return Promise.resolve();
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
       }
-      appendFileSync(logPath, line, "utf8");
-      return Promise.resolve();
     },
   };
 }
@@ -113,10 +174,28 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
       }
     },
     write(state: HostMemoryAlertState): void {
-      mkdirSync(dir, { recursive: true });
-      const temp = `${target}.${process.pid}.tmp`;
-      writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-      renameSync(temp, target);
+      ensureOwnerOnlyDir(dir);
+      const temp = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+      const fd = openSync(
+        temp,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+        0o600,
+      );
+      let renamed = false;
+      try {
+        try {
+          fchmodSync(fd, 0o600);
+          writeFileSync(fd, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+        } finally {
+          closeSync(fd);
+        }
+        renameSync(temp, target);
+        renamed = true;
+      } finally {
+        if (!renamed) {
+          try { unlinkSync(temp); } catch { /* best-effort cleanup of temp we created */ }
+        }
+      }
     },
   };
 }

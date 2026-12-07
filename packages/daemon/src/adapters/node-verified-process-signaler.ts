@@ -13,8 +13,10 @@ import { parsePsLstartMs, sameProcessIdentity, withTrueStartTimes } from "../dom
 import { readProcessTable } from "./node-process-table.js";
 
 const SINGLE_PID_TIMEOUT_MS = 3_000;
+// Signed UID (`-?\d+`) handles macOS negative uid_t formatting (e.g. `nobody` = -2) so live re-verification
+// classifies a PID recycled by a negative-UID process cleanly as `refused_foreign_uid` (workspaces-x7u4).
 const SINGLE_PID_ROW_RE =
-  /^(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
+  /^(\d+)\s+(\d+)\s+(-?\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
 
 export interface LiveSinglePidRow {
   readonly pid: number;
@@ -68,13 +70,14 @@ export function parseSinglePidPsRow(
   if (!match) return { ok: false, detail: "malformed_single_pid_row" };
   const pid = Number(match[1]);
   const ppid = Number(match[2]);
-  const uid = Number(match[3]);
+  const rawUid = Number(match[3]);
+  const uid = rawUid === 0 ? 0 : rawUid;
   const ucomm = match[4]!.trim();
   const startedAt = match[5]!.trim();
   if (
     pid !== expectedPid
     || !Number.isSafeInteger(ppid) || ppid < 0
-    || !Number.isSafeInteger(uid) || uid < 0
+    || !Number.isSafeInteger(uid)
     || ucomm.length === 0
     || Number.isNaN(parsePsLstartMs(startedAt))
   ) {

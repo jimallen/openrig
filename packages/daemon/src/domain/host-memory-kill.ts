@@ -281,7 +281,7 @@ export function collectKillCandidateSubtreePids(
   rows: readonly ProcessMemoryRow[],
   currentUid: number | null,
 ): number[] {
-  if (currentUid === null) return [];
+  if (currentUid === null || !Number.isSafeInteger(currentUid) || currentUid < 0) return [];
   const childrenByPpid = buildChildrenMap(rows);
   const pids = new Set<number>();
   for (const row of rows) {
@@ -317,7 +317,14 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
   const rowsByPid = new Map<number, ProcessMemoryRow>();
   for (const row of input.rows) rowsByPid.set(row.pid, row);
 
-  if (!input.processTableOk || input.currentUid === null || !Number.isSafeInteger(input.daemonPid) || input.daemonPid <= 1) {
+  if (
+    !input.processTableOk
+    || input.currentUid === null
+    || !Number.isSafeInteger(input.currentUid)
+    || input.currentUid < 0
+    || !Number.isSafeInteger(input.daemonPid)
+    || input.daemonPid <= 1
+  ) {
     const protectedPids = buildProtectedPidSet(input.daemonPid, input.liveSeatPanePids, rowsByPid);
     return { plans: [], refusals: [], protectedPids };
   }

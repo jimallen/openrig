@@ -1062,4 +1062,212 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
       }
     }
   });
+
+  it("x7u4: negative UID (-2, macOS nobody) is protected as foreign_uid, vetoes candidate subtrees, fails closed on negative currentUid, and parses cleanly in parseSinglePidPsRow", async () => {
+    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    // 1. Direct negative-UID runaway helper: never-kill barrier classifies as foreign_uid; never planned.
+    const negUidRow = makeRow({
+      pid: 130,
+      ppid: 1,
+      uid: -2,
+      rssBytes: 20 * GiB,
+      ucomm: "swiftpm-testing",
+      executablePath: "/usr/bin/swiftpm-testing-helper",
+      startedAt: startedOld,
+    });
+    expect(classifyNeverKill(negUidRow, new Set(), SELF_UID)).toEqual({ protected: true, reason: "foreign_uid" });
+
+    // 2. Negative-UID child under a same-UID candidate vetoes the ENTIRE subtree (never_kill_in_subtree).
+    const sameUidRoot = makeRow({
+      pid: 7001,
+      ppid: 1,
+      uid: SELF_UID,
+      rssBytes: 4 * GiB,
+      ucomm: "swiftpm-testing",
+      executablePath: "/usr/bin/swiftpm-testing-helper",
+      startedAt: startedOld,
+    });
+    const negUidChild = makeRow({
+      pid: 7002,
+      ppid: 7001,
+      uid: -2,
+      rssBytes: 64 * 1024 * 1024,
+      ucomm: "nobody_helper",
+      executablePath: "/usr/libexec/nobody_helper",
+      startedAt: startedOld,
+    });
+    const rows = [negUidRow, sameUidRoot, negUidChild];
+    const rowsByPid = new Map(rows.map((r) => [r.pid, r]));
+    const planned = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: SELF_UID,
+      daemonPid: 99999,
+      liveSeatPanePids: [],
+      rows,
+      memoryHeldByPid: new Map(),
+      attributionContext: { seats: [], worktrees: [], repoRoots: [], cwdsByPid: new Map(), rowsByPid },
+    });
+    expect(planned.plans).toEqual([]);
+    expect(planned.refusals).toEqual([
+      expect.objectContaining({
+        rootPid: 7001,
+        reason: "never_kill_in_subtree",
+        blockedPid: 7002,
+        blockedReason: "foreign_uid",
+      }),
+    ]);
+
+    // 3. Defense-in-depth: a negative currentUid (-2) NEVER matches uid=-2 rows.
+    const negCurrentUidPlan = planHostMemoryKills({
+      processTableOk: true,
+      nowMs: NOW_MS,
+      currentUid: -2,
+      daemonPid: 99999,
+      liveSeatPanePids: [],
+      rows: [negUidRow],
+      memoryHeldByPid: new Map(),
+      attributionContext: { seats: [], worktrees: [], repoRoots: [], cwdsByPid: new Map(), rowsByPid: new Map([[130, negUidRow]]) },
+    });
+    expect(negCurrentUidPlan.plans).toEqual([]);
+
+    // 4. Live single-PID re-verifier parses uid=-2 cleanly and refuses as refused_foreign_uid (never signals).
+    const parsedSingle = parseSinglePidPsRow(`  130     1    -2 nobody_svc ${startedOld}\n`, 130);
+    expect(parsedSingle).toEqual({
+      ok: true,
+      row: { pid: 130, ppid: 1, uid: -2, ucomm: "nobody_svc", startedAt: startedOld },
+    });
+    const sentSignals: string[] = [];
+    const signaler = createNodeVerifiedProcessSignaler({
+      executablePathsOf: () => Promise.resolve(new Map([[130, "/usr/bin/swiftpm-testing-helper"]])),
+      readSinglePidPs: () => Promise.resolve(`  130     1    -2 swiftpm-testing ${startedOld}\n`),
+      probeAlive: () => "alive",
+      sendSignal: (pid, sig) => { sentSignals.push(`${pid}:${sig}`); },
+      adjustStartTimes: (items) => Promise.resolve(items),
+    });
+    const reverify = await signaler.reverifyAndSignal(
+      { pid: 130, ppid: 1, uid: SELF_UID, ucomm: "swiftpm-testing", startedAt: startedOld, executablePath: "/usr/bin/swiftpm-testing-helper" },
+      "SIGTERM",
+      SELF_UID,
+      new Set(),
+    );
+    expect(reverify.result).toBe("refused_foreign_uid");
+    expect(reverify.detail).toBe("live_uid=-2");
+    expect(sentSignals).toEqual([]);
+  });
+
+  it("x7u4: sweep with macOS uid=-2 row succeeds with skippedRows=0 and kills runaway; sweep with 1 truly unparseable row still observes/attributes/alerts while suspending kills fail-closed", async () => {
+    const rigA = mintRigId("rig-x7u4-stu");
+    const startedOld = formatPsLstart(NOW_MS - 30 * 60_000);
+    const highSwapMem: HostMemoryObservation = {
+      ...HEALTHY_MEM,
+      swapUsedPct: 93.8,
+      swapUsedBytes: 5.6 * GiB,
+      swapTotalBytes: 6 * GiB,
+    };
+
+    const runSweepWithPs = async (psRaw: string) => {
+      const signaled: string[] = [];
+      const filed: HostMemoryNotice[] = [];
+      const logs: string[] = [];
+      let alertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+      const service = new HostMemoryWatchService({
+        hostname: "stu",
+        platform: "darwin",
+        processTable: {
+          snapshot: () => Promise.resolve(psRaw),
+          homeOf: () => Promise.resolve(undefined),
+          executablePathsOf: () => Promise.resolve(new Map([
+            [8001, "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftpm-testing-helper"],
+            [130, "/usr/libexec/nobody_svc"],
+          ])),
+        },
+        memoryReader: { read: () => Promise.resolve(highSwapMem) },
+        memoryHeldReader: {
+          readForPids: () => Promise.resolve(new Map([
+            [8001, { memoryHeldBytes: 20 * GiB, metric: "phys_footprint", physFootprintBytes: 20 * GiB }],
+          ])),
+        },
+        processCwds: () => Promise.resolve({
+          ok: true,
+          cwds: ["/work/eztrack/.workspaces/build-impl2"],
+          processes: [{ pid: 8001, cwd: "/work/eztrack/.workspaces/build-impl2", ppid: 1, startedAt: startedOld, command: "swiftpm-testing-helper" }],
+        }),
+        ownerLookup: {
+          snapshot: () => Promise.resolve({
+            seats: [{ rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", cwd: "/work/eztrack/.workspaces/build-impl2", panePid: null }],
+            worktrees: [],
+            repoRoots: [],
+          }),
+          chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+        },
+        watchLog: { append: () => Promise.resolve() },
+        alertLedger: { read: () => alertState, write: (s) => { alertState = s; } },
+        alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+        defer: () => ({ cancel: vi.fn() }),
+        scheduleInterval: () => ({ cancel: vi.fn() }),
+        now: () => new Date(NOW_MS),
+        log: (line) => { logs.push(line); },
+        signaler: {
+          reverifyAndSignal: (target, signal) => {
+            signaled.push(`${target.pid}:${signal}`);
+            return Promise.resolve({ pid: target.pid, signal, result: "signaled" });
+          },
+          isStillSameProcess: () => Promise.resolve("exited"),
+        },
+        killEnabled: true,
+        currentUid: SELF_UID,
+        daemonPid: 99999,
+        killGraceMs: 100,
+        killPollIntervalMs: 50,
+        sleep: () => Promise.resolve(),
+      });
+      const out = await service.runOnce("load");
+      return { out, signaled, filed, logs };
+    };
+
+    // Case A (stu shape): negative uid=-2 row + same-UID runaway -> ALL rows parsed (skippedRows=0), kill executes on 8001, never touches 130!
+    const stuPs = [
+      "  PID  PPID   UID    RSS UCOMM            STARTED",
+      `  130     1    -2   1024 nobody_svc       ${startedOld}`,
+      ` 8001     1  ${SELF_UID} 4194304 swiftpm-testing ${startedOld}`,
+    ].join("\n");
+    const caseA = await runSweepWithPs(stuPs);
+    expect(caseA.out.ran).toBe(true);
+    if (caseA.out.ran) {
+      expect(caseA.out.report.processTable).toMatchObject({ ok: true, totalRows: 2, skippedRows: 0 });
+      expect(caseA.out.report.top5Rss.map((r) => r.pid)).toEqual([8001, 130]);
+      expect(caseA.out.report.top5Rss[0]!.owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
+      expect(caseA.signaled).toEqual(["8001:SIGTERM"]);
+    }
+
+    // Case B (partial table with 1 genuinely unparseable row): observation/attribution/alerts STILL work,
+    // AND kill authority FAILS CLOSED (0 signals sent) so an invisible skipped row cannot breach never-kill!
+    const partialPs = [
+      "  PID  PPID   UID    RSS UCOMM            STARTED",
+      "corrupted-unparseable-line",
+      ` 8001     1  ${SELF_UID} 4194304 swiftpm-testing ${startedOld}`,
+    ].join("\n");
+    const caseB = await runSweepWithPs(partialPs);
+    expect(caseB.out.ran).toBe(true);
+    if (caseB.out.ran) {
+      expect(caseB.out.report.processTable).toMatchObject({
+        ok: true,
+        totalRows: 1,
+        skippedRows: 1,
+        skippedReasons: ["malformed_row_at_line_2"],
+        killsSuspendedReason: "partial_process_table",
+      });
+      expect(caseB.out.report.top5Rss.map((r) => r.pid)).toEqual([8001]);
+      expect(caseB.out.report.top5Rss[0]!.owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
+      expect(caseB.out.report.orphans).toHaveLength(1);
+      expect(caseB.out.report.runawayHelpers).toHaveLength(1);
+      // Swap alert STILL routes to owning rig CoS + seat instead of falling back to unowned/probe_unavailable!
+      expect(caseB.filed.some((n) => n.tags.includes("swap_high") && n.destinationSession === "exec-cos@eztrack")).toBe(true);
+      // Kill authority MUST stand down fail-closed on a partial process table!
+      expect(caseB.signaled).toEqual([]);
+      expect(caseB.out.report.kills).toEqual([]);
+      expect(caseB.logs.some((l) => l.includes("skipped=1") && l.includes("kills_suspended=partial_process_table"))).toBe(true);
+    }
+  });
 });

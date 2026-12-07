@@ -1,5 +1,5 @@
 // workspaces-goc1 U1: Pure domain, service, and adapter tests for the kernel host memory/swap watch.
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -108,7 +108,30 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
     });
   });
 
-  it("fails closed on empty output, missing header, zero rows, trailing argv, or ANY malformed line", () => {
+  it("x7u4: parses macOS negative signed UIDs (e.g. nobody=-2) alongside positive UIDs with skippedRows=0", () => {
+    const raw = [
+      "  PID  PPID   UID    RSS UCOMM            STARTED",
+      "    1     0     0   4096 launchd          Mon Dec  7 01:02:03 2026",
+      "  130     1    -2   1024 nobody_svc       Mon Dec  7 01:02:03 2026",
+      "  512     1   501 102400 swiftpm-testing  Mon Dec  7 01:02:03 2026",
+    ].join("\n");
+    const parsed = parseMemoryWatchProcessTable(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.rows).toHaveLength(3);
+    expect(parsed.skippedRows).toBe(0);
+    expect(parsed.skippedReasons).toEqual([]);
+    expect(parsed.rows[1]).toMatchObject({
+      pid: 130,
+      ppid: 1,
+      uid: -2,
+      rssBytes: 1024 * 1024,
+      ucomm: "nobody_svc",
+      startedAt: "Mon Dec  7 01:02:03 2026",
+    });
+  });
+
+  it("x7u4: skips an individual unparseable row without discarding valid rows, while still failing closed on empty/bad header/all-bad/argv", () => {
     expect(parseMemoryWatchProcessTable("")).toEqual({ ok: false, reason: "empty_output" });
     expect(parseMemoryWatchProcessTable("100 1 501 1024 node Sun Dec  6 21:00:00 2026")).toEqual({
       ok: false,
@@ -118,16 +141,25 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
       ok: false,
       reason: "zero_process_rows",
     });
-    const malformed = [
+    // One corrupted row and one invalid-fields row (pid=0) among valid rows: valid rows survive;
+    // skippedRows + redacted reasons recorded (never raw text).
+    const oneBad = [
       "PID PPID UID RSS UCOMM STARTED",
-      "100 1 501 1024 node Sun Dec  6 21:00:00 2026",
-      "corrupted-line-missing-ppid",
+      "100 1 -0 1024 node Sun Dec  6 21:00:00 2026",
+      "corrupted-line-secret-token-xyz",
+      "0 0 0 0 kernel_task Sun Dec  6 21:00:00 2026",
+      "200 1 501 2048 swift-test Sun Dec  6 21:05:00 2026",
     ].join("\n");
-    expect(parseMemoryWatchProcessTable(malformed)).toEqual({
-      ok: false,
-      reason: "malformed_row_at_line_3",
-    });
-    // F1: rows carrying trailing argv columns are rejected fail-closed.
+    const partial = parseMemoryWatchProcessTable(oneBad);
+    expect(partial.ok).toBe(true);
+    if (partial.ok) {
+      expect(partial.rows.map((r) => r.pid)).toEqual([100, 200]);
+      expect(Object.is(partial.rows[0]!.uid, 0)).toBe(true);
+      expect(partial.skippedRows).toBe(2);
+      expect(partial.skippedReasons).toEqual(["malformed_row_at_line_3", "invalid_fields_at_line_4"]);
+      expect(JSON.stringify(partial)).not.toContain("secret-token-xyz");
+    }
+    // F1: rows carrying trailing argv columns break every row -> 0 valid rows -> still fails closed!
     const withArgv = [
       "PID PPID UID RSS UCOMM STARTED COMMAND",
       "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node --secret=abc",
@@ -901,6 +933,111 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
       // Corrupt file recovers safely to EMPTY_HOST_MEMORY_ALERT_STATE
       writeFileSync(path.join(home, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_ALERT_STATE_FILE), "{not json", "utf8");
       expect(ledger.read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-x7u4 item (2): watch dir (0700), watch.jsonl (0600), rotated backups (0600), and alert-state.json (0600)
+  // stay owner-only regardless of umask, tighten pre-existing loose files/dirs, and refuse symlinks (O_NOFOLLOW).
+  it.each([
+    ["002", 0o002],
+    ["000", 0o000],
+    ["022", 0o022],
+    ["077", 0o077],
+  ])("x7u4: writes watch dir 0700 and watch.jsonl + alert-state.json 0600 under umask %s, tightening pre-existing 0775/0664", async (_label, mask) => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-mode-"));
+    const previousUmask = process.umask(mask);
+    try {
+      const watchDir = path.join(home, HOST_MEMORY_WATCH_DIR);
+      const logPath = path.join(watchDir, HOST_MEMORY_WATCH_LOG_FILE);
+      const alertPath = path.join(watchDir, HOST_MEMORY_ALERT_STATE_FILE);
+
+      const sampleReport: HostMemoryWatchReport = {
+        ts: new Date(NOW_MS).toISOString(),
+        host: "stu",
+        platform: "darwin",
+        trigger: "hourly",
+        durationMs: 10,
+        memory: HEALTHY_MEM,
+        processTable: { ok: true, totalRows: 5, cwdReadOk: true, cwdReadReason: null },
+        top5Rss: [],
+        orphans: [],
+        runawayHelpers: [],
+        alertsSent: [],
+      };
+      const alertState: HostMemoryAlertState = {
+        swapHigh: { active: true, lastAlertAtMs: NOW_MS, lastReportedPct: 93.8 },
+        freeLow: { active: false, lastAlertAtMs: null },
+        probeUnavailable: { active: false, lastAlertAtMs: null },
+      };
+
+      const log = fileHostMemoryWatchLog(home, { maxBytes: 250, maxBackups: 2 });
+      const ledger = fileHostMemoryAlertLedger(home);
+
+      await log.append(sampleReport);
+      ledger.write(alertState);
+
+      expect(statSync(watchDir).mode & 0o777).toBe(0o700);
+      expect(statSync(logPath).mode & 0o777).toBe(0o600);
+      expect(statSync(alertPath).mode & 0o777).toBe(0o600);
+      expect(readdirSync(watchDir).sort()).toEqual([HOST_MEMORY_ALERT_STATE_FILE, HOST_MEMORY_WATCH_LOG_FILE]);
+
+      // Simulate pre-existing loose directory/files written before x7u4 (0775 dir, 0664 files).
+      chmodSync(watchDir, 0o775);
+      chmodSync(logPath, 0o664);
+      chmodSync(alertPath, 0o664);
+      expect(statSync(watchDir).mode & 0o777).toBe(0o775);
+      expect(statSync(logPath).mode & 0o777).toBe(0o664);
+      expect(statSync(alertPath).mode & 0o777).toBe(0o664);
+
+      // Next append rotates loose logPath -> .1 (tightened to 0600) and creates fresh 0600 logPath;
+      // next ledger write atomically replaces loose alert-state.json with 0600.
+      await log.append({ ...sampleReport, durationMs: 20 });
+      ledger.write({ ...alertState, freeLow: { active: true, lastAlertAtMs: NOW_MS, lastReportedPct: 12 } });
+
+      expect(statSync(watchDir).mode & 0o777).toBe(0o700);
+      expect(statSync(logPath).mode & 0o777).toBe(0o600);
+      expect(statSync(`${logPath}.1`).mode & 0o777).toBe(0o600);
+      expect(statSync(alertPath).mode & 0o777).toBe(0o600);
+      expect(readdirSync(watchDir).sort()).toEqual([
+        HOST_MEMORY_ALERT_STATE_FILE,
+        HOST_MEMORY_WATCH_LOG_FILE,
+        `${HOST_MEMORY_WATCH_LOG_FILE}.1`,
+      ]);
+    } finally {
+      process.umask(previousUmask);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("x7u4: refuses to append to watch.jsonl when watch.jsonl is a symlink (O_NOFOLLOW)", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "x7u4-symlink-"));
+    try {
+      const watchDir = path.join(home, HOST_MEMORY_WATCH_DIR);
+      const decoy = path.join(home, "decoy.txt");
+      const logPath = path.join(watchDir, HOST_MEMORY_WATCH_LOG_FILE);
+      mkdirSync(watchDir, { recursive: true, mode: 0o700 });
+      writeFileSync(decoy, "untouched\n", "utf8");
+      symlinkSync(decoy, logPath);
+
+      const log = fileHostMemoryWatchLog(home, { maxBytes: 1, maxBackups: 2 });
+      const sampleReport: HostMemoryWatchReport = {
+        ts: new Date(NOW_MS).toISOString(),
+        host: "stu",
+        platform: "darwin",
+        trigger: "hourly",
+        durationMs: 1,
+        memory: HEALTHY_MEM,
+        processTable: { ok: true, totalRows: 1, cwdReadOk: true, cwdReadReason: null },
+        top5Rss: [],
+        orphans: [],
+        runawayHelpers: [],
+        alertsSent: [],
+      };
+      await expect(log.append(sampleReport)).rejects.toThrow(/refused to follow symlink/);
+      expect(readFileSync(decoy, "utf8")).toBe("untouched\n");
+      expect(existsSync(`${logPath}.1`)).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

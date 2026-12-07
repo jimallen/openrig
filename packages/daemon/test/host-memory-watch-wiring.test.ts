@@ -1,11 +1,15 @@
 // workspaces-goc1 U1: Composition-root wiring test proving startup.ts wires HostMemoryWatchService
 // to the real ProcessTable, host memory reader, watch.jsonl log, and queue, and index.ts starts/stops it.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HOST_MEMORY_WATCH_DIR, HOST_MEMORY_WATCH_LOG_FILE } from "../src/adapters/file-host-memory-watch-log.js";
+import {
+  HOST_MEMORY_ALERT_STATE_FILE,
+  HOST_MEMORY_WATCH_DIR,
+  HOST_MEMORY_WATCH_LOG_FILE,
+} from "../src/adapters/file-host-memory-watch-log.js";
 import { createDaemon } from "../src/startup.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
@@ -45,8 +49,13 @@ describe("host memory watch wiring (startup.ts & index.ts)", () => {
       }
       expect(outcome.report.top5Rss.length).toBeGreaterThan(0);
 
-      const logFile = path.join(tempHome, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_WATCH_LOG_FILE);
+      const watchDir = path.join(tempHome, HOST_MEMORY_WATCH_DIR);
+      const logFile = path.join(watchDir, HOST_MEMORY_WATCH_LOG_FILE);
+      const alertFile = path.join(watchDir, HOST_MEMORY_ALERT_STATE_FILE);
       expect(existsSync(logFile)).toBe(true);
+      expect(statSync(watchDir).mode & 0o777).toBe(0o700);
+      expect(statSync(logFile).mode & 0o777).toBe(0o600);
+      expect(statSync(alertFile).mode & 0o777).toBe(0o600);
       const lines = readFileSync(logFile, "utf8").trim().split("\n");
       expect(lines.length).toBeGreaterThanOrEqual(1);
       const parsed = JSON.parse(lines[lines.length - 1]!) as { trigger: string; memory: { ok: boolean } };

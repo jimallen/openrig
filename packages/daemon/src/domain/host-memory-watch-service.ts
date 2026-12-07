@@ -188,13 +188,16 @@ export class HostMemoryWatchService {
         orphans = evaluated.orphans;
         runawayHelpers = evaluated.runawayHelpers;
 
-        // U2 kill planning & phased execution (only when signaler is wired and processTable.ok === true).
+        // U2 kill planning & phased execution: requires a COMPLETE process table (skippedRows === 0).
+        // If any row was unparseable and skipped, kill authority fails closed so an unseen process can never
+        // breach the whole-subtree never-kill barrier or daemon/live-seat ancestry protection (workspaces-x7u4).
+        const completeProcessTable = procRead.skippedRows === 0;
         if (this.ports.signaler && currentUid !== null && this.ports.daemonPid !== undefined) {
           const liveSeatPanePids = owners.seats
             .map((s) => s.panePid)
             .filter((pid): pid is number => pid !== null && pid > 1);
           const plannedKills = planHostMemoryKills({
-            processTableOk: true,
+            processTableOk: completeProcessTable,
             nowMs: evalNowMs,
             currentUid,
             daemonPid: this.ports.daemonPid,
@@ -319,7 +322,19 @@ export class HostMemoryWatchService {
         durationMs: Math.max(0, nowMs - startMs),
         memory,
         processTable: procRead.ok
-          ? { ok: true, totalRows: procRead.rows.length, cwdReadOk, cwdReadReason }
+          ? {
+              ok: true,
+              totalRows: procRead.rows.length,
+              skippedRows: procRead.skippedRows,
+              ...(procRead.skippedRows > 0
+                ? {
+                    skippedReasons: procRead.skippedReasons,
+                    killsSuspendedReason: "partial_process_table" as const,
+                  }
+                : {}),
+              cwdReadOk,
+              cwdReadReason,
+            }
           : { ok: false, totalRows: 0, reason: procRead.reason },
         top5Rss,
         orphans,
@@ -451,7 +466,12 @@ export class HostMemoryWatchService {
   }
 
   private async readProcessesSafe(): Promise<
-    { readonly ok: true; readonly rows: readonly ProcessMemoryRow[] }
+    | {
+        readonly ok: true;
+        readonly rows: readonly ProcessMemoryRow[];
+        readonly skippedRows: number;
+        readonly skippedReasons: readonly string[];
+      }
     | { readonly ok: false; readonly reason: string }
   > {
     try {
@@ -459,7 +479,12 @@ export class HostMemoryWatchService {
       const parsed = parseMemoryWatchProcessTable(raw);
       if (!parsed.ok) return parsed;
       const adjusted = await withTrueStartTimes(parsed.rows.map((row) => ({ ...row })));
-      return { ok: true, rows: adjusted };
+      return {
+        ok: true,
+        rows: adjusted,
+        skippedRows: parsed.skippedRows,
+        skippedReasons: parsed.skippedReasons,
+      };
     } catch (err) {
       return { ok: false, reason: errorMessage(err) };
     }
@@ -550,8 +575,12 @@ function formatSummaryLine(report: HostMemoryWatchReport): string {
     ? `swap=${report.memory.swapUsedPct.toFixed(1)}%(${formatGiB(report.memory.swapUsedBytes)}/${formatGiB(report.memory.swapTotalBytes)}) free=${report.memory.freePct.toFixed(1)}%`
       + (report.memory.memoryPressureLevel ? ` pressure=${report.memory.memoryPressureLevel}` : "")
     : `memory=UNAVAILABLE(${report.memory.reason})`;
+  const skippedPart = report.processTable.ok && (report.processTable.skippedRows ?? 0) > 0
+    ? ` skipped=${report.processTable.skippedRows}`
+      + (report.processTable.killsSuspendedReason ? ` kills_suspended=${report.processTable.killsSuspendedReason}` : "")
+    : "";
   const procPart = report.processTable.ok
-    ? `procs=${report.processTable.totalRows} orphans=${report.orphans.length} runaway16g=${report.runawayHelpers.length}`
+    ? `procs=${report.processTable.totalRows}${skippedPart} orphans=${report.orphans.length} runaway16g=${report.runawayHelpers.length}`
     : `procs=UNAVAILABLE(${report.processTable.reason})`;
   const killCount = report.kills?.length ?? 0;
   const refusalCount = report.killRefusals?.length ?? 0;
