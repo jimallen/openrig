@@ -121,7 +121,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const res = await client.get<AuditResponse>("/api/skills/audit");

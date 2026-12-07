@@ -291,22 +291,29 @@ export async function waitForDeliveryOutcome(
   }
 }
 
+interface QueueClientOptions {
+  attemptWhenProbeUnconfirmed?: boolean;
+  /** D14 — names the cross-host target in transport-failure output. */
+  hostContext?: string;
+  json?: boolean;
+}
+
 async function withClient<T>(
   deps: QueueDeps,
   fn: (client: DaemonClient) => Promise<T>,
-  attemptWhenProbeUnconfirmed = false,
-  // D14 — names the cross-host target in transport-failure output.
-  hostContext?: string,
+  options?: QueueClientOptions,
 ): Promise<T | undefined> {
+  const attemptWhenProbeUnconfirmed = options?.attemptWhenProbeUnconfirmed ?? false;
+  const hostContext = options?.hostContext;
   const status = await getDaemonStatus(deps.lifecycleDeps);
   // RULING 1ae863d2 — status is 3-state: hard-block ONLY on positive evidence
   // (stopped/stale). UNVERIFIED (timeout/wedged/wrong-home) proceeds to the
   // configured-target request as the authority — never a down assertion.
   const positiveDown = status.state === "stopped" || status.state === "stale";
   if (positiveDown || (status.state === "running" && status.healthy === false)) {
-    if (!attemptWhenProbeUnconfirmed) {
+    if (!attemptWhenProbeUnconfirmed || status.healthRefusal !== undefined) {
       // B8-1b: the ONE epistemic-matched guard renders both branches.
-      daemonStatusGuard(status);
+      daemonStatusGuard(status, { json: Boolean(options?.json) });
       return undefined;
     }
   }
@@ -345,11 +352,10 @@ async function withItemClient<T>(
   qitemId: string,
   deps: QueueDeps,
   fn: (client: DaemonClient) => Promise<T>,
-  attemptWhenProbeUnconfirmed = false,
-  hostContext?: string,
+  options?: QueueClientOptions,
 ): Promise<T | undefined> {
   try {
-    return await withClient(deps, fn, attemptWhenProbeUnconfirmed, hostContext);
+    return await withClient(deps, fn, options);
   } catch (err) {
     if (err instanceof DaemonConnectionError && (err instanceof DaemonTimeoutError || err.writeOutcome === "unknown")) {
       err.recheck ??= `rig queue show ${shellQuote(qitemId)} --json`;
@@ -954,7 +960,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           return;
         }
         await printWriteResult(client, opts.json ?? false, res.data, res.status, receipt);
-      }, hostResolved.hostId !== undefined, hostResolved.hostId);
+      }, { attemptWhenProbeUnconfirmed: hostResolved.hostId !== undefined, hostContext: hostResolved.hostId, json: opts.json });
     });
 
   cmd
@@ -971,7 +977,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       await withItemClient(qitemId, deps, async (client) => {
         const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/claim`, {});
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "claim" }));
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -991,7 +997,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           reason: opts.reason,
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "unclaim" }));
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1044,7 +1050,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           transitionNote: opts.note,
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "update" }));
-      });
+      }, { json: opts.json });
     });
 
   // OPR.0.4.4.19 FR-6 — the first-class park affordance (C5 leg 1). One verb,
@@ -1104,7 +1110,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           transitionNote: opts.continuation ? `continuation: ${opts.continuation}` : (opts.note ?? `parked on ${opts.on}`),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "block" }));
-      });
+      }, { json: opts.json });
     });
 
   // OPR.0.4.4.19 FR-7 — the resolve verb's CLI wrapper: a THIN client of the
@@ -1144,7 +1150,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           { timeoutMs: transportWakingWriteBudgetMs() },
         );
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1244,7 +1250,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),
         }));
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1344,7 +1350,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, {
           verb: "handoff-and-complete", nudgeSuppressed: opts.nudge === false, remoteHost: remoteHostOf(hostResolved.hostId),
         }));
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1371,7 +1377,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           const recent = (res.data as { asDestination?: { recent?: unknown } } | null)?.asDestination?.recent;
           warnDamagedRows("queue item", damagedRowsIn(recent));
         }
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1388,7 +1394,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           reason: opts.reason,
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1429,7 +1435,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           const notice = showEmptyNotice(compact.emptyOmitted, fullCommand);
           if (json) console.error(notice); else console.log(notice);
         }
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1450,7 +1456,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
           return;
         }
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1547,7 +1553,7 @@ Examples:
         const res = await client.get<unknown>(`/api/queue/list?${params.toString()}`);
         const useJson = opts.json || opts.o === "json";
         printListResult(useJson, res.data, res.status, "queue item");
-      });
+      }, { json: opts.json || opts.o === "json" });
     });
 
   cmd
@@ -1575,7 +1581,7 @@ Examples:
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/overdue?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "queue item");
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1602,7 +1608,7 @@ Examples:
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/undelivered?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "queue item");
-      });
+      }, { json: opts.json });
     });
 
   // ---- Inbox subcommands ----
@@ -1654,7 +1660,7 @@ Examples:
           auditPointer: opts.audit,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1669,7 +1675,7 @@ Examples:
           receiverSession: opts.receiver,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1686,7 +1692,7 @@ Examples:
           reason: opts.reason,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1699,7 +1705,7 @@ Examples:
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/inbox/pending?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "inbox entry");
-      });
+      }, { json: opts.json });
     });
 
   // ---- Outbox subcommands ----
@@ -1752,7 +1758,7 @@ Examples:
           auditPointer: opts.audit,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, { json: opts.json });
     });
 
   cmd
@@ -1766,7 +1772,7 @@ Examples:
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/queue/outbox/list?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "outbox entry");
-      });
+      }, { json: opts.json });
     });
 
   return cmd;

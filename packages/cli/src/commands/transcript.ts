@@ -87,7 +87,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
 
       const status = await getDaemonStatus(deps.lifecycleDeps);
 
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
       const client = deps.clientFactory(getDaemonUrl(status));
 

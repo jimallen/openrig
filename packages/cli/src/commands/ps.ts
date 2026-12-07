@@ -1021,7 +1021,7 @@ Exit codes:
       }
 
       const status = await getDaemonStatus(deps.lifecycleDeps, { cleanupStaleState: opts.cleanup });
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
       const client = deps.clientFactory(getDaemonUrl(status));
 

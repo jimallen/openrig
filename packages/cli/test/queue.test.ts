@@ -1537,7 +1537,8 @@ describe("rig queue CLI", () => {
     ]);
 
     expect(calls).toEqual([]);
-    expect(errors.join("\n")).toContain("Daemon not running");
+    expect(logs.join("\n")).toContain("Daemon not running");
+    expect(() => { JSON.parse(logs.join("\n")); }).not.toThrow();
     expect(process.exitCode).toBe(1);
   });
 

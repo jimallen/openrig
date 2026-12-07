@@ -22,7 +22,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
 
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: false })) return;
 
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = opts.rig;
@@ -134,7 +134,7 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
     .action(async (attemptId: string, opts: { rig: string; json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.get<{
         ok?: boolean;

@@ -25,10 +25,11 @@ interface WatchedStreamItem {
 
 async function withClient<T>(
   deps: StreamDeps,
-  fn: (client: DaemonClient) => Promise<T>
+  fn: (client: DaemonClient) => Promise<T>,
+  json?: boolean,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -141,7 +142,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
           interrupt: opts.interrupt ?? false,
         });
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -180,7 +181,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/stream/list?${params.toString()}`);
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -209,7 +210,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
           console.error(`Watch error: ${err instanceof Error ? err.message : String(err)}`);
           process.exitCode = 2;
         }
-      });
+      }, opts.json);
     });
 
   cmd
@@ -221,7 +222,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>(`/api/stream/${encodeURIComponent(streamItemId)}`);
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -233,7 +234,7 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.post<unknown>(`/api/stream/${encodeURIComponent(streamItemId)}/archive`, {});
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   return cmd;

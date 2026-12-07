@@ -93,9 +93,10 @@ interface EffectiveResponse {
 async function withClient<T>(
   deps: RigModeDeps,
   fn: (client: DaemonClient) => Promise<T>,
+  json?: boolean,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -337,7 +338,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
           console.log(`  set_at:  ${body.binding.setAt}`);
           console.log(`\n${formatCitation(body.binding)}`);
         }
-      });
+      }, opts.json);
     });
 
   // -- show --------------------------------------------------------------
@@ -366,7 +367,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         for (const b of res.data.bindings) {
           console.log(`${b.id}  [${b.mode}]  set_at=${b.setAt}`);
         }
-      });
+      }, opts.json);
     });
 
   // -- effective ---------------------------------------------------------
@@ -410,7 +411,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         emitRecord(`  record:`, b.record);
         console.log(`  set_by:  ${b.setBy}`);
         console.log(`  set_at:  ${b.setAt}`);
-      });
+      }, opts.json);
     });
 
   // -- cite --------------------------------------------------------------
@@ -497,7 +498,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         } else {
           console.log(res.data.removed ? `Removed ${scope}${qualifier ? `:${qualifier}` : ""}` : "Nothing to remove.");
         }
-      });
+      }, opts.json);
     });
 
   // -- defaults ----------------------------------------------------------
@@ -524,7 +525,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
           emitRecord("  ", res.data.recommendedModeDefaults[mode]);
         }
         console.log(`\ndefault stale rule: ${res.data.defaultStaleRule}`);
-      });
+      }, opts.json);
     });
 
   return cmd;

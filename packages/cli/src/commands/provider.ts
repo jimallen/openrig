@@ -214,9 +214,9 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   const getDeps = (): StatusDeps =>
     depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
-  async function getClient(deps: StatusDeps): Promise<DaemonClient | null> {
+  async function getClient(deps: StatusDeps, json?: boolean): Promise<DaemonClient | null> {
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     return deps.clientFactory(getDaemonUrl(status));
   }
 
@@ -518,7 +518,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   // Shared daemon-backed read for the FILTERED blocks: --json verbatim, human = pretty JSON (§3
   // allows pretty JSON for the filtered blocks; only `status` gets the projection).
   async function read(path: string, json: boolean | undefined, label: string): Promise<void> {
-    const client = await getClient(getDeps());
+    const client = await getClient(getDeps(), json);
     if (!client) {
       process.exitCode = 1;
       return;
@@ -542,7 +542,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         process.exitCode = 1;
         return;
       }
-      const client = await getClient(getDeps());
+      const client = await getClient(getDeps(), opts.json);
       if (!client) {
         process.exitCode = 1;
         return;
@@ -628,7 +628,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     .requiredOption("--to-account <a>", "The target account ref")
     .option("--json", "Output as parseable JSON")
     .action(async (opts: { seat: string; toAccount: string; json?: boolean }) => {
-      const client = await getClient(getDeps());
+      const client = await getClient(getDeps(), opts.json);
       if (!client) {
         process.exitCode = 1;
         return;
@@ -649,7 +649,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     .option("--force-unsafe", "Override a non-stranding precheck failure (still refuses to strand a live conversation)")
     .option("--json", "Output as parseable JSON")
     .action(async (opts: { seat: string; toAccount: string; forceUnsafe?: boolean; json?: boolean }) => {
-      const client = await getClient(getDeps());
+      const client = await getClient(getDeps(), opts.json);
       if (!client) {
         process.exitCode = 1;
         return;

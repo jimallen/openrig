@@ -29,7 +29,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
     .action(async (rigId: string, opts: { json?: boolean }) => {
       const deps = getDepsF();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.post<UnarchiveResult | { error: string }>(
         `/api/rigs/${encodeURIComponent(rigId)}/unarchive`,

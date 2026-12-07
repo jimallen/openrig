@@ -11,9 +11,9 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("requirements").description("Check requirements for a rig spec or bundle");
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
-  async function getTarget(deps: StatusDeps) {
+  async function getTarget(deps: StatusDeps, json?: boolean) {
     const status = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(status)) return null;
+    if (!daemonStatusGuard(status, { json: Boolean(json) })) return null;
     // Only the recorded local-daemon branch has a PID; URL/config targets may be remote.
     return { client: deps.clientFactory(getDaemonUrl(status)), local: status.pid !== undefined };
   }
@@ -23,7 +23,7 @@ export function requirementsCommand(depsOverride?: StatusDeps): Command {
     .option("--json", "Output as parseable JSON")
     .action(async (spec: string, opts: { json?: boolean }) => {
       const deps = getDeps();
-      const target = await getTarget(deps);
+      const target = await getTarget(deps, opts.json);
       if (!target) { process.exitCode = 1; return; }
       const { client, local } = target;
 

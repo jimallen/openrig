@@ -41,7 +41,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
     .action(async (rig: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = await resolveRig(client, rig, opts.json);
       if (!rigId) return;
@@ -112,7 +112,7 @@ Examples:
     .action(async (rig: string, path: string, opts: { operator?: string; json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = await resolveRig(client, rig, opts.json);
       if (!rigId) return;

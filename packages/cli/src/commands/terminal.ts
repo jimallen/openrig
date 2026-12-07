@@ -49,9 +49,10 @@ const TERMINAL_OPEN_TIMEOUT_MS = 45_000;
 async function withClient<T>(
   deps: TerminalDeps,
   fn: (client: DaemonClient) => Promise<T>,
+  json?: boolean,
 ): Promise<T | undefined> {
   const status = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(status)) return undefined;
+  if (!daemonStatusGuard(status, { json: Boolean(json) })) return undefined;
   const client = deps.clientFactory(getDaemonUrl(status));
   return fn(client);
 }
@@ -128,7 +129,7 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
           return;
         }
         printOpen(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -140,7 +141,7 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
       await withClient(deps, async (client) => {
         const res = await client.get<unknown>("/api/terminal/views");
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   cmd
@@ -156,7 +157,7 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
           : "/api/terminal/status";
         const res = await client.get<unknown>(path);
         printResult(opts.json ?? false, res.data, res.status);
-      });
+      }, opts.json);
     });
 
   return cmd;

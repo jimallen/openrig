@@ -60,7 +60,7 @@ reported as projection drift; conversation continuity is never claimed.`)
 
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
 
       const body: Record<string, unknown> = {};
       if (opts.rig) body["rigId"] = opts.rig;

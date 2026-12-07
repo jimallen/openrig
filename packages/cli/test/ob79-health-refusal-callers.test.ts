@@ -1,4 +1,4 @@
-// workspaces-ob79.5 Slice 5a: CLI --json callers of getDaemonStatus/daemonStatusGuard propagate guided
+// workspaces-ob79.5 Slices 5a + 5b: CLI --json callers of getDaemonStatus/daemonStatusGuard propagate guided
 // /healthz refusals (ob79 contract: one JSON document { ok: false, error, what_to_do, ... } on stdout,
 // `what to do:` hint on stderr, non-zero exit, no follow-on daemon request). Human mode stays unchanged.
 import { readFileSync } from "node:fs";
@@ -7,7 +7,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daemonStatusGuard } from "../src/daemon-lifecycle.js";
+import { daemonStatusGuard, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { seatCommand } from "../src/commands/seat.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
 const CLI_SRC_COMMANDS = fileURLToPath(new URL("../src/commands", import.meta.url));
@@ -32,6 +33,59 @@ const SLICE_5A_FILES = [
   "launch.ts",
   "project.ts",
 ] as const;
+
+const SLICE_5B_FILES = [
+  "provider.ts",
+  "ps.ts",
+  "queue.ts",
+  "reconcile-session.ts",
+  "release.ts",
+  "remove.ts",
+  "requirements.ts",
+  "restore.ts",
+  "rig-mode.ts",
+  "rig.ts",
+  "seat.ts",
+  "shrink.ts",
+  "skill.ts",
+  "spec-source.ts",
+  "stream.ts",
+  "telemetry.ts",
+  "terminal.ts",
+  "transcript.ts",
+  "unarchive.ts",
+  "up.ts",
+] as const;
+
+function findMissingJsonGuardCalls(files: readonly string[]): string[] {
+  const missing: string[] = [];
+  for (const file of files) {
+    const fullPath = path.join(CLI_SRC_COMMANDS, file);
+    const sourceText = readFileSync(fullPath, "utf8");
+    const sf = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true);
+    let callCount = 0;
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "daemonStatusGuard") {
+        callCount += 1;
+        const second = node.arguments[1];
+        const hasJsonProp = second !== undefined
+          && ts.isObjectLiteralExpression(second)
+          && second.properties.some((prop) =>
+            (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop))
+            && ts.isIdentifier(prop.name)
+            && prop.name.text === "json");
+        if (!hasJsonProp) {
+          const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+          missing.push(`${file}:${line + 1}`);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(callCount, `${file} should call daemonStatusGuard`).toBeGreaterThanOrEqual(1);
+  }
+  return missing;
+}
 
 const originalExitCode = process.exitCode;
 afterEach(() => {
@@ -90,39 +144,18 @@ describe("workspaces-ob79.5 Slice 5a: daemonStatusGuard --json guided health ref
   });
 
   it("AST pin: every daemonStatusGuard call in the 18 Slice 5a command files forwards an options object with json", () => {
-    const missing: string[] = [];
-    for (const file of SLICE_5A_FILES) {
-      const fullPath = path.join(CLI_SRC_COMMANDS, file);
-      const sourceText = readFileSync(fullPath, "utf8");
-      const sf = ts.createSourceFile(fullPath, sourceText, ts.ScriptTarget.Latest, true);
-      let callCount = 0;
-      const visit = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "daemonStatusGuard") {
-          callCount += 1;
-          const second = node.arguments[1];
-          const hasJsonProp = second !== undefined
-            && ts.isObjectLiteralExpression(second)
-            && second.properties.some((prop) =>
-              (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop))
-              && ts.isIdentifier(prop.name)
-              && prop.name.text === "json");
-          if (!hasJsonProp) {
-            const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-            missing.push(`${file}:${line + 1}`);
-          }
-        }
-        ts.forEachChild(node, visit);
-      };
-      visit(sf);
-      expect(callCount, `${file} should call daemonStatusGuard`).toBeGreaterThanOrEqual(1);
-    }
-    expect(missing).toEqual([]);
+    expect(findMissingJsonGuardCalls(SLICE_5A_FILES)).toEqual([]);
+  });
+
+  it("AST pin: every daemonStatusGuard call in the 20 Slice 5b command files forwards an options object with json", () => {
+    expect(findMissingJsonGuardCalls(SLICE_5B_FILES)).toEqual([]);
   });
 });
 
 interface CliRow {
   label: string;
   args: (fixturePath: string) => string[];
+  appendJsonFlag?: boolean;
 }
 
 const SLICE_5A_CLI_ROWS: readonly CliRow[] = [
@@ -186,4 +219,104 @@ describe("workspaces-ob79.5 Slice 5a: real built CLI child matrix on guided /hea
       await daemon.close();
     }
   }, 20_000);
+});
+
+const SLICE_5B_CLI_ROWS: readonly CliRow[] = [
+  { label: "provider status", args: () => ["provider", "status"] },
+  { label: "provider accounts", args: () => ["provider", "accounts"] },
+  { label: "provider precheck", args: () => ["provider", "precheck", "--seat", "seat@ob79", "--to-account", "acc1"] },
+  { label: "provider switch", args: () => ["provider", "switch", "--seat", "seat@ob79", "--to-account", "acc1"] },
+  { label: "ps", args: () => ["ps"] },
+  { label: "queue list", args: () => ["queue", "list"] },
+  { label: "queue list (-o json)", args: () => ["queue", "list", "-o", "json"], appendJsonFlag: false },
+  { label: "queue create", args: () => ["queue", "create", "--destination", "seat@ob79", "--body", "hello"] },
+  { label: "queue create (--host remote)", args: () => ["queue", "create", "--destination", "seat@ob79", "--host", "remote", "--body", "hello"] },
+  { label: "queue claim", args: () => ["queue", "claim", "qitem-1"] },
+  { label: "reconcile-session", args: () => ["reconcile-session", "seat@ob79"] },
+  { label: "release", args: () => ["release", "ob79"] },
+  { label: "remove", args: () => ["remove", "ob79", "dev1.impl"] },
+  { label: "requirements", args: (f) => ["requirements", f] },
+  { label: "restore status", args: () => ["restore", "status", "1", "--rig", "ob79"] },
+  { label: "mode show (rig-mode.ts)", args: () => ["mode", "show"] },
+  { label: "spec show (rig.ts)", args: () => ["spec", "show", "ob79"] },
+  { label: "spec preflight (rig.ts)", args: (f) => ["spec", "preflight", f] },
+  { label: "seat held-messages (guardRequest)", args: () => ["seat", "held-messages", "seat@ob79"] },
+  { label: "seat queued", args: () => ["seat", "queued", "seat@ob79"] },
+  { label: "seat unrepresented", args: () => ["seat", "unrepresented"] },
+  { label: "seat unplaced", args: () => ["seat", "unplaced"] },
+  { label: "seat status", args: () => ["seat", "status", "seat@ob79"] },
+  { label: "seat switch-client", args: () => ["seat", "switch-client", "seat@ob79"] },
+  { label: "seat clear-attention", args: () => ["seat", "clear-attention", "seat@ob79"] },
+  { label: "seat continue (runLifecycleVerb)", args: () => ["seat", "continue", "seat@ob79"] },
+  { label: "seat effort", args: () => ["seat", "effort", "seat@ob79"] },
+  { label: "seat renewals", args: () => ["seat", "renewals", "seat@ob79"] },
+  { label: "seat cancel-renewal", args: () => ["seat", "cancel-renewal", "ren-1"] },
+  { label: "seat handover (runSeatHandover)", args: () => ["seat", "handover", "seat@ob79", "--reason", "context-wall"] },
+  { label: "shrink", args: () => ["shrink", "ob79", "dev1"] },
+  { label: "skill audit", args: () => ["skill", "audit"] },
+  { label: "spec-source show", args: () => ["spec-source", "show", "ob79"] },
+  { label: "spec-source set", args: (f) => ["spec-source", "set", "ob79", f] },
+  { label: "stream list", args: () => ["stream", "list"] },
+  { label: "telemetry events", args: () => ["telemetry", "events"] },
+  { label: "terminal status", args: () => ["terminal", "status"] },
+  { label: "transcript", args: () => ["transcript", "seat@ob79"] },
+  { label: "unarchive", args: () => ["unarchive", "ob79"] },
+  { label: "up", args: (f) => ["up", f] },
+];
+
+describe("workspaces-ob79.5 Slice 5b: real built CLI child matrix on guided /healthz refusal", () => {
+  it.each(SLICE_5B_CLI_ROWS)(
+    "$label emits one ob79 refusal document, stderr hint, non-zero exit, and stops at GET /healthz (403)",
+    async ({ args, appendJsonFlag }) => {
+      const daemon = await guidedRefusalDaemon({
+        responses: { "GET /healthz": { status: 403, body: GUIDED_REFUSAL } },
+      });
+      try {
+        const fixturePath = path.join(daemon.home, "spec.yaml");
+        await writeFile(fixturePath, "name: ob79-rig\nversion: 1\n", "utf8");
+        const result = await daemon.run(args(fixturePath), undefined, appendJsonFlag === false ? { json: false } : undefined);
+        expect(daemon.requests).toEqual(["GET /healthz"]);
+        expect(typeof result.exit).toBe("number");
+        expect(result.exit).not.toBe(0);
+        expect(JSON.parse(result.stdout)).toEqual({ ok: false, ...GUIDED_REFUSAL });
+        expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      } finally {
+        await daemon.close();
+      }
+    },
+    20_000,
+  );
+
+  it("seat set-resume-token --json propagates a guided /healthz refusal without invoking the daemon client", async () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const clientFactory = vi.fn();
+    const lifecycleDeps: LifecycleDeps = {
+      spawn: vi.fn(),
+      fetch: vi.fn(() => Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ ...GUIDED_REFUSAL }) })),
+      fetchListenerHealth: vi.fn(() => Promise.reject(new Error("unexpected listener health probe"))),
+      kill: vi.fn(() => true),
+      readFile: vi.fn((p: string) => p.endsWith("daemon.json") ? JSON.stringify({ pid: 4242, port: 7433 }) : null),
+      writeFile: vi.fn(),
+      removeFile: vi.fn(),
+      exists: vi.fn((p: string) => p.endsWith("daemon.json")),
+      mkdirp: vi.fn(),
+      openForAppend: vi.fn(() => 0),
+      isProcessAlive: vi.fn(() => true),
+      sleep: () => Promise.resolve(),
+      homeDir: "/tmp/ob79-seat-token-home",
+    };
+    process.exitCode = 0;
+    const cmd = seatCommand({
+      lifecycleDeps,
+      clientFactory,
+      readStdin: () => Promise.resolve("tok-123\n"),
+    });
+    await cmd.parseAsync(["node", "seat", "set-resume-token", "seat@ob79", "--token-stdin", "--reason", "operator-fix", "--json"]);
+    expect(clientFactory).not.toHaveBeenCalled();
+    expect(stdout).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, ...GUIDED_REFUSAL });
+    expect(stderr).toHaveBeenCalledWith(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    expect(process.exitCode).toBe(1);
+  });
 });

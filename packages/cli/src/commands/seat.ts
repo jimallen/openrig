@@ -388,7 +388,7 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
 
   const guardRequest = async (method: "GET" | "POST", path: string, body: Record<string, unknown> | undefined, json?: boolean) => {
     const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(daemon)) return;
+    if (!daemonStatusGuard(daemon, { json: Boolean(json) })) return;
     const client = deps.clientFactory(getDaemonUrl(daemon));
     // workspaces-ulss: some of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
     // retire-unsettled); DaemonClient sends this home's token on every request (workspaces-1tob, CoS ruling 2026-11-27), so no verb
@@ -458,7 +458,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
 `)
     .action(async (seat: string, opts: { limit: string; id?: string; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/queued/${encodeURIComponent(seat)}?${opts.id !== undefined ? `id=${encodeURIComponent(opts.id)}` : `limit=${encodeURIComponent(opts.limit)}`}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
@@ -485,7 +485,7 @@ Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresent
 `)
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/representation${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
@@ -514,7 +514,7 @@ Exit: 0 every seat placed; 1 at least one unplaced; 2 none unplaced but at least
 `)
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const result = await deps.clientFactory(getDaemonUrl(daemon)).get<Record<string, unknown>>(`/api/seat/placement${opts.rig ? `?rig=${encodeURIComponent(opts.rig)}` : ""}`);
       if (reportGuidedRedirect(result, Boolean(opts.json))) return;
       if (isDaemonResponseError(result)) {
@@ -583,7 +583,7 @@ Examples:
     .action(async (seat: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
 
       const client = deps.clientFactory(getDaemonUrl(daemon));
       const res = await client.get<SeatStatusResponse | SeatStatusError>(`/api/seat/status/${encodeURIComponent(seat)}`);
@@ -677,7 +677,7 @@ rig seat handover, THEN retarget the view. Examples:
 
       const deps = getDeps();
       const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
 
       const client = deps.clientFactory(getDaemonUrl(daemon));
       const res = await client.post<SeatSwitchClientResponse | SeatStatusError>(
@@ -732,7 +732,7 @@ identity remains unverified; a version number alone cannot clear it.
     .action(async (session: string, opts: { reason?: string; json?: boolean }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/clear-attention`,
@@ -769,7 +769,7 @@ identity remains unverified; a version number alone cannot clear it.
   ): Promise<void> => {
     const deps = getDeps();
     const daemon = await getDaemonStatus(deps.lifecycleDeps);
-    if (!daemonStatusGuard(daemon)) return;
+    if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
     const client = deps.clientFactory(getDaemonUrl(daemon));
     let res;
     try {
@@ -1049,7 +1049,7 @@ Examples:
     .action(async (seat: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(daemon));
       const res = await client.get<Record<string, unknown>>(`/api/seat/effort/${encodeURIComponent(seat)}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
@@ -1419,7 +1419,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
         return;
       }
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(status)) return;
+      if (!daemonStatusGuard(status, { json: Boolean(opts.json) })) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/resume-token`,
@@ -1446,7 +1446,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
     .description("List deferred handovers for a seat")
     .action(async (seat: string, opts: { json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).get<{ renewals: Array<{ id: string; state: string; requestedBy: string; requestedAt: string; expiresAt: string; detail?: string | null }> }>(`/api/seat/renewals/${encodeURIComponent(seat)}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
@@ -1458,7 +1458,7 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
     .description("Cancel a pending deferred handover")
     .action(async (id: string, opts: { json?: boolean }) => {
       const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
-      if (!daemonStatusGuard(daemon)) return;
+      if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return;
       const res = await deps.clientFactory(getDaemonUrl(daemon)).post<{ ok?: boolean; error?: string }>(`/api/seat/renewals/${encodeURIComponent(id)}/cancel`, {});
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json) console.log(JSON.stringify(res.data));
@@ -1506,7 +1506,7 @@ export async function runSeatHandover(seat: string, opts: HandoverActionOpts, de
     if (!opts.whenIdle || !Number.isSafeInteger(withinMs) || withinMs <= 0 || withinMs > 24 * 60 * 60 * 1000) { console.error("--within requires --when-idle and a positive duration at most 24h."); process.exitCode = 2; return; }
   }
   const daemon = await getDaemonStatus(deps.lifecycleDeps);
-  if (!daemonStatusGuard(daemon)) return; // B8-1b: epistemic-matched
+  if (!daemonStatusGuard(daemon, { json: Boolean(opts.json) })) return; // B8-1b: epistemic-matched
 
   const client = deps.clientFactory(getDaemonUrl(daemon));
   const handoverRoute = `/api/seat/handover/${encodeURIComponent(seat)}`;
