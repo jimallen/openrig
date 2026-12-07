@@ -102,7 +102,7 @@ load_status=0
 node "${REPO_ROOT}/scripts/scenario-executor.mjs" timeout 120 docker run --name "${LOAD_CONTAINER}" \
   --platform "${TARGET_PLATFORM}" --network none --cap-drop ALL --security-opt no-new-privileges \
   --cpus 2 --memory 2g --memory-swap 2g --pids-limit 256 "${IMAGE_TAG}" bash -lc \
-  'set -euo pipefail; trap "rig daemon stop >/dev/null 2>&1 || true" EXIT; rig --version; rig daemon start --no-kernel; curl -fsS http://127.0.0.1:7433/healthz; rig daemon status' \
+  'set -euo pipefail; export XDG_RUNTIME_DIR="$(mktemp -d /tmp/openrig-xdg.XXXXXX)"; chmod 700 "$XDG_RUNTIME_DIR"; export OPENRIG_HOME="$(mktemp -d /tmp/openrig-home.XXXXXX)"; chmod 700 "$OPENRIG_HOME"; export OPENRIG_PORT=17433; unset OPENRIG_BIND_HOST; export OPENRIG_TEST_LISTENER=loopback; trap "rig daemon stop >/dev/null 2>&1 || true" EXIT; rig --version; rig daemon start --no-kernel --port "$OPENRIG_PORT"; curl -fsS "http://127.0.0.1:${OPENRIG_PORT}/healthz"; rig daemon status' \
   > "${OUT_DIR}/image-load.log" 2>&1 || load_status=$?
 printf '%s\n' "${load_status}" > "${OUT_DIR}/image-load.exit-code.txt"
 cat "${OUT_DIR}/image-load.log" >&2

@@ -113,6 +113,21 @@ test("Q2 rider (effect proof): the build verb LOADS the daemon inside the contai
   assert.match(text, /\/healthz/, "must confirm readiness deterministically via /healthz (operator correction — no fixed sleep)");
 });
 
+test("workspaces-hmi4: container effect proof gives hc its own XDG_RUNTIME_DIR and uses the supported 06u5 test loopback listener on a non-default home/port", () => {
+  const text = readScript();
+  const m = text.match(/docker run\b[\s\S]*?bash -lc\s+\\\n\s*'([^']+)'/);
+  assert.ok(m, "must have a single-quoted bash -lc container effect-proof command");
+  const cmd = m[1];
+  assert.match(cmd, /\bexport\s+XDG_RUNTIME_DIR=/, "must set XDG_RUNTIME_DIR inside the container so hc starts cleanly");
+  assert.match(cmd, /\bexport\s+OPENRIG_HOME=/, "must set a non-default OPENRIG_HOME so 06u5 D2 honours the test listener");
+  assert.doesNotMatch(cmd, /OPENRIG_HOME=[^;]*\/\.openrig\b/, "OPENRIG_HOME must not be the default ~/.openrig");
+  assert.match(cmd, /\bexport\s+OPENRIG_PORT=/, "must set a dedicated OPENRIG_PORT for the non-default OPENRIG_HOME");
+  assert.match(cmd, /\bunset\s+OPENRIG_BIND_HOST\b/, "must unset OPENRIG_BIND_HOST so D2 loopback is never blocked by an inherited bind host");
+  assert.match(cmd, /\bexport\s+OPENRIG_TEST_LISTENER=loopback\b/, "must opt into the supported 06u5 D2 loopback test listener");
+  assert.match(cmd, /rig daemon start --no-kernel --port\s+"\$OPENRIG_PORT"/, "must pass --port \"$OPENRIG_PORT\" to rig daemon start");
+  assert.match(cmd, /curl -fsS "http:\/\/127\.0\.0\.1:\$\{OPENRIG_PORT\}\/healthz"/, "must probe loopback /healthz on OPENRIG_PORT");
+});
+
 test("image-load success, failure and deadline all retain status and remove only the named container", () => {
   const root = mkdtempSync(join(process.cwd(), ".testbed-load-"));
   try {

@@ -247,7 +247,6 @@ const UNPINNED_BY_DESIGN: Record<string, string> = {
   "docs/reference/getting-started.md": "the user's own daemon: the product default applies (put to Jim through the CoS, workspaces-4bm)",
   "docs/reference/instance-layout.md": "a user's second real instance: the product default applies (as above)",
   "scripts/bootstrap-product-factory-vps.sh": "installs the product on a VPS for its operator: the product default applies",
-  "scripts/build-testbed-image.sh": "runs inside the testbed container, whose own loopback and interfaces are not the host's",
   "scripts/build-testbed-image.test.mjs": "asserts the testbed script's text; starts nothing",
   "scripts/install.sh": "prints advice that names the command; starts nothing",
   "scripts/install.test.mjs": "asserts the installer's text; starts nothing",
@@ -308,7 +307,7 @@ describe("C. a daemon started by hand from a repo recipe binds loopback, or its 
     const sites = recipeSites();
     // Positive controls: the instrument finds the population, and the two recipes pinned by this unit read as pinned.
     expect(sites.length).toBeGreaterThanOrEqual(10);
-    for (const file of ["packages/tui/scripts/crash-cart-e2e-runbook.md", "scripts/smoke-fresh-install.sh"]) {
+    for (const file of ["packages/tui/scripts/crash-cart-e2e-runbook.md", "scripts/build-testbed-image.sh", "scripts/smoke-fresh-install.sh"]) {
       expect(sites.filter((s) => s.file === file).map((s) => s.pinned), file).toEqual([true]);
     }
     const unpinned = [...new Set(sites.filter((s) => !s.pinned && !s.file.startsWith("docs/releases/")).map((s) => s.file))].sort();
