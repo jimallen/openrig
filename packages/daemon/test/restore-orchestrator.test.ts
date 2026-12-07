@@ -6616,10 +6616,10 @@ describe("RestoreOrchestrator", () => {
     it("restore: a throw while clearing the seat's stale state is compensated (the prior state was recorded first)", async () => {
       const { snap, aId, priorSessionId } = seedTwoSeats();
       const orch = createOrchestrator();
-      const realMarkSuperseded = sessionRecords.markSuperseded.bind(sessionRecords);
-      vi.spyOn(sessionRecords, "markSuperseded").mockImplementation((id: string) => {
-        if (id === priorSessionId) throw new Error("clearing exploded on A");
-        return realMarkSuperseded(id);
+      const realTransition = sessionRecords.transition.bind(sessionRecords);
+      vi.spyOn(sessionRecords, "transition").mockImplementation((id: string, to, opts) => {
+        if (id === priorSessionId && to === "superseded") throw new Error("clearing exploded on A");
+        return realTransition(id, to, opts);
       });
 
       const result = await orch.restore(snap.id);

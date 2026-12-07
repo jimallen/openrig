@@ -485,7 +485,7 @@ const ROWS: Row[] = [
   })),
 
   // ---- rig records, teardown, snapshot and restore ----
-  ...(["composedRigRepo", "sessionRecords", "eventBus", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
+  ...(["composedRigRepo", "sessionRecords", "seatWriter", "eventBus", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))).orchestrator,

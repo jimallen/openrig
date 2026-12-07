@@ -8,10 +8,12 @@ import type {
 import type { NodeId } from "../domain/node-id.js";
 import type { PersonaLaunchWriter } from "../domain/persona-release-drift.js";
 import type { RigId } from "../domain/rig-id.js";
+import { seatId, type Seat, type SeatId } from "../domain/seat/seat.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { Binding, Session } from "../domain/types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 
 export interface SqliteNodeLauncherStorageDeps {
   readonly sessionRecords: SessionRecords;
@@ -26,10 +28,18 @@ export interface SqliteNodeLauncherStorageDeps {
  * application, persona occupant start, optional identity verdict, and `appendEventInTransaction("node.launched")`.
  */
 export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
+  private readonly seatReader: SqliteSeatReader;
+
   constructor(
     private readonly db: Database.Database,
     private readonly deps: SqliteNodeLauncherStorageDeps,
-  ) {}
+  ) {
+    this.seatReader = new SqliteSeatReader(db);
+  }
+
+  readSeat(id: SeatId): Seat | null {
+    return this.seatReader.seat(id);
+  }
 
   commitNodeLaunch(input: NodeLaunchCommit): NodeLaunchCommitResult {
     return this.db.transaction(() => {
@@ -42,7 +52,21 @@ export class SqliteNodeLauncherStorage implements NodeLauncherStorage {
       this.deps.sessionRecords.transition(session.id, "running");
       // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
       this.deps.launchGenerations.applyHeld(input.nodeId, session.id, input.occupantGeneration);
-      this.deps.sessionRecords.bind(input.nodeId, input.binding);
+      // SEAT-INV-2: route the launch binding write through SeatWriter inside this transaction.
+      const bound = this.deps.seatWriter.bindTo(seatId(input.rigId, input.logicalId), {
+        attachmentKind: input.binding.attachmentType,
+        tmuxSession: input.binding.tmuxSession ?? null,
+        tmuxWindow: input.binding.tmuxWindow ?? null,
+        tmuxPane: input.binding.tmuxPane ?? null,
+        terminalAddress: input.binding.terminalAddress ?? null,
+        externalSessionName: input.binding.externalSessionName ?? null,
+      });
+      if (bound.kind === "refused") {
+        throw new Error(`NodeLauncher: binding refused (${bound.reason})`);
+      }
+      if (bound.kind === "no-seat") {
+        throw new Error(`NodeLauncher: seat ${input.logicalId} not found when binding`);
+      }
       try {
         this.deps.personaLaunchWriter?.beginOccupant(input.nodeId, session.id);
       } catch (error) {

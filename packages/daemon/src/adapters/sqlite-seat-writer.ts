@@ -175,7 +175,7 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.move(
       id,
       (seat) => planStartup(seat, to, opts),
-      (sessionId) => this.sessions.transitionStartup(sessionId, to, opts),
+      (sessionId) => (opts !== undefined ? this.records.transitionStartup(sessionId, to, opts) : this.records.transitionStartup(sessionId, to)),
     );
   }
 
@@ -202,13 +202,16 @@ export class SqliteSeatWriter implements SeatWriter {
     })();
   }
 
-  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome {
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null, opts?: { readonly rollbackOfSessionId?: string }): SeatWriteOutcome {
     return this.db.transaction((): SeatWriteOutcome => {
       const node = nodeOfSeat(this.db, id);
       const seat = this.reader.seat(id);
       if (node === null || seat === null) return { kind: "no-seat" };
       if (binding !== null) {
-        const verdict = planBinding(seat, binding);
+        const seatForCheck: Seat = opts?.rollbackOfSessionId
+          ? { ...seat, sessions: seat.sessions.filter((s) => s.sessionId !== opts.rollbackOfSessionId) }
+          : seat;
+        const verdict = planBinding(seatForCheck, binding);
         if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
       }
       const changed = replaceSeatBindingRow(this.db, asNodeId(node), binding);

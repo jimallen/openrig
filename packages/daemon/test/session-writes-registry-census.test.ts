@@ -19,7 +19,6 @@ const NAMES = new Set(["transition", "markIntentionallyStopped", "restoreStatus"
 const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-seat-writer.ts#registerSession": 1,
   "daemon/src/adapters/sqlite-seat-writer.ts#transition": 3,
-  "daemon/src/adapters/sqlite-seat-writer.ts#transitionStartup": 1,
   "daemon/src/domain/session-registry.ts#transition": 3,
 };
 

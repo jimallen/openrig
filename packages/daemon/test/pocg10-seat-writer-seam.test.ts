@@ -18,6 +18,7 @@ import {
   seatViolations,
   type Seat,
   type SeatBinding,
+  type SeatBindingExact,
   type SeatId,
   type SeatIdentity,
   type SeatSession,
@@ -290,6 +291,63 @@ describe.each([
     ).toEqual({ kind: "done" });
     expect(h.writer.clearBinding(DEV)).toEqual({ kind: "done" });
     expect(h.reader.seat(DEV)?.binding).toBeNull();
+  });
+
+  it("SEAT-INV-2: replaceBinding with rollbackOfSessionId excludes only the aborted session while still enforcing closed-history and transport hygiene", () => {
+    const aborted = sess(1, "superseded", { sessionName: NAME });
+    h.seed(seatOf(DEV, [aborted], null));
+
+    const prior: SeatBindingExact = {
+      attachmentKind: "tmux",
+      tmuxSession: NAME,
+      tmuxWindow: null,
+      tmuxPane: "%5",
+      terminalAddress: null,
+      externalSessionName: null,
+    };
+
+    // Without rollbackOfSessionId, SEAT-INV-2 refuses because the only row for NAME is closed.
+    expect(h.writer.replaceBinding(DEV, prior).kind).toBe("refused");
+
+    // Excluding the aborted session itself restores the regrown-seat prior binding cleanly.
+    expect(h.writer.replaceBinding(DEV, prior, { rollbackOfSessionId: aborted.sessionId })).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toEqual(prior);
+
+    // Cross-transport hygiene is still enforced even with rollbackOfSessionId.
+    expect(
+      h.writer.replaceBinding(
+        DEV,
+        {
+          attachmentKind: "hc",
+          tmuxSession: NAME,
+          tmuxWindow: null,
+          tmuxPane: "%5",
+          terminalAddress: "t9",
+          externalSessionName: null,
+        },
+        { rollbackOfSessionId: aborted.sessionId },
+      ).kind,
+    ).toBe("refused");
+
+    // A pre-existing closed row (distinct from rollbackOfSessionId) is still refused.
+    const dev2 = seatId(RIG, logicalId("dev-2"));
+    const priorClosed = sess(2, "exited", { sessionName: OLD_NAME });
+    const aborted2 = sess(3, "superseded", { sessionName: NAME });
+    h.seed(seatOf(dev2, [priorClosed, aborted2], null));
+    expect(
+      h.writer.replaceBinding(
+        dev2,
+        {
+          attachmentKind: "tmux",
+          tmuxSession: OLD_NAME,
+          tmuxWindow: null,
+          tmuxPane: "%2",
+          terminalAddress: null,
+          externalSessionName: null,
+        },
+        { rollbackOfSessionId: aborted2.sessionId },
+      ).kind,
+    ).toBe("refused");
   });
 
   it("SEAT-INV-3: supersedeForFreshLaunch routes through planFreshLaunch (live + detached superseded, closed untouched) and optionally clears binding", () => {

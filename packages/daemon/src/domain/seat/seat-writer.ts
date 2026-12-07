@@ -129,8 +129,9 @@ export interface SeatWriter {
   bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome;
   /** SEAT-INV-2: clear the seat's binding row; `noop` when already unbound. */
   clearBinding(id: SeatId): SeatWriteOutcome;
-  /** SEAT-INV-2: replace the seat's binding row exactly (no field merging), or clear it when `binding` is null. */
-  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome;
+  /** SEAT-INV-2: replace the seat's binding row exactly (no field merging), or clear it when `binding` is null.
+   *  When rolling back a failed launch attempt (`rollbackOfSessionId`), the aborted session row itself is excluded from SEAT-INV-2 closure checks. */
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null, opts?: { readonly rollbackOfSessionId?: string }): SeatWriteOutcome;
   /** Record what the identity reconciler observed about the seat; the last observation wins. `no-seat` when the rig has no such seat: nothing is
    *  written (workspaces-pocg.10.5: the store this replaces inserted a verdict for a node row that was gone, which no reader could see). A stored
    *  table that is absent is the caller's failure, not a silent skip: the write throws, as the store's did. */

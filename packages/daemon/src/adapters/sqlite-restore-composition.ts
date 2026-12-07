@@ -45,6 +45,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
+  if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
   if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
   if (!deps.snapshotRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
   if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");

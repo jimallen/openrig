@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { launchHostOf } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { seatId } from "../src/domain/seat/seat.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -136,16 +137,15 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
 
   describe.each([["claude-code"], ["codex"], ["pi"]])("%s: launchNode, then the pump", (runtime) => {
     let rigId: string;
-    let nodeId: string;
     let store: MessageStore;
     let hop: StubHop;
     let pump: MessagePump;
     let now: number;
     const launcher = () => composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), db });
     const bodies = () => hop.calls.map((c) => c.body);
-    /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
+    /** A relaunch: the seat's prior occupant is superseded and binding released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {
-      registry.clearBinding(mintNodeId(nodeId));
+      new SqliteSeatWriter(db, registry).supersedeForFreshLaunch(seatId(mintRigId(rigId), mintLogicalId("dev.impl")), { clearBinding: true });
       const result = await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { ...opts, sessionName: mintSessionName(SEAT) });
       expect(result.ok).toBe(true);
     };
@@ -154,7 +154,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     beforeEach(async () => {
       const rig = rigRepo.createRig("r01");
       rigId = rig.id;
-      nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
+      rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime });
       expect((await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { sessionName: mintSessionName(SEAT) })).ok).toBe(true);
       store = new MessageStore(db);
       hop = new StubHop();

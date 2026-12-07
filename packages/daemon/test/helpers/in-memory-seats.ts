@@ -228,7 +228,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return { kind: "done" };
   }
 
-  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome {
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null, opts?: { readonly rollbackOfSessionId?: string }): SeatWriteOutcome {
     const held = this.seats.get(seatKey(id));
     const seat = this.snapshot(id);
     if (!held || !seat) return { kind: "no-seat" };
@@ -237,7 +237,10 @@ export class InMemorySeats implements SeatReader, SeatWriter {
       held.binding = null;
       return { kind: "done" };
     }
-    const verdict = planBinding(seat, binding);
+    const seatForCheck: Seat = opts?.rollbackOfSessionId
+      ? { ...seat, sessions: seat.sessions.filter((s) => s.sessionId !== opts.rollbackOfSessionId) }
+      : seat;
+    const verdict = planBinding(seatForCheck, binding);
     if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
     held.binding = { ...binding };
     return { kind: "done" };

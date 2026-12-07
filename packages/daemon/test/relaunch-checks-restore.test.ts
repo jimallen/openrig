@@ -47,7 +47,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const nodes = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", podId: pod.id });
       const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@${name}`));
-      forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
+      forceSessionStatus(setup.sessionRegistry, session.id, "detached");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       return node;
     });
