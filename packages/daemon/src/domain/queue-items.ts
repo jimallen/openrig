@@ -313,19 +313,19 @@ export interface QueueItems {
   /** Handoff successors addressed to the given destination, in database order. */
   handoffSuccessorIdsOf(id: QitemId, destination: string): QitemId[];
   /** Move a blocked waiter to its blocker's successor. */
-  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: string): void;
+  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: Instant): void;
   /** Resume a blocked waiter after its blocker reaches a terminal state. */
-  resumeBlockedItem(id: QitemId, updatedAt: string): void;
+  resumeBlockedItem(id: QitemId, updatedAt: Instant): void;
   /** Clear closure metadata when an item enters an active state. */
   clearActiveClosure(id: QitemId): void;
   /** Persist one delivery nudge attempt and its raw result. */
   recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
-  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void;
+  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: Instant, destination: string, closureTarget: string): void;
   /** Persist one fallback route in the caller's transaction. */
   recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void;
   /** Persist a validated claim or release inside the caller's transaction. */
-  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, claimant: () => string | null): void;
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: Instant | null, claimant: () => string | null): void;
   recordUnclaim(id: QitemId, at: Instant): void;
   /** Release one retired generation's claim inside the caller's transaction. */
   releaseGenerationClaim(id: QitemId, at: Instant): void;
@@ -480,6 +480,6 @@ export interface QueueItems {
   /** The item's waiting facts; null when there is no such item. */
   waitingItemOf(qitemId: QitemId): WaitingItem | null;
   /** Handover timestamp for a node (used for wake-ladder post-swap grace); null when absent. */
-  nodeHandoverAt(nodeId: NodeId): string | null;
+  nodeHandoverAt(nodeId: NodeId): StoredTime | null;
   sharesConnectionWith(handle: unknown): boolean;
 }

@@ -15,6 +15,8 @@
  *   - escalation     : kicked up to higher tier (closure_target = escalation target)
  */
 
+import { instantOf, type Instant } from "./time-values.js";
+
 export const CLOSURE_REASONS = [
   "handed_off_to",
   "blocked_on",
@@ -118,10 +120,10 @@ const TIER_SLA_SECONDS: Record<string, number> = {
   critical: 15 * 60,
 };
 
-export function computeClosureRequiredAt(claimedAt: string, tier: string | null): string | null {
+export function computeClosureRequiredAt(claimedAt: string, tier: string | null): Instant | null {
   if (!tier) return null;
   const slaSeconds = TIER_SLA_SECONDS[tier];
   if (slaSeconds === undefined) return null;
   const claimed = new Date(claimedAt).getTime();
-  return new Date(claimed + slaSeconds * 1000).toISOString();
+  return instantOf(new Date(claimed + slaSeconds * 1000));
 }

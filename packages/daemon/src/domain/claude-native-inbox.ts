@@ -17,7 +17,7 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
 import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
-import { parseInstant, storedInstantOf, timeTextOf } from "./time-values.js";
+import { parseInstant, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
 import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from "./native-endpoints.js";
 export type { NativeEndpointRow } from "./native-endpoints.js";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
@@ -528,7 +528,9 @@ export class ClaudeNativeInbox {
     const stillPending = new Set(pending.map((r) => r.outboxId));
     for (const id of this.stalledReported) if (!stillPending.has(id)) this.stalledReported.delete(id);
     for (const row of pending) {
-      const writtenAt = Date.parse(row.nativeWrittenAt ?? "");
+      const writtenAtInstant = row.nativeWrittenAt;
+      if (!writtenAtInstant) continue;
+      const writtenAt = Date.parse(writtenAtInstant);
       if (!Number.isFinite(writtenAt) || now - writtenAt < this.deadlineMs) continue;
       // Older versions marked the claim as native_written before the socket call.
       // Without a completion marker that write may have been partial or interrupted.
@@ -564,7 +566,7 @@ export class ClaudeNativeInbox {
         settled.push({ outboxId: row.outboxId, state: "delivered", evidence: "native_hook_delivered" });
         continue;
       }
-      const boundary = seat ? this.boundarySince(seat.nodeId, row.nativeWrittenAt!) : false;
+      const boundary = seat ? this.boundarySince(seat.nodeId, writtenAtInstant) : false;
       if (boundary) {
         const marker = row.nativeNonce ? nativeMarker(row.outboxId, row.nativeNonce) : null;
         // Review N3: the transcript at write time, and the current one (a /clear moves the seat to a new file).
@@ -606,7 +608,7 @@ export class ClaudeNativeInbox {
   }
 
   /** A Stop or a UserPromptSubmit recorded for the node with an eventAt after `since`. */
-  private boundarySince(nodeId: NodeId, since: string): boolean {
+  private boundarySince(nodeId: NodeId, since: Instant): boolean {
     return this.deps.eventLog.hasAgentBoundarySince(nodeId, since);
   }
 }

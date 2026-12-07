@@ -300,15 +300,15 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
-  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: string): void {
+  retargetBlocker(id: QitemId, successor: QitemId, updatedAt: Instant): void {
     this.db.prepare("UPDATE queue_items SET blocked_on = ?, ts_updated = ? WHERE qitem_id = ?").run(successor, updatedAt, id);
   }
 
-  resumeBlockedItem(id: QitemId, updatedAt: string): void {
+  resumeBlockedItem(id: QitemId, updatedAt: Instant): void {
     this.db.prepare("UPDATE queue_items SET state = 'pending', blocked_on = NULL, ts_updated = ? WHERE qitem_id = ?").run(updatedAt, id);
   }
 
-  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: string, destination: string, closureTarget: string): void {
+  recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: Instant, destination: string, closureTarget: string): void {
     this.db.prepare(`UPDATE queue_items SET state = ?, ts_updated = ?, handed_off_to = ?, closure_reason = 'handed_off_to', closure_target = ? WHERE qitem_id = ?`)
       .run(state, updatedAt, destination, closureTarget, id);
   }
@@ -318,7 +318,7 @@ export class SqliteQueueItems implements QueueItems {
       .run(destination, updatedAt, chain, resolution, id);
   }
 
-  recordClaim(id: QitemId, at: Instant, closureRequiredAt: string | null, claimant: () => string | null): void {
+  recordClaim(id: QitemId, at: Instant, closureRequiredAt: Instant | null, claimant: () => string | null): void {
     if (this.columns.has("claimed_by_generation_uuid")) {
       const generation = claimant();
       this.db.prepare(`UPDATE queue_items SET state = 'in-progress', ts_updated = ?, claimed_at = ?, closure_required_at = ?,
@@ -1076,10 +1076,10 @@ export class SqliteQueueItems implements QueueItems {
     };
   }
 
-  nodeHandoverAt(nodeId: NodeId): string | null {
+  nodeHandoverAt(nodeId: NodeId): StoredTime | null {
     const row = this.db
       .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
       .get(nodeId) as { handoverAt: string | null } | undefined;
-    return row?.handoverAt ?? null;
+    return row?.handoverAt == null ? null : storedTimeOf(row.handoverAt);
   }
 }

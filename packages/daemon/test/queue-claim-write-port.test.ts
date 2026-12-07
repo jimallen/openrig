@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { instantOf } from "../src/domain/time-values.js";
+import { instantOf, parseInstant } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
 const at = instantOf(new Date("2026-01-01T00:00:00.000Z"));
+const deadline = parseInstant("2026-01-01T00:30:00.000Z");
 function fixture(hasGeneration: boolean) {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, state TEXT, ts_updated TEXT, claimed_at TEXT, closure_required_at TEXT, blocked_on TEXT, body TEXT${hasGeneration ? ", claimed_by_generation_uuid TEXT" : ""});
@@ -26,11 +27,11 @@ describe("Queue claim writers", () => {
   });
   it.each([false, true])("preserves claim, unclaim, row scope and transaction on generation schema=%s", (hasGeneration) => {
     const { db, items } = fixture(hasGeneration);
-    const write = () => items.recordClaim(qitemId("a"), at, "deadline", () => "generation-a");
+    const write = () => items.recordClaim(qitemId("a"), at, deadline, () => "generation-a");
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "blocked" });
     write();
-    expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", state: "in-progress", ts_updated: at, claimed_at: at, closure_required_at: "deadline", blocked_on: null, body: "keep-a", ...(hasGeneration ? { claimed_by_generation_uuid: "generation-a" } : {}) });
+    expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", state: "in-progress", ts_updated: at, claimed_at: at, closure_required_at: deadline, blocked_on: null, body: "keep-a", ...(hasGeneration ? { claimed_by_generation_uuid: "generation-a" } : {}) });
     items.recordUnclaim(qitemId("a"), at);
     expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", state: "pending", ts_updated: at, claimed_at: null, closure_required_at: null, blocked_on: null, body: "keep-a", ...(hasGeneration ? { claimed_by_generation_uuid: null } : {}) });
     items.recordClaim(qitemId("missing"), at, null, () => null);

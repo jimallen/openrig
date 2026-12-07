@@ -5,7 +5,7 @@ import type { RigEvent, PersistedEvent } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { CallerTransactionEventLog, RigEventLog, StoredEvent } from "../domain/rig-event-log.js";
-import { storedTimeOf, type StoredTime } from "../domain/time-values.js";
+import { storedTimeOf, type Instant, type StoredTime } from "../domain/time-values.js";
 
 interface EventRow {
   seq: number;
@@ -108,14 +108,14 @@ export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog
     return row.seq ?? 0;
   }
 
-  hasAgentBoundarySince(nodeId: NodeId, since: string): boolean {
+  hasAgentBoundarySince(nodeId: NodeId, since: Instant): boolean {
     const row = this.db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'
       AND json_extract(payload, '$.activity.rawEvent') IN ('Stop', 'UserPromptSubmit')
       AND json_extract(payload, '$.activity.eventAt') > ? LIMIT 1`).get(nodeId, since);
     return row !== undefined;
   }
 
-  hasAgentActivityOfKindsSince(nodeId: NodeId, rawEvents: readonly string[], since: string): boolean {
+  hasAgentActivityOfKindsSince(nodeId: NodeId, rawEvents: readonly string[], since: Instant): boolean {
     const row = this.db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'
       AND json_extract(payload, '$.activity.rawEvent') IN (${rawEvents.map(() => "?").join(", ")})
       AND json_extract(payload, '$.activity.eventAt') > ? LIMIT 1`).get(nodeId, ...rawEvents, since);

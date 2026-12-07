@@ -57,7 +57,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { instantOf, storedInstantMs, storedInstantOf, timeTextOf } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -1890,7 +1890,7 @@ export class QueueRepository {
     }
 
     const newId = newQitemId();
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
     const successor = inheritHandoffSuccessor(source, input);
     const { body, priority, tier, targetRepo } = successor;
@@ -2041,7 +2041,7 @@ export class QueueRepository {
     }
 
     const newId = newQitemId();
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     // The successor inherits by the one rule every handoff path shares (queue-handoff-successor.ts, workspaces-egy6.11).
     const successor = inheritHandoffSuccessor(source, input);
     const { body, priority, tier, targetRepo } = successor;
@@ -2274,7 +2274,7 @@ export class QueueRepository {
       );
     }
 
-    const ts = new Date().toISOString();
+    const ts = instantOf(new Date());
     const events: Array<import("./types.js").RigEvent> = [];
 
     const txn = this.transaction(() => {
@@ -3072,7 +3072,7 @@ export class QueueRepository {
     terminalState: string;
     actorSession: string;
     identityProvenance: string | null;
-    ts: string;
+    ts: Instant;
   }): PersistedEvent[] {
     const dependentEvents: PersistedEvent[] = [];
     const blockedRows = this.items.blockedWaitersOf(input.qitemId);
@@ -3915,7 +3915,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop((nodeId) => this.items.nodeHandoverAt(nodeId), this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop((nodeId) => this.items.nodeHandoverAt(nodeId)?.text ?? null, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;

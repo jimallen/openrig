@@ -19,7 +19,7 @@ import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
-import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf, type Instant, type StoredTime } from "../src/domain/time-values.js";
 import { readSeatSkillDrift } from "../src/domain/seat-skill-drift.js";
 
 const sqliteDb = (): Database.Database => { const db = createDb(); migrate(db, [coreSchema, eventsSchema]); return db; };
@@ -54,8 +54,8 @@ class FakeLog implements RigEventLog {
   private activity(nodeId: string): Array<{ row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }> {
     return this.ofType("agent.activity").filter((row) => row.nodeId === nodeId).map((row) => ({ row, activity: (JSON.parse(row.payload) as { activity: { rawEvent?: string; eventAt?: string } }).activity }));
   }
-  hasAgentBoundarySince(nodeId: string, since: string): boolean { return this.hasAgentActivityOfKindsSince(nodeId, ["Stop", "UserPromptSubmit"], since); }
-  hasAgentActivityOfKindsSince(nodeId: string, rawEvents: readonly string[], since: string): boolean {
+  hasAgentBoundarySince(nodeId: string, since: Instant): boolean { return this.hasAgentActivityOfKindsSince(nodeId, ["Stop", "UserPromptSubmit"], since); }
+  hasAgentActivityOfKindsSince(nodeId: string, rawEvents: readonly string[], since: Instant): boolean {
     return this.activity(nodeId).some(({ activity }) => rawEvents.includes(activity.rawEvent ?? "") && (activity.eventAt ?? "") > since);
   }
   recentAgentActivityPayloads(nodeId: string, limit: number): string[] { return this.activity(nodeId).map(({ row }) => row.payload).reverse().slice(0, limit); }
@@ -197,14 +197,14 @@ describe("the question methods answer what the SQL they replaced answered (one t
       seed(activity("n1", "Stop", "2026-05-04T10:05:00.000Z"));
       seed(activity("n2", "UserPromptSubmit", "2026-05-04T11:00:00.000Z"));
       seed(activity("n1", "Notification", "2026-05-04T12:00:00.000Z", "needs_input"));
-      expect(log.hasAgentBoundarySince(N1, "2026-05-04T10:04:00.000Z")).toBe(true);
-      expect(log.hasAgentBoundarySince(N1, "2026-05-04T10:05:00.000Z"), "strictly after").toBe(false);
-      expect(log.hasAgentBoundarySince(N1, "2026-05-04T09:00:00.000Z"), "a Stop exists after 09:00").toBe(true);
-      expect(log.hasAgentBoundarySince(N2, "2026-05-04T10:59:00.000Z"), "another node's own boundary").toBe(true);
-      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], "2026-05-04T09:00:00.000Z")).toBe(true);
-      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], "2026-05-04T10:00:00.000Z")).toBe(false);
-      expect(log.hasAgentActivityOfKindsSince(N1, ["Notification"], "2026-05-04T11:59:00.000Z"), "a hook outside the boundary pair").toBe(true);
-      expect(log.hasAgentActivityOfKindsSince(N1, ["SessionStart"], "2026-05-04T00:00:00.000Z"), "no such hook").toBe(false);
+      expect(log.hasAgentBoundarySince(N1, parseInstant("2026-05-04T10:04:00.000Z"))).toBe(true);
+      expect(log.hasAgentBoundarySince(N1, parseInstant("2026-05-04T10:05:00.000Z")), "strictly after").toBe(false);
+      expect(log.hasAgentBoundarySince(N1, parseInstant("2026-05-04T09:00:00.000Z")), "a Stop exists after 09:00").toBe(true);
+      expect(log.hasAgentBoundarySince(N2, parseInstant("2026-05-04T10:59:00.000Z")), "another node's own boundary").toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], parseInstant("2026-05-04T09:00:00.000Z"))).toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], parseInstant("2026-05-04T10:00:00.000Z"))).toBe(false);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["Notification"], parseInstant("2026-05-04T11:59:00.000Z")), "a hook outside the boundary pair").toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["SessionStart"], parseInstant("2026-05-04T00:00:00.000Z")), "no such hook").toBe(false);
       const recent = log.recentAgentActivityPayloads(N1, 2).map((payload) => (JSON.parse(payload) as { activity: { rawEvent: string } }).activity.rawEvent);
       expect(recent).toEqual(["Notification", "Stop"]);
       expect(log.recentAgentActivityPayloads(N2, 5)).toHaveLength(1);

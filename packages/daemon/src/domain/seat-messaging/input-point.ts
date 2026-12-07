@@ -2,6 +2,7 @@ import type { RigEventLog } from "../rig-event-log.js";
 import { ACTIVITY_SCAN_ROWS, pickLatestByOrdering } from "../agent-activity-store.js";
 import type { AgentActivity } from "../agent-activity.js";
 import type { NodeId } from "../node-id.js";
+import { instantOf } from "../time-values.js";
 
 /** Whether a Claude seat has passed a point where it takes input since a time (OF-285).
  *  - `passed`: it has, or it sits at one now. A line written before that has been taken, or was lost.
@@ -20,7 +21,7 @@ export const INPUT_POINT_EVENTS: readonly string[] = ["PostToolUse", "PostToolUs
 export function seatInputPoint(events: RigEventLog, nodeId: NodeId, sinceMs: number): InputPoint {
   try {
     // eventAt is the hook's own time, stored as an ISO string (Date.toISOString, fixed width), so a string comparison orders it.
-    if (events.hasAgentActivityOfKindsSince(nodeId, INPUT_POINT_EVENTS, new Date(sinceMs).toISOString())) return "passed";
+    if (events.hasAgentActivityOfKindsSince(nodeId, INPUT_POINT_EVENTS, instantOf(new Date(sinceMs)))) return "passed";
     const payloads = events.recentAgentActivityPayloads(nodeId, ACTIVITY_SCAN_ROWS);
     const latest = pickLatestByOrdering(payloads.map((payload) => JSON.parse(payload) as { activity?: AgentActivity }))?.activity;
     if (!latest) return "unknown";

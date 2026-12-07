@@ -9,7 +9,7 @@
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { StoredTime } from "./time-values.js";
+import type { Instant, StoredTime } from "./time-values.js";
 
 /** One stored event, as the log holds it: the payload is still the JSON text it was written as (EventBus decides what is readable). */
 export interface StoredEvent {
@@ -48,9 +48,9 @@ export interface RigEventLog {
   // replaced answered; the readers keep their own rules for what a row means (a damaged payload, a window, a supersession).
 
   /** True when the node has a recorded Stop or UserPromptSubmit hook activity whose eventAt is later than `since` (an ISO string, fixed width). */
-  hasAgentBoundarySince(nodeId: NodeId, since: string): boolean;
+  hasAgentBoundarySince(nodeId: NodeId, since: Instant): boolean;
   /** True when the node has a recorded agent.activity whose hook (`activity.rawEvent`) is one of `rawEvents` and whose eventAt is later than `since`. */
-  hasAgentActivityOfKindsSince(nodeId: NodeId, rawEvents: readonly string[], since: string): boolean;
+  hasAgentActivityOfKindsSince(nodeId: NodeId, rawEvents: readonly string[], since: Instant): boolean;
   /** The payload text of the node's newest `limit` agent.activity events, newest first. */
   recentAgentActivityPayloads(nodeId: NodeId, limit: number): string[];
   /** The node's newest seat.skills_drift_observed event (payload text and the time it was recorded), or undefined. */
