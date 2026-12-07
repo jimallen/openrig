@@ -69,8 +69,8 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   // /api peer-trust gate); a proxy-marked request is outside.
 
   router.get("/:session/tail", async (c) => {
-    const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const transcriptStore = c.get("transcriptStore");
+    const tmuxAdapter = c.get("tmuxAdapter");
     const sessionName = c.req.param("session");
     const rawLines = parseInt(c.req.query("lines") ?? "50", 10);
     const lines = isNaN(rawLines) || rawLines < 1 ? 50 : rawLines;
@@ -116,8 +116,8 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   });
 
   router.get("/:session/grep", async (c) => {
-    const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const transcriptStore = c.get("transcriptStore");
+    const tmuxAdapter = c.get("tmuxAdapter");
     const sessionName = c.req.param("session");
     const pattern = c.req.query("pattern");
 
@@ -185,8 +185,8 @@ export function transcriptRoutes(sessions?: TranscriptSessions): Hono {
   // (domain/instance-credential-paths.ts). These transcript routes still serve a session's output, redacted, to any loopback
   // caller; that open read class is workspaces-uxth.
   router.get("/:session/full", async (c) => {
-    const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const transcriptStore = c.get("transcriptStore");
+    const tmuxAdapter = c.get("tmuxAdapter");
     const sessionName = c.req.param("session");
 
     if (!transcriptStore?.enabled) {

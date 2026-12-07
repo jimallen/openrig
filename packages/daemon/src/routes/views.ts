@@ -1,5 +1,6 @@
+import { jsonBody } from "./json-body.js";
 import { selectedProject, projectMission, projectReadResponse } from "../domain/workspace/project-read.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { ViewProjector } from "../domain/view-projector.js";
@@ -20,11 +21,13 @@ import { fileIoOf } from "./file-io-of.js";
 export function viewsRoutes(): Hono {
   const app = new Hono();
 
-  function getProjector(c: { get: (key: string) => unknown }): ViewProjector {
-    return c.get("viewProjector") as ViewProjector;
+  function getProjector(c: Context): ViewProjector {
+    const projector = c.get("viewProjector");
+    if (!projector) throw new Error("viewProjector is not wired into this app");
+    return projector;
   }
-  function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus") as EventBus;
+  function getEventBus(c: Context): EventBus {
+    return c.get("eventBus");
   }
 
   function errorResponse(c: { json: (body: unknown, status?: number) => Response }, err: unknown): Response {
@@ -41,11 +44,11 @@ export function viewsRoutes(): Hono {
 
   // POST /custom/register — register/update custom view.
   app.post("/custom/register", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       viewName?: string;
       definition?: string;
       registeredBySession?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     if (!body.viewName) return c.json({ error: "viewName is required" }, 400);
     if (!body.definition) return c.json({ error: "definition is required" }, 400);
     if (!body.registeredBySession) return c.json({ error: "registeredBySession is required" }, 400);

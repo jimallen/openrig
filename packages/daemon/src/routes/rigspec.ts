@@ -2,17 +2,12 @@ import fs from "node:fs";
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { RigSpecExporter } from "../domain/rigspec-exporter.js";
-import type { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
-import type { RigSpecPreflight } from "../domain/rigspec-preflight.js";
-import type { RigRepository } from "../domain/rig-repository.js";
 import { UnreadableNodeRowError } from "../domain/errors.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { rigPreflight } from "../domain/rigspec-preflight.js";
-import type { HostEnvironment } from "../domain/host-environment.js";
 import { flatSpecProjectRigError, unprojectedProjectRigError } from "../domain/project-rig.js";
 import { RigNotFoundError } from "../domain/errors.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
@@ -20,18 +15,18 @@ import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
 import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
-import { admitSeats, type SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
+import { admitSeats } from "../domain/seat-tasks/seat-admission.js";
 import "./path-judge-context.js";
 
 export const rigspecImportRoutes = new Hono();
 
-function getDeps(c: { get: (key: string) => unknown }) {
+function getDeps(c: Context) {
   return {
-    exporter: c.get("rigSpecExporter") as RigSpecExporter,
-    instantiator: c.get("rigInstantiator") as RigInstantiator,
-    preflight: c.get("rigSpecPreflight") as RigSpecPreflight,
-    podInstantiator: c.get("podInstantiator") as PodRigInstantiator,
-    rigRepo: c.get("rigRepo") as RigRepository,
+    exporter: c.get("rigSpecExporter"),
+    instantiator: c.get("rigInstantiator"),
+    preflight: c.get("rigSpecPreflight"),
+    podInstantiator: c.get("podInstantiator"),
+    rigRepo: c.get("rigRepo"),
   };
 }
 
@@ -216,7 +211,7 @@ rigspecImportRoutes.post("/materialize", async (c) => {
   // workspaces-gy8r: seats added to an existing rig (X-Target-Rig-Id) are admitted for the one task X-Seat-Task names (`rig import
   // --materialize-only --target-rig <id> --task <ref>`); a refusal creates nothing. A new rig's base seats are not admitted (reported).
   const seatTask = c.req.header("X-Seat-Task");
-  const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+  const seatAdmission = c.get("seatAdmission");
   const outcome = await podInstantiator.materialize(body, rigRoot, {
     targetRigId,
     cwdOverride,
@@ -287,7 +282,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
     };
     const includeFootprints = c.req.header("X-Include-Footprints") === "1" || c.req.query("footprints") === "1";
     const result = await rigPreflight({
-      host: c.get("hostEnvironment" as never) as HostEnvironment,
+      host: c.get("hostEnvironment"),
       rigSpecYaml: body,
       rigRoot,
       cwdOverride,

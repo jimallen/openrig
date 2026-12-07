@@ -1,31 +1,25 @@
-import type { StartupReadPorts } from "../domain/seat-startup-records.js";
-import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
-import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
-import { Hono } from "hono";
-import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
-import type { SessionRecords } from "../domain/session-records.js";
-import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
+import { Hono, type Context } from "hono";
+import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { SnapshotRepository } from "../domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { createRestoreCheckService } from "../adapters/restore-check-composition.js";
 export { createRestoreCheckService, RESTORE_CHECK_PROBE_TIMEOUT_MS } from "../adapters/restore-check-composition.js";
 
-function getDeps(c: { get(key: string): unknown }): {
+function getDeps(c: Context): {
   rigRepo: RigRepository;
   queueRepo: QueueRepository | undefined;
   snapshotRepo: SnapshotRepository;
   eventLog: RigEventLog;
 } {
   return {
-    rigRepo: c.get("rigRepo") as RigRepository,
-    queueRepo: c.get("queueRepo") as QueueRepository | undefined,
-    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
-    eventLog: (c.get("eventBus") as EventBus).eventLog,
+    rigRepo: c.get("rigRepo"),
+    queueRepo: c.get("queueRepo"),
+    snapshotRepo: c.get("snapshotRepo"),
+    eventLog: c.get("eventBus").eventLog,
   };
 }
 
@@ -55,13 +49,13 @@ restoreCheckRoutes.get("/", async (c) => {
   }
 
   try {
-    const service = createRestoreCheckService(deps.rigRepo, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
-      runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
-      specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
-      listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
-      sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
-      startupStore: c.get("startupReadPorts" as never) as StartupReadPorts,
-      continuityStates: c.get("continuityStates" as never) as import("../domain/continuity-states.js").ContinuityStates,
+    const service = createRestoreCheckService(deps.rigRepo, c.get("sessionRegistry").sessionRecords, seatInventoryOf(c), deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter"), {
+      runtimeAdapters: c.get("runtimeAdapters") ?? {},
+      specReader: c.get("podInstantiator") ?? null,
+      listProcesses: c.get("listProcesses"),
+      sessionRecords: c.get("sessionRecords"),
+      startupStore: c.get("startupReadPorts"),
+      continuityStates: c.get("continuityStates"),
       queueItems: deps.queueRepo?.itemReads,
     });
     const result = await service.checkWithLiveness({

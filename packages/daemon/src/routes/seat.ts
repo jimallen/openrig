@@ -2,7 +2,6 @@ import { NodePersonaDeliveryEvidence } from "../adapters/node-persona-delivery-e
 import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
 import { readGuardedStartupFile } from "../adapters/node-guarded-file-reader.js";
 import { randomUUID } from "node:crypto";
-import type { PendingRenewalStore } from "../domain/seat-pending-renewal.js";
 import { parseHandoverSource } from "../domain/seat-handover-planner.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
@@ -16,10 +15,8 @@ import { seatInventoryOf } from "./seat-inventory-of.js";
 import { nativePermissionsOf } from "./native-permissions-of.js";
 import { launchObservationsOf } from "./launch-observations-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
-import type { OutboxCustody } from "../domain/outbox-handler.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { Hono } from "hono";
-import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
@@ -45,26 +42,23 @@ import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
-import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
-import type { SeatRepresentationReader } from "../domain/seat-tasks/seat-tasks.js";
-import type { SeatPlacementReader } from "../domain/seat-placement/seat-placement.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
 
 /** The process lister the app was built with (the composition root's table). */
-const listProcessesOf = (c: { get(key: never): unknown }): NativeProcessLister => c.get("listProcesses" as never) as NativeProcessLister;
+const listProcessesOf = (c: { get(key: "listProcesses"): unknown }): NativeProcessLister => c.get("listProcesses") as NativeProcessLister;
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
 export const seatRoutes = new Hono();
 
 seatRoutes.post("/:seatRef/credential/revoke", (c) => {
-  const credentials = c.get("seatCredentials" as never) as SeatCredentials | null | undefined;
+  const credentials = c.get("seatCredentials") as SeatCredentials | null | undefined;
   if (!credentials) return c.json({ error: "Seat credentials unavailable" }, 503);
-  const rigRepo = c.get("rigRepo" as never) as RigRepository;
-  const bus = c.get("eventBus" as never) as EventBus;
+  const rigRepo = c.get("rigRepo");
+  const bus = c.get("eventBus");
   const status = seatStatusService(c).getStatus(c.req.param("seatRef"));
   if (!status.ok) return c.json(status, status.code === "seat_ambiguous" ? 409 : 404);
   const node = rigRepo.getRig(status.status.rig_id)?.nodes.find((n) => n.logicalId === status.status.logical_id);
@@ -79,7 +73,7 @@ const QUEUED_MAX_LIMIT = 1000;
 
 // S09 is an independent delivery preference, never a lifecycle or permission change.
 seatRoutes.post("/set-typing-guard/:seatRef", async c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = c.get("tmuxAdapter").deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   const body = await c.req.json<Record<string, unknown>>();
   if (typeof body.enabled !== "boolean" || typeof body.reason !== "string" || !body.reason.trim()) {
@@ -95,11 +89,11 @@ seatRoutes.post("/set-typing-guard/:seatRef", async c => {
 });
 
 seatRoutes.get("/held-messages/:seatRef", c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = c.get("tmuxAdapter").deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   try {
     const target = guard.target(c.req.param("seatRef"));
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     // workspaces-jxjk: the bodies go only to the seat they are held for (message-body-access.ts, the 4lga reader rule).
     const reader = transportSenderSession(c);
@@ -122,18 +116,18 @@ seatRoutes.get("/queued/:seat", c => {
     const unproven = unprovenSeatRefusal(c, "seat.queued-body");
     if (unproven) return unproven;
   }
-  const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+  const outbox = c.get("outboxHandler");
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);
   const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, QUEUED_MAX_LIMIT) : QUEUED_DEFAULT_LIMIT;
-  const queued = c.get("queuedMessages" as never) as QueuedMessageReader | undefined;
+  const queued = c.get("queuedMessages") as QueuedMessageReader | undefined;
   if (!queued) return c.json({ error: "Queued messages unavailable" }, 503);
   const id = c.req.query("id");
   const seat = c.req.param("seat");
   if (id !== undefined) {
     if (!id) return c.json({ error: "Message id is required" }, 400);
     const actor = actingSenderSession(c, "seat.queued-body");
-    const messages = c.get("seatMessages" as never) as SeatMessages | undefined;
+    const messages = c.get("seatMessages");
     const result = readQueuedBody(queued, { actor, seat, id, operator: operatorSeatName(c), sharesRig: () => !!actor && !!messages && messages.actorSharesRigWith(actor, seat) });
     if (result.kind === "forbidden") return c.json({ error: "Only the destination, its rig, the operator, or a plain shell may read this message" }, 403);
     if (result.kind === "none") return c.json({ error: "No open message for this seat and ID" }, 404);
@@ -145,7 +139,7 @@ seatRoutes.get("/queued/:seat", c => {
 // workspaces-gy8r: every live seat (or one rig's, ?rig=<name>) with the open task that represents it: represented (with the tasks and their
 // source), unrepresented, or unknown (with why). Read-only; a configured tracker command runs once per seat.
 seatRoutes.get("/representation", async (c) => {
-  const reader = c.get("seatRepresentation" as never) as SeatRepresentationReader | undefined;
+  const reader = c.get("seatRepresentation");
   if (!reader) return c.json({ error: "Seat representation unavailable" }, 503);
   const rig = c.req.query("rig");
   const rows = await reader.read(rig === undefined || rig === "" ? undefined : rig);
@@ -157,7 +151,7 @@ seatRoutes.get("/representation", async (c) => {
 // workspaces-rang: every live seat (or one rig's, ?rig=<name>) with where this host's Herdr app shows it: placed (space and tab), unplaced (with where
 // else it shows, if anywhere) or unknown (with why). Read-only; the app and the terminal core are each read once per request.
 seatRoutes.get("/placement", async (c) => {
-  const reader = c.get("seatPlacement" as never) as SeatPlacementReader | undefined;
+  const reader = c.get("seatPlacement");
   if (!reader) return c.json({ error: "Seat placement unavailable" }, 503);
   const rig = c.req.query("rig");
   const rows = await reader.read(rig === undefined || rig === "" ? undefined : rig);
@@ -167,14 +161,14 @@ seatRoutes.get("/placement", async (c) => {
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = c.get("tmuxAdapter").deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   const body = await c.req.json<Record<string, unknown>>();
   const actor = transportSenderSession(c);
   if (!actor || typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "Sender identity and reason required" }, 400);
   try {
     const target = guard.target(c.req.param("seatRef"));
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const id = c.req.param("id");
     // OF-168: a held message whose binding is not JSON names no seat, so it cannot be matched to this one; it is released by id (the
@@ -185,8 +179,8 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
   } catch (error) { return c.json({ error: (error as Error).message }, 409); }
 });
 
-function seatStatusService(c: { get(key: never): unknown }): SeatStatusService {
-  return c.get("seatStatusService" as never) as SeatStatusService;
+function seatStatusService(c: { get(key: "seatStatusService"): unknown }): SeatStatusService {
+  return c.get("seatStatusService") as SeatStatusService;
 }
 
 seatRoutes.get("/status/:seatRef", (c) => {
@@ -194,9 +188,9 @@ seatRoutes.get("/status/:seatRef", (c) => {
   const result = service.getStatus(c.req.param("seatRef"));
 
   if (result.ok) {
-    const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+    const guard = (c.get("tmuxAdapter") as TmuxAdapter | undefined)?.deliveryGuard;
     const target = guard?.maybeTarget(c.req.param("seatRef"));
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     return c.json({ ...result.status, ...(guard && target ? { typingGuard: {
       ...guard.preference(target.nodeId), ...(outbox ? { heldCount: outbox.heldForNode(target.nodeId, 1).total } : {}),
     } } : {}) });
@@ -213,53 +207,53 @@ seatRoutes.get("/status/:seatRef", (c) => {
 
 /** One handover composition for the public route and the internal deferred executor. */
 export function seatHandoverService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatHandoverService {
-  const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
-  return composeSeatHandoverService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
+  const handoverTmux = c.get("tmuxAdapter") as TmuxAdapter;
+  return composeSeatHandoverService(c.get("composedRigRepo") as ComposedRigRepository, {
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     codexSeatHomeFs: nodeCodexSeatHomeFs,
     seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),
-    seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean },
-    sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
-    launchGenerations: c.get("launchGenerations" as never) as LaunchGenerations,
-    ...((c.get("seatCredentials" as never) as SeatCredentials | null) ? { seatCredentials: c.get("seatCredentials" as never) as SeatCredentials } : {}),
-    discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
-    eventBus: c.get("eventBus" as never) as EventBus,
+    seatHandoverPersistence: c.get("seatHandoverPersistence") as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean },
+    sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
+    sessionRecords: c.get("sessionRecords") as SessionRecords,
+    launchGenerations: c.get("launchGenerations") as LaunchGenerations,
+    ...((c.get("seatCredentials") as SeatCredentials | null) ? { seatCredentials: c.get("seatCredentials") as SeatCredentials } : {}),
+    discoveryRepo: c.get("discoveryRepo") as DiscoveryRepository,
+    eventBus: c.get("eventBus") as EventBus,
     tmuxAdapter: handoverTmux,
     host: createNodeHostEnvironment(() => handoverTmux.hostKind),
-    sessionEnv: (c.get("sessionEnv" as never) as Record<string, string | undefined> | undefined) ?? undefined,
-    runtimeSessionEnv: (c.get("runtimeSessionEnv" as never) as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
+    sessionEnv: (c.get("sessionEnv") as Record<string, string | undefined> | undefined) ?? undefined,
+    runtimeSessionEnv: (c.get("runtimeSessionEnv") as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
     // B1 — launch a fresh successor into a live agent via the runtime adapters.
-    runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
-    startupRecords: (c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts | undefined)?.startupRecords,
+    runtimeAdapters: (c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
+    startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts | undefined)?.startupRecords,
     readStartupFile: (file) => file.guardedRead ? readGuardedStartupFile(file) : readFileSync(file.absolutePath, "utf8"),
     rebuildArtifactExists: existsSync,
     personaDeliveryEvidence: new NodePersonaDeliveryEvidence(deployedAgentsReleaseRoot()),
     // OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, so a FRESH
     // handover successor gets the same mouse/status/clipboard defaults as a
     // launched seat (orch C1 scope ruling).
-    tmuxOptionDefaults: (c.get("tmuxOptionDefaults" as never) as import("../domain/tmux-option-defaults.js").TmuxOptionDefaultsApplier | undefined) ?? undefined,
+    tmuxOptionDefaults: (c.get("tmuxOptionDefaults") as import("../domain/tmux-option-defaults.js").TmuxOptionDefaultsApplier | undefined) ?? undefined,
     // OF-183 — whether this daemon may change the shared Codex config.toml (a handover successor's seat home links to it).
-    codexConfigWritePolicy: (c.get("codexConfigWritePolicy" as never) as import("../domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined) ?? undefined,
+    codexConfigWritePolicy: (c.get("codexConfigWritePolicy") as import("../domain/provider/codex/codex-config-write-policy.js").CodexConfigWritePolicy | undefined) ?? undefined,
     // workspaces-o9o.10: the successor warns, as a fresh launch does, when a Claude seat's own home sets no model.
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
     // workspaces-o9o.50: the successor gets the git worktree shim a fresh launch gets (the same node adapter startup wires).
     shimFiles: nodeShimFiles,
     // B2 — discovered-mode resume-token capture derive-helper deps.
-    contextUsageStore: (c.get("contextUsageStore" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["contextUsageStore"]) ?? undefined,
-    resumeTokenCapturer: (c.get("resumeMetadataRefresher" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["resumeTokenCapturer"]) ?? undefined,
+    contextUsageStore: (c.get("contextUsageStore") as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["contextUsageStore"]) ?? undefined,
+    resumeTokenCapturer: (c.get("resumeMetadataRefresher") as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["resumeTokenCapturer"]) ?? undefined,
     // #421 — the pane's current Claude process start time, so capture skips an older sidecar.
-    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter" as never) as TmuxAdapter, listProcesses: listProcessesOf(c) }),
+    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter") as TmuxAdapter, listProcesses: listProcessesOf(c) }),
     // Wire the predecessor-recap resolver so the successor boot packet fires
     // with a bounded from-record recap. Reuses the full ContextUsageStore from context (readAndNormalize
     // = claude transcript_path; readCodexAndNormalize = codex rollout_path) + a resume-token lookup for
     // the codex thread id; parseJsonlExchanges is the resolver's default. Absent store → resolver omitted
     // (recap sections omitted honestly). Firing proven live in the money-proof e2e.
     predecessorRecapResolver: (() => {
-      const store = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
+      const store = c.get("contextUsageStore") as ContextUsageStore | undefined;
       if (!store) return undefined;
       return makePredecessorRecapResolver({
         // B16 — session_id rides the read so the resolver can verify the name-keyed sidecar is the
@@ -270,7 +264,7 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
         },
         readCodexTranscriptPath: (args) => store.readCodexAndNormalize(args).transcriptPath,
         lookupResumeToken: (nodeId, sessionName) => {
-          return (c.get("sessionRecords" as never) as SessionRecords).recapResumeTokenOf(nodeId, sessionName);
+          return (c.get("sessionRecords") as SessionRecords).recapResumeTokenOf(nodeId, sessionName);
         },
         parseExchanges: (path, n) => parseJsonlExchanges(path, n, nodeSessionJsonlFileReader),
       });
@@ -281,7 +275,7 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     // the path tried (a seat-id/directory mapping gap surfaces loudly at the
     // door drive instead of silently).
     authoredRecapResolver: (seatRef: string) => {
-      const shelf = c.get("seatRecapShelf" as never) as SeatRecapShelf | undefined;
+      const shelf = c.get("seatRecapShelf") as SeatRecapShelf | undefined;
       if (!shelf) return { absentReason: "seat recap shelf is not wired in this daemon — authored recap not resolved" };
       const topologyRoot = String(openSettingsStore().resolveOne("topology.root").value);
       return resolveAuthoredRecapPointer(shelf, seatRef, topologyRoot);
@@ -291,8 +285,8 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     // when the seat's restore-pending marker names one, superseded recaps
     // newest-first. Declares only; the service existence-filters (named gaps).
     rebuildPrimingResolver: (seatRef: string) => {
-      const shelf = c.get("seatRecapShelf" as never) as SeatRecapShelf | undefined;
-      const markers = c.get("restorePendingMarkers" as never) as RestorePendingMarkerSource | undefined;
+      const shelf = c.get("seatRecapShelf") as SeatRecapShelf | undefined;
+      const markers = c.get("restorePendingMarkers") as RestorePendingMarkerSource | undefined;
       if (!shelf || !markers) return { emptyReason: "seat recap shelf is not wired in this daemon — no durable chain resolved" };
       return buildRebuildPrimingChain({ shelf, markers }, seatRef, {
         topologyRoot: String(openSettingsStore().resolveOne("topology.root").value),
@@ -302,14 +296,14 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     // OPR.0.4.6.PI1 FR-6 — the Pi adapter in the runtime-adapter map exposes
     // the pi-runner sidecar reader; reuse it structurally (no new context var).
     piRunnerStateStore: (() => {
-      const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
+      const adapters = c.get("runtimeAdapters") as Record<string, unknown> | undefined;
       const pi = adapters?.["pi"] as { readSessionFile?: (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } } | undefined;
       return typeof pi?.readSessionFile === "function"
         ? { readSessionFile: pi.readSessionFile.bind(pi) }
         : undefined;
     })(),
     agyStateStore: (() => {
-      const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
+      const adapters = c.get("runtimeAdapters") as Record<string, unknown> | undefined;
       const agy = adapters?.["agy"] as { readConversationId?: (sessionName: string) => { ok: true; conversationId: string } | { ok: false; reason: string } } | undefined;
       const readConversationId = agy?.readConversationId;
       return typeof readConversationId === "function"
@@ -318,12 +312,12 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     })(),
     // GHOST-STAGE (e/Class-B) — the canonical OccupantInvalidator so commit()'s re-key call fires
     // (invalidate the retiring occupant's seat-name-keyed stores before the successor accumulates any).
-    occupantInvalidator: (c.get("occupantInvalidator" as never) as import("../domain/occupant-invalidator.js").OccupantInvalidator | undefined) ?? undefined,
+    occupantInvalidator: (c.get("occupantInvalidator") as import("../domain/occupant-invalidator.js").OccupantInvalidator | undefined) ?? undefined,
     // WAVE-O B1 (R2 508e383d) — the daemon's ONE SeatActivityService rides every
     // production handover construction, so a real committed swap reaches
     // declareOccupantSwap and the successor never inherits the retiree's evidence or
     // promoted rung authority. Optional in the deps contract; ALWAYS wired here.
-    activityOracle: (c.get("seatActivityService" as never) as import("../domain/seat-activity-service.js").SeatActivityService | undefined) ?? undefined,
+    activityOracle: (c.get("seatActivityService") as import("../domain/seat-activity-service.js").SeatActivityService | undefined) ?? undefined,
     // workspaces-o9o.93: the successor replaces the live retiree, so the seat's leases and the agent's children are judged as a fresh launch
     // that stops it judges them: the same service, with the same lease store, process lister and per-seat settings. Built only when the
     // handover asks, so a handover that judges nothing (discovered, a refused request) never constructs it.
@@ -332,7 +326,7 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
 }
 
 seatRoutes.get("/renewals/:seatRef", (c) => {
-  const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+  const store = c.get("pendingRenewals");
   if (!store) return c.json({ error: "Deferred handover is unavailable." }, 503);
   const ref = c.req.param("seatRef");
   let rows = store.list(ref);
@@ -344,7 +338,7 @@ seatRoutes.get("/renewals/:seatRef", (c) => {
 });
 
 seatRoutes.post("/renewals/:id/cancel", (c) => {
-  const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+  const store = c.get("pendingRenewals");
   if (!store) return c.json({ error: "Deferred handover is unavailable." }, 503);
   if (!store.cancel(c.req.param("id"))) return c.json({ error: "Renewal is not pending." }, 409);
   return c.json({ ok: true, state: "cancelled" });
@@ -369,7 +363,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     const plan = await service.handover({ seatRef: c.req.param("seatRef"), reason: typeof body["reason"] === "string" ? body["reason"] : null, source, operator: typeof body["operator"] === "string" ? body["operator"] : null, dryRun: true });
     if (!plan.ok) return c.json(plan, 400);
     if (!("plan" in plan) || !plan.plan.currentOccupant) return c.json({ ok: false, code: "seat_not_running", message: "A deferred handover needs a running seat." }, 409);
-    const store = c.get("pendingRenewals" as never) as PendingRenewalStore | undefined;
+    const store = c.get("pendingRenewals");
     if (!store) return c.json({ ok: false, code: "renewal_unavailable", message: "Deferred handover is unavailable." }, 503);
     const requestedAt = new Date();
     const row = { id: randomUUID(), seat: plan.plan.currentOccupant, requestedAt: requestedAt.toISOString(), expiresAt: new Date(requestedAt.getTime() + withinMs).toISOString(), source, reason: plan.plan.reason, requestedBy: transportSenderSession(c) ?? plan.plan.operator ?? "operator", state: "pending" };
@@ -431,23 +425,23 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
 
 // S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model / stop / clean.
 // One service, one resolution path, one status mapping shared by all three verbs.
-export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifecycleService {
-  const seatLeases = c.get("seatLeases" as never) as SeatLeaseStore | undefined;
+export function seatLifecycleService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatLifecycleService {
+  const seatLeases = c.get("seatLeases") as SeatLeaseStore | undefined;
   return new SeatLifecycleService({
-    startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
+    startupStore: c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),
-    host: c.get("hostEnvironment" as never) as HostEnvironment,
-    store: c.get("seatLifecycleStore" as never) as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
-    nodeLauncher: c.get("nodeLauncher" as never) as import("../domain/node-launcher.js").NodeLauncher,
-    startupOrchestrator: (c.get("startupOrchestrator" as never) as import("../domain/startup-orchestrator.js").StartupOrchestrator | undefined) ?? undefined,
-    runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
-    occupantInvalidator: (c.get("occupantInvalidator" as never) as import("../domain/occupant-invalidator.js").OccupantInvalidator | undefined) ?? undefined,
-    activityOracle: (c.get("seatActivityService" as never) as import("../domain/seat-activity-service.js").SeatActivityService | undefined) ?? undefined,
-    transcripts: (c.get("contextUsageStore" as never) as ContextUsageStore | undefined) ?? undefined,
+    host: c.get("hostEnvironment") as HostEnvironment,
+    store: c.get("seatLifecycleStore") as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore,
+    tmuxAdapter: c.get("tmuxAdapter") as TmuxAdapter,
+    nodeLauncher: c.get("nodeLauncher") as import("../domain/node-launcher.js").NodeLauncher,
+    startupOrchestrator: (c.get("startupOrchestrator") as import("../domain/startup-orchestrator.js").StartupOrchestrator | undefined) ?? undefined,
+    runtimeAdapters: (c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
+    occupantInvalidator: (c.get("occupantInvalidator") as import("../domain/occupant-invalidator.js").OccupantInvalidator | undefined) ?? undefined,
+    activityOracle: (c.get("seatActivityService") as import("../domain/seat-activity-service.js").SeatActivityService | undefined) ?? undefined,
+    transcripts: (c.get("contextUsageStore") as ContextUsageStore | undefined) ?? undefined,
     // OF-32: the instantiator re-reads a fresh seat's startup policy from its rig's spec source.
-    seatStartupSource: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? undefined,
-    mcpTrust: (c.get("mcpTrust" as never) as import("../domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"] | undefined) ?? undefined,
+    seatStartupSource: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined,
+    mcpTrust: (c.get("mcpTrust") as import("../domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"] | undefined) ?? undefined,
     // set-claude-home's read-only findings about a Claude home (names only; never a credential file).
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
     cwdFs: nodeCwdFs,
@@ -456,7 +450,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     // The process table the relaunch checks read, through the service's process-lister port (o9o.8 finding 6). Every other reader of
     // the port already defaulted to this lister, so their behaviour is unchanged.
     listProcesses: listProcessesOf(c),
-    resolveHomeDirByPid: c.get("resolveHomeDirByPid" as never) as ResolveHomeDirByPid,
+    resolveHomeDirByPid: c.get("resolveHomeDirByPid") as ResolveHomeDirByPid,
     // kox5 F1 re-review: an in-place restart reads why a socket seat's restart failed from the wrapper's record.
     inPlaceRestartIo: codexSocketRestartCauseIo,
     readTranscriptTail: readNodeTranscriptTail,
@@ -704,11 +698,11 @@ seatRoutes.post("/clean/:seatRef", async (c) => {
 // binding, session, transcript, or identity mutation is possible here.
 seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
-  const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
-  const service = composeSeatSwitchClientService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
+  const tmuxAdapter = c.get("tmuxAdapter");
+  const service = composeSeatSwitchClientService(c.get("composedRigRepo"), {
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
-    eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
+    eventLog: c.get("eventBus").eventLog,
     tmuxAdapter,
     host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),
   });

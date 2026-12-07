@@ -19,9 +19,8 @@
 // runtime configs / auth tokens / tmux / lifecycle. It calls a single
 // store (RigModeStore) whose surface area is itself binding-limited.
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { RigModeStore } from "../domain/rig-mode/rig-mode-store.js";
-import type { OperatingPostureService } from "../domain/rig-mode/operating-posture.js";
 import {
   OPERATOR_CONTEXT_SCOPES,
   SCOPE_SPECIFICITY,
@@ -98,8 +97,8 @@ function parseScopeAndQualifier(scopeRaw: string, qualifierRaw: string | undefin
   return { ok: true, scope, qualifier: qualifierRaw };
 }
 
-function getStore(c: { get: (key: string) => unknown }): RigModeStore | null {
-  const store = c.get("rigModeStore") as RigModeStore | undefined;
+function getStore(c: Context): RigModeStore | null {
+  const store = c.get("rigModeStore");
   return store ?? null;
 }
 
@@ -132,7 +131,7 @@ export function rigModeRoutes(): Hono {
     const workstreamId = c.req.query("workstream");
     const qitemId = c.req.query("qitem");
     const input = { rigId, projectId, missionId, workstreamId, qitemId };
-    const service = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
+    const service = c.get("operatingPosture");
     const operatingPosture = service?.resolve(input) ?? {
       posture: "unknown", source: "unknown", context: null, binding: null,
       reason: "Operating posture resolver unavailable.", grantsAuthority: false,
@@ -165,7 +164,7 @@ export function rigModeRoutes(): Hono {
     if (!parsed.ok) return c.json(parsed.body, parsed.status);
     let binding = store.getBinding(parsed.scope, parsed.qualifier);
     if (!binding) {
-      const service = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
+      const service = c.get("operatingPosture");
       if (service) {
         try { binding = store.getBinding(parsed.scope, service.target(parsed.scope, parsed.qualifier)); }
         catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }
@@ -197,7 +196,7 @@ export function rigModeRoutes(): Hono {
     }
     let qualifier = parsed.qualifier;
     if (mode === "human-led" || mode === "delegated") {
-      const service = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
+      const service = c.get("operatingPosture");
       if (!service) return c.json({ error: "operating_posture_unavailable" }, 503);
       try { qualifier = service.target(parsed.scope, qualifier); }
       catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }
@@ -217,7 +216,7 @@ export function rigModeRoutes(): Hono {
     if (!parsed.ok) return c.json(parsed.body, parsed.status);
     let qualifier = parsed.qualifier;
     if (!store.getBinding(parsed.scope, qualifier)) {
-      const service = c.get("operatingPosture" as never) as OperatingPostureService | undefined;
+      const service = c.get("operatingPosture");
       if (service) {
         try { qualifier = service.target(parsed.scope, qualifier); }
         catch (error) { return c.json({ error: "scope_unresolved", hint: String(error) }, 400); }

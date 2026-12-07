@@ -1,12 +1,6 @@
-import type { EventBus } from "../domain/event-bus.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { RigNotFoundError } from "../domain/errors.js";
-import type { SnapshotCapture } from "../domain/snapshot-capture.js";
-import { UnreadableSnapshotError, snapshotListingEntryView, type SnapshotRepository } from "../domain/snapshot-repository.js";
-import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
-import type { SessionRecords } from "../domain/session-records.js";
-import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
-import type { RigRepository } from "../domain/rig-repository.js";
+import { UnreadableSnapshotError, snapshotListingEntryView } from "../domain/snapshot-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -14,16 +8,16 @@ import type { NodeId } from "../domain/node-id.js";
 export const snapshotsRoutes = new Hono();
 export const restoreRoutes = new Hono();
 
-function getDeps(c: { get: (key: string) => unknown }) {
+function getDeps(c: Context) {
   return {
-    snapshotCapture: c.get("snapshotCapture") as SnapshotCapture,
-    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
-    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator,
+    snapshotCapture: c.get("snapshotCapture"),
+    snapshotRepo: c.get("snapshotRepo"),
+    restoreOrchestrator: c.get("restoreOrchestrator"),
     // OPR.0.4.3.20 FR-4 — for refresh-before-serialize on manual snapshots.
-    resumeMetadataRefresher: c.get("resumeMetadataRefresher") as ResumeMetadataRefresher | undefined,
-    sessionRecords: c.get("sessionRecords") as SessionRecords | undefined,
-    rigRepo: c.get("rigRepo") as RigRepository,
-    eventBus: c.get("eventBus") as EventBus,
+    resumeMetadataRefresher: c.get("resumeMetadataRefresher"),
+    sessionRecords: c.get("sessionRecords"),
+    rigRepo: c.get("rigRepo"),
+    eventBus: c.get("eventBus"),
   };
 }
 
@@ -151,7 +145,7 @@ restoreRoutes.post("/:snapshotId", async (c) => {
     return c.json({ error: "Snapshot not found" }, 404);
   }
 
-  const adapters = c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined;
+  const adapters = c.get("runtimeAdapters");
   const fs = await import("node:fs");
 
   return new Promise<Response>((resolve) => {

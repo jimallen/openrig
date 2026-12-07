@@ -1,72 +1,49 @@
-import type { ShadowCapture } from "../domain/shadow-capture.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
 import { checkedGenerationIdentity } from "../adapters/sqlite-seat-identity-guard.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import type { SeatRehydrateCapture } from "../domain/rehydrate-snapshot-facts.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { sessionName as mintSessionName } from "../domain/session-name.js";
 import { observeInventoryHandler } from "../middleware/request-phase.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
-import type { RigRepository } from "../domain/rig-repository.js";
-import type { SessionRecords } from "../domain/session-records.js";
-import { describeResumeTokenRefusal, type SessionRegistry } from "../domain/session-registry.js";
-import type { NodeLauncher } from "../domain/node-launcher.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import { describeResumeTokenRefusal } from "../domain/session-registry.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
-import type { TranscriptStore } from "../domain/transcript-store.js";
-import type { AgentActivityStore } from "../domain/agent-activity-store.js";
-import type { SeatActivityService } from "../domain/seat-activity-service.js";
-import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
 import {
   attachAgentActivity,
   attachTerminalActivityAndWork,
 } from "../domain/node-inventory.js";
-import type { ContextUsageStore } from "../domain/context-usage-store.js";
-import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
-import type { SessionTransport } from "../domain/session-transport.js";
-import type { PreviewRateLimiter } from "../domain/preview/preview-rate-limiter.js";
-import type { SessionReconciler } from "../domain/session-reconciler.js";
-import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
-import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
-import type { EventBus } from "../domain/event-bus.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
-import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
-import { ProcessCensus } from "../domain/process-census.js";
-import { CodexThreadIdResolver } from "../domain/codex-thread-id.js";
 import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
 import { createHash } from "node:crypto";
 import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
-import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
-import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
-import type { QueueRepository } from "../domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
-import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 
 
 export const sessionsRoutes = new Hono();
 export const nodesRoutes = new Hono();
 export const sessionAdminRoutes = new Hono();
 
-function getDeps(c: { get: (key: string) => unknown }) {
+function getDeps(c: Context) {
   return {
-    shadowCapture: c.get("shadowCapture") as ShadowCapture | undefined,
-    rigRepo: c.get("rigRepo") as RigRepository,
-    queueRepo: c.get("queueRepo") as QueueRepository | undefined,
-    sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
-    sessionRecords: c.get("sessionRecords") as SessionRecords,
-    nodeLauncher: c.get("nodeLauncher") as NodeLauncher,
-    tmuxAdapter: c.get("tmuxAdapter") as TmuxAdapter,
-    agentActivityStore: c.get("agentActivityStore") as AgentActivityStore | undefined,
-    seatActivityService: c.get("seatActivityService") as SeatActivityService | undefined,
-    seatStructuralActivityService: c.get("seatStructuralActivityService") as SeatStructuralActivityService | undefined,
-    seatTerminalStatus: c.get("seatTerminalStatus") as SeatTerminalStatusReader | undefined,
-    codexOpenCalls: c.get("codexOpenCalls") as SeatOpenCallsSource | undefined,
-    rigLifecycleService: c.get("rigLifecycleService") as RigLifecycleService | undefined,
-    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator | undefined,
+    shadowCapture: c.get("shadowCapture"),
+    rigRepo: c.get("rigRepo"),
+    queueRepo: c.get("queueRepo"),
+    sessionRegistry: c.get("sessionRegistry"),
+    sessionRecords: c.get("sessionRecords"),
+    nodeLauncher: c.get("nodeLauncher"),
+    tmuxAdapter: c.get("tmuxAdapter"),
+    agentActivityStore: c.get("agentActivityStore"),
+    seatActivityService: c.get("seatActivityService"),
+    seatStructuralActivityService: c.get("seatStructuralActivityService"),
+    seatTerminalStatus: c.get("seatTerminalStatus"),
+    codexOpenCalls: c.get("codexOpenCalls"),
+    rigLifecycleService: c.get("rigLifecycleService"),
+    restoreOrchestrator: c.get("restoreOrchestrator"),
   };
 }
 
@@ -81,11 +58,11 @@ function narrowLaunchErrorStatus(code: string | undefined): 404 | 409 | 500 {
 // as a full restore (mirrors routes/snapshots.ts). Without these, launchNodeSubset
 // skipped verification and returned `fresh-primed` — a silent fresh-prime. When no
 // adapters are wired, FR-7's fail-closed lands a resume seat at awaiting-decision.
-async function resumeLaunchOpts(c: { get: (key: string) => unknown }): Promise<{
+async function resumeLaunchOpts(c: Context): Promise<{
   adapters: Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter>;
   fsOps: { exists(path: string): boolean };
 }> {
-  const adapters = (c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? {};
+  const adapters = c.get("runtimeAdapters") ?? {};
   const fs = await import("node:fs");
   return { adapters, fsOps: { exists: (p: string) => fs.existsSync(p) } };
 }
@@ -107,7 +84,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 
   const refresh = c.req.query("refresh") === "true";
   if (refresh) {
-    const monitor = c.get("contextMonitor" as never) as { pollOnce(): Promise<void> } | undefined;
+    const monitor = c.get("contextMonitor");
     if (monitor) {
       try {
         await monitor.pollOnce();
@@ -121,8 +98,8 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
     }
   }
 
-  const contextUsageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
-  const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;
+  const contextUsageStore = c.get("contextUsageStore");
+  const transcriptStore = c.get("transcriptStore");
   const inventory = contextUsageStore
     ? seatInventoryOf(c).ofRigWithContext(rigId, contextUsageStore, transcriptStore)
     : seatInventoryOf(c).ofRig(rigId);
@@ -172,7 +149,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
   // always present, so "not yet known" is a value, never an absence a consumer can misread.
   // selfHostId ONLY — never host.name (display-only; the DP4 conflation healthz already refuses).
   const hostSelfId = getSelfHostId();
-  const credentials = c.get("seatCredentials" as never) as SeatCredentials | null | undefined;
+  const credentials = c.get("seatCredentials");
   return c.json(withTerminalAndWork.map((n) => {
     let seatCredentialReady: boolean | null = null;
     if (credentials) { try { seatCredentialReady = credentials.ready(n.nodeId); } catch { /* unavailable is unknown */ } }
@@ -190,7 +167,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   const items = deps.queueRepo?.itemReads;
   if (!items) return c.json({ error: "queue_store_unavailable" }, 503);
   try { items.assertStoreQueryable(); } catch { return c.json({ error: "queue_store_unavailable" }, 503); }
-  const contextUsageStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
+  const contextUsageStore = c.get("contextUsageStore");
   const detail = contextUsageStore
     ? seatInventoryOf(c).detailWithContext(rigId, logicalId, contextUsageStore)
     : seatInventoryOf(c).detail(rigId, logicalId);
@@ -217,7 +194,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 
   // W3: detail is a single explicit seat, so this read-only filesystem
   // observation is allowed here. It is deliberately absent from the list path.
-  const observer = c.get("permissionDriftObserver" as never) as PermissionDriftReader | undefined;
+  const observer = c.get("permissionDriftObserver");
   if (observer) {
     const node = rig.nodes.find((n) => n.logicalId === logicalId);
     if (node) detail.permissionDrift = observer.diagnose(node.id);
@@ -237,7 +214,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   }
 
   // Enrich transcript info from TranscriptStore (not available to pure DB helper)
-  const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;
+  const transcriptStore = c.get("transcriptStore");
   if (transcriptStore?.enabled && detail.canonicalSessionName) {
     const path = transcriptStore.getTranscriptPath(rig.rig.name, detail.canonicalSessionName);
     detail.transcript = {
@@ -273,7 +250,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     if (body.snapshotId || !retry || !retry.member || typeof retry.member !== "object" || Array.isArray(retry.member) || typeof retry.rigRoot !== "string") {
       return c.json({ ok: false, code: "invalid_retry", message: "Supply retryStartupFrom.member and an absolute rigRoot, without snapshotId." }, 400);
     }
-    const instantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
+    const instantiator = c.get("podInstantiator");
     if (!instantiator) return c.json({ ok: false, code: "internal_error", message: "Pod instantiator unavailable" }, 500);
     const result = await instantiator.retryFirstStart(rigId, node.id, retry.member, retry.rigRoot);
     return c.json(result, result.ok ? 201 : result.code === "failed" ? 500 : 409);
@@ -289,9 +266,12 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     // With none named and none usable, take the rig as it is now (the startup route's auto-rehydrate) and restore this one seat
     // from it: a seat that can resume resumes; one that cannot gets the decision rig down's snapshot would give it.
     if (!result.ok && result.code === "no_usable_snapshot" && !body.snapshotId) {
-      const snapshotCapture = c.get("snapshotCapture" as never) as SeatRehydrateCapture | undefined;
+      const isSeatRehydrateCapture = (v: unknown): v is SeatRehydrateCapture =>
+        typeof v === "object" && v !== null && "captureCurrentStateForSeat" in v && typeof v.captureCurrentStateForSeat === "function";
+      const rawCapture: unknown = c.get("snapshotCapture");
+      const snapshotCapture = isSeatRehydrateCapture(rawCapture) ? rawCapture : undefined;
       if (!snapshotCapture) return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
-      const captured = snapshotCapture.captureCurrentStateForSeat((c.get("eventBus" as never) as EventBus).eventLog, getDeps(c).sessionRecords, rig, node, (c.get("sessionRegistry" as never) as import("../domain/session-registry.js").SessionRegistry).sessionRecords);
+      const captured = snapshotCapture.captureCurrentStateForSeat(c.get("eventBus").eventLog, getDeps(c).sessionRecords, rig, node, c.get("sessionRegistry").sessionRecords);
       if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
       for (const warning of captured.warnings) console.warn(`[launch] ${warning}`);
       result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: captured.snapshot.id, ...(await resumeLaunchOpts(c)) });
@@ -385,13 +365,8 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
   const seatRef = c.req.param("logicalId");
   const logicalId = mintLogicalId(seatRef);
   const deps = getDeps(c);
-  const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
-  const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
-    content: string;
-    lines: number;
-    sessionName: string;
-    capturedAt: string;
-  }> | undefined;
+  const sessionTransport = c.get("sessionTransport");
+  const rateLimiter = c.get("previewRateLimiter");
   if (!sessionTransport) {
     return c.json({ error: "preview_unavailable", hint: "SessionTransport not configured on this daemon." }, 503);
   }
@@ -437,7 +412,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
   const payload = {
     content: result.content ?? "",
     lines: result.lines ?? lines,
-    sessionName,
+    sessionName: mintSessionName(sessionName),
     capturedAt: new Date().toISOString(),
   };
   rateLimiter?.set(cacheKey, payload);
@@ -477,13 +452,8 @@ nodesRoutes.delete("/:logicalId", async (c) => {
 // Behavior identical to the rig+node-keyed route otherwise.
 sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
-  const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
-    content: string;
-    lines: number;
-    sessionName: string;
-    capturedAt: string;
-  }> | undefined;
+  const sessionTransport = c.get("sessionTransport");
+  const rateLimiter = c.get("previewRateLimiter");
   if (!sessionTransport) {
     return c.json({ error: "preview_unavailable", hint: "SessionTransport not configured on this daemon." }, 503);
   }
@@ -509,7 +479,7 @@ sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
   const payload = {
     content: result.content ?? "",
     lines: result.lines ?? lines,
-    sessionName,
+    sessionName: mintSessionName(sessionName),
     capturedAt: new Date().toISOString(),
   };
   rateLimiter?.set(cacheKey, payload);
@@ -522,8 +492,8 @@ sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
 // launches/kills/replays startup or writes input into the target pane.
 sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const sessionReconciler = c.get("sessionReconciler" as never) as SessionReconciler | undefined;
-  const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
+  const sessionReconciler = c.get("sessionReconciler");
+  const podInstantiator = c.get("podInstantiator");
   if (!sessionReconciler || !podInstantiator) {
     return c.json({ error: "Reconcile unavailable: claim service not configured on this daemon." }, 503);
   }
@@ -565,7 +535,7 @@ sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
 // POST /api/sessions/:sessionName/clear-attention — OPR.0.3.4.10.
 sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const reconciler = c.get("seatAttentionReconciler" as never) as import("../domain/seat-attention-reconciler.js").SeatAttentionReconciler | undefined;
+  const reconciler = c.get("seatAttentionReconciler");
   if (!reconciler) {
     return c.json({ error: "Seat attention reconciler not configured on this daemon." }, 503);
   }
@@ -599,7 +569,7 @@ function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_els
 sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
   const sessionName = c.req.param("sessionName");
   const { sessionRecords } = getDeps(c);
-  const eventBus = c.get("eventBus" as never) as EventBus | undefined;
+  const eventBus = c.get("eventBus");
 
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const reason = typeof body["reason"] === "string" ? body["reason"].trim() : "";
@@ -689,7 +659,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
 // with every string redacted by the shared transcript policy.
 sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
   const sessionName = c.req.param("sessionName");
-  const store = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
+  const store = c.get("contextUsageStore");
   if (!store) {
     return c.json({ error: "unsupported_runtime", message: "No context-usage store on this daemon; the seat's generation record cannot be resolved." }, 409);
   }
@@ -716,9 +686,9 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
       }
       const live = await resolveLiveCodexThreadId(boundPane, {
         getPanePid: () => Promise.resolve(pid),
-        listProcesses: () => (c.get("generationCensus" as never) as ProcessCensus).list(),
+        listProcesses: () => c.get("generationCensus").list(),
         readThreadIdByPid: (nativePid, startedAt) => startedAt
-          ? (c.get("generationThreadIds" as never) as CodexThreadIdResolver).resolve(nativePid, startedAt) : undefined,
+          ? c.get("generationThreadIds").resolve(nativePid, startedAt) : undefined,
       });
       if (!live.ok) return c.json({ error: "record_identity_unverified", message: live.reason }, 409);
       sessionId = live.id;

@@ -1,25 +1,15 @@
 import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
-import type { ContinuityStates } from "../domain/continuity-states.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { leaseJudgeOf } from "./restore-lease-judge.js";
 import nodePath from "node:path";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
-import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
-import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
-import type { EventBus } from "../domain/event-bus.js";
-import type { UpCommandRouter } from "../domain/up-command-router.js";
-import type { RigRepository } from "../domain/rig-repository.js";
-import { summarizeSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
-import type { SnapshotCapture } from "../domain/snapshot-capture.js";
-import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
+import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { existsSync } from "node:fs";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
-import type { SeatStartupSpecReader } from "../domain/seat-startup-source.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { loadTopologyManifest } from "../domain/topology/topology-manifest.js";
 import { nodeTopologyManifestFiles } from "../adapters/node-topology-manifest-files.js";
@@ -91,27 +81,27 @@ export function buildAttentionResponse(result: {
   };
 }
 
-function getDeps(c: { get: (key: string) => unknown }) {
+function getDeps(c: Context) {
   return {
-    bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
-    bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
+    bootstrapOrchestrator: c.get("bootstrapOrchestrator"),
+    bootstrapRepo: c.get("bootstrapRepo"),
     seatInventory: seatInventoryOf(c),
-    eventBus: c.get("eventBus") as EventBus,
-    sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
-    continuityStates: c.get("continuityStates") as ContinuityStates,
-    rehydrateSnapshotFacts: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts,
-    startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).startupRecords,
-    rigNames: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rigNames,
-    upRouter: c.get("upRouter") as UpCommandRouter,
-    rigRepo: c.get("rigRepo") as RigRepository,
-    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
-    snapshotCapture: c.get("snapshotCapture") as SnapshotCapture,
-    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator | undefined,
+    eventBus: c.get("eventBus"),
+    sessionRegistry: c.get("sessionRegistry"),
+    continuityStates: c.get("continuityStates"),
+    rehydrateSnapshotFacts: c.get("startupReadPorts").rehydrateSnapshotFacts,
+    startupRecords: c.get("startupReadPorts").startupRecords,
+    rigNames: c.get("startupReadPorts").rigNames,
+    upRouter: c.get("upRouter"),
+    rigRepo: c.get("rigRepo"),
+    snapshotRepo: c.get("snapshotRepo"),
+    snapshotCapture: c.get("snapshotCapture"),
+    restoreOrchestrator: c.get("restoreOrchestrator"),
     // workspaces-o9o.71: the plan judges a fresh seat's leases as the restore does.
-    seatLeases: c.get("seatLeases") as import("../adapters/seat-lease-store.js").SeatLeaseStore | undefined,
-    runtimeAdapters: c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined,
-    podInstantiator: c.get("podInstantiator") as SeatStartupSpecReader | undefined,
-    tmuxAdapter: c.get("tmuxAdapter") as import("../adapters/tmux.js").TmuxAdapter | undefined,
+    seatLeases: c.get("seatLeases"),
+    runtimeAdapters: c.get("runtimeAdapters"),
+    podInstantiator: c.get("podInstantiator"),
+    tmuxAdapter: c.get("tmuxAdapter"),
   };
 }
 
@@ -566,7 +556,7 @@ upRoutes.post("/", async (c) => {
             if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);
           }
         }
-        const hostIsHc = (c.get("tmuxAdapter" as never) as import("../adapters/tmux.js").TmuxAdapter | undefined)?.hostKind === "hc";
+        const hostIsHc = c.get("tmuxAdapter")?.hostKind === "hc";
         const attentionResponse = buildAttentionResponse(
           result,
           (sessionName) => attachBySession.get(sessionName) ?? (hostIsHc ? hcAttachCommand(sessionName) : tmuxAttachCommand(sessionName)),

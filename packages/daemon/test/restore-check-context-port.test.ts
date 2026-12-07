@@ -39,7 +39,7 @@ describe("restore-check stored context", () => {
     expect(startup).toContain("createAppWithWebSocket({ ...deps, composedRigRepo })");
     expect(server).toContain("const app = createApp(deps)");
     expect(server).toMatch(/c\.set\("rigRepo", deps\.composedRigRepo\.repository\)/);
-    expect(route).toContain('rigRepo: c.get("rigRepo") as RigRepository');
+    expect(route).toContain('rigRepo: c.get("rigRepo")');
     expect(route).toContain("createRestoreCheckService(deps.rigRepo,");
   });
   it("keeps missing and unreadable-store evidence", () => {

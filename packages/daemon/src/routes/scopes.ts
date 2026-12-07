@@ -23,10 +23,10 @@ const realFs: ScopeFsDeps = {
   isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
 };
 
-function rootOf(c: Parameters<typeof selectedProject>[0]): { root: string } | { error: Response } {
+function rootOf(c: Parameters<typeof selectedProject>[0] & { get: (key: "sliceIndexer") => unknown }): { root: string } | { error: Response } {
   const selected = selectedProject(c);
   if (selected) return { root: selected.missionsRoot };
-  const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+  const indexer = c.get("sliceIndexer") as SliceIndexer | undefined;
   if (!indexer) return { error: Response.json({ error: "slices_indexer_unavailable" }, { status: 503 }) };
   if (!indexer.isReady()) return { error: Response.json({ error: "slices_root_not_configured" }, { status: 503 }) };
   return { root: indexer.slicesRoot };

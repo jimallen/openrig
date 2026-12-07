@@ -175,11 +175,11 @@ export function skillsRoutes(): Hono {
     const { auditSkills, listBundledSkillSources } = await import("../domain/skill-audit.js");
     const { getDefaultOpenRigPath } = await import("../openrig-compat.js");
 
-    const homedir = c.get("homedir" as never) as string | undefined ?? process.env.HOME ?? "/tmp";
-    const cwd = c.get("cwd" as never) as string | undefined ?? process.cwd();
+    const homedir = c.get("homedir") ?? process.env.HOME ?? "/tmp";
+    const cwd = c.get("cwd") ?? process.cwd();
     // The installed plugins the daemon projects bundled skills from (startup's userPluginsDir).
-    const pluginsDir = c.get("pluginsDir" as never) as string | undefined ?? getDefaultOpenRigPath("plugins");
-    const mirrorRepoRoot = c.get("mirrorRepoRoot" as never) as string | undefined;
+    const pluginsDir = c.get("pluginsDir") ?? getDefaultOpenRigPath("plugins");
+    const mirrorRepoRoot = c.get("mirrorRepoRoot");
 
     const claudeResult = discoverSkillsWithProvenance({ runtime: "claude-code", homedir, cwd }, NODE_CATALOG_TREE_READS);
     const codexResult = discoverSkillsWithProvenance({ runtime: "codex", homedir, cwd }, NODE_CATALOG_TREE_READS);

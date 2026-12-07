@@ -422,7 +422,7 @@ describe("every production construction of an ownership reader hands it the sess
     expect(startup).toMatch(/const seatInventory = new SeatInventoryService\(/);
     expect(startup).toMatch(/\bseatInventory,\s*\n\s*seatWriter/);
     expect(server).toMatch(/c\.set\("seatInventory", deps\.seatInventory\)/);
-    expect(read).toMatch(/c\.get\("seatInventory" as\s+never\)/);
+    expect(read).toMatch(/c\.get\("seatInventory"\)/);
   });
 
   it("startup.ts builds the adapter once, over the one db and the one registry, and the app deps carry it", () => {

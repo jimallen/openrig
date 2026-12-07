@@ -1,6 +1,5 @@
 import { Hono } from "hono";
-import { WhoamiService, WhoamiAmbiguousError } from "../domain/whoami-service.js";
-import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
+import { WhoamiAmbiguousError } from "../domain/whoami-service.js";
 import { nodeId as mintNodeId } from "../domain/node-id.js";
 import { seatCredentialAnswer } from "./require-sender-identity.js";
 
@@ -8,7 +7,8 @@ export function whoamiRoutes(): Hono {
   const router = new Hono();
 
   router.get("/", (c) => {
-    const svc = c.get("whoamiService" as never) as WhoamiService;
+    const svc = c.get("whoamiService");
+    if (!svc) return c.json({ error: "whoami_unavailable" }, 503);
     const nodeId = c.req.query("nodeId");
     const sessionName = c.req.query("sessionName");
     const targetRepo = c.req.query("targetRepo");
@@ -40,7 +40,7 @@ export function whoamiRoutes(): Hono {
       }
 
       if (permissionDiagnostics) {
-        const observer = c.get("permissionDriftObserver" as never) as PermissionDriftReader | undefined;
+        const observer = c.get("permissionDriftObserver");
         if (observer) result.permissionDrift = observer.diagnose(result.identity.nodeId);
       }
 

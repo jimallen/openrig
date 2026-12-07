@@ -1,56 +1,35 @@
 import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
-import type { PodRepository } from "../domain/pod-repository.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
-import type { ContinuityStates } from "../domain/continuity-states.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
-import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { fragmentRelaunchChecksRefusal } from "../domain/relaunch-checks.js";
-import type { ShadowCapture } from "../domain/shadow-capture.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { setOff } from "../domain/active-occupant.js";
 import { existsSync } from "node:fs";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
 import { type RigRepository } from "../domain/rig-repository.js";
-import type { RigRecords } from "../domain/rig-records.js";
-import type { SessionRecords } from "../domain/session-records.js";
-import type { EventBus } from "../domain/event-bus.js";
-import { summarizeSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
-import type { SnapshotCapture } from "../domain/snapshot-capture.js";
-import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
+import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { projectRigToGraph, type InventoryOverlay, type CurrentQitemSummary } from "../domain/graph-projection.js";
 import {
   attachAgentActivity,
   attachTerminalActivityAndWork,
 } from "../domain/node-inventory.js";
 import { projectionLane } from "../domain/projection-lane.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
-import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
-import type { AgentActivityStore } from "../domain/agent-activity-store.js";
-import type { SeatActivityService } from "../domain/seat-activity-service.js";
-import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
+import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitionsOver, seatsRemovedWith, unarchiveRigRecord, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { composeRigStatus, type SeatLifecycleInput } from "../domain/rig-status-compose.js";
 import { createRestoreCheckService } from "./restore-check.js";
-import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
-import type { SeatStartupSpecReader } from "../domain/seat-startup-source.js";
-import type { KernelBootTracker, KernelState } from "../domain/kernel-boot-tracker.js";
+import type { KernelState } from "../domain/kernel-boot-tracker.js";
 import type { RecoveryPlan } from "../domain/restore-check-service.js";
-import type { ContextUsageStore } from "../domain/context-usage-store.js";
-import type { TranscriptStore } from "../domain/transcript-store.js";
 import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
-import type { RigExpansionService } from "../domain/rig-expansion-service.js";
-import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { convergeOp } from "../domain/topology-converge.js";
-import type { SeatAdmission } from "../domain/seat-tasks/seat-admission.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
@@ -264,16 +243,16 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
   };
 }
 
-function getRepo(c: { get: (key: string) => unknown }): RigRepository {
-  return c.get("rigRepo") as RigRepository;
+function getRepo(c: Context): RigRepository {
+  return c.get("rigRepo");
 }
 
-function getQueueRepo(c: { get: (key: string) => unknown }): QueueRepository | undefined {
-  return c.get("queueRepo") as QueueRepository | undefined;
+function getQueueRepo(c: Context): QueueRepository | undefined {
+  return c.get("queueRepo");
 }
 
-function getRigLifecycleService(c: { get: (key: string) => unknown }): RigLifecycleService | undefined {
-  return c.get("rigLifecycleService") as RigLifecycleService | undefined;
+function getRigLifecycleService(c: Context): RigLifecycleService | undefined {
+  return c.get("rigLifecycleService");
 }
 
 // GET /api/rigs/summary — MUST be registered before /:id to avoid Hono resolving "summary" as a rig ID
@@ -318,10 +297,10 @@ rigsRoutes.get("/:id/status", async (c) => {
   const rig = repo.getRig(mintRigId(c.req.param("id")));
   if (!rig) return c.json({ error: `Rig "${c.req.param("id")}" not found` }, 404);
 
-  const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
+  const snapshotRepo = c.get("snapshotRepo");
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
@@ -334,13 +313,13 @@ rigsRoutes.get("/:id/status", async (c) => {
   // contributes nothing (fold still reads plan + lifecycle) rather than 500-ing.
   let recovery: RecoveryPlan | null;
   try {
-    recovery = (await createRestoreCheckService(repo, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, seatInventoryOf(c), snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
-      runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
-      specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
-      listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
-      sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
-      startupStore: c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts,
-      continuityStates: c.get("continuityStates" as never) as ContinuityStates,
+    recovery = (await createRestoreCheckService(repo, c.get("sessionRegistry").sessionRecords, seatInventoryOf(c), snapshotRepo, c.get("eventBus").eventLog, c.get("tmuxAdapter"), {
+      runtimeAdapters: c.get("runtimeAdapters") ?? {},
+      specReader: c.get("podInstantiator") ?? null,
+      listProcesses: c.get("listProcesses"),
+      sessionRecords: c.get("sessionRecords"),
+      startupStore: c.get("startupReadPorts"),
+      continuityStates: c.get("continuityStates"),
       queueItems: getQueueRepo(c)?.itemReads,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
@@ -354,7 +333,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const isKernel = rig.rig.name === "kernel";
   let kernelState: KernelState | null = null;
   if (isKernel) {
-    const tracker = c.get("kernelBootTracker" as never) as KernelBootTracker | undefined;
+    const tracker = c.get("kernelBootTracker");
     kernelState = tracker ? tracker.getStatus().kernelState : null;
   }
 
@@ -379,12 +358,12 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
     ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
     : undefined;
 
-  const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
+  const snapshotRepo = c.get("snapshotRepo");
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
+    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -392,7 +371,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
 /** OF-171: the listed (--fresh) seats a restore with the default startup source would refuse, by logical id, asked of the
  *  function restore calls (predictedPlanRefusals). A prediction that throws is reported, never read as "nothing refused". */
 async function planRefusals(
-  c: { get: (key: string) => unknown },
+  c: Context,
   repo: RigRepository,
   rig: NonNullable<ReturnType<RigRepository["getRig"]>>,
   snapshot: Parameters<typeof predictedPlanRefusals>[2],
@@ -401,8 +380,8 @@ async function planRefusals(
   try {
     return { refusals: await predictedPlanRefusals(
       {
-        startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).startupRecords, rigNames: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rigNames, rigRepo: repo, specReader: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? null,
-        runtimeAdapters: (c.get("runtimeAdapters") as Record<string, RuntimeAdapter> | undefined) ?? {}, exists: existsSync,
+        startupRecords: c.get("startupReadPorts").startupRecords, rigNames: c.get("startupReadPorts").rigNames, rigRepo: repo, specReader: c.get("podInstantiator") ?? null,
+        runtimeAdapters: c.get("runtimeAdapters") ?? {}, exists: existsSync,
       },
       rig, snapshot, freshLogicalIds, "spec",
     ) };
@@ -446,10 +425,10 @@ rigsRoutes.get("/:id/graph", async (c) => {
   if (!queueItems) return c.json({ error: "queue_store_unavailable" }, 503);
   try { queueItems.assertStoreQueryable(); } catch { return c.json({ error: "queue_store_unavailable" }, 503); }
   const rigId = mintRigId(c.req.param("id"));
-  const sessions = (c.get("sessionRecords" as never) as SessionRecords).sessionsOfRig(rigId);
+  const sessions = c.get("sessionRecords").sessionsOfRig(rigId);
   // Overlay inventory data for enriched graph fields.
-  const ctxStore = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
-  const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore | undefined;
+  const ctxStore = c.get("contextUsageStore");
+  const transcriptStore = c.get("transcriptStore");
   const inventory = ctxStore
     ? seatInventoryOf(c).ofRigWithContext(rigId, ctxStore, transcriptStore)
     : seatInventoryOf(c).ofRig(rigId);
@@ -457,13 +436,13 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // PL-019 item 4: enrich inventory with agentActivity at graph-payload time
   // so UI consumers receive activity in a single fetch (no separate
   // /api/rigs/:id/nodes round-trip just to color the topology dots).
-  const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
-  const agentActivityStore = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
+  const tmuxAdapter = c.get("tmuxAdapter");
+  const agentActivityStore = c.get("agentActivityStore");
   // OPR.0.4.3 healthz-wedge amplification fix: cheap by default (no per-node tmux
   // capture) — the 30s topology poll colors dots from the snapshot (running/idle) +
   // hook activity; ?full=true opts into the per-node needs_input capture.
   const graphFull = c.req.query("full") === "true";
-  const seatStructuralActivityService = c.get("seatStructuralActivityService" as never) as SeatStructuralActivityService | undefined;
+  const seatStructuralActivityService = c.get("seatStructuralActivityService");
   // ACTIVITY D1+D2 — resolved BEFORE attachAgentActivity now, because the ACTIVITY ladder reads the
   // same motion observation the TERMINAL column reads. Order matters only for this declaration.
   //
@@ -472,9 +451,9 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // two surfaces can legitimately disagree: ACTIVITY re-ages the raw timestamp at read time while
   // TERMINAL projects the poll-time boolean (see the sessions route for why that gap is the
   // stale-cache protection rather than an inconsistency).
-  const seatActivityService = c.get("seatActivityService" as never) as SeatActivityService | undefined;
+  const seatActivityService = c.get("seatActivityService");
   const inventoryWithActivityOnly = tmuxAdapter
-    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords" as never) as SessionRecords, c.get("shadowCapture" as never) as ShadowCapture | undefined, getRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
+    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),
@@ -492,7 +471,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
       .filter((s): s is SessionName => Boolean(s))
   );
 
-  const projectedPods = (c.get("podRepo" as never) as PodRepository).getPodsForRig(rigId);
+  const projectedPods = c.get("podRepo").getPodsForRig(rigId);
   const overlay: InventoryOverlay[] = inventoryWithActivity.map((n) => ({
     logicalId: n.logicalId,
     sessionStatus: n.sessionStatus,
@@ -527,18 +506,18 @@ rigsRoutes.get("/:id/graph", async (c) => {
 
 // The rig record transitions (delete, archive, unarchive) are domain/rig-record-lifecycle.ts's; this file is their HTTP adapter: the ports over
 // the repository and the event bus, the request fields, the statuses and the words.
-function recordPorts(c: { get: (key: string) => unknown }) {
+function recordPorts(c: Context) {
   const repo = getRepo(c);
-  const eventBus = c.get("eventBus") as EventBus;
+  const eventBus = c.get("eventBus");
   const rigs: RigDirectory = { find: (id) => { const rig = repo.getRig(id); return rig ? { name: rig.rig.name } : null; } };
   const states: RigStates = { seats: (id) => seatInventoryOf(c).ofRig(id) };
   // Archive, unarchive and delete are the RigRecords port's. Where the daemon did not wire it they answer 503 (see the two routes), never a silent no-op.
-  const rigRecords = c.get("rigRecords") as RigRecords | undefined;
+  const rigRecords = c.get("rigRecords");
   const transitions = rigRecords ? rigRecordTransitionsOver(rigRecords) : null;
   const broadcast = broadcastOver(eventBus);
-  const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
+  const simulators = c.get("simulatorLifecycle");
   // pocg.9.20: the reconciler is the composition root's (AppDeps.archivedRigReconciler), never built here from a db handle.
-  const reconciler = c.get("archivedRigReconciler") as ArchivedRigReconciler;
+  const reconciler = c.get("archivedRigReconciler");
   return { rigs, states, transitions, broadcast, simulators, reconciler };
 }
 
@@ -559,7 +538,7 @@ rigsRoutes.delete("/:id", async (c) => {
       deleteRigRecord({ ...ports, transitions }, rigId, removedSeats);
       return Promise.resolve(c.body(null, 204));
     };
-    const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+    const guard = c.get("tmuxAdapter")?.deliveryGuard;
     return guard ? await guard.lifecycle(rig.nodes.map(node => node.id), remove) : await remove();
   } catch (err) {
     if (err instanceof DeliveryGuardError) throw err;
@@ -648,14 +627,14 @@ rigsRoutes.post("/:id/up", async (c) => {
     ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
     : undefined;
 
-  const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
-  const snapshotCapture = c.get("snapshotCapture" as never) as SnapshotCapture;
+  const snapshotRepo = c.get("snapshotRepo");
+  const snapshotCapture = c.get("snapshotCapture");
   const rehydrate: StartupReadPorts["rehydrateSnapshotFacts"] = c.get("startupReadPorts").rehydrateSnapshotFacts;
   const automaticSelection = snapshotRepo.selectRestoreUsable(rigId);
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !matchesSnapshotOccupants(rehydrate,  (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords)) {
+  if (snapshot && !matchesSnapshotOccupants(rehydrate,  c.get("eventBus").eventLog, rig, snapshot, c.get("sessionRegistry").sessionRecords)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -664,7 +643,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = assessRehydrateState(rehydrate,  (c.get("eventBus" as never) as EventBus).eventLog, rig, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords);
+    const eligibility = assessRehydrateState(rehydrate,  c.get("eventBus").eventLog, rig, c.get("sessionRegistry").sessionRecords);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig "${rig.rig.name}" exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
@@ -681,7 +660,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(c.get("sessionRegistry").sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(c.get("sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), c.get("eventBus").eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates"), rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
@@ -699,12 +678,12 @@ rigsRoutes.post("/:id/up", async (c) => {
     capturedCurrentState = true;
   }
 
-  const restoreOrch = c.get("restoreOrchestrator" as never) as RestoreOrchestrator | undefined;
+  const restoreOrch = c.get("restoreOrchestrator");
   if (!restoreOrch) {
     return c.json({ error: "Restore orchestrator not available" }, 500);
   }
 
-  const adapters = c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined;
+  const adapters = c.get("runtimeAdapters");
   const fs = await import("node:fs");
   const result = await restoreOrch.restore(snapshot.id, {
     adapters: adapters ?? {},
@@ -754,7 +733,7 @@ rigsRoutes.post("/:id/up", async (c) => {
 // POST /api/rigs/:rigId/expand — dynamic rig expansion
 rigsRoutes.post("/:rigId/expand", async (c) => {
   const rigId = mintRigId(c.req.param("rigId"));
-  const expansionService = c.get("rigExpansionService" as never) as RigExpansionService | undefined;
+  const expansionService = c.get("rigExpansionService");
   if (!expansionService) {
     return c.json({ error: "Expansion service not available" }, 500);
   }
@@ -803,7 +782,7 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
 rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
   const rigId = mintRigId(c.req.param("rigId"));
   const podNamespace = c.req.param("podNamespace");
-  const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
+  const podInstantiator = c.get("podInstantiator");
   if (!podInstantiator) {
     return c.json({ error: "Pod instantiator not available" }, 500);
   }
@@ -838,7 +817,7 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
   }
 
   // workspaces-gy8r: the task the seat is added for (`rig add --task`). Passed as sent; the converge op's admission gate checks it.
-  const seatAdmission = c.get("seatAdmission" as never) as SeatAdmission | undefined;
+  const seatAdmission = c.get("seatAdmission");
   const converged = await convergeOp(
     { instantiator: podInstantiator, ...(seatAdmission ? { seatAdmission } : {}) },
     rigId,
@@ -880,8 +859,8 @@ rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
 // other rig mutations (add_member, node removal): the /api browser boundary, and the actor from the transport identity when
 // present else the body's operator. The write and its rig.edge_added audit event are one transaction (RigEdgeService).
 // pocg.9.20: the service is the composition root's (AppDeps.rigEdges), built once with its own same-connection guard.
-function edgeService(c: { get: (key: string) => unknown }): RigEdgeService {
-  return c.get("rigEdges") as RigEdgeService;
+function edgeService(c: Context): RigEdgeService {
+  return c.get("rigEdges");
 }
 
 rigsRoutes.get("/:rigId/edges", (c) => {
@@ -907,7 +886,7 @@ rigsRoutes.delete("/:rigId/pods/:podRef", async (c) => {
   const rigId = mintRigId(c.req.param("rigId"));
   const podRef = c.req.param("podRef");
   const fallbackDestination = c.req.query("fallback");
-  const lifecycleService = c.get("rigLifecycleService" as never) as RigLifecycleService | undefined;
+  const lifecycleService = c.get("rigLifecycleService");
   if (!lifecycleService) {
     return c.json({ error: "Lifecycle service not available" }, 500);
   }

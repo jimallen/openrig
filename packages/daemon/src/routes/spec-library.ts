@@ -1,10 +1,9 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { ActiveLensStore } from "../domain/active-lens-store.js";
 import type { SpecLibraryService } from "../domain/spec-library-service.js";
-import { SpecReviewService, SpecReviewError } from "../domain/spec-review-service.js";
+import { SpecReviewError } from "../domain/spec-review-service.js";
 import { nodeWorkflowFolderScannerFiles } from "../adapters/node-workflow-scanner-files.js";
 import {
   getWorkflowReview,
@@ -12,17 +11,15 @@ import {
   scanWorkflowSpecs,
   scanWorkflowSpecFolder,
 } from "../domain/spec-library-workflow-scanner.js";
-import type { WorkflowSpecCache } from "../domain/workflow-spec-cache.js";
-import type { WorkflowSpecs } from "../domain/workflow-specs.js";
-import type { EventBus } from "../domain/event-bus.js";
 
 export function specLibraryRoutes(): Hono {
   const router = new Hono();
 
-  function refreshWorkflowEntries(c: { get: (k: string) => unknown }): SpecLibraryService {
-    const lib = c.get("specLibraryService") as SpecLibraryService;
-    const specs = c.get("workflowSpecs") as WorkflowSpecs | undefined;
-    const builtinDir = c.get("workflowBuiltinSpecsDir") as string | undefined;
+  function refreshWorkflowEntries(c: Context): SpecLibraryService {
+    const lib = c.get("specLibraryService");
+    if (!lib) throw new Error("specLibraryService is not wired into this app");
+    const specs = c.get("workflowSpecs");
+    const builtinDir = c.get("workflowBuiltinSpecsDir");
     if (specs) {
       // Slice 11 (workflow-spec-folder-discovery) — opportunistically
       // walk the operator's workspace workflows folder (if wired) so
@@ -30,9 +27,9 @@ export function specLibraryRoutes(): Hono {
       // diagnostic) before the cache read below. Folder scan is gated
       // on context wiring; pre-slice-11 callers still get the
       // cache-only behavior.
-      const cache = c.get("workflowSpecCache") as WorkflowSpecCache | undefined;
-      const folder = c.get("workflowsFolderDir") as string | undefined;
-      const eventBus = c.get("eventBus") as EventBus | undefined;
+      const cache = c.get("workflowSpecCache");
+      const folder = c.get("workflowsFolderDir");
+      const eventBus = c.get("eventBus");
       if (cache && folder) {
         try {
           scanWorkflowSpecFolder({ specs, cache, folder, builtinDir: builtinDir ?? null, eventBus, files: nodeWorkflowFolderScannerFiles });
@@ -52,14 +49,14 @@ export function specLibraryRoutes(): Hono {
   // Mounted BEFORE /:id so the literal path doesn't get eaten by the
   // bare-param catchall (Phase A R1 SSE route-order lesson).
   router.get("/active-lens", (c) => {
-    const store = c.get("activeLensStore" as never) as ActiveLensStore | undefined;
+    const store = c.get("activeLensStore");
     if (!store) return c.json({ activeLens: null });
     return c.json({ activeLens: store.get() });
   });
 
   // POST /active-lens — set / replace the active workflow lens.
   router.post("/active-lens", async (c) => {
-    const store = c.get("activeLensStore" as never) as ActiveLensStore | undefined;
+    const store = c.get("activeLensStore");
     if (!store) return c.json({ error: "active_lens_unavailable" }, 503);
     const body: { specName?: string; specVersion?: string } = await c.req.json<{ specName?: string; specVersion?: string }>().catch(() => ({}));
     if (!body.specName || !body.specVersion) {
@@ -71,7 +68,7 @@ export function specLibraryRoutes(): Hono {
 
   // DELETE /active-lens — clear the active workflow lens.
   router.delete("/active-lens", (c) => {
-    const store = c.get("activeLensStore" as never) as ActiveLensStore | undefined;
+    const store = c.get("activeLensStore");
     if (!store) return c.json({ error: "active_lens_unavailable" }, 503);
     store.clear();
     return c.json({ activeLens: null });
@@ -109,7 +106,8 @@ export function specLibraryRoutes(): Hono {
   // GET /:id/review — structured review with library provenance
   router.get("/:id/review", (c) => {
     const lib = refreshWorkflowEntries(c);
-    const svc = c.get("specReviewService" as never) as SpecReviewService;
+    const svc = c.get("specReviewService");
+    if (!svc) return c.json({ error: "spec_review_unavailable" }, 503);
     const id = c.req.param("id");
 
     const result = lib.get(id);
@@ -123,8 +121,8 @@ export function specLibraryRoutes(): Hono {
     if (result.entry.kind === "workflow") {
       const parsed = parseWorkflowLibraryId(id);
       if (!parsed) return c.json({ error: `Workflow library id '${id}' could not be parsed` }, 400);
-      const specs = c.get("workflowSpecs" as never) as WorkflowSpecs | undefined;
-      const builtinDir = c.get("workflowBuiltinSpecsDir" as never) as string | undefined;
+      const specs = c.get("workflowSpecs");
+      const builtinDir = c.get("workflowBuiltinSpecsDir");
       if (!specs) return c.json({ error: "workflow_specs_db_unavailable" }, 503);
       const review = getWorkflowReview({
         specs,
@@ -139,12 +137,9 @@ export function specLibraryRoutes(): Hono {
     }
 
     try {
-      let review: Record<string, unknown>;
-      if (result.entry.kind === "rig") {
-        review = svc.reviewRigSpec(result.yaml, "library_item") as unknown as Record<string, unknown>;
-      } else {
-        review = svc.reviewAgentSpec(result.yaml, "library_item") as unknown as Record<string, unknown>;
-      }
+      const review: Record<string, unknown> = result.entry.kind === "rig"
+        ? { ...svc.reviewRigSpec(result.yaml, "library_item") }
+        : { ...svc.reviewAgentSpec(result.yaml, "library_item") };
 
       // Enrich service-backed rigs with composePreview (best-effort)
       const services = review["services"] as Record<string, unknown> | undefined;
@@ -180,14 +175,16 @@ export function specLibraryRoutes(): Hono {
 
   // POST /sync — rescan roots
   router.post("/sync", (c) => {
-    const lib = c.get("specLibraryService" as never) as SpecLibraryService;
+    const lib = c.get("specLibraryService");
+    if (!lib) return c.json({ error: "spec_library_unavailable" }, 503);
     lib.scan();
     return c.json(lib.list());
   });
 
   // DELETE /:id — remove a user-file library entry
   router.delete("/:id", (c) => {
-    const lib = c.get("specLibraryService" as never) as SpecLibraryService;
+    const lib = c.get("specLibraryService");
+    if (!lib) return c.json({ error: "spec_library_unavailable" }, 503);
     const result = lib.remove(c.req.param("id"));
     if (!result.ok) {
       const status = result.code === "not_found" ? 404
@@ -201,7 +198,8 @@ export function specLibraryRoutes(): Hono {
 
   // POST /:id/rename — rename a user-file library entry
   router.post("/:id/rename", async (c) => {
-    const lib = c.get("specLibraryService" as never) as SpecLibraryService;
+    const lib = c.get("specLibraryService");
+    if (!lib) return c.json({ error: "spec_library_unavailable" }, 503);
     const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
     const name = body["name"];
     if (typeof name !== "string" || name.trim().length === 0) {

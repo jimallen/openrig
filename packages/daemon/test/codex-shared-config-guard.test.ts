@@ -532,7 +532,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     const route = fs.readFileSync(path.join(srcRoot, "routes/seat.ts"), "utf-8");
     const service = fs.readFileSync(path.join(srcRoot, "domain/seat-handover-service.ts"), "utf-8");
     const server = fs.readFileSync(path.join(srcRoot, "server.ts"), "utf-8");
-    expect(route).toMatch(/codexConfigWritePolicy: \(c\.get\("codexConfigWritePolicy" as\s+never\)/);
+    expect(route).toMatch(/codexConfigWritePolicy: \(c\.get\("codexConfigWritePolicy"\)/);
     expect(service).toMatch(/new SuccessorSessionLauncher\([\s\S]*?codexConfigWritePolicy: deps\.codexConfigWritePolicy/);
     expect(server).toMatch(/c\.set\("codexConfigWritePolicy", deps\.codexConfigWritePolicy\)/);
   });

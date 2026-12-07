@@ -16,7 +16,7 @@ import { selectedProject, projectMission, workSource, projectReadResponse } from
 // isn't shadowed. The proof-asset route similarly goes BEFORE :name to
 // avoid `/proof-asset` being parsed as a slice-name.
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { readSliceReadiness, readProjectReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
@@ -24,7 +24,6 @@ import * as path from "node:path";
 import type { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
 import { findSliceWorkflowBinding } from "../domain/workflow/slice-workflow-binding.js";
-import type { WorkflowInstances } from "../domain/workflow-instances.js";
 import { fileIoOf } from "./file-io-of.js";
 
 export interface SlicesRoutesDeps {
@@ -80,7 +79,7 @@ export function slicesRoutes(): Hono {
         }
         const specName = boundToWorkflow.slice(0, colonIdx);
         const specVersion = boundToWorkflow.slice(colonIdx + 1);
-        const workflowInstances = c.get("workflowInstances" as never) as WorkflowInstances | undefined;
+        const workflowInstances = c.get("workflowInstances");
         if (!workflowInstances) return c.json({ error: "workflow_instances_unavailable" }, 503);
         const before = filtered.length;
         filtered = filtered.filter((slice) => {
@@ -218,9 +217,9 @@ export function slicesRoutes(): Hono {
   return app;
 }
 
-function getDeps(c: { get: (key: string) => unknown }): SlicesRoutesDeps | null {
-  const indexer = c.get("sliceIndexer") as SliceIndexer | undefined;
-  const projector = c.get("sliceDetailProjector") as SliceDetailProjector | undefined;
+function getDeps(c: Context): SlicesRoutesDeps | null {
+  const indexer = c.get("sliceIndexer");
+  const projector = c.get("sliceDetailProjector");
   if (!indexer || !projector) return null;
   return { indexer, projector };
 }

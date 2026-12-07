@@ -286,7 +286,7 @@ describe("the native permission store is handed in on the handle the domain used
     expect(server).toContain("composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations })");
     expect(server).toMatch(/c\.set\("seatStatusService", seatStatusService\)/);
     expect(routes.match(/seatStatusService\(c\)/g)).toHaveLength(3);
-    expect(routes).toMatch(/c\.get\("seatStatusService" as\s+never\)/);
+    expect(routes).toMatch(/c\.get\("seatStatusService"\)/);
     for (const name of ["composeSeatHandoverService", "composeSeatSwitchClientService"]) {
       const calls = routes.match(new RegExp(`${name}\\(c\\.get\\([\\s\\S]*?\\n  \\}\\);`, "g")) ?? [];
       expect(calls).toHaveLength(1);

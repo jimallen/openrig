@@ -140,7 +140,7 @@ describe("wiring: one LaunchGenerations instance", () => {
   });
   it("server.ts puts it on the request context, the seat route builds its handover service from it, and the hook route reads the ledger from it", () => {
     expect(src("../src/server.ts")).toMatch(/c\.set\("launchGenerations", deps\.launchGenerations\)/);
-    expect(src("../src/routes/seat.ts")).toMatch(/launchGenerations: c\.get\("launchGenerations"\s+as\s+never\) as LaunchGenerations/);
+    expect(src("../src/routes/seat.ts")).toMatch(/launchGenerations: c\.get\("launchGenerations"\) as LaunchGenerations/);
     expect(src("../src/routes/activity.ts").match(/c\.get\("launchGenerations"\)\.ledger/g)).toHaveLength(2);
   });
   // The construction census (U12c-4c review N2): every `new InMemoryLaunchLedger()` / `new LaunchGenerations()` in src is found by the TypeScript parser, wherever it sits and however it is spelled,

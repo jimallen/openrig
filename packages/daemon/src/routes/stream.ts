@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { jsonBody } from "./json-body.js";
+import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { StreamStore } from "../domain/stream-store.js";
@@ -45,17 +46,19 @@ function normalizeIsoTimestamp(value: string): string | null {
 export function streamRoutes(): Hono {
   const app = new Hono();
 
-  function getStore(c: { get: (key: string) => unknown }): StreamStore {
-    return c.get("streamStore") as StreamStore;
+  function getStore(c: Context): StreamStore {
+    const store = c.get("streamStore");
+    if (!store) throw new Error("streamStore is not wired into this app");
+    return store;
   }
 
-  function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus") as EventBus;
+  function getEventBus(c: Context): EventBus {
+    return c.get("eventBus");
   }
 
   // POST /emit — append a stream item
   app.post("/emit", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       streamItemId?: string;
       sourceSession?: string;
       body?: string;
@@ -65,7 +68,7 @@ export function streamRoutes(): Hono {
       hintDestination?: string | null;
       hintTags?: string[] | null;
       interrupt?: boolean;
-    }>().catch(() => ({} as never));
+    }>(c);
 
     // P21 I3: the stream source is the transport-derived identity, never body.sourceSession.
     const identity = requireSenderIdentity(c, { verb: "stream emit", bodyClaim: body.sourceSession });

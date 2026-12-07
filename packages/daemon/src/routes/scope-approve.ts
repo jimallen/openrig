@@ -1,11 +1,10 @@
+import { jsonBody } from "./json-body.js";
 // OPR.0.4.4.19 FR-9 — POST /api/scope/approve: the ONE write path behind
 // `rig scope slice|mission approve`. Frontmatter stamp + append-only audit
 // row in one daemon operation (scope-approve service owns ordering + the
 // no-half-stamp guarantee).
 
 import { Hono } from "hono";
-import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
-import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import { ScopeApproveError, ScopeApproveService, type ApprovalScope } from "../domain/scope/scope-approve.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
@@ -16,7 +15,7 @@ export function scopeApproveRoutes(): Hono {
   app.post("/", async (c) => {
     const unproven = unprovenSeatRefusal(c, "scope.approve"); // workspaces-8en0: first, before the body is read or anything is looked up
     if (unproven) return unproven;
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       scopeTier?: string;
       scopePath?: string;
       missionsRoot?: string;
@@ -26,7 +25,7 @@ export function scopeApproveRoutes(): Hono {
       reApprove?: boolean;
       reason?: string | null;
       lockedArtifacts?: unknown;
-    }>().catch(() => ({} as never));
+    }>(c);
 
     if (body.scopeTier !== "slice" && body.scopeTier !== "mission") {
       return c.json({ error: "scope_tier_invalid", message: "scopeTier must be 'slice' or 'mission'" }, 400);
@@ -46,8 +45,8 @@ export function scopeApproveRoutes(): Hono {
       return c.json({ error: "approval_scope_invalid", message: "approvalScope must be 'spec' or 'delivery' (omit for delivery)" }, 400);
     }
 
-    const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
-    const actionLog = c.get("missionControlActionLog" as never) as MissionControlActionLog | undefined;
+    const indexer = c.get("sliceIndexer");
+    const actionLog = c.get("missionControlActionLog");
     if (!actionLog) return c.json({ error: "action_log_unavailable" }, 503);
 
     const service = new ScopeApproveService({

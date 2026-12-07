@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import type { WakeResolveService } from "../domain/wake-resolve-service.js";
 
 export const wakeResolveRoutes = new Hono();
 
@@ -7,7 +6,8 @@ export const wakeResolveRoutes = new Hono();
 // listing) for `rig ask --wake <seat>`. Read-only; no execution here (the CLI
 // runs the wake with the returned token).
 wakeResolveRoutes.post("/", async (c) => {
-  const svc = c.get("wakeResolveService" as never) as WakeResolveService;
+  const svc = c.get("wakeResolveService");
+  if (!svc) return c.json({ error: "wake_resolve_unavailable" }, 503);
   const body: { seat?: string; generation?: number } = await c.req.json<{ seat?: string; generation?: number }>().catch(() => ({}));
 
   if (!body.seat) {

@@ -1,3 +1,4 @@
+import { jsonBody } from "./json-body.js";
 // PL-007 Workspace Primitive v0 — workspace HTTP routes.
 //
 // Read-only endpoints:
@@ -30,19 +31,18 @@ import {
   runWorkspaceDoctor,
   type WorkspaceRootSource,
 } from "../domain/workspace/workspace-doctor.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 
 export function workspaceRoutes(): Hono {
   const app = new Hono();
 
   app.post("/validate", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       root?: string;
       workspaceKind?: string;
       recursive?: boolean;
       requireFrontmatter?: boolean;
       maxFiles?: number;
-    }>().catch(() => ({} as never));
+    }>(c);
 
     if (!body.root || typeof body.root !== "string") {
       return c.json({ error: "root_required", message: "root is required" }, 400);
@@ -85,7 +85,7 @@ export function workspaceRoutes(): Hono {
   // daemon. When overridden, the daemon-side workspace.root is still
   // resolved for check #4 (daemon-points-at-this-workspace).
   app.post("/doctor", async (c) => {
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
 
     const body: {

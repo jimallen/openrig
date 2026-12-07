@@ -11,7 +11,6 @@ import {
   type ScopeAuditResult,
   sliceStatusIsActive,
 } from "../domain/scope/scope-audit.js";
-import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import { NOTES_FILE_PRECEDENCE, resolveNodeFile, resolveNotesFile } from "../domain/scope/node-file.js";
 import { createNodeFileIo } from "../adapters/node-file-io.js";
 import { isPathInsideRoot } from "../domain/cwd-resolution.js";
@@ -136,7 +135,7 @@ export function scopeAuditRoutes(): Hono {
   const app = new Hono();
 
   app.get("/", (c) => {
-    const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
+    const indexer = c.get("sliceIndexer");
     if (!indexer) {
       return c.json({ error: "slices_indexer_unavailable" }, 503);
     }

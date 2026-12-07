@@ -19,7 +19,7 @@ export function steeringRoutes(): Hono {
   const app = new Hono();
 
   app.get("/", (c) => {
-    const composer = c.get("steeringComposer" as never) as SteeringComposer | undefined;
+    const composer = c.get("steeringComposer");
     if (!composer) return c.json({ error: "steering_composer_unavailable" }, 503);
     if (!composer.isReady()) {
       return c.json({

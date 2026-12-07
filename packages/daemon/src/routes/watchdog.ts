@@ -1,5 +1,6 @@
+import { jsonBody } from "./json-body.js";
 import { statSync } from "node:fs";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type { WatchdogHistory } from "../domain/watchdog-history-log.js";
@@ -40,14 +41,18 @@ export function watchdogRoutes(deps?: {
 }): Hono {
   const app = new Hono();
 
-  function getJobsRepo(c: { get: (key: string) => unknown }): WatchdogJobsRepository {
-    return c.get("watchdogJobsRepo") as WatchdogJobsRepository;
+  function getJobsRepo(c: Context): WatchdogJobsRepository {
+    const jobs = c.get("watchdogJobsRepo");
+    if (!jobs) throw new Error("watchdogJobsRepo is not wired into this app");
+    return jobs;
   }
-  function getHistoryLog(c: { get: (key: string) => unknown }): WatchdogHistory {
-    return c.get("watchdogHistoryLog") as WatchdogHistory;
+  function getHistoryLog(c: Context): WatchdogHistory {
+    const history = c.get("watchdogHistoryLog");
+    if (!history) throw new Error("watchdogHistoryLog is not wired into this app");
+    return history;
   }
-  function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus") as EventBus;
+  function getEventBus(c: Context): EventBus {
+    return c.get("eventBus");
   }
 
   function errorResponse(
@@ -78,8 +83,7 @@ export function watchdogRoutes(deps?: {
   }
 
   app.post("/register", async (c) => {
-    const body = await c.req
-      .json<{
+    const body = await jsonBody<{
         policy?: string;
         specYaml?: string;
         targetSession?: string;
@@ -90,8 +94,7 @@ export function watchdogRoutes(deps?: {
         watchedFilePath?: string;
         thresholdBytes?: number;
         requiresJobId?: string;
-      }>()
-      .catch(() => ({} as never));
+      }>(c);
     if (!body.policy) return c.json({ error: "policy is required" }, 400);
     if (!body.specYaml) return c.json({ error: "specYaml is required" }, 400);
     if (!body.targetSession) return c.json({ error: "targetSession is required" }, 400);
@@ -203,9 +206,7 @@ export function watchdogRoutes(deps?: {
 
   app.post("/:job_id/stop", async (c) => {
     const jobId = c.req.param("job_id");
-    const body: { reason?: string } = await c.req
-      .json<{ reason?: string }>()
-      .catch(() => ({}));
+    const body: { reason?: string } = await jsonBody<{ reason?: string }>(c);
     try {
       const job = getJobsRepo(c).stop(jobId, body.reason ?? "operator_stopped");
       getEventBus(c).emit({

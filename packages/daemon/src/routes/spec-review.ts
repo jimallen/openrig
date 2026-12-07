@@ -1,11 +1,12 @@
 import { Hono } from "hono";
-import { SpecReviewService, SpecReviewError, type SourceState } from "../domain/spec-review-service.js";
+import { SpecReviewError, type SourceState } from "../domain/spec-review-service.js";
 
 export function specReviewRoutes(): Hono {
   const router = new Hono();
 
   router.post("/rig", async (c) => {
-    const svc = c.get("specReviewService" as never) as SpecReviewService;
+    const svc = c.get("specReviewService");
+    if (!svc) return c.json({ error: "spec_review_unavailable" }, 503);
     const body = await c.req.json<{ yaml: string; sourceState?: SourceState }>();
 
     if (!body.yaml) {
@@ -24,7 +25,8 @@ export function specReviewRoutes(): Hono {
   });
 
   router.post("/agent", async (c) => {
-    const svc = c.get("specReviewService" as never) as SpecReviewService;
+    const svc = c.get("specReviewService");
+    if (!svc) return c.json({ error: "spec_review_unavailable" }, 503);
     const body = await c.req.json<{ yaml: string; sourceState?: SourceState }>();
 
     if (!body.yaml) {

@@ -129,7 +129,7 @@ export function registerTerminalWs(
       return {
         onOpen(_evt, ws) {
           void (async () => {
-            const tmux = opts.hc ? null : (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined);
+            const tmux = opts.hc ? null : c.get("tmuxAdapter");
             if (!opts.hc && !tmux) { ws.close(1011, "tmux adapter unavailable"); return; }
             // Adapt the WebSocket to a broker subscriber. The broker owns the pipe,
             // the seed, the fanout, honest session-death close, and cleanup.
@@ -141,8 +141,21 @@ export function registerTerminalWs(
             };
             subscriber = sub;
             let b: TerminalSessionBroker;
+            const asBrokerTmux = (adapter: TmuxAdapter): BrokerTmux => ({
+              ...(adapter.humanInput ? { humanInput: <T>(name: string, fn: () => Promise<T>) => adapter.humanInput ? adapter.humanInput(name, fn) : fn() } : {}),
+              hasSession: (name) => adapter.hasSession(name),
+              setWindowOption: (name, option, value) => adapter.setWindowOption(name, option, value),
+              resizeWindow: (name, cols, rows) => adapter.resizeWindow(name, cols, rows),
+              startPipePane: (name, outputPath) => adapter.startPipePane(mintSessionName(name), outputPath),
+              stopPipePane: (name) => adapter.stopPipePane(mintSessionName(name)),
+              sendKeys: (name, keys) => adapter.sendKeys(name, keys),
+              sendText: adapter.sendText.bind(adapter),
+              capturePaneScreen: (name) => adapter.capturePaneScreen(name),
+              getPaneCursorPosition: (name) => adapter.getPaneCursorPosition(name),
+              capturePaneContent: (name, lines) => adapter.capturePaneContent(name, lines),
+            });
             try {
-              b = await getRegistry(tmux as unknown as BrokerTmux | null).attach(sessionName, sub);
+              b = await getRegistry(tmux ? asBrokerTmux(tmux) : null).attach(sessionName, sub);
             } catch {
               // The WebSocket adapter does not await onOpen. Contain attach failures
               // here; the registry disposes the failed broker before rejecting.

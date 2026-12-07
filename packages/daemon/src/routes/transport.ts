@@ -1,9 +1,8 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
-import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import { operatorSeatName } from "./operator-seat-name.js";
@@ -82,12 +81,17 @@ export function replaceKeyNotHere(raw: unknown, where: string): BodyRefusal | nu
 /** Recorded as `retired_by` when the close came from a shell with no seat identity (no X-OpenRig-Session header). */
 export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
 
+function requireSessionTransport(c: Context): SessionTransport {
+  const transport = c.get("sessionTransport");
+  if (!transport) throw new Error("sessionTransport is not wired");
+  return transport;
+}
+
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
 export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   const router = new Hono();
 
   router.post("/send", async (c) => {
-    const transport = c.get("sessionTransport" as never) as SessionTransport;
     const body = await c.req.json<{
       session?: string;
       deliveryId?: string;
@@ -165,6 +169,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (keyRead.key !== undefined && !derivedActor) return c.json(REPLACE_KEY_NEEDS_SENDER, 400);
 
     // Check for ambiguity first
+    const transport = requireSessionTransport(c);
     const resolved = await transport.resolveSessions({ session: body.session });
     if (!resolved.ok) {
       const status = resolved.code === "unavailable" ? 503 : resolved.code === "ambiguous" ? 409 : 404;
@@ -191,7 +196,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       ...(keyRead.key !== undefined ? { replaceKey: keyRead.key } : {}),
     });
 
-    const stored = messageId ? (c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(messageId) : null;
+    const stored = messageId ? c.get("outboxHandler")?.getById(messageId) : null;
     const answer = messageId ? { ...result, messageId, ...(stored ? { urgency: stored.urgency } : {}) } : result;
     if (result.outcome === "retained") return c.json(answer);
 
@@ -256,7 +261,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   router.post("/cancel-message/:seat/:id", async (c) => {
     const unproven = unprovenSeatRefusal(c, "transport.cancel-message"); // workspaces-8en0: first, before the body is read or anything is looked up
     if (unproven) return unproven;
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
@@ -267,7 +272,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     // recorded as such (as retire-unsettled does). A named seat must be the message's sender or the configured operator seat: any other
     // seat could otherwise end a message it did not send, with nothing on the row to say who. workspaces-ulss: a relaunch's re-delivery
     // may also be ended by a seat of the destination's own rig (redelivery-cancel.ts); it is recorded by name, as every close is.
-    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
+    const store = c.get("seatMessages");
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const seat = c.req.param("seat");
     const actor = acting ?? UNATTRIBUTED_OPERATOR;
@@ -276,7 +281,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.
-    const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
+    const handOff = c.get("sessionTransport")?.messageHandOff;
     const cancelled = handOff ? handOff.cancel(id, body.reason, actor) : store.cancel(id, body.reason, new Date().toISOString(), actor);
     return cancelled ? c.json({ ok: true, id }) : c.json({ error: `Message ${id} is not open; nothing was changed.` }, 409);
   });
@@ -287,9 +292,9 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   router.post("/cancel-redeliveries/:seat", async (c) => {
     const unproven = unprovenSeatRefusal(c, "transport.cancel-redeliveries"); // workspaces-8en0: first, before the body is read or anything is looked up
     if (unproven) return unproven;
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
-    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
+    const store = c.get("seatMessages");
     if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
@@ -299,7 +304,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (!mayAccessSeatMessages(actor === UNATTRIBUTED_OPERATOR ? undefined : actor, seat, operatorSeatName(c), () => store.actorSharesRigWith(actor, seat), false)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
-    const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
+    const handOff = c.get("sessionTransport")?.messageHandOff;
     const reason = body.reason;
     const atIso = new Date().toISOString();
     const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor) : store.cancel(id, reason, atIso, actor)));
@@ -309,7 +314,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   // The operator's close of an unsettled hc send (rig seat retire-unsettled-send): the person has looked at the seat. Audited with
   // the transport-derived actor and a reason; refuses a row that is settled, another seat's, or not yet escalated.
   router.post("/retire-unsettled/:seat/:id", async (c) => {
-    const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
+    const outbox = c.get("outboxHandler");
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
     const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     // The close is a person's: from a plain shell there is no seat identity, and refusing would leave the one exit of a crash-left row
@@ -327,7 +332,6 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   });
 
   router.post("/capture", async (c) => {
-    const transport = c.get("sessionTransport" as never) as SessionTransport;
     const body = await c.req.json<{
       session?: string;
       rig?: string;
@@ -341,6 +345,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
         ? { pod: body.pod, rig: body.rig }
         : { rig: body.rig! };
 
+      const transport = requireSessionTransport(c);
       const resolved = await transport.resolveSessions(target);
       if (!resolved.ok) {
         return c.json({ ok: false, error: resolved.error }, 404);
@@ -359,6 +364,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       return c.json({ error: "Provide session, rig, or pod to capture" }, 400);
     }
 
+    const transport = requireSessionTransport(c);
     const result = await transport.capture(body.session, { lines: body.lines });
     if (!result.ok) {
       const statusMap: Record<string, number> = {
@@ -374,7 +380,6 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   });
 
   router.post("/broadcast", async (c) => {
-    const transport = c.get("sessionTransport" as never) as SessionTransport;
     const body = await c.req.json<{
       rig?: string;
       pod?: string;
@@ -441,6 +446,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
             ? { rig: body.rig }
             : { global: true };
 
+    const transport = requireSessionTransport(c);
     const result = await transport.broadcast(target, body.text, {
       deliveryId: body.deliveryId,
       verify: body.verify,
@@ -474,5 +480,5 @@ function arrivalText(c: Context, hosts: HostDirectory | undefined, id: string | 
   const text = body.text ?? "";
   if (!hosts || !id || !text || body.dangerouslyInteract || !body.origin) return text;
   const origin = originOf(body.origin.host, body.origin.sender, text);
-  return origin ? arrivalBody((c.get("outboxHandler" as never) as OutboxCustody | undefined)?.getById(id)?.body, text, origin, hosts) : text;
+  return origin ? arrivalBody(c.get("outboxHandler")?.getById(id)?.body, text, origin, hosts) : text;
 }

@@ -1,3 +1,4 @@
+import { jsonBody } from "./json-body.js";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import * as path from "node:path";
@@ -41,11 +42,13 @@ export function workflowRoutes(): Hono {
     return claim ? { ok: true as const, session: claim } : null;
   }
 
-  function getRuntime(c: { get: (key: string) => unknown }): WorkflowRuntime {
-    return c.get("workflowRuntime") as WorkflowRuntime;
+  function getRuntime(c: Context): WorkflowRuntime {
+    const runtime = c.get("workflowRuntime");
+    if (!runtime) throw new Error("workflowRuntime is not wired into this app");
+    return runtime;
   }
-  function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus") as EventBus;
+  function getEventBus(c: Context): EventBus {
+    return c.get("eventBus");
   }
 
   function errorResponse(
@@ -139,7 +142,7 @@ export function workflowRoutes(): Hono {
   }
 
   app.post("/validate", async (c) => {
-    const body = await c.req.json<{ specPath?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ specPath?: string }>(c);
     if (!body.specPath) return c.json({ error: "specPath is required" }, 400);
     try {
       const result = getRuntime(c).validate(body.specPath);
@@ -150,7 +153,7 @@ export function workflowRoutes(): Hono {
   });
 
   app.post("/compile", async (c) => {
-    const body = await c.req.json<{ missionPath?: string; operationKey?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ missionPath?: string; operationKey?: string }>(c);
     if (!body.missionPath) return c.json({ error: "missionPath is required" }, 400);
     try {
       return c.json(getRuntime(c).compileLifecycle(body.missionPath, body.operationKey));
@@ -160,14 +163,14 @@ export function workflowRoutes(): Hono {
   });
 
   app.post("/instantiate-lifecycle", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       missionPath?: string;
       operationKey?: string;
       rootObjective?: string;
       createdBySession?: string;
       entryOwnerSession?: string;
       targetRig?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     if (!body.missionPath) return c.json({ error: "missionPath is required" }, 400);
     if (!body.operationKey) return c.json({ error: "operationKey is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
@@ -202,7 +205,15 @@ export function workflowRoutes(): Hono {
   });
 
   app.post("/:instance_id/revision", async (c) => {
-    const body = await c.req.json<Parameters<WorkflowRuntime["reviseGraph"]>[0]>().catch(() => ({} as never));
+    type ReviseInput = Parameters<WorkflowRuntime["reviseGraph"]>[0];
+    const body = await c.req.json<ReviseInput>().catch((): ReviseInput => ({
+      instanceId: "",
+      operationKey: "",
+      expectedVersion: Number.NaN,
+      expectedDigest: "",
+      actorSession: "",
+      reason: "",
+    }));
     const identity = enforcesSeatCredential(c, "workflow.revision") ? actor(c, "workflow.revision", body.actorSession) : null;
     if (identity && !identity.ok) return identity.response;
     try { return c.json(getRuntime(c).reviseGraph({ ...body, ...(identity ? { actorSession: identity.session } : {}), instanceId: c.req.param("instance_id") })); }
@@ -210,16 +221,14 @@ export function workflowRoutes(): Hono {
   });
 
   app.post("/instantiate", async (c) => {
-    const body = await c.req
-      .json<{
+    const body = await jsonBody<{
         specPath?: string;
         rootObjective?: string;
         createdBySession?: string;
         entryOwnerSession?: string;
         /** OPR.0.4.6.FAC1: overrides the spec's target.rig default. */
         targetRig?: string;
-      }>()
-      .catch(() => ({} as never));
+      }>(c);
     if (!body.specPath) return c.json({ error: "specPath is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
     const identity = actor(c, "workflow.instantiate", body.createdBySession);
@@ -240,8 +249,7 @@ export function workflowRoutes(): Hono {
   });
 
   app.post("/project", async (c) => {
-    const body = await c.req
-      .json<{
+    const body = await jsonBody<{
         instanceId?: string;
         currentPacketId?: QitemId;
         exit?: "handoff" | "waiting" | "done" | "failed";
@@ -250,8 +258,7 @@ export function workflowRoutes(): Hono {
         closureEvidence?: Record<string, unknown>;
         actorSession?: string;
         nextOwnerSession?: string;
-      }>()
-      .catch(() => ({} as never));
+      }>(c);
     if (!body.instanceId) return c.json({ error: "instanceId is required" }, 400);
     if (!body.currentPacketId) return c.json({ error: "currentPacketId is required" }, 400);
     if (!body.exit) return c.json({ error: "exit is required" }, 400);
@@ -297,7 +304,7 @@ export function workflowRoutes(): Hono {
   // `/specs` path isn't shadowed by the bare-param catchall.
   app.get("/specs", (c) => {
     const runtime = getRuntime(c);
-    const builtinDirAbs = c.get("workflowBuiltinSpecsDir" as never) as string | undefined;
+    const builtinDirAbs = c.get("workflowBuiltinSpecsDir");
     const rows = runtime.specCache.listAll();
     const payload = rows.map((row) => ({
       name: row.name,
@@ -349,9 +356,7 @@ export function workflowRoutes(): Hono {
   // runtime).
   app.post("/:instance_id/route", async (c) => {
     const instanceId = c.req.param("instance_id");
-    const body = await c.req
-      .json<{ packetId?: QitemId; toSession?: string; actorSession?: string; reason?: string }>()
-      .catch(() => ({}) as never);
+    const body = await jsonBody<{ packetId?: QitemId; toSession?: string; actorSession?: string; reason?: string }>(c);
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
     const identity = actor(c, "workflow.route", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
@@ -372,9 +377,7 @@ export function workflowRoutes(): Hono {
 
   app.post("/:instance_id/resume", async (c) => {
     const instanceId = c.req.param("instance_id");
-    const body = await c.req
-      .json<{ occurrenceId?: string; decision?: string; actorSession?: string }>()
-      .catch(() => ({}) as never);
+    const body = await jsonBody<{ occurrenceId?: string; decision?: string; actorSession?: string }>(c);
     const identity = actor(c, "workflow.resume", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
@@ -393,7 +396,7 @@ export function workflowRoutes(): Hono {
 
   app.post("/:instance_id/abort", async (c) => {
     const instanceId = c.req.param("instance_id");
-    const body = await c.req.json<{ reason?: string; actorSession?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ reason?: string; actorSession?: string }>(c);
     if (!body.reason) return c.json({ error: "reason is required" }, 400);
     const identity = actor(c, "workflow.abort", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);

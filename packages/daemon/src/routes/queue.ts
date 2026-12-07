@@ -1,4 +1,5 @@
-import { Hono } from "hono";
+import { jsonBody } from "./json-body.js";
+import { Hono, type Context } from "hono";
 import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
@@ -23,11 +24,8 @@ import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-re
 import { getSelfHostId, resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { contextRemoteDaemonClient, nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
-import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { deriveCurrentWork, deriveRole, deriveWorkCandidates, type RoleOrientation } from "../domain/current-work.js";
 import { nodeCurrentWorkFiles } from "../adapters/node-current-work-files.js";
-import type { WhoamiService } from "../domain/whoami-service.js";
-import type { SavedStartupContexts } from "../domain/saved-startup-contexts.js";
 import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
@@ -103,10 +101,12 @@ export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat
 export function queueRoutes(): Hono {
   const app = new Hono();
 
-  function getRepo(c: { get: (key: string) => unknown }): QueueRepository {
-    return c.get("queueRepo") as QueueRepository;
+  function getRepo(c: Context): QueueRepository {
+    const repo = c.get("queueRepo");
+    if (!repo) throw new Error("queueRepo is not wired into this app");
+    return repo;
   }
-  function destinationAdvisory(c: { get: (key: string) => unknown }, sessionRef: string) {
+  function destinationAdvisory(c: Context, sessionRef: string) {
     // This observation runs after the write commits. An unavailable lookup
     // must neither fail that write nor misreport membership as unmatched.
     try {
@@ -133,20 +133,24 @@ export function queueRoutes(): Hono {
         }];
       });
   }
-  function getInbox(c: { get: (key: string) => unknown }): InboxHandler {
-    return c.get("inboxHandler") as InboxHandler;
+  function getInbox(c: Context): InboxHandler {
+    const inbox = c.get("inboxHandler");
+    if (!inbox) throw new Error("inboxHandler is not wired into this app");
+    return inbox;
   }
-  function getOutbox(c: { get: (key: string) => unknown }): OutboxCustody {
-    return c.get("outboxHandler") as OutboxCustody;
+  function getOutbox(c: Context): OutboxCustody {
+    const outbox = c.get("outboxHandler");
+    if (!outbox) throw new Error("outboxHandler is not wired into this app");
+    return outbox;
   }
-  function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus") as EventBus;
+  function getEventBus(c: Context): EventBus {
+    return c.get("eventBus");
   }
 
   /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue-target-repo.ts). Absent when this daemon has
    *  no rig records; null for a rig that is unknown here or has no workspace block (the rule then passes the tag through). */
-  function sourceWorkspaces(c: { get: (key: string) => unknown }): SourceWorkspaces | undefined {
-    const rigRepo = c.get("rigRepo") as import("../domain/rig-repository.js").RigRepository | undefined;
+  function sourceWorkspaces(c: Context): SourceWorkspaces | undefined {
+    const rigRepo = c.get("rigRepo");
     if (!rigRepo) return undefined;
     return {
       declaredRepos: (rigName) => {
@@ -159,11 +163,11 @@ export function queueRoutes(): Hono {
   }
 
   /** The refusal for a target_repo that is not acceptable, or null when it is. A target_repo is absent, null, or a non-empty string (request validation:
-   *  `c.req.json<T>()` is only a type annotation, so 0, false, "", an object or an array reaches here as itself and must not be stored as a target); a
+   *  `jsonBody<T>()` is only a type annotation, so 0, false, "", an object or an array reaches here as itself and must not be stored as a target); a
    *  non-empty string is then decided by the source-workspace rule (a 3-part structured 400: code, message, rig, declared repos). Every path that takes a
    *  target_repo uses this one. */
   function targetRepoRefusal(
-    c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response },
+    c: Context,
     sourceSession: string,
     targetRepo: unknown,
   ): Response | null {
@@ -192,7 +196,7 @@ export function queueRoutes(): Hono {
   }
 
   function createInputRefusal(
-    c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response },
+    c: Context,
     sourceSession: string,
     body: { destinationSession?: string; body?: string; targetRepo?: string | null },
   ): Response | null {
@@ -349,11 +353,7 @@ export function queueRoutes(): Hono {
    * terminal state.
    */
   async function crossHostHandoff(
-    c: {
-      get: (key: string) => unknown;
-      json: (body: unknown, status?: number) => Response;
-      req: { header: (name: string) => string | undefined };
-    },
+    c: Context,
     qitemId: QitemId,
     hostId: string,
     terminalState: "handed-off" | "done",
@@ -371,8 +371,8 @@ export function queueRoutes(): Hono {
       nudge?: boolean;
       steer?: boolean;
     },
-    createSuccessor: (forwardBody: Record<string, unknown>) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =
-      (forwardBody) => forwardQueueWrite(c, hostId, "/api/queue/create", forwardBody),
+    createSuccessor: (forwardBody: QueueCreateInput) => Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> =
+      (forwardBody) => forwardQueueWrite(c, hostId, "/api/queue/create", { ...forwardBody }),
   ): Promise<Response> {
     const outcome = await getRepo(c).handoffAcrossHosts<Response>(
       {
@@ -386,7 +386,7 @@ export function queueRoutes(): Hono {
       },
       async (successor) => {
         const { fields } = successor;
-        const forwardBody: Record<string, unknown> = {
+        const forwardBody: QueueCreateInput = {
           qitemId: successor.qitemId,
           // 51-09 incr 4a — stamp-at-FORWARD: this forwarding daemon IS the origin,
           // so stamp its own self-id onto the sender identity before forwarding (the
@@ -441,12 +441,11 @@ export function queueRoutes(): Hono {
    * then the same idempotent close. A fresh self write takes the ordinary local
    * path.
    */
-  function priorSelfForwardSuccessor(c: { get: (key: string) => unknown }, qitemId: QitemId, toSession: string, hostId: string): boolean {
+  function priorSelfForwardSuccessor(c: Context, qitemId: QitemId, toSession: string, hostId: string): boolean {
     return Boolean(getRepo(c).getById(deriveCrossHostSuccessorId(qitemId, toSession, hostId)));
   }
-  function createSuccessorInProcess(c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response }) {
-    return async (forwardBody: Record<string, unknown>): Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> => {
-      const input = forwardBody as unknown as QueueCreateInput;
+  function createSuccessorInProcess(c: Context) {
+    return async (input: QueueCreateInput): Promise<{ ok: true; payload: unknown } | { ok: false; response: Response }> => {
       const refusal = createInputRefusal(c, input.sourceSession, input);
       if (refusal) return { ok: false, response: refusal };
       try {
@@ -462,7 +461,7 @@ export function queueRoutes(): Hono {
 
   // POST /create
   app.post("/create", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       qitemId?: QitemId;
       sourceSession?: string;
       destinationSession?: string;
@@ -485,7 +484,7 @@ export function queueRoutes(): Hono {
       // session string stays member@rig; the host is NEVER in-string).
       // Absent / "" / "local" = today's local path, byte-identical.
       hostId?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
 
     // P21 I3 — the source is the transport-derived sender (X-OpenRig-Session), NEVER the body claim.
     // P18 deliver-and-label: absent header + a body sourceSession → recorded as the claimed-era stamp
@@ -561,7 +560,7 @@ export function queueRoutes(): Hono {
   // POST /:qitemId/claim
   app.post("/:qitemId/claim", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{ destinationSession?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ destinationSession?: string }>(c);
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
     const identity = requireActingIdentity(c, { verb: "queue claim", route: "queue.claim", bodyClaim: body.destinationSession });
     if (!identity.ok) return identity.response;
@@ -577,7 +576,7 @@ export function queueRoutes(): Hono {
   // POST /:qitemId/unclaim
   app.post("/:qitemId/unclaim", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{ destinationSession?: string; reason?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ destinationSession?: string; reason?: string }>(c);
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
     const identity = requireActingIdentity(c, { verb: "queue unclaim", route: "queue.unclaim", bodyClaim: body.destinationSession });
     if (!identity.ok) return identity.response;
@@ -616,7 +615,7 @@ export function queueRoutes(): Hono {
   // distinct "accepted" state is deferred to release-0.3.3.)
   app.post("/:qitemId/update", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       actorSession?: string;
       state?: QueueState;
       reopen?: boolean;
@@ -628,7 +627,7 @@ export function queueRoutes(): Hono {
       wakeAfterSeconds?: number;
       summary?: string | null;
       evidenceRef?: string | null;
-    }>().catch(() => ({} as never));
+    }>(c);
     // P21 I3 — the actor is the transport-derived sender (X-OpenRig-Session), NEVER a body claim.
     // P18 deliver-and-label: absent header + a body actor → claimed:v1; absent + no body → 400
     // actor_required; a differing body actorSession → the wire SUPERSEDES it (transport:v1), not a 409;
@@ -667,7 +666,7 @@ export function queueRoutes(): Hono {
   // (OPR.0.4.6.MH3 FR-4, C2).
   app.post("/:qitemId/handoff", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       fromSession?: string;
       toSession?: string;
       body?: string;
@@ -683,7 +682,7 @@ export function queueRoutes(): Hono {
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1). Absent /
       // "" / "local" = today's local transactional path, byte-identical.
       hostId?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     // P21 I3: the handoff actor is the transport header, never body.fromSession.
     const identity = requireActingIdentity(c, { verb: "queue handoff", route: "queue.handoff", bodyClaim: body.fromSession });
     if (!identity.ok) return identity.response;
@@ -750,7 +749,7 @@ export function queueRoutes(): Hono {
   // Cross-host: same C2 choreography with the `done` terminal state.
   app.post("/:qitemId/handoff-and-complete", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       fromSession?: string;
       toSession?: string;
       body?: string;
@@ -765,7 +764,7 @@ export function queueRoutes(): Hono {
       evidenceRef?: string | null;
       // OPR.0.4.6.MH3 FR-1: the out-of-band host envelope (BR-1).
       hostId?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     // P21 I3: the handoff-and-complete actor is the transport header, never body.fromSession.
     const identity = requireActingIdentity(c, { verb: "queue handoff-and-complete", route: "queue.handoff-and-complete", bodyClaim: body.fromSession });
     if (!identity.ok) return identity.response;
@@ -827,7 +826,7 @@ export function queueRoutes(): Hono {
   // POST /:qitemId/fallback
   app.post("/:qitemId/fallback", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await c.req.json<{ fallbackDestination?: string; reason?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ fallbackDestination?: string; reason?: string }>(c);
     if (!body.fallbackDestination) return c.json({ error: "fallbackDestination is required" }, 400);
     try {
       const item = getRepo(c).routeToFallback(qitemId, body.fallbackDestination, body.reason ?? "manual");
@@ -854,7 +853,7 @@ export function queueRoutes(): Hono {
     // OPR.0.5.8.14: the derived work node rides the verb that already answers "what does
     // the daemon think I hold". Same DI style as the sibling routes; a missing store means
     // no configured root, which the derivation reports as a refusal rather than a guess.
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     let missionsRoot: string | null;
     try {
       const value = store?.resolveOne("workspace.slices_root").value;
@@ -870,9 +869,9 @@ export function queueRoutes(): Hono {
     const derived = deriveCurrentWork(inProgress, missionsRoot, nodeCurrentWorkFiles);
     let role: RoleOrientation = { state: "unknown", reason: "calling node unavailable", files: [] };
     try {
-      const identity = (c.get("whoamiService" as never) as WhoamiService | undefined)
+      const identity = c.get("whoamiService")
         ?.resolve({ sessionName: transportSenderSession(c) ?? session, compact: true });
-      role = deriveRole(c.get("savedStartupContexts" as never) as SavedStartupContexts | undefined, identity?.identity.nodeId ?? null, nodeCurrentWorkFiles);
+      role = deriveRole(c.get("savedStartupContexts"), identity?.identity.nodeId ?? null, nodeCurrentWorkFiles);
     } catch { /* Ambiguous/unavailable identity is not an absent role declaration. */ }
     // OPR.0.7.0.12: labelled work candidates for the refocus packet, only on request, so the
     // default answer is unchanged. In-progress rows are the candidate evidence, so they come
@@ -921,15 +920,15 @@ export function queueRoutes(): Hono {
   // of the zero-config negative AC).
   app.get("/attention-aggregate", async (c) => {
     const repo = getRepo(c);
-    const store = c.get("settingsStore" as never) as SettingsStore | undefined;
+    const store = c.get("settingsStore");
     // Same DI style as every other context dep — tests/QA inject a loader;
     // production falls back to the shared S11 reader over the operator's
     // real hosts.yaml.
-    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
+    const registryLoader = c.get("hostRegistryLoader") ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
     const payload = await aggregateAttention({
       // The SAME repo query the /list attention path runs, same open-state
       // default — invoked, not duplicated.
-      listLocalAttention: () => repo.listAttention({ state: ["pending", "in-progress", "blocked"] }) as unknown as AttentionItem[],
+      listLocalAttention: () => repo.listAttention({ state: ["pending", "in-progress", "blocked"] }).map((item): AttentionItem => ({ ...item })),
       listSubscriptions: () => (store ? store.listFeedHostSubscriptions() : []),
       loadRegistry: registryLoader,
       remoteDaemons: nodeRemoteDaemonClient(),
@@ -1137,14 +1136,14 @@ export function queueRoutes(): Hono {
     // once by the CLI from the seat env), NEVER from the request body. senderSession/authenticatedSender
     // are intentionally NOT read from the body — a body-supplied identity is forgeable false history in
     // the channel of record (inbox_entries.sender_session → absorb → the receiver's queue).
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       inboxId?: string;
       destinationSession?: string;
       body?: string;
       tags?: string[];
       urgency?: string;
       auditPointer?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     // P18 SWEEP (actor-to-label test): the sender is DERIVED from the transport header, NEVER the body
     // — a body-supplied identity is forgeable false history. No body claim is read, so with no header
     // there is no actor at all to LABEL → 400 actor_required (parameter completeness, the queue.ts:215
@@ -1176,7 +1175,7 @@ export function queueRoutes(): Hono {
 
   app.post("/inbox/:inboxId/absorb", async (c) => {
     const inboxId = c.req.param("inboxId");
-    const body = await c.req.json<{ receiverSession?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ receiverSession?: string }>(c);
     // P21 I3: the receiver is the transport-derived sender, never body.receiverSession.
     const identity = requireActingIdentity(c, { verb: "inbox absorb", route: "inbox.absorb", bodyClaim: body.receiverSession });
     if (!identity.ok) return identity.response;
@@ -1190,7 +1189,7 @@ export function queueRoutes(): Hono {
 
   app.post("/inbox/:inboxId/deny", async (c) => {
     const inboxId = c.req.param("inboxId");
-    const body = await c.req.json<{ receiverSession?: string; reason?: string }>().catch(() => ({} as never));
+    const body = await jsonBody<{ receiverSession?: string; reason?: string }>(c);
     // P21 I3: the receiver is the transport-derived sender, never body.receiverSession.
     const identity = requireActingIdentity(c, { verb: "inbox deny", route: "inbox.deny", bodyClaim: body.receiverSession });
     if (!identity.ok) return identity.response;
@@ -1221,7 +1220,7 @@ export function queueRoutes(): Hono {
   // ---- Outbox routes ----
 
   app.post("/outbox/record", async (c) => {
-    const body = await c.req.json<{
+    const body = await jsonBody<{
       outboxId?: string;
       senderSession?: string;
       destinationSession?: string;
@@ -1229,7 +1228,7 @@ export function queueRoutes(): Hono {
       tags?: string[];
       urgency?: string;
       auditPointer?: string;
-    }>().catch(() => ({} as never));
+    }>(c);
     // P21 I3: the outbox sender is the transport-derived identity, never body.senderSession.
     const identity = requireSenderIdentity(c, { verb: "outbox record", bodyClaim: body.senderSession });
     if (!identity.ok) return identity.response;

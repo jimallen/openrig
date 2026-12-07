@@ -12,27 +12,25 @@
 // otherwise lineage degrades honestly to "unknown" (the composer renders the
 // three N1 facts with what it has — never a remembered claim).
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ReviewGatherer } from "../domain/review/gather.js";
 import type { ReviewFiles } from "../domain/review/review-files.js";
 import type { AgentsScope } from "../domain/review/types.js";
-import { FileWriteService, sha256Hex } from "../domain/files/file-write-service.js";
+import { sha256Hex } from "../domain/files/file-write-service.js";
 import { enforcesSeatCredential, requireActingIdentity, resolveActorWithDeferral } from "./require-sender-identity.js";
-import type { AllowlistRoot } from "../domain/files/path-safety.js";
 import { freezeSliceExport, resolveAllowlisted } from "../domain/review/freeze.js";
 import { applyBriefSpine } from "../domain/review/brief-spine.js";
 import { composeFleet } from "../domain/review/fleet-compose.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
-import type { HostRegistryLoadResult } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import { nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 
-function getGatherer(c: { get(key: string): unknown }): ReviewGatherer | null {
-  return (c.get("reviewGatherer") as ReviewGatherer | undefined) ?? null;
+function getGatherer(c: Context): ReviewGatherer | null {
+  return c.get("reviewGatherer") ?? null;
 }
 
 function parseScope(raw: string | undefined): AgentsScope | null {
@@ -87,8 +85,8 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
   app.get("/fleet", async (c) => {
     const gatherer = getGatherer(c);
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
-    const registryLoader = (c.get("hostRegistryLoader" as never) as (() => HostRegistryLoadResult) | undefined) ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
-    const registryProbe = (c.get("hostRegistryExists" as never) as (() => boolean) | undefined) ?? (() => fs.existsSync(getDefaultOpenRigPath("hosts.yaml")));
+    const registryLoader = c.get("hostRegistryLoader") ?? (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
+    const registryProbe = c.get("hostRegistryExists") ?? (() => fs.existsSync(getDefaultOpenRigPath("hosts.yaml")));
     const fleet = await composeFleet({
       composeLocalRig: () => gatherer.composeRig(),
       loadRegistry: registryLoader,
@@ -127,8 +125,8 @@ export function reviewRoutes(files?: ReviewFiles): Hono {
   app.post("/freeze", async (c) => {
     const gatherer = getGatherer(c);
     if (!gatherer) return c.json({ error: "review_composer_unavailable" }, 503);
-    const writeService = (c.get("fileWriteService" as never) as FileWriteService | undefined) ?? null;
-    const allowlist = (c.get("filesAllowlist" as never) as AllowlistRoot[] | undefined) ?? [];
+    const writeService = c.get("fileWriteService") ?? null;
+    const allowlist = c.get("filesAllowlist") ?? [];
     if (!writeService) {
       return c.json(
         {
