@@ -1,10 +1,14 @@
+import http from "node:http";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Command } from "commander";
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
+import { doctorCommand, type DoctorDeps } from "../src/commands/doctor.js";
 import { asPlainRecord } from "../src/daemon-refusal.js";
 import { followInstance, type FollowIo } from "../src/commands/workflow-follow.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { stubConfigStore } from "./helpers/stub-config-store.js";
 
 type Answer = { status: number; body: unknown; headers?: Record<string, string> };
 
@@ -12,13 +16,14 @@ interface Fixtures {
   workflowSpec: string;
   missionSpec: string;
   doctorSpec: string;
+  agentSpec: string;
 }
 
 interface GroupKRow {
   name: string;
   args: (fixtures: Fixtures) => string[];
   target: string;
-  configure?: (responses: Record<string, Answer>, status: number, body: Record<string, unknown>) => void;
+  configure?: (responses: Record<string, Answer>, status: number, body: Record<string, unknown>, headers?: Record<string, string>) => void;
   /** Routes that must NOT be called once `target` returns a guided refusal. */
   forbiddenAfter?: string[];
   /** Extra assertions on the parsed JSON refusal document. */
@@ -38,7 +43,9 @@ function seedFixtures(home: string): Fixtures {
     'version: "0.2"\nname: ob79-rig\npods:\n  - id: dev\n    members:\n      - id: impl\n',
     "utf8",
   );
-  return { workflowSpec, missionSpec, doctorSpec };
+  const agentSpec = join(home, "demo-agent.yaml");
+  writeFileSync(agentSpec, "name: demo-agent\nversion: 1.0.0\nruntime: claude-code\n", "utf8");
+  return { workflowSpec, missionSpec, doctorSpec, agentSpec };
 }
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
@@ -271,8 +278,8 @@ const GROUP_K_ROWS: GroupKRow[] = [
     name: "doctor /healthz refusal",
     args: () => ["doctor", "--no-seat-shell"],
     target: "GET /healthz",
-    configure: (responses, status, body) => {
-      responses["GET /healthz"] = { status, body };
+    configure: (responses, status, body, headers) => {
+      responses["GET /healthz"] = { status, body, ...(headers ? { headers } : {}) };
       responses["POST /api/doctor/host"] = { status: 200, body: { rows: [{ name: "seat_shell", status: "skipped", message: "skipped" }] } };
     },
     assertDoc: (doc, label) => { assertDoctorCheckFix(doc, "port", label); },
@@ -281,11 +288,12 @@ const GROUP_K_ROWS: GroupKRow[] = [
     name: "doctor host check refusal",
     args: () => ["doctor", "--no-seat-shell"],
     target: "POST /api/doctor/host",
-    configure: (responses, status, body) => {
+    configure: (responses, status, body, headers) => {
       responses["GET /healthz"] = { status: 200, body: { ok: true } };
       responses["POST /api/doctor/host"] = {
         status,
         body: status < 300 ? { ...body, rows: [{ name: "seat_shell", status: "pass", message: "ok" }] } : body,
+        ...(headers ? { headers } : {}),
       };
     },
     assertDoc: (doc, label) => { assertDoctorCheckFix(doc, "host_daemon_checks", label); },
@@ -295,10 +303,10 @@ const GROUP_K_ROWS: GroupKRow[] = [
     args: (f) => ["doctor", "--no-seat-shell", "--spec", f.doctorSpec],
     target: "GET /api/rigs",
     forbiddenAfter: ["GET /api/rigs/rig-1/nodes"],
-    configure: (responses, status, body) => {
+    configure: (responses, status, body, headers) => {
       responses["GET /healthz"] = { status: 200, body: { ok: true } };
       responses["POST /api/doctor/host"] = { status: 200, body: { rows: [{ name: "seat_shell", status: "skipped", message: "skipped" }] } };
-      responses["GET /api/rigs"] = { status, body };
+      responses["GET /api/rigs"] = { status, body, ...(headers ? { headers } : {}) };
       responses["GET /api/rigs/rig-1/nodes"] = { status: 200, body: [{ logicalId: "dev.impl" }] };
     },
     assertDoc: (doc, label) => { assertDoctorCheckFix(doc, "spec_live_conformance", label); },
@@ -307,17 +315,31 @@ const GROUP_K_ROWS: GroupKRow[] = [
     name: "doctor --spec /api/rigs/:id/nodes refusal",
     args: (f) => ["doctor", "--no-seat-shell", "--spec", f.doctorSpec],
     target: "GET /api/rigs/rig-1/nodes",
-    configure: (responses, status, body) => {
+    configure: (responses, status, body, headers) => {
       responses["GET /healthz"] = { status: 200, body: { ok: true } };
       responses["POST /api/doctor/host"] = { status: 200, body: { rows: [{ name: "seat_shell", status: "skipped", message: "skipped" }] } };
       responses["GET /api/rigs"] = { status: 200, body: [{ id: "rig-1", name: "ob79-rig" }] };
-      responses["GET /api/rigs/rig-1/nodes"] = { status, body };
+      responses["GET /api/rigs/rig-1/nodes"] = { status, body, ...(headers ? { headers } : {}) };
     },
     assertDoc: (doc, label) => { assertDoctorCheckFix(doc, "spec_live_conformance", label); },
   },
+
+  // --- agent.ts ---
+  {
+    name: "agent validate",
+    args: (f) => ["agent", "validate", f.agentSpec],
+    target: "POST /api/agents/validate",
+    configure: (responses, status, body, headers) => {
+      responses["POST /api/agents/validate"] = {
+        status,
+        body: status < 300 ? { ...body, valid: true, errors: [] } : body,
+        ...(headers ? { headers } : {}),
+      };
+    },
+  },
 ];
 
-describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, workflow-follow, doctor", () => {
+describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, workflow-follow, doctor, agent", () => {
   it("emits one JSON refusal document across 200/201/307/403/503 for every Wave K daemon call site", { timeout: 180_000 }, async () => {
     const responses: Record<string, Answer> = {};
     const daemon = await guidedRefusalDaemon({ responses });
@@ -327,14 +349,19 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         for (const status of GUIDED_STATUSES) {
           for (const key of Object.keys(responses)) delete responses[key];
           daemon.requests.length = 0;
+          const redirectHeaders = status === 307 ? { location: `${daemon.url}/redirected-ok` } : undefined;
+          responses["GET /redirected-ok"] = { status: 200, body: { ok: true } };
+          responses["POST /redirected-ok"] = { status: 200, body: { ok: true } };
           if (row.configure) {
-            row.configure(responses, status, GUIDED_REFUSAL);
+            row.configure(responses, status, GUIDED_REFUSAL, redirectHeaders);
           } else {
-            responses[row.target] = { status, body: GUIDED_REFUSAL };
+            responses[row.target] = { status, body: GUIDED_REFUSAL, ...(redirectHeaders ? { headers: redirectHeaders } : {}) };
           }
           const label = `${row.name} [HTTP ${status}]`;
           const r = await daemon.run(row.args(fixtures));
           expect(daemon.requests, `${label} must reach ${row.target}`).toContain(row.target);
+          expect(daemon.requests, `${label} must never follow guided redirect`).not.toContain("GET /redirected-ok");
+          expect(daemon.requests, `${label} must never follow guided redirect`).not.toContain("POST /redirected-ok");
           for (const forbidden of row.forbiddenAfter ?? []) {
             expect(daemon.requests, `${label} must not call ${forbidden}`).not.toContain(forbidden);
           }
@@ -358,8 +385,11 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
   it("handles human-mode guided refusals and unguided happy-path positive controls", { timeout: 90_000 }, async () => {
     const responses: Record<string, Answer> = {};
     const daemon = await guidedRefusalDaemon({ responses });
+    const fixtures = seedFixtures(daemon.home);
     try {
       const workflowHumanChecks: Array<{ name: string; args: string[]; target: string; status: number; prereqs?: Record<string, Answer>; forbiddenAfter?: string[] }> = [
+        { name: "agent validate human 200", args: ["agent", "validate", fixtures.agentSpec], target: "POST /api/agents/validate", status: 200 },
+        { name: "agent validate human 403", args: ["agent", "validate", fixtures.agentSpec], target: "POST /api/agents/validate", status: 403 },
         { name: "workflow list human 200", args: ["workflow", "list"], target: "GET /api/workflow/list", status: 200 },
         { name: "workflow revise human 200", args: ["workflow", "revise", "WF1"], target: "GET /api/workflow/WF1/revision", status: 200 },
         { name: "workflow status human 403", args: ["workflow", "status"], target: "GET /api/workflow/list", status: 403 },
@@ -433,8 +463,107 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       const docOkJson = asRecord(JSON.parse(docOk.stdout), "doctor unguided ok");
       expect(docOkJson["ok"]).not.toBe(false);
       expect(docOk.stderr).not.toContain("what to do:");
+
+      for (const key of Object.keys(responses)) delete responses[key];
+      daemon.requests.length = 0;
+      responses["POST /api/agents/validate"] = { status: 200, body: { valid: true, errors: [] } };
+      const agentOk = await daemon.run(["agent", "validate", fixtures.agentSpec]);
+      expect(agentOk.exit).toBe(0);
+      expect(JSON.parse(agentOk.stdout)).toEqual({ valid: true, errors: [] });
     } finally {
       await daemon.close();
+    }
+  });
+
+  it("doctor configuredPortCheck refuses guided /healthz (incl. 307 with Location) without following redirect", async () => {
+    let activeStatus = 200;
+    const seen: string[] = [];
+    const server = http.createServer((req, res) => {
+      seen.push(`${req.method ?? "GET"} ${req.url ?? "/"}`);
+      if (req.url === "/redirected-health") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (activeStatus === 307) headers["location"] = `http://127.0.0.1:${port}/redirected-health`;
+      res.writeHead(activeStatus, headers);
+      res.end(JSON.stringify(GUIDED_REFUSAL));
+    });
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const origEnv = process.env["OPENRIG_URL"];
+    delete process.env["OPENRIG_URL"];
+    const origExit = process.exitCode;
+    try {
+      for (const status of GUIDED_STATUSES) {
+        activeStatus = status;
+        seen.length = 0;
+        const out: string[] = [];
+        const err: string[] = [];
+        const logSpy = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { out.push(a.map(String).join(" ")); });
+        const errSpy = vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { err.push(a.map(String).join(" ")); });
+        process.exitCode = undefined;
+        try {
+          const deps: DoctorDeps = {
+            readSeatProcesses: () => [],
+            exists: () => true,
+            baseDir: "/install/cli/dist",
+            readFile: () => null,
+            exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
+            checkPort: () => Promise.resolve(false),
+            recordedDaemonUrl: () => undefined,
+            configStore: Object.assign(
+              stubConfigStore({
+                daemon: { port, host: "127.0.0.1" },
+                db: { path: "/tmp/openrig/openrig.sqlite" },
+                transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
+              }),
+              { resolveWithSource: () => ({ value: port, source: "file" as const, defaultValue: 7433 }) },
+            ),
+            platform: "linux",
+            mkdirp: () => {},
+            checkWritable: () => {},
+            readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
+            localHostFacts: {
+              platform: "linux",
+              uid: 1000,
+              readFile: () => null,
+              readdir: () => null,
+              readlink: () => null,
+              stat: () => null,
+              gitTemplateHasExclude: () => true,
+              registeredHosts: () => null,
+            },
+            fetchHostRows: () => Promise.resolve({ status: 200, rows: [{ name: "seat_shell", status: "skipped", message: "skipped" }] }),
+          };
+          const program = new Command();
+          program.exitOverride();
+          program.addCommand(doctorCommand(deps));
+          await program.parseAsync(["node", "rig", "doctor", "--no-seat-shell", "--json"]);
+          const label = `configuredPortCheck [HTTP ${status}]`;
+          expect(seen, `${label} must probe /healthz`).toContain("GET /healthz");
+          expect(seen, `${label} must never follow guided 307 Location`).not.toContain("GET /redirected-health");
+          expect(process.exitCode, `${label} exitCode`).toBe(1);
+          const doc = asRecord(JSON.parse(out.join("\n")), label);
+          expect(doc, `${label} refusal doc`).toMatchObject({
+            ok: false,
+            error: GUIDED_REFUSAL.error,
+            what_to_do: GUIDED_REFUSAL.what_to_do,
+          });
+          assertDoctorCheckFix(doc, "port", label);
+          expect(err.join("\n"), `${label} stderr hint`).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+        } finally {
+          logSpy.mockRestore();
+          errSpy.mockRestore();
+        }
+      }
+    } finally {
+      process.exitCode = origExit;
+      if (origEnv === undefined) delete process.env["OPENRIG_URL"];
+      else process.env["OPENRIG_URL"] = origEnv;
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 
@@ -475,6 +604,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
           return Promise.resolve(new Response(JSON.stringify(GUIDED_REFUSAL), { status, headers: { "content-type": "application/json" } }));
         },
       };
+      const origExit = process.exitCode;
       try {
         const exitCode = await followInstance(client, "WF1", { json: true, io, maxReconnects: 2, pollIntervalMs: 1 });
         expect(exitCode, `reconnect HTTP ${status}`).toBe(1);
@@ -484,6 +614,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         expect(lastDoc).toMatchObject({ ok: false, error: GUIDED_REFUSAL.error, what_to_do: GUIDED_REFUSAL.what_to_do });
         expect(errLines.join("\n")).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       } finally {
+        process.exitCode = origExit;
         stderrSpy.mockRestore();
       }
     }
@@ -511,6 +642,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         sleep: () => Promise.resolve(),
         fetchImpl: () => Promise.resolve(new Response(droppedStream(), { status: 200, headers: { "content-type": "text/event-stream" } })),
       };
+      const origExit = process.exitCode;
       try {
         const exitCode = await followInstance(client, "WF1", { json: true, io, maxReconnects: 0, pollIntervalMs: 1 });
         expect(exitCode, `poll HTTP ${status}`).toBe(1);
@@ -518,6 +650,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
         expect(lastDoc).toMatchObject({ ok: false, error: GUIDED_REFUSAL.error, what_to_do: GUIDED_REFUSAL.what_to_do });
         expect(errLines.join("\n")).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       } finally {
+        process.exitCode = origExit;
         stderrSpy.mockRestore();
       }
     }

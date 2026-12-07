@@ -1,5 +1,6 @@
 import { PeerUidUnverifiedError } from "../peer-uid-unverified.js";
 import { CODEX_CONFIG_POLICY, readCredentialFile, type CredentialFileRead } from "@openrig/daemon/credential-file";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -265,7 +266,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
   // workspaces-o9o.181: the one resolver says which daemon this home means BEFORE anything is probed. A home that names
   // none is reported without probing; an explicit OPENRIG_URL or this home's recorded endpoint is asked directly; only a
   // configured target (OPR.0.4.7 slice-05 item-4b: host AND port, for checkPort, healthz and messages) is bind-checked.
-  const fetchFn = deps.fetch ?? globalThis.fetch;
+  const fetchFn = deps.fetch ?? redirectPolicyFetch(globalThis.fetch, guidedRedirectPolicy);
   const home = resolveHomeDaemon({ configStore: deps.configStore, recordedUrl: deps.recordedDaemonUrl?.() });
   const portCheck = home.kind === "none"
     ? Promise.resolve<DoctorCheck>({

@@ -1,7 +1,15 @@
 import { Command } from "commander";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isGuidedRedirect,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -15,6 +23,19 @@ function yamlScalar(text: string, key: string): string | undefined {
   const re = new RegExp(`^${key}:\\s*(.+)$`, "m");
   const m = text.match(re);
   return m?.[1]?.replace(/^["']|["']$/g, "").trim();
+}
+
+function handleAgentGuidedRefusal(
+  res: { status: number; data: unknown },
+  json: boolean,
+): boolean {
+  const payload = decodeRefusalPayload(res.data);
+  if (!isGuidedRedirect(res) && refusalHintLine(payload) === null) return false;
+  if (json) return printJsonRefusal(payload);
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
 }
 
 export function agentCommand(depsOverride?: AgentDeps): Command {
@@ -47,7 +68,7 @@ export function agentCommand(depsOverride?: AgentDeps): Command {
       const client = deps.clientFactory(getDaemonUrl(status));
 
       const res = await client.postText<{ valid?: boolean; errors?: string[] }>("/api/agents/validate", yaml);
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (handleAgentGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
