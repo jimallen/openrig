@@ -21,6 +21,7 @@ import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-po
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
+import { isNonSeatSender } from "./seat-messaging/non-seat-sender.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
@@ -467,6 +468,7 @@ export function returnQitemId(id: string): QitemId {
 }
 
 export function hasReturnQueue(sender: string): boolean {
+  if (isNonSeatSender(sender)) return false;
   return /^[^@\s]+@[^@\s]+$/.test(sender) && !sender.endsWith("@system") && sender !== "daemon@kernel";
 }
 

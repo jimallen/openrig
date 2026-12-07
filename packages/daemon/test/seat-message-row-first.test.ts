@@ -89,7 +89,7 @@ describe("a seat message's row", () => {
     it("a send with no id gets a minted one, and its attribution is the row's", async () => {
       await transport().send(SEAT, "hello");
       expect(atWrite[0]![0]!.outbox_id).toMatch(/^seat-msg-[0-9a-f-]{36}$/);
-      expect(outbox.getById(atWrite[0]![0]!.outbox_id)?.senderSession).toBe("unknown");
+      expect(outbox.getById(atWrite[0]![0]!.outbox_id)?.senderSession).toMatch(/^shell:/);
     });
 
     it("an independently supplied foreign ledger factory cannot divert the row before typing", async () => {

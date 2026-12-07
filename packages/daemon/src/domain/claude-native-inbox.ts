@@ -22,6 +22,16 @@ import type { NativeEndpoints, NativeEndpointRow, NativeEndpointSnapshot } from 
 export type { NativeEndpointRow } from "./native-endpoints.js";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody, type DeliveryCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
+import { formatNonSeatSender } from "./seat-messaging/non-seat-sender.js";
+import { envelopeLabelFromEnveloped } from "./seat-messaging/reply-path.js";
+import { getSelfHostId } from "./hosts/fanout-contract.js";
+
+/** Resolve the sender name for Claude's `from-name` attribute: never bare `"unknown"` (even for legacy DB rows). */
+function resolveNativeFromName(sender: string, text: string): string {
+  const trimmed = sender.trim();
+  if (trimmed && trimmed.toLowerCase() !== "unknown") return trimmed;
+  return formatNonSeatSender({ label: envelopeLabelFromEnveloped(text), host: getSelfHostId() ?? "local" });
+}
 import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
 import type { SessionName } from "./session-name.js";
@@ -441,8 +451,9 @@ export class ClaudeNativeInbox {
     });
     const markers = claimed.map((c) => nativeMarker(c.id, c.nonce)).join("\n");
     const plain = `${input.text}\n\n${markers}`;
-    // ncomms-3d: the sender's seat name, so Claude Code labels the message with it instead of "unknown".
-    const content = (input.endpoint.name_envelope === 1 ? nameEnvelope(input.senderSession, plain) : null) ?? plain;
+    // ncomms-3d + workspaces-utzs: the sender's seat or non-seat display name, never bare "unknown".
+    const fromName = resolveNativeFromName(input.senderSession, input.text);
+    const content = (input.endpoint.name_envelope === 1 ? nameEnvelope(fromName, plain) : null) ?? plain;
     const acks = claimed.map((c) => new Promise<void>((resolve) => this.waiters.set(c.id, resolve)));
     try {
       input.beforeWrite?.();
@@ -485,7 +496,8 @@ export class ClaudeNativeInbox {
   /** The pump's write: one line, its marker already in the text. No row moves here: only the gate says it arrived, and a completed write
    *  proves nothing (M1). */
   async writeToSeat(endpoint: NativeEndpointRow, sender: string, text: string): Promise<"none" | "all" | "partial"> {
-    const content = (endpoint.name_envelope === 1 ? nameEnvelope(sender, text) : null) ?? text;
+    const fromName = resolveNativeFromName(sender, text);
+    const content = (endpoint.name_envelope === 1 ? nameEnvelope(fromName, text) : null) ?? text;
     return this.deps.write(endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
   }
 

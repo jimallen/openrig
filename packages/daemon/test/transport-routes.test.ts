@@ -453,7 +453,7 @@ describe("transport routes", () => {
     expect(rows[0]!["sender_session"]).not.toContain("mallory"); // body DISCARDED, not recorded
   });
 
-  it("A3 — a header-LESS send (no derived actor) has its row too, marked unattributed (never a fabricated sender)", async () => {
+  it("A3 — a header-LESS send (no derived actor) has its row too, marked as a non-seat shell sender (never unknown or a fabricated seat)", async () => {
     seedRig();
     const res = await sendApp().request("/api/transport/send", {
       method: "POST",
@@ -461,7 +461,11 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hi" }),
     });
     expect(res.status).toBe(200); // delivers (non-interactive send tolerates a null actor)
-    expect(outboxRows().map((row) => row.sender_session)).toEqual(["unknown"]); // the row commits before the write, whoever sent it
+    const rows = outboxRows();
+    expect(rows).toHaveLength(1);
+    expect(String(rows[0]!.sender_session)).toMatch(/^shell:/);
+    expect(rows[0]!.sender_session).not.toBe("unknown");
+    expect(rows[0]!.identity_provenance).toBe("origin-unknown:v1");
   });
 
   // ── A3b (P22 follow-on, planner-ruled IN scope) — the /broadcast fan-out auto-records N rows, ONE per
@@ -555,7 +559,7 @@ describe("transport routes", () => {
     }
   });
 
-  it("A3b — a header-LESS broadcast has a row per recipient, marked unattributed", async () => {
+  it("A3b — a header-LESS broadcast has a row per recipient, marked as a non-seat shell sender", async () => {
     seedRig();
     const res = await sendApp().request("/api/transport/broadcast", {
       method: "POST",
@@ -563,8 +567,13 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "my-rig", text: "hi" }),
     });
     expect(res.status).toBe(200);
-    expect(outboxRows().length).toBeGreaterThan(0);
-    expect(new Set(outboxRows().map((row) => row.sender_session))).toEqual(new Set(["unknown"]));
+    const rows = outboxRows();
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(String(row.sender_session)).toMatch(/^shell:/);
+      expect(row.sender_session).not.toBe("unknown");
+      expect(row.identity_provenance).toBe("origin-unknown:v1");
+    }
   });
 
   // OPR.99.0.6.3 — the additive outcome field auto-surfaces through the
@@ -1309,11 +1318,11 @@ describe("transport routes", () => {
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "anyone@my-rig" }),
     });
-    // S2 (OPR.0.5.4.3, founder descope): delivery replaces the refusal; the
-    // specimen-5 invariant is UNCHANGED — the body claim never renders.
+    // S2 + workspaces-utzs: delivery replaces the refusal; the specimen-5 invariant is UNCHANGED —
+    // the body claim never renders, and the recipient sees a clear non-seat shell identity instead of <unknown sender>.
     expect(res.status).toBe(200);
-    expect(delivered.some((t) => t.includes("From: <unknown sender>"))).toBe(true);
-    expect(delivered.every((t) => !t.includes("anyone@my-rig"))).toBe(true);
+    expect(delivered.some((t) => /From: .*a shell on /.test(t))).toBe(true);
+    expect(delivered.every((t) => !t.includes("anyone@my-rig") && !t.includes("<unknown sender>"))).toBe(true);
   });
 
   // OF-196: Pi seats read `From: <unknown sender>` as a possible injection and loop on each other. A send from the operator's shell carries no
@@ -1332,12 +1341,16 @@ describe("transport routes", () => {
     return { delivered, json: await res.json() as Record<string, unknown> };
   }
 
-  it("OF-196: a no-identity enveloped send carries workspace.operator_seat_name as its From:, not <unknown sender>", async () => {
-    const { delivered, json } = await noIdentityFanOut("operator-jim@kernel");
-    expect(delivered.some((t) => t.includes("From: operator-jim@kernel"))).toBe(true);
+  it("OF-196 + utzs: a no-identity enveloped send carries a non-seat workspace.operator_seat_name as its shell From: and attribution, not <unknown sender> or unknown", async () => {
+    const { delivered, json } = await noIdentityFanOut("openrig-23");
+    expect(delivered.some((t) => /From: openrig-23 \(a shell on [^)]+\)/.test(t))).toBe(true);
     expect(delivered.every((t) => !t.includes("<unknown sender>") && !t.includes("anyone@my-rig"))).toBe(true);
     expect(json.warning).toEqual(expect.stringContaining("no X-OpenRig-Session header")); // the sender is still told it was unattributed
-    expect(new Set(outboxRows().map((row) => row.sender_session))).toEqual(new Set(["unknown"])); // a label, not an identity: no actor is recorded
+    const rows = outboxRows();
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(String(row.sender_session)).toMatch(/^shell:openrig-23:on:/);
+    }
   });
 
   it("OF-196: an authenticated seat is never relabelled as the operator", async () => {
@@ -1354,9 +1367,10 @@ describe("transport routes", () => {
     expect(delivered.every((t) => !t.includes("operator-jim@kernel"))).toBe(true);
   });
 
-  it.each([[undefined], [""], ["   "]])("OF-196: with the operator seat configured as %j the label stays <unknown sender>", async (configured) => {
+  it.each([[undefined], [""], ["   "]])("OF-196 + utzs: with the operator seat configured as %j the label falls back to standalone shell identity, never <unknown sender>", async (configured) => {
     const { delivered } = await noIdentityFanOut(configured);
-    expect(delivered.some((t) => t.includes("From: <unknown sender>"))).toBe(true);
+    expect(delivered.some((t) => /From: .*a shell on /.test(t))).toBe(true);
+    expect(delivered.every((t) => !t.includes("<unknown sender>"))).toBe(true);
   });
 
   it("P21 I4 → S2: --dangerously-interact with NO identity delivers; a non-needs_input target writes NO override audit row", async () => {
@@ -1439,7 +1453,8 @@ describe("transport routes", () => {
       expect(data["sent"]).toBe(2);
       expect(sentTexts).toHaveLength(2);
       for (const s of sentTexts) {
-        expect(s.text).toContain("From: <unknown sender>");
+        expect(s.text).toMatch(/From: .*a shell on /);
+        expect(s.text).not.toContain("<unknown sender>");
         expect(s.text).not.toContain(HOSTILE_CLAIM); // specimen-5 pin: the body claim never renders
       }
       expect(String(data["warning"])).toMatch(/no way of knowing who sent|no idea who sent/i);

@@ -301,12 +301,12 @@ describe("transport: the native branch", () => {
     expect(typed()).toEqual([]);
   });
 
-  it("an unsigned send takes the socket too, and its row says the sender is unknown", async () => {
+  it("an unsigned send takes the socket too, and its row records a non-seat shell attribution with origin-unknown provenance", async () => {
     const d = db(); const { inbox, outbox } = inboxFor(d); await registered(d, inbox);
     const { t } = transport(d, inbox);
     const r = await t.send(SEAT, "hello");
     expect(r.path).toBe("native");
-    expect(outbox.getById(r.outboxIds![0]!)?.senderSession).toBe("unknown");
+    expect(outbox.getById(r.outboxIds![0]!)?.senderSession).toMatch(/^shell:/);
     expect(d.prepare("SELECT identity_provenance AS p FROM outbox_entries WHERE outbox_id = ?").get(r.outboxIds![0]!)).toEqual({ p: "origin-unknown:v1" });
   });
 

@@ -1,3 +1,4 @@
+import os from "node:os";
 import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
@@ -5,13 +6,36 @@ import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
-import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
+import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, restampLocalSpoofedEnvelope, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
+import { formatNonSeatSender, nonSeatEnvelopeLines } from "../domain/seat-messaging/non-seat-sender.js";
+import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import { operatorSeatName } from "./operator-seat-name.js";
 import { mayAccessSeatMessages } from "../domain/seat-messaging/redelivery-cancel.js";
-import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { ReplaceKeyError, replaceKeyOf, type ReplaceKey } from "../domain/seat-messaging/replace-key.js";
 import { setOff } from "../domain/active-occupant.js";
 import { instantOf } from "../domain/time-values.js";
+
+const NAMES_NONE: HostDirectory = { nameFor: () => null };
+
+function localHostName(hosts?: HostDirectory): string {
+  const selfId = getSelfHostId();
+  if (selfId) return hosts?.nameFor(selfId) ?? selfId;
+  try {
+    const h = os.hostname().split(".")[0];
+    if (h) return h;
+  } catch { /* fallback below */ }
+  return "local";
+}
+
+function localOsUser(transport: SessionTransport): string | null {
+  const fromHost = typeof transport.hostOsUser === "function" ? transport.hostOsUser() : null;
+  if (fromHost) return fromHost;
+  try {
+    return os.userInfo().username || null;
+  } catch {
+    return null;
+  }
+}
 
 // S2 (OPR.0.5.4.3) — the sender-side half of two-ended honesty: appended to any
 // unattributed delivery's success payload and surfaced by the CLI renderers.
@@ -19,13 +43,6 @@ import { instantOf } from "../domain/time-values.js";
 // recipient cannot know, and the concrete fix (sign).
 const UNKNOWN_SENDER_NOTICE =
   "Delivered without sender identity: this request carried no X-OpenRig-Session header, so your recipient has no way of knowing who sent it. Follow up and sign it — send from a seat shell (the header stamps automatically) or state your identity in the message body.";
-
-// The unknown-sender From: marker, DERIVED from the canonical envelope wrapper
-// (pane-envelope.ts SENDER_FALLBACK is unexported and its literal is
-// canonicity-guarded to exactly two twin sites) — deriving at module load keeps
-// one source of truth with no third definition. wrapPaneEnvelope with an absent
-// sender renders "From: <marker>" as its first line.
-const UNKNOWN_SENDER_MARKER = wrapPaneEnvelope(undefined, "", "").split("\n")[0]!.replace(/^From: /, "");
 
 /** A caller's message id reaches a native marker (`[openrig-msg <id>:<nonce>]`), so it is held to that marker's alphabet. */
 const CALLER_MESSAGE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -108,7 +125,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       expectedStagedText?: string;
       expectedStagedLineCount?: number;
       /** A cross-host send's origin, as `/api/messages/accept` takes it: the sending host's own id and its seat, or `unknown`. */
-      origin?: { host?: unknown; sender?: unknown } | null;
+      origin?: { host?: unknown; sender?: unknown; label?: unknown } | null;
       /** `rig send --urgent` (workspaces-mn5k): the sender names it; nothing else makes a message urgent. */
       urgent?: unknown;
       /** `rig send --replace-key` (workspaces-eb1z.2): the sender's earlier message under this key that has not departed is superseded. */
@@ -181,7 +198,32 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     // The row commits inside transport.send, before any write, and every send from here is settled there. The id is the answer's:
     // a repeat under it is the same message.
     const messageId = body.submitOnly ? undefined : body.deliveryId ?? mintMessageId();
-    const result = await transport.send(body.session, arrivalText(c, opts?.hosts, messageId, body), {
+    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
+    const nonSeatOrigin = !derivedActor && body.origin
+      ? originOf(body.origin.host, body.origin.sender, body.text ?? "", body.origin.label, isKnownSeat)
+      : null;
+    const localHost = localHostName(opts?.hosts);
+    const osUser = localOsUser(transport);
+    const opLabel = operatorSeatName(c);
+    const prior = messageId ? c.get("outboxHandler")?.getById(messageId) : undefined;
+    const senderDisplay = derivedActor
+      ? null
+      : nonSeatOrigin && !nonSeatOrigin.seat
+        ? arrivalSender(prior?.senderSession, nonSeatOrigin, opts?.hosts ?? NAMES_NONE, isKnownSeat)
+        : formatNonSeatSender({
+            label: envelopeLabelFromEnveloped(body.text ?? "") ?? opLabel,
+            host: localHost,
+            osUser,
+            isKnownSeat,
+          });
+    const deliveredText = arrivalText(c, opts?.hosts, messageId, body, {
+      derivedActor,
+      localHost,
+      osUser,
+      operatorLabel: opLabel,
+      isKnownSeat,
+    });
+    const result = await transport.send(body.session, deliveredText, {
       deliveryId: messageId,
       verify: body.verify,
       force: body.force,
@@ -189,6 +231,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       dangerouslyInteract: body.dangerouslyInteract,
       reason: body.reason,
       actorSession: derivedActor, // transport-derived, never the body claim
+      senderDisplay,
       // Mechanics-gate fix (d9b3989a): the walk retry's bare-Enter mode, guarded in the
       // transport by the expected-staged-text precheck.
       submitOnly: body.submitOnly,
@@ -424,21 +467,6 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     // sign-it notice below.
     const derivedActor = transportSenderSession(c) ?? null;
 
-    // P21 I4 (orch ruling from specimen 5 — the false "From: pm-lead" the incident acted upon): the
-    // From: line rendered into every recipient's terminal MUST DERIVE from the transport identity, never
-    // the body value. A present body.envelopeSender signals the ENVELOPED fan-out (rig send); its value
-    // is IGNORED and the From: is the derived actor. A cross-host relay re-stamps X-OpenRig-Session from
-    // ITS authenticated context (not a caller --from string). S2 (OPR.0.5.4.3): an unattributable
-    // enveloped send now DELIVERS with the explicit unknown-sender marker as its From: — the specimen-5
-    // rule is preserved unweakened: the body claim is STILL never rendered; the recipient sees honest
-    // "unknown", never an unverified name. Raw `rig broadcast` = no envelope.
-    // OF-196: with no identity the label is the configured workspace.operator_seat_name when one is set (a send from the operator's
-    // own shell), because seats read "<unknown sender>" as a possible injection. The actor below stays null: this is a label, not an identity.
-    let envelopeSender: string | undefined = undefined;
-    if (body.envelopeSender !== undefined && body.envelopeSender !== null) {
-      envelopeSender = derivedActor ?? operatorSeatName(c) ?? UNKNOWN_SENDER_MARKER;
-    }
-
     const target: TargetSpec =
       body.sessions && body.sessions.length > 0
         ? { sessions: body.sessions }
@@ -449,6 +477,23 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
             : { global: true };
 
     const transport = requireSessionTransport(c);
+    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
+    const localHost = localHostName(opts?.hosts);
+    const osUser = localOsUser(transport);
+    const opLabel = operatorSeatName(c);
+    const senderDisplay = derivedActor
+      ? null
+      : formatNonSeatSender({ label: opLabel, host: localHost, osUser, isKnownSeat });
+
+    // P21 I4 + workspaces-utzs: the From: line rendered into every recipient's terminal MUST DERIVE from
+    // the transport identity, never the body value. Without a seat identity, an enveloped fan-out shows
+    // the sanitized non-seat label (or OS user) and host, visibly marked as a shell with no reply address.
+    const enveloped = body.envelopeSender !== undefined && body.envelopeSender !== null;
+    const envelopeSender = enveloped && derivedActor ? derivedActor : undefined;
+    const nonSeatEnvelope = enveloped && !derivedActor
+      ? nonSeatEnvelopeLines({ label: opLabel, host: localHost, osUser, isKnownSeat })
+      : undefined;
+
     const result = await transport.broadcast(target, body.text, {
       deliveryId: body.deliveryId,
       verify: body.verify,
@@ -457,7 +502,9 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
       dangerouslyInteract: body.dangerouslyInteract,
       reason: body.reason,
       actorSession: derivedActor, // transport-derived, never the body claim
+      senderDisplay,
       envelopeSender, // the From: is the DERIVED identity (never the body value) — orch ruling (a)
+      nonSeatEnvelope,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
     });
 
@@ -477,10 +524,27 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
 }
 
 /** A send from another host names that host and says whether a seat here can answer it (workspaces-o9o.16). Only a send that states its
- *  origin is restamped, and the CLI states it only for enveloped text; raw text, a driven prompt and a bare Enter ride as written. */
-function arrivalText(c: Context, hosts: HostDirectory | undefined, id: string | undefined, body: { text?: string; dangerouslyInteract?: boolean; origin?: { host?: unknown; sender?: unknown } | null }): string {
+ *  origin is restamped for cross-host; a local non-seat envelope that spoofs a seat-like From: line is also restamped (workspaces-utzs). */
+function arrivalText(
+  c: Context,
+  hosts: HostDirectory | undefined,
+  id: string | undefined,
+  body: { text?: string; dangerouslyInteract?: boolean; origin?: { host?: unknown; sender?: unknown; label?: unknown } | null },
+  local: { derivedActor: string | null; localHost: string; osUser: string | null; operatorLabel: string | null; isKnownSeat: (name: string) => boolean },
+): string {
   const text = body.text ?? "";
-  if (!hosts || !id || !text || body.dangerouslyInteract || !body.origin) return text;
-  const origin = originOf(body.origin.host, body.origin.sender, text);
-  return origin ? arrivalBody(c.get("outboxHandler")?.getById(id)?.body, text, origin, hosts) : text;
+  if (!text || body.dangerouslyInteract) return text;
+  if (hosts && id && body.origin) {
+    const origin = originOf(body.origin.host, body.origin.sender, text, body.origin.label, local.isKnownSeat);
+    return origin ? arrivalBody(c.get("outboxHandler")?.getById(id)?.body, text, origin, hosts) : text;
+  }
+  if (!local.derivedActor && !body.origin) {
+    return restampLocalSpoofedEnvelope(text, {
+      host: local.localHost,
+      osUser: local.osUser,
+      operatorLabel: local.operatorLabel,
+      isKnownSeat: local.isKnownSeat,
+    });
+  }
+  return text;
 }

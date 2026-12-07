@@ -1,3 +1,4 @@
+import os from "node:os";
 import type { Hono, Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { targetNode } from "../domain/seat-messaging/target-node.js";
@@ -6,10 +7,24 @@ import { DAEMON_OUTBOX_ID_PREFIXES, SEAT_MESSAGE_ID_PREFIX } from "../domain/out
 import { crossHostMessageId, farSeatName, parseFarSeat, isCrossHostMessageId, MESSAGE_NOT_FOUND, SEAT_NOT_GATED, SEAT_UNRESOLVED, type FarDaemons } from "../domain/seat-messaging/far-daemon.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
-import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
+import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
+import { formatNonSeatSender } from "../domain/seat-messaging/non-seat-sender.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
+import { operatorSeatName } from "./operator-seat-name.js";
+
+const NAMES_NONE: HostDirectory = { nameFor: () => null };
+
+function localOsUser(transport: SessionTransport): string | null {
+  const fromHost = typeof transport.hostOsUser === "function" ? transport.hostOsUser() : null;
+  if (fromHost) return fromHost;
+  try {
+    return os.userInfo().username || null;
+  } catch {
+    return null;
+  }
+}
 
 /** How long `send-far` waits for the far accept before it says `accepted`. Over the pump's tick, so a far daemon that answers is `held` at once. */
 const FAR_WAIT_MS = 8_000;
@@ -29,7 +44,7 @@ interface AcceptBody {
   seat?: unknown;
   body?: unknown;
   class?: unknown;
-  origin?: { host?: unknown; sender?: unknown } | null;
+  origin?: { host?: unknown; sender?: unknown; label?: unknown } | null;
   /** The sender's urgency (workspaces-45hp), in the pump's own words. Absent: routine, as from a build older than it. */
   urgency?: unknown;
   targetNodeId?: unknown;
@@ -100,13 +115,19 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     const refusal = refusedAccept(body);
     if (refusal) return c.json({ error: refusal, code: "invalid_accept" }, 400);
     if (bound && (typeof body.targetNodeId !== "string" || !body.targetNodeId)) return c.json({ error: "targetNodeId is required", code: "invalid_accept" }, 400);
-    const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string }; urgency?: "urgent" | "routine" };
+    const accept = body as { id: string; seat: string; body: string; class: "content" | "nudge"; origin: { host: string; sender: string; label?: unknown }; urgency?: "urgent" | "routine" };
     const id = crossHostMessageId(accept.origin.host, accept.id);
+    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
     const existing = c.get("outboxHandler")?.getById(id);
+    const acceptOrigin = originOf(accept.origin.host, accept.origin.sender, accept.body, accept.origin.label, isKnownSeat);
+    const resolvedSender = accept.origin.sender === "unknown"
+      ? (acceptOrigin ? arrivalSender(existing?.senderSession, acceptOrigin, opts?.hosts ?? NAMES_NONE, isKnownSeat)
+        : formatNonSeatSender({ host: opts?.hosts?.nameFor(accept.origin.host) ?? accept.origin.host, isKnownSeat }))
+      : accept.origin.sender;
     if (existing) {
       const sameNode = !bound || (existing.targetNode.kind === "node" && existing.targetNode.nodeId === body.targetNodeId);
-      if (existing.senderSession !== accept.origin.sender || existing.destinationSession !== accept.seat
-        || existing.body !== arrivedText(c, id, accept, opts?.hosts) || existing.messageClass !== accept.class || !sameNode) {
+      if (existing.senderSession !== resolvedSender || existing.destinationSession !== accept.seat
+        || existing.body !== arrivedText(c, id, accept, opts?.hosts, isKnownSeat) || existing.messageClass !== accept.class || !sameNode) {
         return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
       }
       return c.json({ ok: true, id, urgency: existing.urgency });
@@ -125,8 +146,12 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
       try { current = handOff.targetAtAdmission(seat); } catch { return c.json({ error: "Destination identity is ambiguous", code: "seat_identity_ambiguous" }, 409); }
       if (current.kind !== "node" || current.nodeId !== body.targetNodeId) return c.json({ error: "target_replaced: Destination node has changed", code: "target_replaced" }, 409);
     }
-    const result = await transport.send(seat, arrivedText(c, id, accept, opts?.hosts), {
-      deliveryId: id, actorSession: accept.origin.sender, messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
+    const isNonSeat = accept.origin.sender === "unknown";
+    const result = await transport.send(seat, arrivedText(c, id, accept, opts?.hosts, isKnownSeat), {
+      deliveryId: id,
+      actorSession: isNonSeat ? null : accept.origin.sender,
+      senderDisplay: isNonSeat ? resolvedSender : null,
+      messageClass: accept.class, lane: 2, auditPointer: `cross-host:${accept.origin.host}:${accept.id}`,
       ...(accept.urgency === "urgent" ? { urgency: "urgent" as const } : {}),
       ...(bound ? { admissionNodeId: mintNodeId(body.targetNodeId as string) } : {}),
     });
@@ -168,10 +193,17 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     if (!handOff || !far || !far.selfHost) return legacy("this daemon's message pump is off");
     if (!isPumpableText(text) || Buffer.byteLength(text) > MESSAGE_MAX_BYTES) return legacy("this text cannot be carried by the pump");
     const sender = transportSenderSession(c);
+    const isKnownSeat = (name: string) => (typeof transport.isKnownSeat === "function" ? transport.isKnownSeat(name) : false);
+    const attributedSender = sender ?? formatNonSeatSender({
+      label: envelopeLabelFromEnveloped(text) ?? operatorSeatName(c),
+      host: opts?.hosts?.nameFor(far.selfHost) ?? far.selfHost,
+      osUser: localOsUser(transport),
+      isKnownSeat,
+    });
     const old = typeof body.deliveryId === "string" ? c.get("outboxHandler")?.getById(body.deliveryId) : undefined;
     if (old) {
       const address = parseFarSeat(old.destinationSession);
-      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || old.senderSession !== (sender ?? "unknown")) {
+      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || old.senderSession !== attributedSender) {
         return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
       }
       const state = c.get("seatMessages")?.outcomeOf(messageId(old.outboxId)) ?? "unknown";
@@ -196,7 +228,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     const seat = farSeatName(host, remoteSeat);
     const id = typeof body.deliveryId === "string" ? body.deliveryId : mintMessageId();
     const accepted = handOff.accept({
-      id: messageId(id), seat, body: text, sender: sender ?? "unknown", identityProvenance: sender ? "transport:v1" : "origin-unknown:v1", messageClass: "content", lane: 2,
+      id: messageId(id), seat, body: text, sender: attributedSender, identityProvenance: sender ? "transport:v1" : "origin-unknown:v1", messageClass: "content", lane: 2,
       ...(body.urgent === true ? { urgency: "urgent" as const } : {}),
       farRequestedSeat: session,
       ...(answer.kind === "bound" ? { requireTargetNode: true } : {}),
@@ -218,9 +250,15 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
 }
 
 /** A content arrival restamped for this host; a nudge, or a daemon with no registry port, keeps the sender's text. */
-function arrivedText(c: Context, id: string, accept: { body: string; class: "content" | "nudge"; origin: { host: string; sender: string } }, hosts: HostDirectory | undefined): string {
+function arrivedText(
+  c: Context,
+  id: string,
+  accept: { body: string; class: "content" | "nudge"; origin: { host: string; sender: string; label?: unknown } },
+  hosts: HostDirectory | undefined,
+  isKnownSeat: (name: string) => boolean,
+): string {
   if (!hosts || accept.class !== "content") return accept.body;
-  const origin = originOf(accept.origin.host, accept.origin.sender, accept.body);
+  const origin = originOf(accept.origin.host, accept.origin.sender, accept.body, accept.origin.label, isKnownSeat);
   if (!origin) return accept.body;
   return arrivalBody(c.get("outboxHandler")?.getById(id)?.body, accept.body, origin, hosts);
 }

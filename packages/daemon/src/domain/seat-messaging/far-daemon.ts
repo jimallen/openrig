@@ -3,6 +3,7 @@ export { farSeatName, parseFarSeat } from "./far-seat.js";
 import { createHash } from "node:crypto";
 import { nodeId as mintNodeId, type NodeId } from "../node-id.js";
 import { instantOf } from "../time-values.js";
+import { extractNonSeatLabel, isNonSeatSender } from "./non-seat-sender.js";
 import type { RemoteDaemonClient } from "../hosts/remote-daemon-client.js";
 import { loadHostRegistry, resolveHost, type HostRegistryLoadResult, type HttpHostEntry } from "../hosts/hosts-registry-reader.js";
 import { SEAT_MESSAGE_ID_PREFIX, WAKE_INTENT_PREFIX } from "../outbox-handler.js";
@@ -155,8 +156,10 @@ export class FarDaemons {
     const host = this.httpHost(hostId);
     const self = this.selfHost;
     if (!host || !self) return { ok: false, reason: `no http route to ${hostId}, or this host has no id yet` };
+    const nonSeatLabel = extractNonSeatLabel(delivery.sender);
     const res = await this.request(host, delivery.targetNodeId ? "/api/messages/accept-bound" : "/api/messages/accept", "POST", {
-      id: delivery.id, seat: delivery.seat, body: delivery.body, class: delivery.messageClass, origin: { host: self, sender: originSender(delivery.sender, self) },
+      id: delivery.id, seat: delivery.seat, body: delivery.body, class: delivery.messageClass,
+      origin: { host: self, sender: originSender(delivery.sender, self), ...(nonSeatLabel ? { label: nonSeatLabel } : {}) },
       ...(delivery.targetNodeId ? { targetNodeId: delivery.targetNodeId } : {}),
       ...(delivery.urgency === "urgent" ? { urgency: "urgent" } : {}),
     });
@@ -174,8 +177,11 @@ export class FarDaemons {
   }
 }
 
-/** The sender as the far daemon stores it: a seat's address plus its host, so the far end can find the way back. */
+/** The sender as the far daemon stores it: a seat's address plus its host, so the far end can find the way back.
+ *  A non-seat display attribution rides as `"unknown"` on the wire `origin.sender` (backward-compatible with older daemons
+ *  and never mistaken for a seat), while its safe label travels on the envelope / additive `origin.label`. */
 function originSender(sender: string, selfHost: string): string {
+  if (isNonSeatSender(sender)) return "unknown";
   return sender.split("@").length === 2 ? `${sender}@${selfHost}` : sender;
 }
 
@@ -261,6 +267,7 @@ export class OriginPollsSenderReturn implements SenderReturn {
     private readonly wakeReturns?: { recordForeignWakeReturn(qitemId: string, wakeId: string, reason: string): void }) {}
 
   async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string; readonly auditPointer?: string | null }, reason: string, evidence?: "seat_gone" | "target_replaced" | "far_unbound"): Promise<SenderReturnResult> {
+    if (isNonSeatSender(message.sender)) return this.inner.returnToSender(message, reason);
     const host = message.sender.split("@")[2];
     if (host !== undefined && message.id.startsWith(WAKE_INTENT_PREFIX) && evidence === "target_replaced") {
       if (message.auditPointer) {

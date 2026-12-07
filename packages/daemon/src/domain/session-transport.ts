@@ -48,7 +48,10 @@ import type { BindingAttachmentType } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource, type RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
-import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "../lib/pane-envelope.js";
+import { wrapPaneEnvelope, appendDeliveredSegment, renderShortStamp, renderToLine, type EnvelopeScope } from "../lib/pane-envelope.js";
+import { getSelfHostId } from "./hosts/fanout-contract.js";
+import { formatNonSeatSender } from "./seat-messaging/non-seat-sender.js";
+import { envelopeLabelFromEnveloped } from "./seat-messaging/reply-path.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { SeatInventoryFacts } from "./seat/seat-inventory-facts.js";
@@ -641,7 +644,7 @@ export async function probeSessionActivity(input: {
   attachmentType: BindingAttachmentType | null | undefined;
   tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-  host: Pick<HostEnvironment, "hostKind">;
+  host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
   now?: Date;
   /** S01/S02 P2: optional read-only observer of the capture this probe already takes. */
   captureObserver?: CaptureObserverSink;
@@ -1187,6 +1190,10 @@ export interface SendOpts {
   deliveryCustody?: DeliveryCustody;
   reason?: string;
   actorSession?: string | null;
+  /** workspaces-utzs: non-seat sender display attribution (e.g. `shell:openrig-23:on:stu`). Recorded on
+   *  outbox_entries/seat_messages and rendered in Claude native `from-name` when `actorSession` is null,
+   *  while `actorSession` stays null so audit, provenance, and routing remain strictly honest. */
+  senderDisplay?: string | null;
   // GHOST-STAGE (h): the envelope's compose stamp (ISO), threaded to send() so the WRITE-moment
   // delivered-latency calc can measure how long the message waited. Absent ⇒ no delivered segment.
   stampISO?: string;
@@ -1223,6 +1230,8 @@ type AttemptAuthority =
 // `rig broadcast` (raw-to-all, unchanged) and for the CLI --raw / --dangerously-interact paths.
 export interface BroadcastOpts extends SendOpts {
   envelopeSender?: string;
+  /** workspaces-utzs: non-seat From and closing reply lines for an enveloped fan-out with no seat actor. */
+  nonSeatEnvelope?: { fromLine: string; replyLine: string };
   // stampISO (ruling 03c35295: the transport ISO stamp, computed ONCE at send-time, injectable for
   // deterministic tests) now lives on the base SendOpts — (h) send() reads it for delivered-latency.
 }
@@ -1304,7 +1313,7 @@ interface SessionTransportDeps {
   sessionRecords: SessionRecords;
   tmuxAdapter: SessionTransportTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-  host: Pick<HostEnvironment, "hostKind">;
+  host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
   agentActivityStore?: AgentActivityStore;
   /** Native comms step 3: when present, eligible daemon/agent messages to Claude seats go to the seat's inbox socket. */
   nativeInbox?: ClaudeNativeInbox;
@@ -1432,7 +1441,7 @@ export class SessionTransport {
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
   private tmuxAdapter: SessionTransportTerminal;
-  private host: Pick<HostEnvironment, "hostKind">;
+  private host: Pick<HostEnvironment, "hostKind"> & Partial<Pick<HostEnvironment, "environment">>;
   private agentActivityStore?: AgentActivityStore;
   private nativeInbox?: ClaudeNativeInbox;
   private eventBus?: EventBus;
@@ -1857,7 +1866,7 @@ export class SessionTransport {
       return this.attempt(sessionName, text, opts, { kind: "claimed", custody: owner });
     }
     const ledger = this.outboxPorts.outbox.messageLedger();
-    const sender = opts?.actorSession ?? "unknown";
+    const sender = this.resolveAttributedSender(text, opts);
     let prior: OutboxEntry | null | undefined;
     try { prior = opts?.deliveryId ? ledger.recorded(opts.deliveryId) : undefined; }
     catch { return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The existing delivery could not be checked; no retry is assumed safe." }; }
@@ -1981,7 +1990,7 @@ export class SessionTransport {
     let accepted;
     try {
       accepted = handOff.accept({
-        id: messageId(opts?.deliveryId ?? mintMessageId()), seat: sessionName, body: text, sender: opts?.actorSession ?? "unknown",
+        id: messageId(opts?.deliveryId ?? mintMessageId()), seat: sessionName, body: text, sender: this.resolveAttributedSender(text, opts),
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", auditPointer: opts?.auditPointer,
         messageClass: opts?.messageClass ?? "content", lane: opts?.lane, occupantGeneration: opts?.occupantGeneration ?? null, freezeBody: opts?.freezeBody,
         ...(opts?.urgency ? { urgency: opts.urgency } : {}),
@@ -1996,6 +2005,39 @@ export class SessionTransport {
     if (accepted.kind === "ended") return { ok: accepted.received, sessionName, sent: false, verified: accepted.received, reason: "message_already_ended" };
     const result = await handed([accepted.id]);
     return accepted.supersession ? { ...result, supersession: accepted.supersession } : result;
+  }
+
+  /** workspaces-utzs: whether `name` matches any registered local seat (for non-seat label spoof rejection). */
+  isKnownSeat(name: string): boolean {
+    try {
+      return this.sessionRecords.fallbackSession(name) !== null;
+    } catch {
+      return false;
+    }
+  }
+
+  /** workspaces-utzs: OS user from the injected HostEnvironment, if set. */
+  hostOsUser(): string | null {
+    try {
+      const env = this.host.environment?.();
+      const raw = env?.["USER"] ?? env?.["LOGNAME"];
+      return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private resolveAttributedSender(text: string, opts?: Pick<SendOpts, "actorSession" | "senderDisplay">): string {
+    const actor = opts?.actorSession?.trim();
+    if (actor && actor.toLowerCase() !== "unknown") return actor;
+    const display = opts?.senderDisplay?.trim();
+    if (display && display.toLowerCase() !== "unknown") return display;
+    return formatNonSeatSender({
+      label: envelopeLabelFromEnveloped(text),
+      host: getSelfHostId(),
+      osUser: this.hostOsUser(),
+      isKnownSeat: (name) => this.isKnownSeat(name),
+    });
   }
 
   /** OF-267: why a sender may see "not yet received" for a seat that is only busy. Best effort: any failure leaves the answer as it was. */
@@ -2067,7 +2109,7 @@ export class SessionTransport {
       if (!opts?.committedOutboxIds && opts?.deliveryId) {
         const prior = outbox.getById(opts.deliveryId);
         if (prior?.guardBinding) {
-          if (prior.body !== text || prior.destinationSession !== sessionName || prior.senderSession !== (opts.actorSession ?? "unknown")) {
+          if (prior.body !== text || prior.destinationSession !== sessionName || prior.senderSession !== this.resolveAttributedSender(text, opts)) {
             return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
           }
           if (prior.deliveryState === "retained" || prior.deliveryState === "retired") return retainedResult();
@@ -2152,7 +2194,7 @@ export class SessionTransport {
               const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
               if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
               outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? undefined, messageState: prior.messageState ?? undefined } : {
-                outboxId: id, senderSession: opts?.actorSession ?? "unknown", destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
+                outboxId: id, senderSession: this.resolveAttributedSender(text, opts), destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
               }, target, !!opts?.committedOutboxIds);
             }
           });
@@ -2339,7 +2381,7 @@ export class SessionTransport {
     if (!clear()) return null;
     let delivered;
     try {
-      delivered = await inbox.deliver({ sessionName, senderSession: opts?.actorSession ?? "unknown", text, endpoint: eligible.endpoint,
+      delivered = await inbox.deliver({ sessionName, senderSession: this.resolveAttributedSender(text, opts), text, endpoint: eligible.endpoint,
         committedOutboxIds: opts?.committedOutboxIds, deliveryId: opts?.deliveryId, auditPointer: opts?.auditPointer ?? null,
         identityProvenance: opts?.actorSession ? "transport:v1" : "origin-unknown:v1", deliveryCustody: custody, beforeWrite: () => { writePossible(true); } });
     } catch {
@@ -3553,13 +3595,20 @@ export class SessionTransport {
     // Kept: one result per recipient in the RECIPIENT order; sends to ONE seat in order (the recipients are grouped by seat and a group
     // runs in sequence); a send that throws stops new work and is the broadcast's error once everything in flight has settled (nothing
     // is left running behind the caller).
-    const perRecipientText = (sessionName: string): string => opts?.envelopeSender
-      // OPR.0.4.3.30 — per-recipient From/To envelope for `rig send` fan-out, rendered daemon-side (the CLI can't wrap per recipient
-      // because it doesn't know each resolved seat). Ruling 03c35295: the To line projects the SCALE + a Sent stamp, so a recipient
-      // tells DM from broadcast header-alone (anti-storm). Raw paths (--raw / --dangerously-interact) still deliver unwrapped.
-      // A fan-out under a caller's id carries no Sent stamp: a repeat under the id must be the same bytes (invariant 2).
-      ? wrapPaneEnvelope(opts.envelopeSender, sessionName, text, { scope, stampISO: opts.deliveryId ? undefined : stampISO, genUuid })
-      : text;
+    const perRecipientText = (sessionName: string): string => {
+      if (opts?.nonSeatEnvelope) {
+        const header = [`From: ${opts.nonSeatEnvelope.fromLine}`, renderToLine(sessionName, scope)];
+        if (!opts.deliveryId) header.push(`Sent: ${renderShortStamp(stampISO)}`);
+        return [...header, "---", text, "---", opts.nonSeatEnvelope.replyLine].join("\n");
+      }
+      return opts?.envelopeSender
+        // OPR.0.4.3.30 — per-recipient From/To envelope for `rig send` fan-out, rendered daemon-side (the CLI can't wrap per recipient
+        // because it doesn't know each resolved seat). Ruling 03c35295: the To line projects the SCALE + a Sent stamp, so a recipient
+        // tells DM from broadcast header-alone (anti-storm). Raw paths (--raw / --dangerously-interact) still deliver unwrapped.
+        // A fan-out under a caller's id carries no Sent stamp: a repeat under the id must be the same bytes (invariant 2).
+        ? wrapPaneEnvelope(opts.envelopeSender, sessionName, text, { scope, stampISO: opts.deliveryId ? undefined : stampISO, genUuid })
+        : text;
+    };
     const results: SendResult[] = new Array<SendResult>(resolved.sessions.length);
     const groups = new Map<string, number[]>();
     resolved.sessions.forEach((s, index) => { const at = groups.get(s.sessionName); if (at) at.push(index); else groups.set(s.sessionName, [index]); });

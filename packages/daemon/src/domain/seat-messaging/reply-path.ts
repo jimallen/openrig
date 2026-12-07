@@ -11,6 +11,7 @@
 import { wrapPaneEnvelope } from "../../lib/pane-envelope.js";
 import { setOff, shellWord } from "../active-occupant.js";
 import { validateSessionName } from "../session-name.js";
+import { formatNonSeatSender, isSeatLikeLabel, nonSeatEnvelopeLines, sanitizeNonSeatLabel } from "./non-seat-sender.js";
 
 /** The outbound port: this host's name for another host, by that host's own id. Null when this host cannot name it. */
 export interface HostDirectory {
@@ -38,9 +39,12 @@ const SEAT_OF_HOST = /^([^@\s]+@[^@\s]+)@([^@\s]+)$/;
  * The origin of an arrival from what the sending side states: its host id, and its sender, which is `unknown` or a seat of that host
  * (member@rig@host). The label is read off the envelope. Null when the statement does not hold together: the text then rides as written.
  */
-export function originOf(host: unknown, sender: unknown, body: string): Origin | null {
+export function originOf(host: unknown, sender: unknown, body: string, extraLabel?: unknown, isKnownSeat?: (name: string) => boolean): Origin | null {
   if (typeof host !== "string" || !HOST_ID.test(host) || typeof sender !== "string") return null;
-  if (sender === "unknown") return { host, seat: null, label: envelopeLabel(body) };
+  if (sender === "unknown") {
+    const rawLabel = envelopeLabel(body) ?? (typeof extraLabel === "string" ? extraLabel : null);
+    return { host, seat: null, label: sanitizeNonSeatLabel(rawLabel, isKnownSeat) };
+  }
   const seat = SEAT_OF_HOST.exec(sender);
   if (!seat || seat[2] !== host) return null;
   // The seat is the sending daemon's claim, and it reaches a command line: only a name in the session-name grammar is taken as a seat.
@@ -94,6 +98,27 @@ function isEnvelope(lines: string[]): boolean {
   return lines.length >= 5 && lines[0]!.startsWith(FROM) && lines.includes(RULE) && lines[lines.length - 1]!.startsWith(REPLY);
 }
 
+/** The envelope's From label, only when `body` actually has the messaging envelope shape. */
+export function envelopeLabelFromEnveloped(body: string): string | null {
+  return isEnvelope(body.split("\n")) ? envelopeLabel(body) : null;
+}
+
+/** Rewrites a local non-seat envelope that attempted to spoof a seat-like From: line so the seat name
+ *  is neither shown in From: nor offered as a reply command. Non-envelopes and non-seat labels ride untouched. */
+export function restampLocalSpoofedEnvelope(
+  body: string,
+  input: { host?: string | null; osUser?: string | null; operatorLabel?: string | null; isKnownSeat?: (name: string) => boolean },
+): string {
+  const lines = body.split("\n");
+  if (!isEnvelope(lines)) return body;
+  const rawLabel = envelopeLabel(body);
+  if (rawLabel === null || !isSeatLikeLabel(rawLabel, input.isKnownSeat)) return body;
+  const display = nonSeatEnvelopeLines({ label: input.operatorLabel, host: input.host, osUser: input.osUser, isKnownSeat: input.isKnownSeat });
+  lines[0] = `${FROM}${display.fromLine}`;
+  lines[lines.length - 1] = display.replyLine;
+  return lines.join("\n");
+}
+
 /** Rewrites only the envelope's first line and its last line. Text that is not an envelope is returned as it came. */
 export function restampArrival(body: string, origin: Origin, hosts: HostDirectory): string {
   const lines = body.split("\n");
@@ -116,4 +141,22 @@ export function arrivalBody(earlier: string | null | undefined, body: string, or
   const restamped = restampArrival(body, origin, hosts);
   if (earlier === null || earlier === undefined || earlier === restamped) return restamped;
   return earlier === restampArrival(body, origin, NAMES_NONE) ? earlier : restamped;
+}
+
+/** The non-seat display attribution for a cross-host arrival (`shell:<label>:on:<host>` or `shell:on:<host>`). */
+export function nonSeatOriginSender(origin: Origin, hosts: HostDirectory, isKnownSeat?: (name: string) => boolean): string {
+  return formatNonSeatSender({ label: origin.label, host: hosts.nameFor(origin.host) ?? origin.host, isKnownSeat });
+}
+
+/** The sender attribution to commit for a cross-host non-seat arrival, staying idempotent when this host's
+ *  registry learns the origin host's friendly name between retries (mirroring `arrivalBody`). */
+export function arrivalSender(
+  earlier: string | null | undefined,
+  origin: Origin,
+  hosts: HostDirectory,
+  isKnownSeat?: (name: string) => boolean,
+): string {
+  const current = nonSeatOriginSender(origin, hosts, isKnownSeat);
+  if (earlier === null || earlier === undefined || earlier === current) return current;
+  return earlier === nonSeatOriginSender(origin, NAMES_NONE, isKnownSeat) ? earlier : current;
 }

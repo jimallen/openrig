@@ -227,11 +227,11 @@ describe("SessionTransport.send to an hc seat", () => {
       expect(JSON.parse(rows()[0]!.ackDetail!)).toEqual(PENDING);
     });
 
-    it("a caller with no identity is recorded as unattributed, not skipped (the enforcer's stage sends carry none)", async () => {
+    it("a caller with no identity is recorded as non-seat shell attribution, not skipped (the enforcer's stage sends carry none)", async () => {
       bindAs("hc");
       await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "audit prompt");
       expect(rows()).toHaveLength(1);
-      expect(rows()[0]!.senderSession).toBe("unknown");
+      expect(rows()[0]!.senderSession).toMatch(/^shell:/);
       expect(db.prepare("SELECT identity_provenance AS p FROM outbox_entries").get()).toEqual({ p: "origin-unknown:v1" });
     });
 

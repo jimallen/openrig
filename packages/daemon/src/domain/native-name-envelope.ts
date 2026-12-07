@@ -29,6 +29,7 @@ export function mayHoldClosingTag(body: string): boolean {
 /** The content with the sender's name envelope, or null when it must go out plain. */
 export function nameEnvelope(senderSession: string, content: string): string | null {
   if (!PLAIN_NAME_RE.test(senderSession)) return null;
+  if (senderSession.toLowerCase() === "unknown") return null;
   if (mayHoldClosingTag(content)) return null;
   return `<${NAME_ENVELOPE_TAG} from-name="${senderSession}">\n${content}\n</${NAME_ENVELOPE_TAG}>`;
 }
