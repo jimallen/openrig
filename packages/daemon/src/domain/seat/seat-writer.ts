@@ -11,7 +11,7 @@ import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { StartupStatus } from "../startup-status.js";
-import type { SeatBindingUpdate, SeatId, SeatIdentity, StopIntent } from "./seat.js";
+import type { SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, StopIntent } from "./seat.js";
 import type { PersistedEvent, RigEvent } from "../types.js";
 import type { Instant } from "../time-values.js";
 import type { NativePermissionSelection } from "../native-permission-selection.js";
@@ -30,6 +30,32 @@ export type SeatLaunchOutcome =
   | { readonly kind: "launched"; readonly sessionId: string; readonly superseded: readonly string[] }
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-seat" };
+
+export type SeatSupersedeOutcome =
+  | { readonly kind: "done"; readonly superseded: readonly string[] }
+  | { readonly kind: "noop"; readonly superseded: readonly [] }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "no-seat" };
+
+export interface ReconcileClaimedSeatInput {
+  readonly sessionName: SessionName;
+  readonly binding: SeatBindingUpdate;
+  readonly origin?: "launched" | "claimed";
+  readonly launchedClaudeHome?: string | null;
+  readonly launchedCodeMode?: boolean;
+  readonly identityVerdict?: SeatIdentity | null;
+  readonly event?: RigEvent | null;
+}
+
+export type SeatReconcileOutcome =
+  | { readonly kind: "reconciled"; readonly sessionId: string; readonly superseded: readonly string[]; readonly persistedEvent: PersistedEvent | null }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "no-seat" };
+
+export interface MarkStartupOptions {
+  readonly completedAt?: Instant;
+  readonly onlyFrom?: readonly StartupStatus[];
+}
 
 /** A lifecycle command's write: the event it appended in the same transaction, or nothing written because the row it would change could not
  *  take the value (the base path that answered false), or a seat that is no longer there (nothing written; the caller refuses). */
@@ -87,14 +113,24 @@ export interface FreshLaunchRecord {
 export interface SeatWriter {
   /** SEAT-INV-3: supersede the live and parked rows, then register a new session under `sessionName`. */
   launchFreshSession(id: SeatId, sessionName: SessionName): SeatLaunchOutcome;
+  /** SEAT-INV-3: supersede every live and parked row via `planFreshLaunch`, optionally clearing the seat's binding in the same tx. */
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome;
+  /** SEAT-INV-3 + SEAT-INV-2: atomically supersede live/parked rows via `planFreshLaunch`, register a claimed running/ready session, bind it, and optionally record verdict + event. */
+  reconcileClaimedSeat(id: SeatId, input: ReconcileClaimedSeatInput): SeatReconcileOutcome;
   /** SEAT-INV-4: end the current occupant; `on-purpose` records the intent. */
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome;
+  /** SEAT-INV-4: detach the current occupant (refuses closed rows), optionally clearing the binding in the same tx. */
+  recordDetached(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatWriteOutcome;
   /** Retire the current occupant without a successor. */
   supersedeCurrent(id: SeatId): SeatWriteOutcome;
   /** SEAT-INV-5: move the current occupant's startup status along StartupStatus's table. */
-  markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome;
-  /** SEAT-INV-2: attach the seat. A field given as null keeps the stored value (the registry's upsert never clears one). */
+  markStartup(id: SeatId, to: StartupStatus, opts?: MarkStartupOptions): SeatWriteOutcome;
+  /** SEAT-INV-2: attach the seat (merging fields onto any stored binding; omitting `attachmentKind` preserves the stored kind). */
   bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome;
+  /** SEAT-INV-2: clear the seat's binding row; `noop` when already unbound. */
+  clearBinding(id: SeatId): SeatWriteOutcome;
+  /** SEAT-INV-2: replace the seat's binding row exactly (no field merging), or clear it when `binding` is null. */
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome;
   /** Record what the identity reconciler observed about the seat; the last observation wins. `no-seat` when the rig has no such seat: nothing is
    *  written (workspaces-pocg.10.5: the store this replaces inserted a verdict for a node row that was gone, which no reader could see). A stored
    *  table that is absent is the caller's failure, not a silent skip: the write throws, as the store's did. */

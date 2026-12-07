@@ -26,7 +26,7 @@ function recordingWriter() {
   const verdicts: Array<{ id: unknown; verdict: SeatIdentity }> = [];
   const unused = () => { throw new Error("the pane check uses only recordIdentityVerdict"); };
   const writer: SeatWriter = {
-    launchFreshSession: unused, recordStop: unused, supersedeCurrent: unused, markStartup: unused, bindTo: unused,
+    launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused, bindTo: unused, clearBinding: unused, replaceBinding: unused,
     // workspaces-pocg.9.25b2: the lifecycle commands, unused here.
     changeModel: unused, changeClaudeHome: unused, changeEffort: unused, changeMcpServer: unused, applyDeclaredFields: unused, selectPermissions: unused, recordOlderSessionEnds: unused, cleanStaleOccupants: unused, recordFreshLaunch: unused, recordManagedStop: unused, recordFailedFreshLaunch: unused,
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },

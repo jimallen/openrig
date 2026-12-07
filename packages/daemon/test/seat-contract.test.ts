@@ -10,7 +10,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";
 import { composeSeatName, sessionName } from "../src/domain/session-name.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
-import { bindingCarriesPane, currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
+import { bindingCarriesPane, currentOccupant, seatId, seatViolations, type Seat, type SeatBinding, type SeatId, type SeatIdentity, type SeatSession } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
@@ -32,8 +32,21 @@ const NAME = sessionName("dev-impl@r1");
 function session(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
   return { sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`, sessionName: NAME, status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
 }
-function seatOf(id = DEV, sessions: SeatSession[] = [], binding: SeatBinding | SeatBindingUpdate | null = null): Seat {
-  const snapshot = binding === null ? null : "attachmentKind" in binding ? binding : { ...binding, attachmentKind: "tmux" as const };
+function seatOf(
+  id = DEV,
+  sessions: SeatSession[] = [],
+  binding: Partial<SeatBinding> & Pick<SeatBinding, "tmuxSession" | "tmuxWindow" | "tmuxPane"> | null = null,
+): Seat {
+  const snapshot: SeatBinding | null = binding === null
+    ? null
+    : {
+      attachmentKind: binding.attachmentKind ?? "tmux",
+      tmuxSession: binding.tmuxSession,
+      tmuxWindow: binding.tmuxWindow,
+      tmuxPane: binding.tmuxPane,
+      terminalAddress: binding.terminalAddress ?? null,
+      externalSessionName: binding.externalSessionName ?? null,
+    };
   return { id, runtime: "claude-code", sessions, binding: snapshot };
 }
 
@@ -105,7 +118,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(seat.id).toEqual(DEV);
       expect(seat.runtime).toBe("claude-code");
       expect(seat.sessions.map((s) => [s.status, s.startupStatus])).toEqual([["superseded", "pending"], ["running", "ready"]]);
-      expect(seat.binding).toEqual({ ...binding, attachmentKind: "tmux" });
+      expect(seat.binding).toEqual({ ...binding, attachmentKind: "tmux", terminalAddress: null, externalSessionName: null });
     });
 
     it("answers null for a seat the rig does not have, and for the same logical id in another rig", () => {
@@ -359,10 +372,10 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null })).toEqual({ kind: "done" });
       expect(h.writer.bindTo(DEV, { tmuxSession: null, tmuxWindow: null, tmuxPane: "%9" })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
       // A null field keeps the stored one (verify-screen N1): re-binding the session with no pane or window leaves the stored pane and window alone.
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9" });
+      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
       expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
     });

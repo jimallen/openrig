@@ -9,11 +9,11 @@
 // No operation here composes an event: a launch or a stop records its event when its first writing consumer adopts the port, where it can be
 // pinned against that consumer's base event (seat-writer.ts header). The identity writes append none, as the store they replace appended none.
 import type Database from "better-sqlite3";
-import type { Seat, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
-import { planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
+import type { Seat, SeatBindingExact, SeatBindingUpdate, SeatId, SeatIdentity, SeatMovePlan, StopIntent } from "../domain/seat/seat.js";
+import { mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planStartup, planStop, planSupersedeCurrent } from "../domain/seat/seat.js";
 import type {
-  DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, OlderSessionEnd, PermissionSelectionResult, SeatCommandOutcome,
-  SeatLaunchOutcome, SeatWriteOutcome, SeatWriter,
+  DeclaredRetainedFields, FreshLaunchRecord, ManagedLaunchValidation, MarkStartupOptions, OlderSessionEnd, PermissionSelectionResult,
+  ReconcileClaimedSeatInput, SeatCommandOutcome, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../domain/seat/seat-writer.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -27,7 +27,6 @@ import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
 import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat-lifecycle-decisions.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
-import { mintSessionRowId } from "../domain/session-row-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -35,8 +34,7 @@ import type { SessionRecords } from "../domain/session-records.js";
 import { nodeId as asNodeId } from "../domain/node-id.js";
 import type { StartupStatus } from "../domain/startup-status.js";
 import { nodeOfSeat, SqliteSeatReader } from "./sqlite-seat-reader.js";
-
-const newId = mintSessionRowId;
+import { deleteSeatBindingRow, replaceSeatBindingRow, upsertSeatBindingRow } from "./sqlite-seat-binding.js";
 
 const UPSERT_IDENTITY = `
   INSERT INTO seat_identity_verdicts
@@ -92,16 +90,93 @@ export class SqliteSeatWriter implements SeatWriter {
     }
   }
 
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome {
+    try {
+      return this.db.transaction((): SeatSupersedeOutcome => {
+        const node = nodeOfSeat(this.db, id);
+        const seat = this.reader.seat(id);
+        if (node === null || seat === null) return { kind: "no-seat" };
+        const { supersede } = planFreshLaunch(seat);
+        for (const sessionId of supersede) this.must(this.records.transition(sessionId, "superseded"));
+        const cleared = opts?.clearBinding === true ? deleteSeatBindingRow(this.db, asNodeId(node)) : false;
+        if (supersede.length === 0 && !cleared) return { kind: "noop", superseded: [] };
+        return { kind: "done", superseded: supersede };
+      })();
+    } catch (error) {
+      if (error instanceof RefusedMove) return { kind: "refused", reason: error.message };
+      throw error;
+    }
+  }
+
+  reconcileClaimedSeat(id: SeatId, input: ReconcileClaimedSeatInput): SeatReconcileOutcome {
+    try {
+      return this.db.transaction((): SeatReconcileOutcome => {
+        const node = nodeOfSeat(this.db, id);
+        const seat = this.reader.seat(id);
+        if (node === null || seat === null) return { kind: "no-seat" };
+        if (!validateSessionName(input.sessionName)) return { kind: "refused", reason: `Invalid session name "${input.sessionName}"` };
+        const { supersede } = planFreshLaunch(seat);
+        for (const sessionId of supersede) this.must(this.records.transition(sessionId, "superseded"));
+        const session = this.records.registerClaimedSession(asNodeId(node), input.sessionName, {
+          origin: input.origin,
+          launchedClaudeHome: input.launchedClaudeHome,
+          launchedCodeMode: input.launchedCodeMode,
+        });
+        const postRegisterSeat = this.reader.seat(id);
+        if (postRegisterSeat === null) throw new RefusedMove(`Seat ${id.logicalId} disappeared during reconcile`);
+        const verdict = planBinding(postRegisterSeat, input.binding);
+        if (verdict.kind === "refused") throw new RefusedMove(verdict.reason);
+        const merged = mergeSeatBinding(postRegisterSeat.binding, input.binding);
+        upsertSeatBindingRow(this.db, asNodeId(node), merged, {
+          preserveExistingAttachmentType: input.binding.attachmentKind === undefined && postRegisterSeat.binding !== null,
+        });
+        if (input.identityVerdict) {
+          this.recordIdentityVerdict(id, input.identityVerdict);
+        }
+        const persistedEvent = input.event ? appendEventInTransaction(this.db, input.event) : null;
+        return { kind: "reconciled", sessionId: session.id, superseded: supersede, persistedEvent };
+      })();
+    } catch (error) {
+      if (error instanceof RefusedMove) return { kind: "refused", reason: error.message };
+      throw error;
+    }
+  }
+
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {
     return this.move(id, (seat) => planStop(seat, intent), (sessionId) => this.sessions.transition(sessionId, "exited", { stopIntent: intent === "on-purpose" }));
+  }
+
+  recordDetached(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      const seat = this.reader.seat(id);
+      if (node === null || seat === null) return { kind: "no-seat" };
+      const planned = planDetach(seat);
+      if (planned.kind === "no-occupant") return { kind: "refused", reason: "the seat has no session" };
+      if (planned.verdict.kind === "refused") return { kind: "refused", reason: planned.verdict.reason };
+      let changed = false;
+      if (planned.verdict.kind !== "noop") {
+        const written = this.records.transition(planned.sessionId, "detached");
+        if (!written.ok) return { kind: "refused", reason: written.reason ?? "the session registry refused the move" };
+        changed = true;
+      }
+      if (opts?.clearBinding === true && deleteSeatBindingRow(this.db, asNodeId(node))) {
+        changed = true;
+      }
+      return changed ? { kind: "done" } : { kind: "noop" };
+    })();
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
     return this.move(id, planSupersedeCurrent, (sessionId) => this.sessions.transition(sessionId, "superseded"));
   }
 
-  markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome {
-    return this.move(id, (seat) => planStartup(seat, to), (sessionId) => this.sessions.transitionStartup(sessionId, to));
+  markStartup(id: SeatId, to: StartupStatus, opts?: MarkStartupOptions): SeatWriteOutcome {
+    return this.move(
+      id,
+      (seat) => planStartup(seat, to, opts),
+      (sessionId) => this.sessions.transitionStartup(sessionId, to, opts),
+    );
   }
 
   bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome {
@@ -111,20 +186,33 @@ export class SqliteSeatWriter implements SeatWriter {
       if (node === null || seat === null) return { kind: "no-seat" };
       const verdict = planBinding(seat, binding);
       if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
-      const old = seat.binding;
-      const merged = {
-        tmuxSession: binding.tmuxSession ?? old?.tmuxSession ?? null,
-        tmuxWindow: binding.tmuxWindow ?? old?.tmuxWindow ?? null,
-        tmuxPane: binding.tmuxPane ?? old?.tmuxPane ?? null,
-      };
-      if (old) {
-        this.db.prepare("UPDATE bindings SET tmux_session = ?, tmux_window = ?, tmux_pane = ?, updated_at = datetime('now') WHERE node_id = ?")
-          .run(merged.tmuxSession, merged.tmuxWindow, merged.tmuxPane, node);
-      } else {
-        this.db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane) VALUES (?, ?, 'tmux', ?, ?, ?)")
-          .run(newId(), node, merged.tmuxSession, merged.tmuxWindow, merged.tmuxPane);
-      }
+      const merged = mergeSeatBinding(seat.binding, binding);
+      upsertSeatBindingRow(this.db, asNodeId(node), merged, {
+        preserveExistingAttachmentType: binding.attachmentKind === undefined && seat.binding !== null,
+      });
       return { kind: "done" };
+    })();
+  }
+
+  clearBinding(id: SeatId): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      if (node === null) return { kind: "no-seat" };
+      return deleteSeatBindingRow(this.db, asNodeId(node)) ? { kind: "done" } : { kind: "noop" };
+    })();
+  }
+
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome {
+    return this.db.transaction((): SeatWriteOutcome => {
+      const node = nodeOfSeat(this.db, id);
+      const seat = this.reader.seat(id);
+      if (node === null || seat === null) return { kind: "no-seat" };
+      if (binding !== null) {
+        const verdict = planBinding(seat, binding);
+        if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
+      }
+      const changed = replaceSeatBindingRow(this.db, asNodeId(node), binding);
+      return changed ? { kind: "done" } : { kind: "noop" };
     })();
   }
 
@@ -283,7 +371,7 @@ export class SqliteSeatWriter implements SeatWriter {
     return this.db.transaction((): PersistedEvent => {
       const node = this.requireSeat(id);
       for (const sessionId of sessionIds) this.records.transition(sessionId, "exited");
-      this.records.clearBinding(node);
+      deleteSeatBindingRow(this.db, node);
       return appendEventInTransaction(this.db, event);
     })();
   }
@@ -312,7 +400,7 @@ export class SqliteSeatWriter implements SeatWriter {
       const node = this.requireSeat(id);
       if (onPurpose) this.records.markIntentionallyStopped(sessionId);
       else this.records.transition(sessionId, "exited"); // an internal replacement stop or an unconfirmed kill must still affect health
-      this.records.clearBinding(node);
+      deleteSeatBindingRow(this.db, node);
       return appendEventInTransaction(this.db, event);
     })();
   }
@@ -322,7 +410,7 @@ export class SqliteSeatWriter implements SeatWriter {
       const node = this.requireSeat(id);
       if (outcome === "stopped") {
         this.records.transition(sessionId, "exited");
-        this.records.clearBinding(node);
+        deleteSeatBindingRow(this.db, node);
         this.db.prepare("UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?").run(node);
       } else {
         this.records.transitionStartup(sessionId, "attention_required");

@@ -54,16 +54,77 @@ export interface SeatSession {
 /** How a seat is attached; unknown preserves an unrecognised stored kind without claiming it has a pane. */
 export type SeatAttachmentKind = "tmux" | "hc" | "external_cli" | "unknown";
 
-/** Where the seat's current session is attached. Absent fields are unknown, not empty. */
+/** Explicit attachment kinds the domain may write to a seat binding. */
+export type SeatBindingAttachmentKind = "tmux" | "hc" | "external_cli";
+
+/** Where the seat's current session is attached. Absent fields are null, not undefined. */
 export interface SeatBinding {
   readonly attachmentKind: SeatAttachmentKind;
   readonly tmuxSession: string | null;
   readonly tmuxWindow: string | null;
   readonly tmuxPane: string | null;
+  readonly terminalAddress: string | null;
+  readonly externalSessionName: string | null;
 }
 
-/** The current binding write changes only the three address fields; it does not change attachment kind. */
-export type SeatBindingUpdate = Omit<SeatBinding, "attachmentKind">;
+/** Exact non-merging binding snapshot accepted by replaceBinding (known attachment kinds only). */
+export interface SeatBindingExact extends Omit<SeatBinding, "attachmentKind"> {
+  readonly attachmentKind: SeatBindingAttachmentKind;
+}
+
+/** Partial/merging binding write accepted by bindTo. Omitting `attachmentKind` keeps the stored kind. */
+export interface SeatBindingUpdate {
+  readonly attachmentKind?: SeatBindingAttachmentKind;
+  readonly tmuxSession: string | null;
+  readonly tmuxWindow: string | null;
+  readonly tmuxPane: string | null;
+  readonly terminalAddress?: string | null;
+  readonly externalSessionName?: string | null;
+}
+
+/** Merge a validated binding update onto the seat's stored binding, enforcing cross-transport field hygiene. */
+export function mergeSeatBinding(old: SeatBinding | null, update: SeatBindingUpdate): SeatBinding {
+  const kind: SeatAttachmentKind = update.attachmentKind ?? old?.attachmentKind ?? "tmux";
+  const switching = update.attachmentKind !== undefined && old !== null && update.attachmentKind !== old.attachmentKind;
+  if (switching) {
+    if (kind === "hc") {
+      return {
+        attachmentKind: "hc",
+        tmuxSession: update.tmuxSession ?? old.tmuxSession,
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: update.terminalAddress ?? null,
+        externalSessionName: update.externalSessionName ?? null,
+      };
+    }
+    if (kind === "tmux") {
+      return {
+        attachmentKind: "tmux",
+        tmuxSession: update.tmuxSession ?? old.tmuxSession,
+        tmuxWindow: update.tmuxWindow,
+        tmuxPane: update.tmuxPane,
+        terminalAddress: null,
+        externalSessionName: update.externalSessionName ?? null,
+      };
+    }
+    return {
+      attachmentKind: "external_cli",
+      tmuxSession: update.tmuxSession ?? old.tmuxSession,
+      tmuxWindow: null,
+      tmuxPane: null,
+      terminalAddress: null,
+      externalSessionName: update.externalSessionName ?? null,
+    };
+  }
+  return {
+    attachmentKind: kind,
+    tmuxSession: update.tmuxSession ?? old?.tmuxSession ?? null,
+    tmuxWindow: kind === "hc" && update.attachmentKind === "hc" ? null : (update.tmuxWindow ?? old?.tmuxWindow ?? null),
+    tmuxPane: kind === "hc" ? null : (update.tmuxPane ?? old?.tmuxPane ?? null),
+    terminalAddress: kind === "tmux" ? null : (update.terminalAddress ?? old?.terminalAddress ?? null),
+    externalSessionName: update.externalSessionName ?? old?.externalSessionName ?? null,
+  };
+}
 
 /** A tmux or hc attachment carries a pane exactly when its session field is non-null. */
 export function bindingCarriesPane(binding: Pick<SeatBinding, "attachmentKind" | "tmuxSession"> | null): boolean {
@@ -157,15 +218,37 @@ export function planSupersedeCurrent(seat: Seat): SeatMovePlan {
   return { kind: "move", sessionId: current.sessionId, verdict: canTransition(current.status, "superseded") };
 }
 
-/** SEAT-INV-5: the current occupant's startup status moves only along StartupStatus's table. */
-export function planStartup(seat: Seat, to: StartupStatus): SeatMovePlan {
+/** SEAT-INV-4: detach the current occupant without overwriting a closed (exited/superseded) row. */
+export function planDetach(seat: Seat): SeatMovePlan {
   const current = currentOccupant(seat);
   if (current === null) return { kind: "no-occupant" };
+  return { kind: "move", sessionId: current.sessionId, verdict: canTransition(current.status, "detached") };
+}
+
+/** SEAT-INV-5: the current occupant's startup status moves only along StartupStatus's table (honoring `onlyFrom` when given). */
+export function planStartup(
+  seat: Seat,
+  to: StartupStatus,
+  opts?: { readonly onlyFrom?: readonly StartupStatus[] },
+): SeatMovePlan {
+  const current = currentOccupant(seat);
+  if (current === null) return { kind: "no-occupant" };
+  if (opts?.onlyFrom && !opts.onlyFrom.includes(current.startupStatus)) {
+    return { kind: "startup", sessionId: current.sessionId, verdict: { kind: "noop" } };
+  }
   return { kind: "startup", sessionId: current.sessionId, verdict: canTransitionStartup(current.startupStatus, to) };
 }
 
-/** SEAT-INV-2: a binding is refused when it names a session whose every row is closed, or one that is not the seat's current occupant. */
+/** SEAT-INV-2: a binding is refused when it names a closed/non-current session, or mixes hc terminalAddress with a tmux pane. */
 export function planBinding(seat: Seat, binding: SeatBindingUpdate): { readonly kind: "bind" } | { readonly kind: "refused"; readonly reason: string } {
   const breach = binding.tmuxSession === null ? null : bindingBreach(seat, binding.tmuxSession);
-  return breach === null ? { kind: "bind" } : { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
+  if (breach !== null) return { kind: "refused", reason: `the binding would name ${binding.tmuxSession}: it ${breach}` };
+  const effectiveKind = binding.attachmentKind ?? seat.binding?.attachmentKind ?? "tmux";
+  if (effectiveKind === "hc" && binding.tmuxPane !== null) {
+    return { kind: "refused", reason: "an hc binding carries terminalAddress, never a tmux pane" };
+  }
+  if (effectiveKind === "tmux" && binding.terminalAddress !== undefined && binding.terminalAddress !== null) {
+    return { kind: "refused", reason: "a tmux binding carries tmuxPane, never an hc terminalAddress" };
+  }
+  return { kind: "bind" };
 }

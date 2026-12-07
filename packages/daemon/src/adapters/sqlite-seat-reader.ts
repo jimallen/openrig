@@ -39,14 +39,36 @@ interface IdentityRow {
   observed_pid: number | null; observed_command: string | null; matched_layer: number | null; session_name: string | null; observed_at: string;
 }
 interface PaneBindingRow { tmux_session: string | null; attachment_type: string | null }
-interface BindingRow extends PaneBindingRow { tmux_window: string | null; tmux_pane: string | null }
+interface BindingRow extends PaneBindingRow {
+  tmux_window: string | null;
+  tmux_pane: string | null;
+  terminal_address?: string | null;
+  external_session_name?: string | null;
+}
 
 function attachmentKindOf(value: string | null): SeatAttachmentKind {
   return value === null || value === "tmux" ? "tmux" : value === "hc" || value === "external_cli" ? value : "unknown";
 }
 
 function bindingOf(row: BindingRow): SeatBinding {
-  return { attachmentKind: attachmentKindOf(row.attachment_type), tmuxSession: row.tmux_session, tmuxWindow: row.tmux_window, tmuxPane: row.tmux_pane };
+  return {
+    attachmentKind: attachmentKindOf(row.attachment_type),
+    tmuxSession: row.tmux_session,
+    tmuxWindow: row.tmux_window,
+    tmuxPane: row.tmux_pane,
+    terminalAddress: row.terminal_address ?? null,
+    externalSessionName: row.external_session_name ?? null,
+  };
+}
+
+function readBindingRow(db: Database.Database, nodeId: NodeId): BindingRow | undefined {
+  const cols = new Set(
+    (db.prepare("SELECT name FROM pragma_table_info('bindings')").all() as Array<{ name: string }>).map((r) => r.name),
+  );
+  const selectCols = ["tmux_session", "tmux_window", "tmux_pane", "attachment_type"];
+  if (cols.has("terminal_address")) selectCols.push("terminal_address");
+  if (cols.has("external_session_name")) selectCols.push("external_session_name");
+  return db.prepare(`SELECT ${selectCols.join(", ")} FROM bindings WHERE node_id = ?`).get(nodeId) as BindingRow | undefined;
 }
 
 function identityOf(row: Omit<IdentityRow, "logical_id" | "rig_id">): SeatIdentity {
@@ -82,7 +104,7 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
   const sessions = (db.prepare(
     "SELECT id, session_name, status, startup_status, intentionally_stopped FROM sessions WHERE node_id = ? ORDER BY id",
   ).all(node.id) as SessionRow[]).map(toSession);
-  const bindingRow = db.prepare("SELECT tmux_session, tmux_window, tmux_pane, attachment_type FROM bindings WHERE node_id = ?").get(node.id) as BindingRow | undefined;
+  const bindingRow = readBindingRow(db, node.id);
   const binding: SeatBinding | null = bindingRow
     ? bindingOf(bindingRow)
     : null;

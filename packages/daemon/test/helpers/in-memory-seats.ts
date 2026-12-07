@@ -9,13 +9,15 @@ import { validateSessionName } from "../../src/domain/session-name.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
 import type { SessionStatus } from "../../src/domain/session-status.js";
 import {
-  currentOccupant, planBinding, planFreshLaunch, planStartup, planStop, planSupersedeCurrent, seatKey,
-  bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
+  currentOccupant, mergeSeatBinding, planBinding, planDetach, planFreshLaunch, planStartup, planStop, planSupersedeCurrent, seatKey,
+  bindingCarriesPane, type Seat, type SeatBinding, type SeatBindingExact, type SeatBindingUpdate, type SeatId, type SeatIdentity, type SeatMovePlan, type SeatSession, type StopIntent,
 } from "../../src/domain/seat/seat.js";
 import type { LogicalId } from "../../src/domain/logical-id.js";
 import type { SeatLaunchDeclaration, SeatReader } from "../../src/domain/seat/seat-reader.js";
 import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/name-attachment.js";
-import type { SeatLaunchOutcome, SeatWriteOutcome, SeatWriter } from "../../src/domain/seat/seat-writer.js";
+import type {
+  MarkStartupOptions, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
+} from "../../src/domain/seat/seat-writer.js";
 
 type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
 
@@ -142,16 +144,70 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return { kind: "launched", sessionId, superseded: supersede };
   }
 
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const { supersede } = planFreshLaunch(seat);
+    for (const s of held.sessions) if (supersede.includes(s.sessionId)) this.write(s, "superseded", false);
+    const cleared = opts?.clearBinding === true && held.binding !== null;
+    if (cleared) held.binding = null;
+    if (supersede.length === 0 && !cleared) return { kind: "noop", superseded: [] };
+    return { kind: "done", superseded: supersede };
+  }
+
+  reconcileClaimedSeat(id: SeatId, input: ReconcileClaimedSeatInput): SeatReconcileOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    if (!validateSessionName(input.sessionName)) return { kind: "refused", reason: `Invalid session name "${input.sessionName}"` };
+    const { supersede } = planFreshLaunch(seat);
+    const sessionId = `FAKE${String(this.nextId).padStart(8, "0")}`;
+    const nextSessions: SeatSession[] = seat.sessions.map((s) =>
+      supersede.includes(s.sessionId) ? { ...s, status: "superseded", stoppedOnPurpose: false } : s,
+    );
+    nextSessions.push({ sessionId, sessionName: input.sessionName, status: "running", startupStatus: "ready", stoppedOnPurpose: false });
+    const postRegisterSeat: Seat = { ...seat, sessions: nextSessions };
+    const verdict = planBinding(postRegisterSeat, input.binding);
+    if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
+
+    this.nextId++;
+    for (const s of held.sessions) if (supersede.includes(s.sessionId)) this.write(s, "superseded", false);
+    held.sessions.push({ sessionId, sessionName: input.sessionName, status: "running", startupStatus: "ready", stoppedOnPurpose: false });
+    held.binding = mergeSeatBinding(held.binding, input.binding);
+    if (input.identityVerdict) this.identities.set(seatKey(id), input.identityVerdict);
+    return { kind: "reconciled", sessionId, superseded: supersede, persistedEvent: null };
+  }
+
   recordStop(id: SeatId, intent: StopIntent): SeatWriteOutcome {
     return this.move(id, (seat) => planStop(seat, intent), (s) => this.write(s, "exited", intent === "on-purpose"));
+  }
+
+  recordDetached(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatWriteOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    const planned = planDetach(seat);
+    if (planned.kind === "no-occupant") return { kind: "refused", reason: "the seat has no session" };
+    if (planned.verdict.kind === "refused") return { kind: "refused", reason: planned.verdict.reason };
+    let changed = false;
+    if (planned.verdict.kind !== "noop") {
+      this.write(held.sessions.find((s) => s.sessionId === planned.sessionId)!, "detached", false);
+      changed = true;
+    }
+    if (opts?.clearBinding === true && held.binding !== null) {
+      held.binding = null;
+      changed = true;
+    }
+    return changed ? { kind: "done" } : { kind: "noop" };
   }
 
   supersedeCurrent(id: SeatId): SeatWriteOutcome {
     return this.move(id, planSupersedeCurrent, (s) => this.write(s, "superseded", false));
   }
 
-  markStartup(id: SeatId, to: StartupStatus): SeatWriteOutcome {
-    return this.move(id, (seat) => planStartup(seat, to), (s) => { s.startupStatus = to; });
+  markStartup(id: SeatId, to: StartupStatus, opts?: MarkStartupOptions): SeatWriteOutcome {
+    return this.move(id, (seat) => planStartup(seat, to, opts), (s) => { s.startupStatus = to; });
   }
 
   bindTo(id: SeatId, binding: SeatBindingUpdate): SeatWriteOutcome {
@@ -160,13 +216,30 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     if (!held || !seat) return { kind: "no-seat" };
     const verdict = planBinding(seat, binding);
     if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
-    const old = held.binding;
-    held.binding = {
-      attachmentKind: old?.attachmentKind ?? "tmux",
-      tmuxSession: binding.tmuxSession ?? old?.tmuxSession ?? null,
-      tmuxWindow: binding.tmuxWindow ?? old?.tmuxWindow ?? null,
-      tmuxPane: binding.tmuxPane ?? old?.tmuxPane ?? null,
-    };
+    held.binding = mergeSeatBinding(held.binding, binding);
+    return { kind: "done" };
+  }
+
+  clearBinding(id: SeatId): SeatWriteOutcome {
+    const held = this.seats.get(seatKey(id));
+    if (!held) return { kind: "no-seat" };
+    if (held.binding === null) return { kind: "noop" };
+    held.binding = null;
+    return { kind: "done" };
+  }
+
+  replaceBinding(id: SeatId, binding: SeatBindingExact | null): SeatWriteOutcome {
+    const held = this.seats.get(seatKey(id));
+    const seat = this.snapshot(id);
+    if (!held || !seat) return { kind: "no-seat" };
+    if (binding === null) {
+      if (held.binding === null) return { kind: "noop" };
+      held.binding = null;
+      return { kind: "done" };
+    }
+    const verdict = planBinding(seat, binding);
+    if (verdict.kind === "refused") return { kind: "refused", reason: verdict.reason };
+    held.binding = { ...binding };
     return { kind: "done" };
   }
 

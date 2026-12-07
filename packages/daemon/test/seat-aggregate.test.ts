@@ -14,7 +14,7 @@ function s(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): S
   return { sessionId: `S${n}`, sessionName: sessionName(`name-${n}@r1`), status, startupStatus: "pending", stoppedOnPurpose: false, ...over };
 }
 function seat(sessions: SeatSession[], tmuxSession: string | null = null): Seat {
-  return { id: ID, runtime: "codex", sessions, binding: tmuxSession === null ? null : { attachmentKind: "tmux", tmuxSession, tmuxWindow: null, tmuxPane: null } };
+  return { id: ID, runtime: "codex", sessions, binding: tmuxSession === null ? null : { attachmentKind: "tmux", tmuxSession, tmuxWindow: null, tmuxPane: null, terminalAddress: null, externalSessionName: null } };
 }
 
 describe("SEAT-INV-1: the current occupant", () => {

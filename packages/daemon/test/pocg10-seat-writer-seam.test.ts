@@ -1,0 +1,469 @@
+// workspaces-pocg.10.7 (F019-S1 seam): pins the SeatWriter aggregate commands (SEAT-INV-1..5)
+// across both InMemorySeats and SqliteSeatWriter + SqliteSeatReader, plus the single SQLite binding writer boundary.
+import { readFileSync } from "node:fs";
+import type Database from "better-sqlite3";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import { nodeId } from "../src/domain/node-id.js";
+import { rigId, type RigId } from "../src/domain/rig-id.js";
+import {
+  planBinding,
+  planDetach,
+  planFreshLaunch,
+  planStartup,
+  seatId,
+  seatViolations,
+  type Seat,
+  type SeatBinding,
+  type SeatId,
+  type SeatIdentity,
+  type SeatSession,
+} from "../src/domain/seat/seat.js";
+import type { SeatReader } from "../src/domain/seat/seat-reader.js";
+import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
+import { sessionName } from "../src/domain/session-name.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import type { SessionStatus } from "../src/domain/session-status.js";
+import { parseInstant } from "../src/domain/time-values.js";
+import type { RigEvent } from "../src/domain/types.js";
+import { InMemorySeats } from "./helpers/in-memory-seats.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+
+const RIG = rigId("RIG-F019");
+const DEV = seatId(RIG, logicalId("dev.impl"));
+const MISSING_SEAT = seatId(RIG, logicalId("dev.missing"));
+const NAME = sessionName("dev-impl@r1");
+const ALT_NAME = sessionName("dev-alt@r1");
+const OLD_NAME = sessionName("dev-old@r1");
+
+function sess(n: number, status: SessionStatus, over: Partial<SeatSession> = {}): SeatSession {
+  return {
+    sessionId: `${"0".repeat(24)}${String(n).padStart(2, "0")}`,
+    sessionName: NAME,
+    status,
+    startupStatus: "pending",
+    stoppedOnPurpose: false,
+    ...over,
+  };
+}
+
+function bindingOf(over: Partial<SeatBinding> = {}): SeatBinding {
+  return {
+    attachmentKind: "tmux",
+    tmuxSession: NAME,
+    tmuxWindow: "0",
+    tmuxPane: "%1",
+    terminalAddress: null,
+    externalSessionName: null,
+    ...over,
+  };
+}
+
+function seatOf(id: SeatId = DEV, sessions: SeatSession[] = [], binding: SeatBinding | null = null): Seat {
+  return { id, runtime: "claude-code", sessions, binding };
+}
+
+interface SeamHarness {
+  readonly kind: "in-memory" | "sqlite";
+  readonly reader: SeatReader;
+  readonly writer: SeatWriter;
+  readonly db: Database.Database | null;
+  seed(seat: Seat): void;
+  close(): void;
+}
+
+function makeFakeHarness(): SeamHarness {
+  const fake = new InMemorySeats();
+  fake.addRig(RIG, { name: "r1", archived: false });
+  return {
+    kind: "in-memory",
+    reader: fake,
+    writer: fake,
+    db: null,
+    seed: (seat) => fake.add(seat),
+    close: () => undefined,
+  };
+}
+
+function makeSqliteHarness(): SeamHarness {
+  const db = createFullTestDb();
+  const seededRigs = new Set<RigId>();
+  return {
+    kind: "sqlite",
+    reader: new SqliteSeatReader(db),
+    writer: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),
+    db,
+    seed(seat) {
+      if (!seededRigs.has(seat.id.rig)) {
+        db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, "r1");
+        seededRigs.add(seat.id.rig);
+      }
+      const nId = `NODE-${seat.id.rig}-${seat.id.logicalId}`;
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(
+        nId,
+        seat.id.rig,
+        seat.id.logicalId,
+        seat.runtime,
+      );
+      for (const s of seat.sessions) {
+        db.prepare(
+          "INSERT INTO sessions (id, node_id, session_name, status, startup_status, intentionally_stopped) VALUES (?, ?, ?, ?, ?, ?)",
+        ).run(s.sessionId, nId, s.sessionName, s.status, s.startupStatus, s.stoppedOnPurpose ? 1 : 0);
+      }
+      if (seat.binding) {
+        db.prepare(
+          "INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, terminal_address, external_session_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        ).run(
+          `B-${nId}`,
+          nId,
+          seat.binding.attachmentKind,
+          seat.binding.tmuxSession,
+          seat.binding.tmuxWindow,
+          seat.binding.tmuxPane,
+          seat.binding.terminalAddress,
+          seat.binding.externalSessionName,
+        );
+      }
+    },
+    close: () => db.close(),
+  };
+}
+
+const UNRESOLVED_VERDICT: SeatIdentity = {
+  verdict: "pane_missing",
+  evidenceSource: "tmux_session",
+  reason: "session_missing",
+  evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
+  sessionName: NAME,
+  observedAt: parseInstant("2026-12-07T06:00:00.000Z"),
+};
+
+describe.each([
+  ["in-memory fake", makeFakeHarness],
+  ["SQLite ACL", makeSqliteHarness],
+] as const)("workspaces-pocg.10.7 F019-S1 SeatWriter seam (%s)", (_label, make) => {
+  let h: SeamHarness;
+  beforeEach(() => {
+    h = make();
+  });
+  afterEach(() => {
+    h.close();
+  });
+
+  it("SEAT-INV-2: bindTo persists hc terminalAddress, clears cross-transport fields on switch, and refuses illegal transport mixes", () => {
+    h.seed(seatOf(DEV, [sess(1, "running")]));
+
+    // hc binding: writes attachmentKind='hc' + terminalAddress, never a tmux pane
+    expect(
+      h.writer.bindTo(DEV, {
+        attachmentKind: "hc",
+        tmuxSession: NAME,
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: "t9",
+      }),
+    ).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toEqual({
+      attachmentKind: "hc",
+      tmuxSession: NAME,
+      tmuxWindow: null,
+      tmuxPane: null,
+      terminalAddress: "t9",
+      externalSessionName: null,
+    });
+
+    // Illegal mix: hc with tmuxPane is refused and leaves stored binding intact
+    const badHc = h.writer.bindTo(DEV, {
+      attachmentKind: "hc",
+      tmuxSession: NAME,
+      tmuxWindow: null,
+      tmuxPane: "%4",
+      terminalAddress: "t10",
+    });
+    expect(badHc.kind).toBe("refused");
+    expect(h.reader.seat(DEV)?.binding?.terminalAddress).toBe("t9");
+
+    // Switch hc -> tmux: clears stale terminalAddress and persists tmux pane/window
+    expect(
+      h.writer.bindTo(DEV, {
+        attachmentKind: "tmux",
+        tmuxSession: NAME,
+        tmuxWindow: "2",
+        tmuxPane: "%8",
+      }),
+    ).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toEqual({
+      attachmentKind: "tmux",
+      tmuxSession: NAME,
+      tmuxWindow: "2",
+      tmuxPane: "%8",
+      terminalAddress: null,
+      externalSessionName: null,
+    });
+
+    // Illegal mix: tmux with terminalAddress is refused and leaves stored binding intact
+    const badTmux = h.writer.bindTo(DEV, {
+      attachmentKind: "tmux",
+      tmuxSession: NAME,
+      tmuxWindow: "2",
+      tmuxPane: "%8",
+      terminalAddress: "t99",
+    });
+    expect(badTmux.kind).toBe("refused");
+    expect(h.reader.seat(DEV)?.binding?.terminalAddress).toBeNull();
+
+    // Switch tmux -> hc: clears stale tmuxWindow and tmuxPane
+    expect(
+      h.writer.bindTo(DEV, {
+        attachmentKind: "hc",
+        tmuxSession: NAME,
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: "t12",
+      }),
+    ).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toEqual({
+      attachmentKind: "hc",
+      tmuxSession: NAME,
+      tmuxWindow: null,
+      tmuxPane: null,
+      terminalAddress: "t12",
+      externalSessionName: null,
+    });
+  });
+
+  it("SEAT-INV-2: clearBinding and replaceBinding enforce exact non-merging replacement and reject closed/non-current targets", () => {
+    h.seed(
+      seatOf(
+        DEV,
+        [sess(1, "superseded", { sessionName: OLD_NAME }), sess(2, "running")],
+        bindingOf({ tmuxSession: NAME, tmuxWindow: "3", tmuxPane: "%7" }),
+      ),
+    );
+
+    // replaceBinding overwrites exact fields without merging prior window/pane
+    expect(
+      h.writer.replaceBinding(DEV, {
+        attachmentKind: "tmux",
+        tmuxSession: NAME,
+        tmuxWindow: null,
+        tmuxPane: "%9",
+        terminalAddress: null,
+        externalSessionName: null,
+      }),
+    ).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toEqual({
+      attachmentKind: "tmux",
+      tmuxSession: NAME,
+      tmuxWindow: null,
+      tmuxPane: "%9",
+      terminalAddress: null,
+      externalSessionName: null,
+    });
+
+    // replaceBinding refuses a closed session name without wiping existing binding
+    expect(
+      h.writer.replaceBinding(DEV, {
+        attachmentKind: "tmux",
+        tmuxSession: OLD_NAME,
+        tmuxWindow: null,
+        tmuxPane: "%1",
+        terminalAddress: null,
+        externalSessionName: null,
+      }).kind,
+    ).toBe("refused");
+    expect(h.reader.seat(DEV)?.binding?.tmuxPane).toBe("%9");
+
+    // replaceBinding(null) clears the binding; second clearBinding is noop; unknown seat is no-seat
+    expect(h.writer.replaceBinding(DEV, null)).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toBeNull();
+    expect(h.writer.clearBinding(DEV)).toEqual({ kind: "noop" });
+    expect(h.writer.clearBinding(MISSING_SEAT)).toEqual({ kind: "no-seat" });
+    expect(h.writer.replaceBinding(MISSING_SEAT, null)).toEqual({ kind: "no-seat" });
+
+    // Re-bind then clearBinding removes it cleanly
+    expect(
+      h.writer.bindTo(DEV, { attachmentKind: "hc", tmuxSession: NAME, tmuxWindow: null, tmuxPane: null, terminalAddress: "t3" }),
+    ).toEqual({ kind: "done" });
+    expect(h.writer.clearBinding(DEV)).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.binding).toBeNull();
+  });
+
+  it("SEAT-INV-3: supersedeForFreshLaunch routes through planFreshLaunch (live + detached superseded, closed untouched) and optionally clears binding", () => {
+    const rows = [
+      sess(1, "exited", { stoppedOnPurpose: true }),
+      sess(2, "detached"),
+      sess(3, "running"),
+      sess(4, "idle"),
+      sess(5, "superseded"),
+    ];
+    h.seed(seatOf(DEV, rows, bindingOf({ tmuxSession: NAME })));
+
+    const out = h.writer.supersedeForFreshLaunch(DEV, { clearBinding: true });
+    expect(out).toEqual({
+      kind: "done",
+      superseded: [rows[1]!.sessionId, rows[2]!.sessionId, rows[3]!.sessionId],
+    });
+    const after = h.reader.seat(DEV)!;
+    expect(after.sessions.map((s) => s.status)).toEqual(["exited", "superseded", "superseded", "superseded", "superseded"]);
+    expect(after.sessions[0]!.stoppedOnPurpose).toBe(true);
+    expect(after.binding).toBeNull();
+    expect(seatViolations(after)).toEqual([]);
+
+    // Repeating when nothing is live/detached and binding is already null is noop
+    expect(h.writer.supersedeForFreshLaunch(DEV, { clearBinding: true })).toEqual({ kind: "noop", superseded: [] });
+    expect(h.writer.supersedeForFreshLaunch(MISSING_SEAT)).toEqual({ kind: "no-seat" });
+  });
+
+  it("SEAT-INV-3 + SEAT-INV-2: reconcileClaimedSeat supersedes live AND detached rows via planFreshLaunch, registers running/ready session, binds, records verdict/event atomically, and rolls back on refusal", () => {
+    const rows = [sess(1, "exited"), sess(2, "detached", { sessionName: OLD_NAME }), sess(3, "running")];
+    h.seed(seatOf(DEV, rows));
+
+    // Invalid binding refuses and rolls back ALL writes (no supersede, no registered session, no verdict)
+    const refused = h.writer.reconcileClaimedSeat(DEV, {
+      sessionName: ALT_NAME,
+      binding: { attachmentKind: "hc", tmuxSession: ALT_NAME, tmuxWindow: null, tmuxPane: "%bad", terminalAddress: "t5" },
+      identityVerdict: UNRESOLVED_VERDICT,
+    });
+    expect(refused.kind).toBe("refused");
+    const unchanged = h.reader.seat(DEV)!;
+    expect(unchanged.sessions.map((s) => s.status)).toEqual(["exited", "detached", "running"]);
+    expect(unchanged.binding).toBeNull();
+    expect(h.reader.identityOfRig(RIG).get(DEV.logicalId)).toBeUndefined();
+
+    // Valid reconcileClaimedSeat commits atomically
+    const reconcileEvent: RigEvent = {
+      type: "node.reconciled",
+      rigId: RIG,
+      nodeId: nodeId(`NODE-${RIG}-${DEV.logicalId}`),
+      logicalId: DEV.logicalId,
+      sessionName: ALT_NAME,
+    };
+    const out = h.writer.reconcileClaimedSeat(DEV, {
+      sessionName: ALT_NAME,
+      binding: { attachmentKind: "hc", tmuxSession: ALT_NAME, tmuxWindow: null, tmuxPane: null, terminalAddress: "t7" },
+      identityVerdict: UNRESOLVED_VERDICT,
+      event: reconcileEvent,
+    });
+    expect(out.kind).toBe("reconciled");
+    if (out.kind !== "reconciled") return;
+    expect(out.superseded).toEqual([rows[1]!.sessionId, rows[2]!.sessionId]);
+    const after = h.reader.seat(DEV)!;
+    expect(after.sessions.map((s) => [s.status, s.startupStatus])).toEqual([
+      ["exited", "pending"],
+      ["superseded", "pending"],
+      ["superseded", "pending"],
+      ["running", "ready"],
+    ]);
+    expect(after.sessions.at(-1)?.sessionId).toBe(out.sessionId);
+    expect(after.binding).toEqual({
+      attachmentKind: "hc",
+      tmuxSession: ALT_NAME,
+      tmuxWindow: null,
+      tmuxPane: null,
+      terminalAddress: "t7",
+      externalSessionName: null,
+    });
+    expect(h.reader.identityOfRig(RIG).get(DEV.logicalId)).toEqual(UNRESOLVED_VERDICT);
+    expect(seatViolations(after)).toEqual([]);
+    if (h.kind === "sqlite") {
+      expect(out.persistedEvent).not.toBeNull();
+      expect(out.persistedEvent?.type).toBe("node.reconciled");
+    }
+
+    expect(
+      h.writer.reconcileClaimedSeat(MISSING_SEAT, {
+        sessionName: ALT_NAME,
+        binding: { attachmentKind: "tmux", tmuxSession: ALT_NAME, tmuxWindow: null, tmuxPane: "%1" },
+      }),
+    ).toEqual({ kind: "no-seat" });
+  });
+
+  it("SEAT-INV-4: recordDetached detaches live occupant (optionally clearing binding) and leaves exited stopped-on-purpose rows untouched (noop)", () => {
+    h.seed(seatOf(DEV, [sess(1, "running")], bindingOf({ tmuxSession: NAME })));
+    expect(h.writer.recordDetached(DEV, { clearBinding: true })).toEqual({ kind: "done" });
+    expect(h.reader.seat(DEV)?.sessions[0]?.status).toBe("detached");
+    expect(h.reader.seat(DEV)?.binding).toBeNull();
+
+    // Already detached with no binding is noop
+    expect(h.writer.recordDetached(DEV, { clearBinding: true })).toEqual({ kind: "noop" });
+
+    // An already-exited stopped-on-purpose seat is a SessionStatus noop (preserves status + stoppedOnPurpose)
+    const stoppedSeat = seatId(RIG, logicalId("dev.stopped"));
+    h.seed(seatOf(stoppedSeat, [sess(10, "exited", { stoppedOnPurpose: true })], bindingOf({ tmuxSession: NAME })));
+    expect(h.writer.recordDetached(stoppedSeat)).toEqual({ kind: "noop" });
+    expect(h.reader.seat(stoppedSeat)?.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: true });
+    expect(h.reader.seat(stoppedSeat)?.binding?.tmuxSession).toBe(NAME);
+
+    // clearBinding: true still clears a stale binding while leaving exited + stoppedOnPurpose intact
+    expect(h.writer.recordDetached(stoppedSeat, { clearBinding: true })).toEqual({ kind: "done" });
+    expect(h.reader.seat(stoppedSeat)?.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: true });
+    expect(h.reader.seat(stoppedSeat)?.binding).toBeNull();
+
+    // A seat with no session refuses
+    const emptySeat = seatId(RIG, logicalId("dev.empty"));
+    h.seed(seatOf(emptySeat, []));
+    expect(h.writer.recordDetached(emptySeat).kind).toBe("refused");
+    expect(h.writer.recordDetached(MISSING_SEAT)).toEqual({ kind: "no-seat" });
+  });
+
+  it("SEAT-INV-5: markStartup honors onlyFrom guard and stamps completedAt when transitioning to ready", () => {
+    h.seed(seatOf(DEV, [sess(1, "running", { startupStatus: "pending" })]));
+    const completedAt = parseInstant("2026-12-07T06:05:00.000Z");
+
+    // onlyFrom excludes pending -> noop, state unchanged
+    expect(h.writer.markStartup(DEV, "ready", { onlyFrom: ["failed", "attention_required"], completedAt })).toEqual({
+      kind: "noop",
+    });
+    expect(h.reader.seat(DEV)?.sessions[0]?.startupStatus).toBe("pending");
+
+    // Move to attention_required, then onlyFrom allows transition to ready with completedAt
+    expect(h.writer.markStartup(DEV, "attention_required")).toEqual({ kind: "done" });
+    expect(h.writer.markStartup(DEV, "ready", { onlyFrom: ["failed", "attention_required"], completedAt })).toEqual({
+      kind: "done",
+    });
+    expect(h.reader.seat(DEV)?.sessions[0]?.startupStatus).toBe("ready");
+    if (h.db) {
+      const row = h.db.prepare("SELECT startup_completed_at FROM sessions WHERE id = ?").get(sess(1, "running").sessionId) as {
+        startup_completed_at: string | null;
+      };
+      expect(row.startup_completed_at).toBe(completedAt);
+    }
+
+    // ready -> failed remains refused
+    expect(h.writer.markStartup(DEV, "failed").kind).toBe("refused");
+  });
+});
+
+describe("workspaces-pocg.10.7 pure Seat aggregate planners & SQLite single-binding-writer boundary", () => {
+  it("planDetach, planStartup(onlyFrom), planBinding(hc/tmux), and planFreshLaunch enforce Seat invariants purely", () => {
+    const running = seatOf(DEV, [sess(1, "running", { startupStatus: "pending" })]);
+    expect(planDetach(running)).toMatchObject({ kind: "move", verdict: { kind: "allowed" } });
+    expect(planDetach(seatOf(DEV, [sess(1, "exited", { stoppedOnPurpose: true })]))).toMatchObject({
+      kind: "move",
+      verdict: { kind: "noop" },
+    });
+    expect(planStartup(running, "ready", { onlyFrom: ["failed"] })).toMatchObject({
+      kind: "startup",
+      verdict: { kind: "noop" },
+    });
+    expect(
+      planBinding(running, { attachmentKind: "hc", tmuxSession: NAME, tmuxWindow: null, tmuxPane: "%1", terminalAddress: "t1" })
+        .kind,
+    ).toBe("refused");
+    expect(
+      planBinding(running, { attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%1", terminalAddress: "t1" })
+        .kind,
+    ).toBe("refused");
+    expect(planFreshLaunch(seatOf(DEV, [sess(1, "detached"), sess(2, "running"), sess(3, "exited")])).supersede).toHaveLength(2);
+  });
+
+  it("SqliteSeatWriter delegates all binding SQL to sqlite-seat-binding.ts (zero inline INSERT/UPDATE/DELETE bindings SQL)", () => {
+    const writerSrc = readFileSync(new URL("../src/adapters/sqlite-seat-writer.ts", import.meta.url).pathname, "utf8");
+    expect(writerSrc).not.toMatch(/(INSERT INTO|UPDATE|DELETE FROM)\s+bindings\b/);
+    expect(writerSrc).toMatch(/from "\.\/sqlite-seat-binding\.js"/);
+  });
+});
