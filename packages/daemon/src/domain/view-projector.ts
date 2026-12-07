@@ -8,7 +8,6 @@ import { qitemId as mintQitemId } from "./qitem-id.js";
 import { derivePickup } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { ulid } from "ulid";
-import type { EventBus } from "./event-bus.js";
 import { buildExecutionView, type ExecutionViewDeps } from "./execution-view.js";
 
 /**
@@ -70,30 +69,50 @@ export class ViewProjectorError extends Error {
   }
 }
 
+/** Outbound port for persisting view.changed rows without direct fan-out (the enclosing drain delivers them). */
+export interface ViewChangeEventSink {
+  persistViewChanged(viewName: string, cause: string): void;
+}
+
+export type ViewProjectorQueueItems = Pick<
+  QueueItems,
+  | "pickupQueueItemsForView"
+  | "podLoadForView"
+  | "recentQueueItemsForView"
+  | "founderQueueItemsForView"
+  | "escalationQueueItemsForView"
+  | "heldQueueItemsForView"
+>;
+
+export interface ViewProjectorOptions {
+  now?: () => Date;
+  settings?: SettingsReader;
+  includeFixtures?: boolean;
+}
+
 export class ViewProjector {
   private readonly customViews: CustomViews;
-  private readonly eventBus: EventBus;
+  private readonly viewChanges: ViewChangeEventSink;
   private readonly now: () => Date;
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   private readonly settings: SettingsReader;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the pickup lens never reads the table itself. */
   private readonly transitions: QueueTransitions;
-  private readonly items: Pick<QueueItems, "pickupQueueItemsForView" | "podLoadForView" | "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">;
+  private readonly items: ViewProjectorQueueItems;
   /** Fixture rigs (`@test-*`, `@fixture-*`) are shown only when the composition root says so (OPENRIG_VIEW_INCLUDE_FIXTURES=1 there). */
   private readonly includeFixtures: boolean;
 
   constructor(
     customViews: CustomViews,
     transitions: QueueTransitions,
-    items: Pick<QueueItems, "pickupQueueItemsForView" | "podLoadForView" | "recentQueueItemsForView" | "founderQueueItemsForView" | "escalationQueueItemsForView" | "heldQueueItemsForView" | "sharesConnectionWith">,
-    eventBus: EventBus,
-    opts?: { now?: () => Date; settings?: SettingsReader; includeFixtures?: boolean },
+    items: ViewProjectorQueueItems,
+    viewChanges: ViewChangeEventSink,
+    opts?: ViewProjectorOptions,
   ) {
-    if (!customViews.sharesQueueSnapshot(items)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
     this.customViews = customViews;
     this.items = items;
     this.transitions = transitions;
-    this.eventBus = eventBus;
+    this.viewChanges = viewChanges;
     this.now = opts?.now ?? (() => new Date());
     this.settings = opts?.settings ?? DEFAULT_SETTINGS;
     this.includeFixtures = opts?.includeFixtures ?? false;
@@ -294,11 +313,7 @@ export class ViewProjector {
    * subscribe to event-bus events and trigger this notify.
    */
   notifyViewChanged(viewName: string, cause: string): void {
-    this.eventBus.persistWithinTransaction({
-      type: "view.changed",
-      viewName,
-      cause,
-    });
+    this.viewChanges.persistViewChanged(viewName, cause);
   }
 
   private getCustomViewByIdOrThrow(viewId: string): CustomView {

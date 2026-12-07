@@ -1,6 +1,6 @@
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 // S27 (OPR.0.5.6.27) — execution-view proof fixtures, RED-first.
 //
 // RED at base: every test below fails with ViewProjectorError view_not_found —
@@ -34,7 +34,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import type { AncestryAnswer, WorkspaceRepository } from "../src/domain/workspace-repository.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
-import { ViewProjector, ViewProjectorError } from "../src/domain/view-projector.js";
+import { type ViewProjector, ViewProjectorError } from "../src/domain/view-projector.js";
 import { Hono } from "hono";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -199,8 +199,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueTransitionWakesSchema,
       viewsCustomSchema,
     ]);
-    const bus = new EventBus(new SqliteRigEventLog(db));
-    projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
     arbitratedBySession = new Map([
       [SEAT_A, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "self-report", changedAt: "2026-08-29T21:59:00.000Z" }],
       [SEAT_B, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: "2026-08-29T21:59:00.000Z" }],

@@ -16,7 +16,7 @@ import { composeSeatStatusService, composeSeatSwitchClientService, composeSeatHa
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
@@ -81,7 +81,6 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { ViewProjector } from "../src/domain/view-projector.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
@@ -317,8 +316,8 @@ const ROWS: Row[] = [
     act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
   { site: "domain/watchdog-auto-registration.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
     act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: on(other).watchdogJobs })) },
-  { site: "domain/view-projector.ts", text: "ViewProjector: Queue items must use the same database connection as db",
-    act: (db, other) => new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
+  { site: "adapters/sqlite-custom-views.ts", text: "ViewProjector: Queue items must use the same database connection as db",
+    act: (db, other) => composeViewProjector(db, sqliteQueuePorts(db).transitions, on(other).items) },
 
 
   // ---- queue and outbox ports ----

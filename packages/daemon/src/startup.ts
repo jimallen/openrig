@@ -8,7 +8,7 @@ import { NodeContextUsageSources } from "./adapters/node-context-usage-sources.j
 import { SqliteInboxEntries } from "./adapters/sqlite-inbox-entries.js";
 import { SqliteRuntimeVerifications } from "./adapters/sqlite-runtime-verifications.js";
 import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
-import { SqliteCustomViews } from "./adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "./adapters/sqlite-custom-views.js";
 import { SqliteAgentActivitySessions } from "./adapters/sqlite-agent-activity-sessions.js";
 import { readPersonaRoleBytes } from "./adapters/node-guarded-file-reader.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
@@ -290,7 +290,6 @@ import { SqliteClassificationAttempts } from "./adapters/sqlite-classification-a
 import { SqliteProjectClassifications } from "./adapters/sqlite-project-classifications.js";
 import { SqliteClassifierOccupants } from "./adapters/sqlite-classifier-occupants.js";
 import { ClassificationAttemptLedger } from "./domain/classification-attempts.js";
-import { ViewProjector } from "./domain/view-projector.js";
 import { wireViewEventBridge } from "./domain/view-event-bridge.js";
 import { SqliteWatchdogJobs } from "./adapters/sqlite-watchdog-jobs.js";
 import { WatchdogAutoRegistration } from "./domain/watchdog-auto-registration.js";
@@ -718,7 +717,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const classificationAttemptsStore = new SqliteClassificationAttempts(db, classifierLeasesStore);
   // PL-004 Phase B — view-projector. Constructed early so both the
   // viewProjector dep slot and the view-event-bridge can share one instance.
-  const viewProjectorInstance = new ViewProjector(new SqliteCustomViews(db), queuePorts.transitions, queuePorts.items, eventBus, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
+  const viewProjectorInstance = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { settings: daemonSettings, includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1" });
   // PL-004 Phase B R1 (closes guard BLOCKER 2): wire the view event bridge
   // so queue/inbox/project mutations emit view.changed for affected built-in
   // views. SSE consumers on /api/views/:name/sse now receive change events

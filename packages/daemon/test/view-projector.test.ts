@@ -1,4 +1,4 @@
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import { viewsRoutes } from "../src/routes/views.js";
@@ -14,7 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import {
-  ViewProjector,
+  type ViewProjector,
   ViewProjectorError,
   BUILT_IN_VIEW_NAMES,
 } from "../src/domain/view-projector.js";
@@ -33,7 +33,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
-    projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
     // Seed live qitems for the views to project over.
     await queueRepo.create({
       sourceSession: "alice@product-lab",
@@ -108,50 +108,50 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("uses injected pickup Queue facts and preserves the public row and receipt", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "pickupQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "in-progress", claimedAt: storedTimeOf("bad claim"), lastHeartbeat: null, updatedAt: storedTimeOf("raw update") }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("pickup");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("pickup");
     expect(view.rows[0]).toMatchObject({ qitem_id: "injected", source_session: "a@r", destination_session: "b@r", state: "in-progress", claimed_at: "bad claim", last_heartbeat: null, ts_updated: "raw update", pickup_state: "stalled-after-claim" });
     expect(String(view.rows[0]?.pickup_evidence)).toContain("bad claim");
   });
   it("uses injected pod-load Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "podLoadForView").mockReturnValue([{ pod: "injected@r", activeCount: 7 }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("pod-load");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("pod-load");
     expect(view.rows).toEqual([{ pod: "injected@r", active_count: 7 }]);
   });
   it.each(["pickupQueueItemsForView", "podLoadForView"] as const)("propagates %s errors", (method) => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, method).mockImplementation(() => { throw new Error("view query unavailable"); });
-    expect(() => new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show(method === "pickupQueueItemsForView" ? "pickup" : "pod-load")).toThrow("view query unavailable");
+    expect(() => composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show(method === "pickupQueueItemsForView" ? "pickup" : "pod-load")).toThrow("view query unavailable");
   });
 
   it("uses injected recently-active Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "recentQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "pending", priority: "routine", tier: null, updatedAt: storedTimeOf("raw time"), body: "body" }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("recently-active", { rig: "r", limit: 3 });
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("recently-active", { rig: "r", limit: 3 });
     expect(view.rows).toEqual([{ qitem_id: "injected", source_session: "a@r", destination_session: "b@r", state: "pending", priority: "routine", tier: null, ts_updated: "raw time", body: "body" }]);
   });
   it("uses injected founder Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "founderQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "pending", priority: "critical", tier: null, updatedAt: storedTimeOf("raw time") }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("founder");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("founder");
     expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.ts_updated).toBe("raw time");
   });
   it("uses injected escalation Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "escalationQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "done", closureReason: "escalation", closureTarget: "next", updatedAt: storedTimeOf("raw time") }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("escalations");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("escalations");
     expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.closure_target).toBe("next");
   });
   it("uses injected held Queue facts", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "heldQueueItemsForView").mockReturnValue([{ qitemId: mintQitemId("injected"), sourceSession: "a@r", destinationSession: "b@r", state: "blocked", blockedOn: null, updatedAt: storedTimeOf("raw time"), body: "body" }]);
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("held");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("held");
     expect(view.rows[0]?.qitem_id).toBe("injected"); expect(view.rows[0]?.blocked_on).toBeNull();
   });
   it("propagates built-in Queue port failures", () => {
     const items = sqliteQueuePorts(db).items;
     vi.spyOn(items, "recentQueueItemsForView").mockImplementation(() => { throw new Error("view query unavailable"); });
-    expect(() => new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, items, bus).show("recently-active")).toThrow("view query unavailable");
+    expect(() => composeViewProjector(db, sqliteQueuePorts(db).transitions, items).show("recently-active")).toThrow("view query unavailable");
   });
 
   it("show recently-active returns active-state qitems by ts_updated DESC, fixtures excluded", () => {
@@ -202,20 +202,20 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
         const value: unknown = Reflect.get(target, key, receiver); return value;
       },
     });
-    const projected = new ViewProjector(new SqliteCustomViews(db), transitions, sqliteQueuePorts(db).items, bus, { includeFixtures: true }).show("activity", { rig: "r%_", limit: 3 });
+    const projected = composeViewProjector(db, transitions, sqliteQueuePorts(db).items, { includeFixtures: true }).show("activity", { rig: "r%_", limit: 3 });
     expect(calls).toEqual([{ rig: "r%_", includeFixtures: true, limit: 3 }]);
     expect(projected.rows).toEqual([{ transition_id: 7, qitem_id: "injected", ts: "bad time", state: "blocked", actor_session: "a@r", transition_note: null, destination_session: "b@r", source_session: "a@r" }]);
     const failed = new Proxy(transitions, { get(target, key, receiver) { if (key === "activityForView") return () => { throw new Error("private /path sqlite detail"); }; const value: unknown = Reflect.get(target, key, receiver); return value; } });
-    expect(new ViewProjector(new SqliteCustomViews(db), failed, sqliteQueuePorts(db).items, bus).show("activity")).toMatchObject({ rows: [], rowCount: 0, transitionsUnreadable: "the transition history could not be read" });
+    expect(composeViewProjector(db, failed, sqliteQueuePorts(db).items).show("activity")).toMatchObject({ rows: [], rowCount: 0, transitionsUnreadable: "the transition history could not be read" });
   });
 
   it("activity distinguishes an absent transition table from a broken one", () => {
     db.exec("DROP TABLE queue_transitions");
-    const absent = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus).show("activity");
+    const absent = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("activity");
     expect(absent.rows).toEqual([]);
     expect(absent.transitionsUnreadable).toBeUndefined();
     db.exec("CREATE TABLE queue_transitions (transition_id INTEGER)");
-    const broken = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus).show("activity");
+    const broken = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("activity");
     expect(broken.rows).toEqual([]);
     expect(broken.transitionsUnreadable).toBe("the transition history could not be read");
   });
@@ -223,7 +223,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("includeFixtures (OPENRIG_VIEW_INCLUDE_FIXTURES=1 at the composition root) includes fixture rigs, and the process environment alone does not", () => {
     process.env.OPENRIG_VIEW_INCLUDE_FIXTURES = "1";
     expect(projector.show("recently-active").rowCount).toBe(3); // control: the environment is not read by the domain
-    projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus, { includeFixtures: true });
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { includeFixtures: true });
     const result = projector.show("recently-active");
     expect(result.rowCount).toBe(4); // including the fixture qitem
   });

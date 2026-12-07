@@ -1,4 +1,4 @@
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 import { createDb } from "../src/db/connection.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -28,7 +28,6 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
-import { ViewProjector } from "../src/domain/view-projector.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import nodePath from "node:path";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
@@ -342,7 +341,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       await tick();
       ageMarkers(baton.qitemId, 10);
     }
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)));
+    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -1184,7 +1183,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows).toHaveLength(1);
     expect(escRows[0]!.state).toBe("pending");
     expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db))).show("escalations");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("escalations");
     expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });

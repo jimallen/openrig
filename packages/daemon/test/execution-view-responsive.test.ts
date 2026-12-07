@@ -1,6 +1,6 @@
 import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
 import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,11 +8,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
-import { EventBus } from "../src/domain/event-bus.js";
-import { ViewProjector } from "../src/domain/view-projector.js";
 import { migrate } from "../src/db/migrate.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
-import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
@@ -45,7 +42,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
       "done", "normal", "light", JSON.stringify(["mission:trial", "slice:ONE", `candidate:${candidate}`]),
       `worktree_path=${repo}\n`,
     );
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)));
+    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
     projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
       buildInfo: { semver: null, commit: candidate, dirty: null, builtAt: null } });
     const { app } = createTestApp(db, { appDeps: { viewProjector: projector } });

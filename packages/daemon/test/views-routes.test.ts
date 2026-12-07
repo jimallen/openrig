@@ -1,4 +1,4 @@
-import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
+import { composeViewProjector } from "../src/adapters/sqlite-custom-views.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
@@ -12,7 +12,7 @@ import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { ViewProjector } from "../src/domain/view-projector.js";
+import type { ViewProjector } from "../src/domain/view-projector.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { viewsRoutes } from "../src/routes/views.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
@@ -46,7 +46,7 @@ describe("views routes (PL-004 Phase B)", () => {
     bus = new EventBus(new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     // A pinned clock keeps generatedAt equal across the requests a test compares.
-    projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus, { now: () => new Date("2026-10-01T00:00:00.000Z") });
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { now: () => new Date("2026-10-01T00:00:00.000Z") });
     app = buildApp({ eventBus: bus, projector });
     // Seed a few qitems so views have something to project.
     await queueRepo.create({

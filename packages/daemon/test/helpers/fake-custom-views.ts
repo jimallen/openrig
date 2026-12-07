@@ -7,7 +7,6 @@ export class FakeCustomViews implements CustomViews {
   private closed = false;
   private missing = false;
   readonly executed: Array<{ definition: string; limit: number }> = [];
-  sharesQueueSnapshot(): boolean { return true; }
   close(): void { this.closed = true; }
   dropTable(): void { this.missing = true; }
   private check(): void { if (this.closed || this.missing) throw new Error("custom views unavailable"); }

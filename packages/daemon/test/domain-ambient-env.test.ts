@@ -170,7 +170,8 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(browser[0]).toMatch(/^opts\.persistence\?\.audit \?\? nodeConnectionAuditLog,\s*opts\.persistence\?\.humans \?\? nodeHumanRegistryFiles,\s*nodeCredentialFileReader,\s*nodeSlackConfigFiles,\s*process\.env,/);
   });
   it("startup.ts hands the fixtures switch to the view projector", () => {
-    const calls = argumentTexts("startup.ts", "ViewProjector");
+    // Since workspaces-pocg.9.59 startup composes the projector at the adapter edge (composeViewProjector), which forwards opts.
+    const calls = argumentTexts("startup.ts", "composeViewProjector");
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('includeFixtures: process.env.OPENRIG_VIEW_INCLUDE_FIXTURES === "1"');
   });

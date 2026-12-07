@@ -2,6 +2,9 @@ import { timeTextOf, type Instant } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import type { CustomView, CustomViewSaveMode, CustomViewWrite, CustomViews } from "../domain/custom-views.js";
 import type { QueueItems } from "../domain/queue-items.js";
+import type { QueueTransitions } from "../domain/queue-transition-log.js";
+import { ViewProjector, type ViewChangeEventSink, type ViewProjectorOptions, type ViewProjectorQueueItems } from "../domain/view-projector.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 interface CustomViewRow {
   view_id: string;
@@ -21,7 +24,6 @@ function fromRow(row: CustomViewRow): CustomView {
 export class SqliteCustomViews implements CustomViews {
   constructor(private readonly db: Database.Database) {}
 
-  sharesQueueSnapshot(items: Pick<QueueItems, "sharesConnectionWith">): boolean { return items.sharesConnectionWith(this.db); }
   getByName(name: string): CustomView | null {
     const row = this.db.prepare("SELECT * FROM views_custom WHERE view_name = ?").get(name) as CustomViewRow | undefined;
     return row ? fromRow(row) : null;
@@ -51,4 +53,33 @@ export class SqliteCustomViews implements CustomViews {
   markEvaluated(id: string, at: Instant): void {
     this.db.prepare("UPDATE views_custom SET last_evaluated_at = ? WHERE view_id = ?").run(at, id);
   }
+}
+
+export class SqliteViewChangeEventSink implements ViewChangeEventSink {
+  constructor(private readonly db: Database.Database) {}
+
+  persistViewChanged(viewName: string, cause: string): void {
+    appendEventInTransaction(this.db, {
+      type: "view.changed",
+      viewName,
+      cause,
+    });
+  }
+}
+
+/** Composes ViewProjector over one SQLite connection so the domain projector holds no EventBus or connection check. */
+export function composeViewProjector(
+  db: Database.Database,
+  transitions: QueueTransitions,
+  items: ViewProjectorQueueItems & Pick<QueueItems, "sharesConnectionWith">,
+  opts?: ViewProjectorOptions,
+): ViewProjector {
+  if (!items.sharesConnectionWith(db)) throw new Error("ViewProjector: Queue items must use the same database connection as db");
+  return new ViewProjector(
+    new SqliteCustomViews(db),
+    transitions,
+    items,
+    new SqliteViewChangeEventSink(db),
+    opts,
+  );
 }
