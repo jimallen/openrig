@@ -739,4 +739,28 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
       db.close();
     }
   });
+
+  it("PiRuntimeAdapter.prototype.project with empty entries succeeds when called on an unconstructed receiver without piSkillsFor (b197J restore-claude-activity regression)", async () => {
+    const emptyPlan: ProjectionPlan = {
+      runtime: "pi",
+      cwd: "/tmp",
+      entries: [],
+      startup: { files: [], actions: [] },
+      conflicts: [],
+      diagnostics: [],
+      noOps: [],
+    };
+    const binding: NodeBinding = {
+      id: "b-detached",
+      nodeId: nodeId("n-detached"),
+      tmuxSession: mintSessionName("seat@restore"),
+      tmuxWindow: null,
+      tmuxPane: null,
+      updatedAt: timeTextOf(""),
+      cwd: "/tmp",
+    };
+    const detachedProject = PiRuntimeAdapter.prototype.project.bind({ runtime: "pi" });
+    const result = await detachedProject(emptyPlan, binding);
+    expect(result).toEqual({ projected: [], skipped: [], failed: [] });
+  });
 });

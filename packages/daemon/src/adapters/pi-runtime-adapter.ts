@@ -126,7 +126,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private modelOverridesFor: (sessionName: SessionName) => PiModelOverrides | undefined;
   private operatorLoginDirFor: () => string | undefined;
   private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
-  private piSkillsFor: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
+  private piSkillsFor?: (sessionName: SessionName) => readonly PiSkillOverride[] | undefined;
   private piSettingsFs?: PiSettingsFs;
   private now: () => Date;
   private launchMode: PiLaunchMode;
@@ -145,7 +145,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     this.modelOverridesFor = deps.modelOverridesFor ?? (() => undefined);
     this.operatorLoginDirFor = deps.operatorLoginDirFor ?? (() => undefined);
     this.linkOperatorModelsFor = deps.linkOperatorModelsFor ?? (() => false);
-    this.piSkillsFor = deps.piSkillsFor ?? (() => undefined);
+    this.piSkillsFor = deps.piSkillsFor;
     this.piSettingsFs = deps.piSettingsFs;
     this.tmux = deps.tmux;
     this.seatLaunchEnvironment = deps.seatLaunchEnvironment;
@@ -225,7 +225,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     // and `<cwd>/.pi/settings.json` (projectOverrides.skills for cwd/ancestor `.agents/skills/`)
     // at Pi seat provisioning; when absent, neither settings.json is touched.
     if (this.runtime === "pi" && binding.tmuxSession) {
-      const skills = this.piSkillsFor(binding.tmuxSession);
+      const skills = this.piSkillsFor?.(binding.tmuxSession);
       if (skills !== undefined) {
         const { agentDir } = piSeatPaths(this.stateRoot, binding.tmuxSession);
         this.fs.mkdirp(agentDir);
@@ -368,7 +368,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
     // workspaces-sgwi: reconcile `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
     // and `<cwd>/.pi/settings.json` at launch as well as provisioning; when absent, neither is touched.
-    const piSkills = this.runtime === "pi" ? this.piSkillsFor(sessionName) : undefined;
+    const piSkills = this.runtime === "pi" ? this.piSkillsFor?.(sessionName) : undefined;
     if (piSkills !== undefined) {
       const applied = applyPiSkillsSettings({
         stateRoot: this.stateRoot,
