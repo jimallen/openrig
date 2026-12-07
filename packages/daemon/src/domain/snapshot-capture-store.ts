@@ -1,4 +1,3 @@
-import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
@@ -11,6 +10,7 @@ export interface SnapshotCaptureStore {
   isConnectionSharedBy(other: { sharesConnectionWith(handle: unknown): boolean }): boolean;
   nodeStartupSnapshot(nodeId: NodeId): NodeStartupSnapshot | null;
   logicalIdOf(nodeId: NodeId): LogicalId | undefined;
-  persistSnapshotAndEvent(snapshots: Pick<SnapshotRepository, "createSnapshot">, events: Pick<EventBus, "persistWithinTransaction">,
+  /** Atomically persist the snapshot row and its `snapshot.created` event in one storage transaction. */
+  persistSnapshotAndEvent(snapshots: Pick<SnapshotRepository, "createSnapshot">,
     rigId: RigId, kind: string, data: SnapshotData): { snapshot: Snapshot; persistedEvent: PersistedEvent };
 }

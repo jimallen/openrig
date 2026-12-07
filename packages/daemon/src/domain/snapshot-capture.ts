@@ -187,7 +187,7 @@ export class SnapshotCapture {
     };
 
     // 5. Atomic: persist snapshot + event in one transaction
-    const { snapshot, persistedEvent } = this.store.persistSnapshotAndEvent(this.snapshotRepo, this.eventBus, rigId, kind, data);
+    const { snapshot, persistedEvent } = this.store.persistSnapshotAndEvent(this.snapshotRepo, rigId, kind, data);
 
     // 6. Notify subscribers after commit (best-effort)
     this.eventBus.notifySubscribers(persistedEvent);
