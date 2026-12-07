@@ -24,8 +24,8 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { EventBus } from "../src/domain/event-bus.js";
 import {
   QueueRepository,
-  isQitemPrimaryKeyConflict,
 } from "../src/domain/queue-repository.js";
+import { isSqliteQitemPrimaryKeyConflict } from "../src/adapters/sqlite-queue-items.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { queueRoutes, crossHostProvenanceTags, CROSS_HOST_TAG } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
@@ -339,13 +339,15 @@ describe("MH-3 C1 — pure helpers", () => {
     expect(crossHostProvenanceTags(undefined)).toContain(CROSS_HOST_TAG);
   });
 
-  it("isQitemPrimaryKeyConflict: true for PK/UNIQUE constraint on qitem_id, false otherwise", () => {
+  it("isSqliteQitemPrimaryKeyConflict: true for PK/UNIQUE constraint on qitem_id, false otherwise", () => {
     const byCode = Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_PRIMARYKEY" });
-    expect(isQitemPrimaryKeyConflict(byCode)).toBe(true);
+    expect(isSqliteQitemPrimaryKeyConflict(byCode)).toBe(true);
+    const byUnique = Object.assign(new Error("x"), { code: "SQLITE_CONSTRAINT_UNIQUE" });
+    expect(isSqliteQitemPrimaryKeyConflict(byUnique)).toBe(true);
     const byMsg = new Error("UNIQUE constraint failed: queue_items.qitem_id");
-    expect(isQitemPrimaryKeyConflict(byMsg)).toBe(true);
-    expect(isQitemPrimaryKeyConflict(new Error("some other error"))).toBe(false);
-    expect(isQitemPrimaryKeyConflict("not an error")).toBe(false);
+    expect(isSqliteQitemPrimaryKeyConflict(byMsg)).toBe(true);
+    expect(isSqliteQitemPrimaryKeyConflict(new Error("some other error"))).toBe(false);
+    expect(isSqliteQitemPrimaryKeyConflict("not an error")).toBe(false);
   });
 });
 

@@ -265,6 +265,21 @@ export interface DeliveredHumanUpdateReceipt { qitemId: QitemId; deliveredAt: Ti
 
 export type FullQueueListRecord = Extract<QueueListRecord, { projection: "full" }>;
 
+/**
+ * workspaces-pocg.9.54 (S11): domain-typed duplicate-identity refusal raised by `QueueItems`
+ * adapters when inserting a queue item whose `qitemId` already exists. Keeps SQLite driver
+ * error codes and table/column strings at the adapter edge (HEX-002).
+ */
+export class QueueItemDuplicateIdError extends Error {
+  readonly qitemId: QitemId;
+
+  constructor(qitemId: QitemId, options?: { cause?: unknown }) {
+    super(`queue item ${qitemId} already exists`, options);
+    this.name = "QueueItemDuplicateIdError";
+    this.qitemId = qitemId;
+  }
+}
+
 export interface QueueItems {
   /** Select creation-ordered stored facts in the requested projection. */
   createdItems(query: QueueListQuery, projection: "full" | "compact"): QueueListRecord[];
@@ -277,9 +292,9 @@ export interface QueueItems {
   /** Candidates for overdue and undelivered Queue decisions. */
   overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[];
   undeliveredCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[];
-  /** Insert a validated new item inside the caller's transaction. */
+  /** Insert a validated new item inside the caller's transaction. Throws `QueueItemDuplicateIdError` if `item.id` already exists. */
   insertCreatedItem(item: QueueItemCreation): void;
-  /** Persist a validated handoff successor in the caller's transaction. */
+  /** Persist a validated handoff successor in the caller's transaction. Throws `QueueItemDuplicateIdError` if `successor.id` already exists. */
   insertHandoffSuccessor(successor: HandoffSuccessorWrite): void;
   /** Whether a local target has recorded lineage from this handoff source. */
   hasHandoffAdvisorySuccessor(source: QitemId, target: string): boolean;

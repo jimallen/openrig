@@ -19,7 +19,7 @@ import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHando
 export { deriveCrossHostSuccessorId };
 import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
 import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
-import type { QueueItems, QueueListRecord } from "./queue-items.js";
+import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
@@ -482,19 +482,6 @@ export function newQitemId(): QitemId {
     .toString(16)
     .padStart(8, "0");
   return mintQitemId(`qitem-${ts}-${hex}`);
-}
-
-/**
- * OPR.0.4.6.MH3 Q-a: is this the SQLite PRIMARY KEY conflict on
- * queue_items.qitem_id? better-sqlite3 sets `.code` on its SqliteError; the
- * message check is a defensive twin so a driver-name change never silently
- * turns an idempotent absorb into a 500.
- */
-export function isQitemPrimaryKeyConflict(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const code = (err as { code?: string }).code ?? "";
-  if (code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE") return true;
-  return /UNIQUE constraint failed: queue_items\.qitem_id/.test(err.message);
 }
 
 /** The retained next owner must describe this closure, not a handoff before a reopen. */
@@ -1675,7 +1662,7 @@ export class QueueRepository {
       // caller id-reuse bug — a structured error, never a silent overwrite.
       // Local (non-forwarded) creates that pass an explicit --id keep the same
       // safety for free.
-      if (input.qitemId && isQitemPrimaryKeyConflict(err)) {
+      if (input.qitemId && err instanceof QueueItemDuplicateIdError) {
         const existing = this.getById(input.qitemId);
         if (existing) {
           if (

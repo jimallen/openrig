@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { FullQueueListRecord, QueueListQuery, QueueListRecord, DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, HumanExchangeFeature, QueueStateWrite } from "../domain/queue-items.js";
+import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
 import type { NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
@@ -38,6 +38,18 @@ interface QueueItemRow {
   last_heartbeat: string | null;
   resolution: string | null;
   target_repo: string | null;
+}
+
+/**
+ * OPR.0.4.6.MH3 Q-a / workspaces-pocg.9.54 (S11): translate SQLite PRIMARY KEY / UNIQUE
+ * conflicts on `queue_items.qitem_id` at the adapter edge so the domain never inspects
+ * better-sqlite3 error codes or table/column names.
+ */
+export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = "code" in err && typeof err.code === "string" ? err.code : "";
+  if (code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE") return true;
+  return /UNIQUE constraint failed: queue_items\.qitem_id/.test(err.message);
 }
 
 const compactQueueColumns = "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
@@ -201,34 +213,48 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   insertCreatedItem(item: QueueItemCreation): void {
-    if (this.columns.has("target_repo")) {
-      this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
-        state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
-          item.expiresAt, item.chain, item.handedOffFrom, item.body, item.targetRepo);
-    } else {
-      this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
-        state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
-          item.expiresAt, item.chain, item.handedOffFrom, item.body);
+    try {
+      if (this.columns.has("target_repo")) {
+        this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
+          state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo)
+          VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
+            item.expiresAt, item.chain, item.handedOffFrom, item.body, item.targetRepo);
+      } else {
+        this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
+          state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body)
+          VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
+          .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
+            item.expiresAt, item.chain, item.handedOffFrom, item.body);
+      }
+    } catch (err) {
+      if (isSqliteQitemPrimaryKeyConflict(err)) {
+        throw new QueueItemDuplicateIdError(item.id, { cause: err });
+      }
+      throw err;
     }
   }
 
   insertHandoffSuccessor(s: HandoffSuccessorWrite): void {
-    if (this.columns.has("target_repo")) {
-      this.db.prepare(`INSERT INTO queue_items (
-        qitem_id, ts_created, ts_updated, source_session, destination_session,
-        state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
-      ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
-        .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body, s.targetRepo);
-    } else {
-      this.db.prepare(`INSERT INTO queue_items (
-        qitem_id, ts_created, ts_updated, source_session, destination_session,
-        state, priority, tier, tags, handed_off_from, chain_of_record, body
-      ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`)
-        .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body);
+    try {
+      if (this.columns.has("target_repo")) {
+        this.db.prepare(`INSERT INTO queue_items (
+          qitem_id, ts_created, ts_updated, source_session, destination_session,
+          state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
+          .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body, s.targetRepo);
+      } else {
+        this.db.prepare(`INSERT INTO queue_items (
+          qitem_id, ts_created, ts_updated, source_session, destination_session,
+          state, priority, tier, tags, handed_off_from, chain_of_record, body
+        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`)
+          .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body);
+      }
+    } catch (err) {
+      if (isSqliteQitemPrimaryKeyConflict(err)) {
+        throw new QueueItemDuplicateIdError(s.id, { cause: err });
+      }
+      throw err;
     }
   }
 

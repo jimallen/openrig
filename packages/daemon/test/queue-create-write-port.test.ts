@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
+import { QueueItemDuplicateIdError } from "../src/domain/queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
@@ -27,7 +28,7 @@ describe("Queue create writer", () => {
     const data = { id: qitemId("a"), at, source: "source@rig", destination: "dest@rig", priority: "routine", tier: null, tags: '["å"]', expiresAt: timeTextOf(" invalid expiry "), chain: "[]", handedOffFrom: null, body: "", targetRepo: "repo" };
     items.insertCreatedItem(data);
     expect(db.prepare("SELECT * FROM queue_items").get()).toEqual({ qitem_id: "a", ts_created: at, ts_updated: at, source_session: "source@rig", destination_session: "dest@rig", state: "pending", priority: "routine", tier: null, tags: '["å"]', expires_at: " invalid expiry ", chain_of_record: "[]", handed_off_from: null, body: "", ...(hasTargetRepo ? { target_repo: "repo" } : {}) });
-    expect(() => items.insertCreatedItem(data)).toThrow(/UNIQUE constraint failed/);
+    expect(() => items.insertCreatedItem(data)).toThrow(QueueItemDuplicateIdError);
     const other = { ...data, id: qitemId("b"), tags: null, expiresAt: null, chain: null, body: "body", targetRepo: null };
     expect(() => db.transaction(() => { items.insertCreatedItem(other); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 1 });
