@@ -9,7 +9,9 @@
 import { ulid } from "ulid";
 import type { QitemId } from "./qitem-id.js";
 import { instantOf, type Instant } from "./time-values.js";
-import type { DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "./workflow-instances.js";
+import type { PersistedEvent } from "./types.js";
+import type { CommitLifecycleRevisionInput, DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "./workflow-instances.js";
+import { WorkflowSpecError } from "./workflow-spec-cache.js";
 import type {
   WorkflowFailureOccurrence,
   WorkflowFrontierBinding,
@@ -136,6 +138,36 @@ export class WorkflowInstanceStore {
   reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): void {
     if (!this.instances.reviseLifecycle(instanceId, expectedVersion, workflowVersion, digest, binding)) {
       throw new WorkflowInstanceError("instance_version_conflict", "Instance progressed during revision; inspect it again.", { instanceId, expectedVersion });
+    }
+  }
+
+  /** Atomic lifecycle revision commit: maps adapter refusals to domain errors and returns the committed event + updated instance so callers notify subscribers after commit. */
+  commitLifecycleRevision(input: CommitLifecycleRevisionInput): { event: PersistedEvent; instance: WorkflowInstance } {
+    const result = this.instances.commitLifecycleRevision(input);
+    switch (result.outcome) {
+      case "committed":
+        return { event: result.event, instance: sharedInstance(result.instance) };
+      case "concurrent_operation":
+        throw new WorkflowInstanceError("lifecycle_revision_conflict", "Operation committed concurrently; recover its exact key before another attempt.");
+      case "not_found":
+        throw new WorkflowInstanceError("instance_not_found", `workflow instance ${input.instanceId} not found`, { instanceId: input.instanceId });
+      case "version_conflict":
+        throw new WorkflowInstanceError(
+          "lifecycle_revision_conflict",
+          "The instance progressed since inspection. Inspect again before choosing a revision.",
+          { expectedVersion: input.expectedVersion, actualVersion: result.actualVersion },
+        );
+      case "spec_identity_collision":
+        throw new WorkflowSpecError(
+          "generated_spec_identity_collision",
+          `generated workflow ${input.generatedSpec.write.name}@${input.generatedSpec.write.version} already names different source bytes`,
+          {
+            sourcePath: input.generatedSpec.write.sourcePath,
+            sourceHash: input.generatedSpec.write.sourceHash,
+            cachedSourcePath: result.cachedSourcePath,
+            cachedSourceHash: result.cachedSourceHash,
+          },
+        );
     }
   }
 

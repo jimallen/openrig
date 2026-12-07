@@ -26,7 +26,8 @@ import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { instantOf, InvalidTimeValueError, parseInstant, type Instant, type StoredTime } from "../src/domain/time-values.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { WorkflowInstanceError, WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
-import type { FrontierChange, NewWorkflowInstance, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "../src/domain/workflow-instances.js";
+import type { CommitLifecycleRevisionInput, CommitLifecycleRevisionOutcome, FrontierChange, NewWorkflowInstance, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "../src/domain/workflow-instances.js";
+import { WorkflowSpecError } from "../src/domain/workflow-spec-cache.js";
 import type { NewStepTrail } from "../src/domain/workflow-step-trails.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
@@ -226,6 +227,7 @@ class MemoryInstances implements WorkflowInstances {
   inserted: NewWorkflowInstance[] = [];
   conflictNext = false;
   resolution: "resolved" | "not_unresolved" | "unavailable" = "resolved";
+  revisionOutcome: CommitLifecycleRevisionOutcome = { outcome: "not_found" };
   insert(i: NewWorkflowInstance) { this.inserted.push(i); }
   findById(id: string): StoredWorkflowInstance | null {
     const i = this.inserted.find((x) => x.instanceId === id);
@@ -236,6 +238,10 @@ class MemoryInstances implements WorkflowInstances {
   listByStatus() { return []; }
   listAll() { return []; }
   reviseLifecycle() { return false; }
+  commitLifecycleRevision(_input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome {
+    void _input;
+    return this.revisionOutcome;
+  }
   applyFrontierChange() { return this.conflictNext ? "version_conflict" as const : "applied" as const; }
   insertFrontierBinding() {}
   removeFrontierBinding() {}
@@ -293,6 +299,182 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
 
   it("revises a lifecycle by throwing the named conflict when the port says the instance moved", () => {
     expect(() => new WorkflowInstanceStore(new MemoryInstances()).reviseLifecycle("i", 1, "2", "d", {})).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
+  });
+
+  it("maps every commitLifecycleRevision port outcome to its exact domain result or error", () => {
+    const fake = new MemoryInstances();
+    const store = new WorkflowInstanceStore(fake);
+    const sampleInput: CommitLifecycleRevisionInput = {
+      instanceId: "inst-1",
+      operationKey: "op-rev-1",
+      expectedVersion: 2,
+      workflowVersion: "2.0.0",
+      compiledInputDigest: "digest-2",
+      binding: { revisionHistory: [{ operationKey: "op-rev-1" }] },
+      generatedSpec: {
+        specId: "spec-1",
+        write: {
+          name: "wf",
+          version: "2.0.0",
+          purpose: null,
+          targetRig: null,
+          rolesJson: "{}",
+          stepsJson: "[]",
+          coordinationTerminalTurnRule: "hot_potato",
+          sourcePath: "/mission/mission.yaml",
+          sourceHash: "digest-2",
+          cachedAt: instantOf(AT),
+          specJson: "{}",
+        },
+      },
+      event: {
+        type: "workflow.revised",
+        instanceId: "inst-1",
+        workflowName: "wf",
+        operationKey: "op-rev-1",
+        compiledInputDigest: "digest-2",
+        revisedBy: "owner@rig",
+      },
+    };
+
+    fake.revisionOutcome = { outcome: "not_found" };
+    expect(() => store.commitLifecycleRevision(sampleInput)).toThrow(expect.objectContaining({ code: "instance_not_found" }));
+
+    fake.revisionOutcome = { outcome: "concurrent_operation" };
+    expect(() => store.commitLifecycleRevision(sampleInput)).toThrow("Operation committed concurrently");
+
+    fake.revisionOutcome = { outcome: "version_conflict", actualVersion: 5 };
+    let conflictErr: unknown;
+    try { store.commitLifecycleRevision(sampleInput); } catch (e) { conflictErr = e; }
+    expect(conflictErr).toBeInstanceOf(WorkflowInstanceError);
+    if (conflictErr instanceof WorkflowInstanceError) {
+      expect(conflictErr.code).toBe("lifecycle_revision_conflict");
+      expect(conflictErr.details).toEqual({ expectedVersion: 2, actualVersion: 5 });
+    }
+
+    fake.revisionOutcome = { outcome: "spec_identity_collision", cachedSourcePath: "/other/mission.yaml", cachedSourceHash: "digest-other" };
+    let specErr: unknown;
+    try { store.commitLifecycleRevision(sampleInput); } catch (e) { specErr = e; }
+    expect(specErr).toBeInstanceOf(WorkflowSpecError);
+    if (specErr instanceof WorkflowSpecError) {
+      expect(specErr.code).toBe("generated_spec_identity_collision");
+      expect(specErr.details).toMatchObject({ cachedSourcePath: "/other/mission.yaml", cachedSourceHash: "digest-other" });
+    }
+
+    const committedInstance: StoredWorkflowInstance = {
+      instanceId: "inst-1",
+      workflowName: "wf",
+      workflowVersion: "2.0.0",
+      createdBySession: "owner@rig",
+      createdAt: { at: instantOf(AT), text: AT.toISOString() },
+      status: "active",
+      currentFrontier: [],
+      currentStepId: "build",
+      hopCount: 1,
+      fallbackSynthesis: null,
+      lastContinuationDecision: null,
+      completedAt: null,
+      version: 3,
+      resumeCount: 0,
+      hopsBaseline: 0,
+      boundRig: null,
+      lifecycleOperationKey: "entry",
+      compiledInputDigest: "digest-2",
+      lifecycleBinding: sampleInput.binding,
+    };
+    const committedEvent = { ...sampleInput.event, seq: 42, createdAt: AT.toISOString() };
+    fake.revisionOutcome = { outcome: "committed", event: committedEvent, instance: committedInstance };
+    const committed = store.commitLifecycleRevision(sampleInput);
+    expect(committed.event).toEqual(committedEvent);
+    expect(committed.instance.version).toBe(3);
+    expect(committed.instance.createdAt).toBe(AT.toISOString());
+  });
+});
+
+describe("SqliteWorkflowInstances.commitLifecycleRevision atomicity and refusal outcomes", () => {
+  it("refuses concurrent_operation, not_found, version_conflict, and spec_identity_collision with zero DB writes, and rolls back spec + instance on event failure", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    const instances = new SqliteWorkflowInstances(db);
+    const specs = new SqliteWorkflowSpecs(db);
+    instances.insert({
+      ...NEW,
+      lifecycle: { operationKey: "op-entry", compiledInputDigest: "digest-1", binding: { sources: [] } },
+    });
+
+    const mkInput = (overrides: Partial<CommitLifecycleRevisionInput> = {}): CommitLifecycleRevisionInput => ({
+      instanceId: "inst-1",
+      operationKey: "op-rev-1",
+      expectedVersion: 0,
+      workflowVersion: "2.0.0",
+      compiledInputDigest: "digest-2",
+      binding: { sources: [], revisionHistory: [{ operationKey: overrides.operationKey ?? "op-rev-1" }] },
+      generatedSpec: {
+        specId: "spec-v2",
+        write: {
+          name: "wf",
+          version: "2.0.0",
+          purpose: null,
+          targetRig: null,
+          rolesJson: "{}",
+          stepsJson: "[]",
+          coordinationTerminalTurnRule: "hot_potato",
+          sourcePath: "/mission/mission.yaml",
+          sourceHash: "digest-2",
+          cachedAt: instantOf(AT),
+          specJson: "{}",
+        },
+      },
+      event: {
+        type: "workflow.revised",
+        instanceId: "inst-1",
+        workflowName: "wf",
+        operationKey: overrides.operationKey ?? "op-rev-1",
+        compiledInputDigest: "digest-2",
+        revisedBy: "owner@rig",
+      },
+      ...overrides,
+    });
+
+    const snap0 = db.serialize();
+    expect(instances.commitLifecycleRevision(mkInput({ operationKey: "op-entry" }))).toEqual({ outcome: "concurrent_operation" });
+    expect(instances.commitLifecycleRevision(mkInput({ instanceId: "missing" }))).toEqual({ outcome: "not_found" });
+    expect(instances.commitLifecycleRevision(mkInput({ expectedVersion: 7 }))).toEqual({ outcome: "version_conflict", actualVersion: 0 });
+    expect(db.serialize()).toEqual(snap0);
+
+    // Spec identity collision (same name+version, different sourceHash) leaves DB untouched
+    specs.add("spec-colliding", { ...mkInput().generatedSpec.write, sourceHash: "other-digest" });
+    const snapCollision = db.serialize();
+    expect(instances.commitLifecycleRevision(mkInput())).toEqual({
+      outcome: "spec_identity_collision",
+      cachedSourcePath: "/mission/mission.yaml",
+      cachedSourceHash: "other-digest",
+    });
+    expect(db.serialize()).toEqual(snapCollision);
+
+    // Trigger failure on events rolls back both workflow_instances and workflow_specs
+    const inputV3 = mkInput({
+      workflowVersion: "3.0.0",
+      generatedSpec: { ...mkInput().generatedSpec, specId: "spec-v3", write: { ...mkInput().generatedSpec.write, version: "3.0.0" } },
+    });
+    db.exec("CREATE TRIGGER fail_rev_evt BEFORE INSERT ON events WHEN NEW.type = 'workflow.revised' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    const snapBeforeFail = db.serialize();
+    expect(() => instances.commitLifecycleRevision(inputV3)).toThrow("boom");
+    expect(db.serialize()).toEqual(snapBeforeFail);
+    expect(specs.findByNameVersion("wf", "3.0.0")).toBeUndefined();
+    db.exec("DROP TRIGGER fail_rev_evt");
+
+    // Clean commit writes workflow_instances, workflow_specs, and events atomically
+    const res = instances.commitLifecycleRevision(inputV3);
+    expect(res.outcome).toBe("committed");
+    if (res.outcome !== "committed") return;
+    expect(res.event.type).toBe("workflow.revised");
+    expect(res.instance.version).toBe(1);
+    expect(res.instance.workflowVersion).toBe("3.0.0");
+    expect(specs.findByNameVersion("wf", "3.0.0")?.sourceHash).toBe("digest-2");
+    // Second commit with same operationKey hits concurrent_operation via revision receipt
+    expect(instances.commitLifecycleRevision(inputV3)).toEqual({ outcome: "concurrent_operation" });
+    db.close();
   });
 });
 

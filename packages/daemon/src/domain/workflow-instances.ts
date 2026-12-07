@@ -7,6 +7,8 @@
 
 import type { QitemId } from "./qitem-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
+import type { PersistedEvent, RigEvent } from "./types.js";
+import type { WorkflowSpecWrite } from "./workflow-specs.js";
 import type { WorkflowFailureOccurrence, WorkflowFrontierBinding, WorkflowInstance, WorkflowInstanceStatus } from "./workflow-types.js";
 
 /** How a listing treats an instance whose saved JSON columns are damaged (OF-117): refuse it by name, or serve it marked `unreadable`. */
@@ -97,6 +99,24 @@ export interface LifecycleObligationFacts {
   packets: Array<{ stepId: string; packetId: QitemId; queueState: string | null }>;
 }
 
+export interface CommitLifecycleRevisionInput {
+  instanceId: string;
+  operationKey: string;
+  expectedVersion: number;
+  workflowVersion: string;
+  compiledInputDigest: string;
+  binding: Record<string, unknown>;
+  generatedSpec: { specId: string; write: WorkflowSpecWrite };
+  event: Extract<RigEvent, { type: "workflow.revised" }>;
+}
+
+export type CommitLifecycleRevisionOutcome =
+  | { outcome: "committed"; event: PersistedEvent; instance: StoredWorkflowInstance }
+  | { outcome: "concurrent_operation" }
+  | { outcome: "not_found" }
+  | { outcome: "version_conflict"; actualVersion: number }
+  | { outcome: "spec_identity_collision"; cachedSourcePath: string; cachedSourceHash: string };
+
 export interface WorkflowInstances {
   /** WF1/FAC1/WF3 schema features: a store older than the migration that added one lacks it, and a write that needs it is refused by the store class by name. */
   readonly frontierBindingsAvailable: boolean;
@@ -110,6 +130,8 @@ export interface WorkflowInstances {
   listAll(damage: DamagePolicy): StoredWorkflowInstance[];
   /** True when the revision applied; false when the instance is not at `expectedVersion` (it progressed). */
   reviseLifecycle(instanceId: string, expectedVersion: number, workflowVersion: string, digest: string, binding: Record<string, unknown>): boolean;
+  /** Atomic lifecycle revision commit (workspaces-pocg.9.63, U9 Slice 1): verifies no concurrent operation and matching version, stores the generated spec if absent (refusing hash collision), revises the instance binding, and persists the workflow.revised event in one adapter transaction. */
+  commitLifecycleRevision(input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome;
   applyFrontierChange(instanceId: string, change: FrontierChange): FrontierChangeOutcome;
 
   insertFrontierBinding(binding: NewFrontierBinding): void;

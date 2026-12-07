@@ -208,7 +208,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
   return null;
 }
 
-export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: {
+export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
 }, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
@@ -222,28 +222,45 @@ export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: 
       fail("This operation key already records a different decision. Inspect rig workflow operation " + shellQuote(input.operationKey));
     return { ...prior, replayed: true };
   }
-  let receipt!: Record<string, unknown>;
-  bus.withNotifyEnvelope(register => {
-    if (recoverGraphOperation(store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
-    const instance = store.getByIdOrThrow(input.instanceId);
-    if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
-    const { view, compilation } = proposal(store, specCache, instance, files, true);
-    if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
-    if (!view.compatible || view.adopted || !compilation?.workflowSpec) fail("Revision refused; existing work is preserved.", { reconciliation: view });
-    const binding = instance.lifecycleBinding!;
-    receipt = { operationKey: input.operationKey, instanceId: input.instanceId, expectedVersion: input.expectedVersion,
-      previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
-      previousSources: binding.sources, previousGraphSource: binding.graphSource,
-      compiledInputDigest: compilation!.compiledInputDigest, workflowVersion: compilation!.workflowSpec!.version,
-      actorSession: input.actorSession, reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
-      preservedFrontier: instance.currentFrontier, changes: view.changes };
-    specCache.putGenerated(compilation!.workflowSpec!, compilation!.sources.find(s => s.kind === "mission")!.path, compilation!.compiledInputDigest);
-    store.reviseLifecycle(instance.instanceId, instance.version, compilation!.workflowSpec!.version, compilation!.compiledInputDigest, {
-      ...binding, initialInputDigest: binding.initialInputDigest ?? instance.compiledInputDigest,
-      sources: compilation!.sources, dependencies: compilation!.dependencies, graphSource: compilation!.graphSource,
-      revisionHistory: [...(Array.isArray(binding.revisionHistory) ? (binding.revisionHistory as unknown[]) : []), receipt],
-    });
-    register(bus.persistWithinTransaction({ type: "workflow.revised", instanceId: instance.instanceId, workflowName: instance.workflowName, operationKey: input.operationKey, compiledInputDigest: compilation!.compiledInputDigest, revisedBy: input.actorSession }));
+  const instance = store.getByIdOrThrow(input.instanceId);
+  if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
+  const { view, compilation } = proposal(store, specCache, instance, files, true);
+  if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
+  if (!view.compatible || view.adopted || !compilation?.workflowSpec) {
+    throw new WorkflowInstanceError("lifecycle_revision_conflict", "Revision refused; existing work is preserved.", { reconciliation: view });
+  }
+  const workflowSpec = compilation.workflowSpec;
+  const binding = instance.lifecycleBinding!;
+  const receipt: Record<string, unknown> = { operationKey: input.operationKey, instanceId: input.instanceId, expectedVersion: input.expectedVersion,
+    previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
+    previousSources: binding.sources, previousGraphSource: binding.graphSource,
+    compiledInputDigest: compilation.compiledInputDigest, workflowVersion: workflowSpec.version,
+    actorSession: input.actorSession, reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
+    preservedFrontier: instance.currentFrontier, changes: view.changes };
+  const missionPath = compilation.sources.find(s => s.kind === "mission")!.path;
+  const generatedSpec = specCache.prepareGenerated(workflowSpec, missionPath, compilation.compiledInputDigest);
+  const nextBinding: Record<string, unknown> = {
+    ...binding, initialInputDigest: binding.initialInputDigest ?? instance.compiledInputDigest,
+    sources: compilation.sources, dependencies: compilation.dependencies, graphSource: compilation.graphSource,
+    revisionHistory: [...(Array.isArray(binding.revisionHistory) ? (binding.revisionHistory as unknown[]) : []), receipt],
+  };
+  const committed = store.commitLifecycleRevision({
+    instanceId: instance.instanceId,
+    operationKey: input.operationKey,
+    expectedVersion: instance.version,
+    workflowVersion: workflowSpec.version,
+    compiledInputDigest: compilation.compiledInputDigest,
+    binding: nextBinding,
+    generatedSpec,
+    event: {
+      type: "workflow.revised",
+      instanceId: instance.instanceId,
+      workflowName: instance.workflowName,
+      operationKey: input.operationKey,
+      compiledInputDigest: compilation.compiledInputDigest,
+      revisedBy: input.actorSession,
+    },
   });
-  return { kind: "revision", receipt, instance: store.getByIdOrThrow(input.instanceId), replayed: false };
+  bus.notifySubscribers(committed.event);
+  return { kind: "revision", receipt, instance: committed.instance, replayed: false };
 }

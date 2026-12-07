@@ -591,6 +591,14 @@ export class WorkflowSpecCache {
     return rowToWorkflowSpec(stored(specId, write), spec);
   }
 
+  /** Pure preparation for an atomic commit port (e.g. WorkflowInstances.commitLifecycleRevision): mints the spec id and write record without touching the store. */
+  prepareGenerated(spec: WorkflowSpec, sourcePath: string, sourceHash: string): { specId: string; write: WorkflowSpecWrite } {
+    return {
+      specId: ulid(),
+      write: specWrite(spec, sourcePath, sourceHash, instantOf(this.now())),
+    };
+  }
+
   /**
    * Cache a deterministic generated spec without manufacturing an authored
    * workflow file.  Lifecycle compilation is read-only; this method is called

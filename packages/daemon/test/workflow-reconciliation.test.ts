@@ -3,9 +3,11 @@ import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-vi
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import YAML from "yaml";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -264,6 +266,54 @@ describe("one preserved running graph and recoverable revision decision", () => 
     const compiled = runtime.compileLifecycle(mission);
     expect(compiled.exceptionReadiness?.selection.source).toBe(realpathSync(join(mission, "mission.yaml")) + "#lifecycle.workflow.exception_routing.orchestrator_role");
     expect(compiled.exceptionReadiness?.nextAction).toContain("no orchestrator selection is required");
+  });
+
+  it("S18 (workspaces-pocg.9.63) AST boundary: domain/workflow-reconciliation.ts invokes zero withNotifyEnvelope or persistWithinTransaction seams", () => {
+    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow-reconciliation.ts");
+    const source = readFileSync(srcPath, "utf8");
+    const sf = ts.createSourceFile(srcPath, source, ts.ScriptTarget.Latest, true);
+    const forbidden = new Set(["withNotifyEnvelope", "persistWithinTransaction"]);
+    const hits: string[] = [];
+    const walk = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) && forbidden.has(node.text)) {
+        hits.push(node.text);
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(sf);
+    expect(hits).toEqual([]);
+  });
+
+  it("S18 subscriber notification: reviseGraph notifies EventBus subscribers post-commit and never notifies on rollback", async () => {
+    const run = await progressed();
+    steps().find(s => s.id === "finish")!.objective = "Subscriber check"; save();
+    const seen: Array<{ type: string; operationKey?: string }> = [];
+    bus.subscribe((ev) => {
+      if (ev.type === "workflow.revised") seen.push({ type: ev.type, operationKey: ev.operationKey });
+    });
+
+    const input = apply(run.instanceId, "rev-notify-ok");
+    reviseGraph(bus, instanceStoreOf(db), input, runtime.specCache, nodeLifecycleFiles);
+    expect(seen.some((ev) => ev.type === "workflow.revised" && ev.operationKey === "rev-notify-ok")).toBe(true);
+
+    steps().find(s => s.id === "finish")!.objective = "Subscriber rollback check"; save();
+    const failInput = apply(run.instanceId, "rev-notify-rollback");
+    const countBeforeFail = seen.length;
+    db.exec("CREATE TRIGGER fail_notify_rev BEFORE INSERT ON events WHEN NEW.type = 'workflow.revised' BEGIN SELECT RAISE(ABORT, 'rollback-notify-check'); END");
+    expect(() => reviseGraph(bus, instanceStoreOf(db), failInput, runtime.specCache, nodeLifecycleFiles)).toThrow("rollback-notify-check");
+    expect(seen).toHaveLength(countBeforeFail);
+  });
+
+  it("S18 pure in-memory reviseGraph: runs over a Pick<EventBus, 'notifySubscribers'> spy without SQLite or withNotifyEnvelope", async () => {
+    const run = await progressed();
+    steps().find(s => s.id === "finish")!.objective = "Pure notify check"; save();
+    const input = apply(run.instanceId, "rev-pure-notify");
+    const notified: unknown[] = [];
+    const minimalBus = { notifySubscribers: (ev: unknown) => { notified.push(ev); } };
+    const result = reviseGraph(minimalBus, instanceStoreOf(db), input, runtime.specCache, nodeLifecycleFiles);
+    expect(result.replayed).toBe(false);
+    expect(notified).toHaveLength(1);
+    expect(notified[0]).toMatchObject({ type: "workflow.revised", instanceId: run.instanceId, operationKey: "rev-pure-notify" });
   });
 
 });

@@ -2,9 +2,11 @@
 // 052), workflow_frontier_bindings and workflow_failure_occurrences (079), plus the reads of workflow_step_trails and queue_items that are asked from an instance.
 // It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
 import type Database from "better-sqlite3";
-import { RowColumnReader } from "../domain/unreadable-row.js";
+import { RowColumnReader, UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import type {
+  CommitLifecycleRevisionInput,
+  CommitLifecycleRevisionOutcome,
   DamagePolicy,
   FailureResolution,
   FrontierChange,
@@ -22,6 +24,8 @@ import type {
 } from "../domain/workflow-instances.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import type { WorkflowInstanceStatus } from "../domain/workflow-types.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "./sqlite-workflow-specs.js";
 
 interface InstanceRow {
   instance_id: string;
@@ -189,6 +193,51 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       .prepare("UPDATE workflow_instances SET workflow_version = ?, compiled_input_digest = ?, lifecycle_binding_json = ?, version = version + 1 WHERE instance_id = ? AND version = ?")
       .run(workflowVersion, digest, JSON.stringify(binding), instanceId, expectedVersion);
     return result.changes === 1;
+  }
+
+  commitLifecycleRevision(input: CommitLifecycleRevisionInput): CommitLifecycleRevisionOutcome {
+    const specs = new SqliteWorkflowSpecs(this.db);
+    return this.db.transaction((): CommitLifecycleRevisionOutcome => {
+      if (this.findByLifecycleOperationKey(input.operationKey) || this.findRevisionReceipt(input.operationKey)) {
+        return { outcome: "concurrent_operation" };
+      }
+      const damaged = this.findDamagedBindingNamingOperation(input.operationKey);
+      if (damaged) throw new UnreadableRowError("workflow_instances", damaged, ["lifecycle_binding_json"]);
+
+      const current = this.findById(input.instanceId);
+      if (!current) return { outcome: "not_found" };
+      if (current.version !== input.expectedVersion) {
+        return { outcome: "version_conflict", actualVersion: current.version };
+      }
+
+      const existingSpec = specs.findByNameVersion(input.generatedSpec.write.name, input.generatedSpec.write.version);
+      if (existingSpec && existingSpec.sourceHash !== input.generatedSpec.write.sourceHash) {
+        return {
+          outcome: "spec_identity_collision",
+          cachedSourcePath: existingSpec.sourcePath,
+          cachedSourceHash: existingSpec.sourceHash,
+        };
+      }
+
+      const revised = this.reviseLifecycle(
+        input.instanceId,
+        input.expectedVersion,
+        input.workflowVersion,
+        input.compiledInputDigest,
+        input.binding,
+      );
+      if (!revised) {
+        return { outcome: "version_conflict", actualVersion: current.version };
+      }
+
+      if (!existingSpec) {
+        specs.add(input.generatedSpec.specId, input.generatedSpec.write);
+      }
+
+      const event = appendEventInTransaction(this.db, input.event);
+      const instance = this.findById(input.instanceId)!;
+      return { outcome: "committed", event, instance };
+    })();
   }
 
   applyFrontierChange(instanceId: string, change: FrontierChange): FrontierChangeOutcome {
