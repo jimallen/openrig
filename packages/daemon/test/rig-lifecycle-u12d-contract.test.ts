@@ -1,8 +1,9 @@
 // workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census pinning ZERO raw-transaction or
-// persistWithinTransaction seams in domain/rig-lifecycle-service.ts and adapters/node-in-place-restart-io.ts,
-// pure in-memory RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
+// persistWithinTransaction seams in domain/rig-lifecycle-service.ts, pure in-memory
+// RigLifecycleService.unclaimSession contract (bound, unbound, sharedLiveName, post-commit notify,
 // commit-failure silence), SqliteRigLifecycleStorage.commitSessionDetach real-SQLite atomicity & rollback pins,
-// composeRigLifecycleService guard-order preservation, and createSqliteInPlaceRestartStore(db).persistEvent pin.
+// composeRigLifecycleService guard-order preservation, and createSqliteInPlaceRestartStore(db, eventBus).persistEvent
+// notify-envelope registration pin (uz3u R8).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,7 +42,6 @@ import { mockTmuxAdapter } from "./helpers/test-app.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
 const RIG_LIFECYCLE_FILE = path.join(SRC_DIR, "domain/rig-lifecycle-service.ts");
-const IN_PLACE_RESTART_IO_FILE = path.join(SRC_DIR, "adapters/node-in-place-restart-io.ts");
 
 const FORBIDDEN_DOMAIN_U12D_IDENTIFIERS = new Set([
   "sharesConnectionWith",
@@ -144,18 +144,13 @@ describe("workspaces-pocg.9.56 (S13, U12d Slice 2): AST/source census", () => {
     expect(scanIdentifiers("domain/rig-lifecycle-service.ts", src, FORBIDDEN_DOMAIN_U12D_IDENTIFIERS)).toEqual([]);
   });
 
-  it("adapters/node-in-place-restart-io.ts holds ZERO persistWithinTransaction identifiers", () => {
-    const src = fs.readFileSync(IN_PLACE_RESTART_IO_FILE, "utf8");
-    expect(scanIdentifiers("adapters/node-in-place-restart-io.ts", src, new Set(["persistWithinTransaction"]))).toEqual([]);
-  });
-
   it("positive controls: the scanner catches synthetic runInTransaction and persistWithinTransaction regressions", () => {
     expect(
       scanIdentifiers("domain/rig-lifecycle-service.ts", "this.storage.runInTransaction(() => {});", FORBIDDEN_DOMAIN_U12D_IDENTIFIERS),
     ).toEqual(["domain/rig-lifecycle-service.ts:1:runInTransaction"]);
     expect(
-      scanIdentifiers("adapters/node-in-place-restart-io.ts", "eventBus.persistWithinTransaction(event);", new Set(["persistWithinTransaction"])),
-    ).toEqual(["adapters/node-in-place-restart-io.ts:1:persistWithinTransaction"]);
+      scanIdentifiers("domain/rig-lifecycle-service.ts", "this.eventBus.persistWithinTransaction(event);", FORBIDDEN_DOMAIN_U12D_IDENTIFIERS),
+    ).toEqual(["domain/rig-lifecycle-service.ts:1:persistWithinTransaction"]);
   });
 });
 
@@ -525,36 +520,42 @@ describe("workspaces-pocg.9.56 (S13): SqliteRigLifecycleStorage.commitSessionDet
   });
 });
 
-describe("workspaces-pocg.9.56 (S13): createSqliteInPlaceRestartStore(db).persistEvent", () => {
-  it("persists an event row via appendEventInTransaction without an EventBus dependency and returns its seq and createdAt", () => {
+describe("workspaces-pocg.9.56 (S13): createSqliteInPlaceRestartStore(db, eventBus).persistEvent", () => {
+  it("persists an event row through EventBus.persistWithinTransaction and registers its token inside an active notify envelope (uz3u R8)", () => {
     const db = createLifecycleDb();
     const composedRigRepo = composeRigRepository(db);
     const rig = composedRigRepo.repository.createRig("s13-restart-rig");
     const node = composedRigRepo.repository.addNode(rig.id, mintLogicalId("codex"), { runtime: "codex" });
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
 
-    const store = createSqliteInPlaceRestartStore(db);
-    const persisted = store.persistEvent({
-      type: "seat.restart_in_place_started",
-      rigId: rig.id,
-      nodeId: node.id,
-      logicalId: mintLogicalId("codex"),
-      sessionName: "codex@s13-restart-rig",
-      pane: "%1",
-      paneShape: "shell_backed",
-      oldPid: 1234,
-      oldStartedAt: null,
-      codexHome: "/tmp/codex-home",
-      reason: "s13-contract",
-      operator: null,
+    const store = createSqliteInPlaceRestartStore(db, eventBus);
+    let persisted: ReturnType<typeof store.persistEvent> = null;
+    eventBus.withNotifyEnvelope((register) => {
+      persisted = store.persistEvent({
+        type: "seat.restart_in_place_started",
+        rigId: rig.id,
+        nodeId: node.id,
+        logicalId: mintLogicalId("codex"),
+        sessionName: "codex@s13-restart-rig",
+        pane: "%1",
+        paneShape: "shell_backed",
+        oldPid: 1234,
+        oldStartedAt: null,
+        codexHome: "/tmp/codex-home",
+        reason: "s13-contract",
+        operator: null,
+      });
+      if (persisted) register(persisted);
     });
 
     expect(persisted).not.toBeNull();
-    expect(persisted?.seq).toBeGreaterThan(0);
-    expect(persisted?.createdAt).toBeTruthy();
-    const row = db.prepare("SELECT type, rig_id, node_id, created_at FROM events WHERE seq = ?").get(persisted?.seq);
+    const persistedEvent = persisted!;
+    expect(persistedEvent.seq).toBeGreaterThan(0);
+    expect(persistedEvent.createdAt).toBeTruthy();
+    const row = db.prepare("SELECT type, rig_id, node_id, created_at FROM events WHERE seq = ?").get(persistedEvent.seq);
     expect(readRowField(row, "type")).toBe("seat.restart_in_place_started");
     expect(readRowField(row, "rig_id")).toBe(rig.id);
     expect(readRowField(row, "node_id")).toBe(node.id);
-    expect(readRowField(row, "created_at")).toBe(persisted?.createdAt);
+    expect(readRowField(row, "created_at")).toBe(persistedEvent.createdAt);
   });
 });

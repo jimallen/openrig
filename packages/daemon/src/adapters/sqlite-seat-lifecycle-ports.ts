@@ -36,7 +36,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
         defaultIo: defaultInPlaceRestartIo,
         restarter: (restartDeps) => new CodexInPlaceRestart({
           ...restartDeps,
-          store: createSqliteInPlaceRestartStore(db),
+          store: createSqliteInPlaceRestartStore(db, restartDeps.eventBus),
           baseIo: defaultInPlaceRestartIo(restartDeps.host, restartDeps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER),
           personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
           listProcesses: restartDeps.listProcesses,
