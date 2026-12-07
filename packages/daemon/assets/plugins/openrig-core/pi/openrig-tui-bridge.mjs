@@ -68,6 +68,20 @@ function replayGateLog(logPath) {
   return states;
 }
 
+function appendActivityLine(logPath, record) {
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    const fd = fs.openSync(logPath, "a", 0o600);
+    try {
+      fs.writeSync(fd, `${JSON.stringify(record)}\n`, undefined, "utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    /* best-effort activity log — never disrupts interactive Pi */
+  }
+}
+
 function appendGateRecord(logPath, record) {
   try {
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
@@ -151,6 +165,7 @@ export default function openrigTuiBridge(pi) {
   const launchId = process.env.OPENRIG_PI_LAUNCH_ID || undefined;
   const seatRoot = process.env.OPENRIG_PI_SEAT_ROOT || path.dirname(sidecarPath);
   const gateLogPath = path.join(seatRoot, "seat-gate.log");
+  const activityLogPath = path.join(seatRoot, "tui-activity.jsonl");
   const prior = readExistingSidecar(sidecarPath);
   const lastEntryId = prior && typeof prior.lastEntryId === "string" ? prior.lastEntryId : undefined;
 
@@ -178,6 +193,16 @@ export default function openrigTuiBridge(pi) {
     state.seatGate = SEAT_GATE_VERSION;
     if (!state.exited) state.aliveAt = now;
     writeSidecarAtomic(sidecarPath, state);
+  };
+
+  const emitActivity = (hookEvent, subtype, toolCallId) => {
+    appendActivityLine(activityLogPath, {
+      ...(launchId ? { launchId } : {}),
+      hookEvent,
+      subtype: subtype ?? null,
+      ...(typeof toolCallId === "string" && toolCallId.length > 0 ? { toolCallId } : {}),
+      occurredAt: new Date().toISOString(),
+    });
   };
 
   const syncSession = (ctx) => {
@@ -220,7 +245,10 @@ export default function openrigTuiBridge(pi) {
   if (typeof heartbeat.unref === "function") heartbeat.unref();
 
   pi.on("session_start", (_event, ctx) => {
-    try { syncSession(ctx); } catch { /* ignore */ }
+    try {
+      syncSession(ctx);
+      emitActivity("SessionStart", "session_start");
+    } catch { /* ignore */ }
   });
   pi.on("session_switch", (_event, ctx) => {
     try { syncSession(ctx); } catch { /* ignore */ }
@@ -287,6 +315,21 @@ export default function openrigTuiBridge(pi) {
       state.ready = true;
       state.busy = true;
       flush();
+      emitActivity("active", "agent_start");
+    } catch { /* ignore */ }
+  });
+  pi.on("tool_execution_start", (event) => {
+    try {
+      const toolName = event && typeof event.toolName === "string" && event.toolName.length > 0 ? event.toolName : "tool";
+      const toolCallId = event && typeof event.toolCallId === "string" && event.toolCallId.length > 0 ? event.toolCallId : undefined;
+      emitActivity("PreToolUse", toolName, toolCallId);
+    } catch { /* ignore */ }
+  });
+  pi.on("tool_execution_end", (event) => {
+    try {
+      const toolName = event && typeof event.toolName === "string" && event.toolName.length > 0 ? event.toolName : "tool";
+      const toolCallId = event && typeof event.toolCallId === "string" && event.toolCallId.length > 0 ? event.toolCallId : undefined;
+      emitActivity(event && event.isError === true ? "PostToolUseFailure" : "PostToolUse", toolName, toolCallId);
     } catch { /* ignore */ }
   });
   pi.on("message_end", (event) => {
@@ -336,6 +379,7 @@ export default function openrigTuiBridge(pi) {
         state.modelErrorLoop = { ...state.modelErrorLoop, gaveUpAt: new Date().toISOString() };
       }
       flush();
+      emitActivity("Stop", "agent_end");
     } catch { /* ignore */ }
   });
   pi.on("session_shutdown", () => {

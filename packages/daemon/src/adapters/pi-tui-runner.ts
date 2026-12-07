@@ -157,6 +157,152 @@ function writeExitedSidecar(sidecarPath: string, launchId: string, code: number 
   } catch { /* best-effort */ }
 }
 
+export const PI_TUI_ACTIVITY_LOG_FILENAME = "tui-activity.jsonl";
+
+const ALLOWED_PI_TUI_ACTIVITY_EVENTS: ReadonlySet<string> = new Set([
+  "SessionStart",
+  "active",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "Stop",
+  "Notification",
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+export function piTuiActivityLogPath(seatRoot: string): string {
+  return nodePath.join(seatRoot, PI_TUI_ACTIVITY_LOG_FILENAME);
+}
+
+export interface PiTuiActivitySyncState {
+  byteOffset: number;
+}
+
+export function createPiTuiActivitySyncState(): PiTuiActivitySyncState {
+  return { byteOffset: 0 };
+}
+
+function resetPiTuiActivityLog(logPath: string): void {
+  try {
+    fs.mkdirSync(nodePath.dirname(logPath), { recursive: true });
+    const st = fs.lstatSync(logPath, { throwIfNoEntry: false });
+    if (st) fs.unlinkSync(logPath);
+    const fd = fs.openSync(logPath, "wx", 0o600);
+    fs.closeSync(fd);
+  } catch { /* best-effort */ }
+}
+
+async function defaultPostPiTuiActivity(postUrl: string, payload: Record<string, unknown>): Promise<boolean> {
+  if (typeof fetch !== "function") return false;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await safeCredentialFetch()(postUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+/**
+ * Tail newly appended launchId-bound activity records written by `openrig-tui-bridge.mjs`
+ * and POST them to `/api/activity/hooks` stamped strictly with the wrapper's own launch
+ * identity (`sessionName`, `nodeId`, `generation`, `runtime: "pi"`). Never trusts any
+ * identity or generation field inside the JSONL file.
+ */
+export async function syncPiTuiActivityLog(opts: {
+  activityLogPath: string;
+  launchId: string;
+  sessionName: string;
+  nodeId?: string;
+  generation?: string;
+  syncState: PiTuiActivitySyncState;
+  postUrl?: string;
+  postActivity?: (payload: Record<string, unknown>) => Promise<boolean>;
+  now?: () => string;
+}): Promise<number> {
+  if (!opts.postActivity && !opts.postUrl) return 0;
+  let size: number;
+  try {
+    const st = fs.lstatSync(opts.activityLogPath);
+    if (!st.isFile()) return 0;
+    size = st.size;
+  } catch {
+    return 0;
+  }
+  if (size < opts.syncState.byteOffset) {
+    // Log was truncated or replaced; reset cursor.
+    opts.syncState.byteOffset = 0;
+  }
+  if (size === opts.syncState.byteOffset) return 0;
+
+  const toRead = Math.min(size - opts.syncState.byteOffset, 256 * 1024);
+  const buf = Buffer.alloc(toRead);
+  let bytesRead: number;
+  try {
+    const fd = fs.openSync(opts.activityLogPath, "r");
+    try {
+      bytesRead = fs.readSync(fd, buf, 0, toRead, opts.syncState.byteOffset);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return 0;
+  }
+  if (bytesRead <= 0) return 0;
+
+  const slice = buf.subarray(0, bytesRead);
+  const lastNewline = slice.lastIndexOf(0x0a);
+  if (lastNewline < 0) return 0;
+
+  const complete = slice.subarray(0, lastNewline).toString("utf8");
+  opts.syncState.byteOffset += lastNewline + 1;
+
+  const post = opts.postActivity ?? ((payload: Record<string, unknown>) => defaultPostPiTuiActivity(opts.postUrl!, payload));
+  const now = opts.now ?? (() => new Date().toISOString());
+  let posted = 0;
+  for (const rawLine of complete.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isPlainRecord(parsed)) continue;
+    if (parsed["launchId"] !== opts.launchId) continue;
+    const hookEvent = parsed["hookEvent"];
+    if (typeof hookEvent !== "string" || !ALLOWED_PI_TUI_ACTIVITY_EVENTS.has(hookEvent)) continue;
+    const subtype = typeof parsed["subtype"] === "string" ? parsed["subtype"] : null;
+    const toolCallId = typeof parsed["toolCallId"] === "string" && parsed["toolCallId"].length > 0 ? parsed["toolCallId"] : undefined;
+    const occurredAt = typeof parsed["occurredAt"] === "string" && parsed["occurredAt"].length > 0 ? parsed["occurredAt"] : now();
+    const payload: Record<string, unknown> = {
+      runtime: "pi",
+      sessionName: opts.sessionName,
+      nodeId: opts.nodeId,
+      generation: opts.generation,
+      hookEvent,
+      subtype,
+      ...(toolCallId ? { toolCallId } : {}),
+      occurredAt,
+    };
+    await post(payload);
+    posted += 1;
+  }
+  return posted;
+}
+
 export interface PiTuiUsageSyncState {
   postedIds: Set<string>;
   lastReportedMalformed: number;
@@ -446,6 +592,44 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
       notice: (line) => { process.stdout.write(`${sanitizeForPane(line)}\n`); },
     })
     : null;
+  const activityLogPath = piTuiActivityLogPath(paths.seatRoot);
+  resetPiTuiActivityLog(activityLogPath);
+  const activitySyncState = createPiTuiActivitySyncState();
+  const activityUrl = endpoint ? new URL("/api/activity/hooks", endpoint.baseUrl).toString() : null;
+  let activityDrainChain: Promise<void> = Promise.resolve();
+  const enqueueActivitySync = (): Promise<void> => {
+    if (!activityUrl) return Promise.resolve();
+    activityDrainChain = activityDrainChain
+      .then(() => syncPiTuiActivityLog({
+        activityLogPath,
+        launchId: args.launchId,
+        sessionName: args.sessionName,
+        nodeId: process.env.OPENRIG_NODE_ID,
+        generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+        syncState: activitySyncState,
+        postUrl: activityUrl,
+      }).then(() => undefined))
+      .catch(() => { /* best-effort — never disrupts interactive Pi */ });
+    return activityDrainChain;
+  };
+  let activityWatcher: fs.FSWatcher | null = null;
+  if (activityUrl) {
+    try {
+      activityWatcher = fs.watch(paths.seatRoot, (_eventType, filename) => {
+        if (!filename || filename === PI_TUI_ACTIVITY_LOG_FILENAME) {
+          void enqueueActivitySync();
+        }
+      });
+      activityWatcher.unref();
+    } catch { /* fallback timer still drains */ }
+  }
+  const activityTimer = activityUrl
+    ? setInterval(() => {
+      enqueueActivitySync().catch(() => { /* best-effort */ });
+    }, 1_000)
+    : null;
+  activityTimer?.unref();
+
   const usageUrl = args.usageFacts && endpoint ? new URL("/api/activity/pi-usage", endpoint.baseUrl).toString() : null;
   const pollUsage = async (): Promise<void> => {
     if (!usageUrl) return;
@@ -508,7 +692,23 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     process.on("SIGHUP", () => forward("SIGHUP"));
   });
 
+  if (activityWatcher) {
+    try { activityWatcher.close(); } catch { /* ignore */ }
+  }
+  if (activityTimer) clearInterval(activityTimer);
   if (usageTimer) clearInterval(usageTimer);
+  await enqueueActivitySync();
+  if (activityUrl) {
+    await defaultPostPiTuiActivity(activityUrl, {
+      runtime: "pi",
+      sessionName: args.sessionName,
+      nodeId: process.env.OPENRIG_NODE_ID,
+      generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+      hookEvent: "Stop",
+      subtype: "pi_exited",
+      occurredAt: new Date().toISOString(),
+    });
+  }
   await pollUsage();
   writeExitedSidecar(paths.runnerStatePath, args.launchId, exitCode);
   process.stdout.write(`${sanitizeForPane(`${PI_RUNNER_EXIT_MARKER} pi exited (code ${exitCode})`)}\n`);

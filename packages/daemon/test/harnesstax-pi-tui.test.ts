@@ -1,14 +1,30 @@
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import nodePath from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import Database from "better-sqlite3";
+import { Hono } from "hono";
 import ts from "typescript";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/pi-launch-mode.js";
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
 import { PI_CREDENTIAL_TABLE_PI_VERSION } from "../src/adapters/pi-readiness.js";
-import { createPiTuiUsageSyncState, syncPiTuiUsageFacts } from "../src/adapters/pi-tui-runner.js";
+import {
+  createPiTuiActivitySyncState,
+  createPiTuiUsageSyncState,
+  piTuiActivityLogPath,
+  syncPiTuiActivityLog,
+  syncPiTuiUsageFacts,
+} from "../src/adapters/pi-tui-runner.js";
+import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import type { EventBus } from "../src/domain/event-bus.js";
+import { activityRoutes } from "../src/routes/activity.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { parsePiRunnerState, piSeatPaths, piSidecarAlive, PI_RUNNER_EXIT_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
@@ -770,4 +786,312 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       code: "runner_exited",
     });
   }, 60_000);
+
+  it("workspaces-1609: openrig-tui-bridge + syncPiTuiActivityLog clear prior-tenure generation_mismatch after stored-route relaunch and ignore spoofed identity/launchId", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-bridge-"));
+    dirs.push(tmp);
+    const sName = sessionName("build-arch@demo");
+    const nId = nodeId("n-1609");
+    const priorGen = "gen-prior-claude";
+    const liveGen = "gen-live-pi-tui";
+    const now = new Date("2026-12-07T01:30:00Z");
+
+    const db = new Database(":memory:");
+    try {
+      db.exec(`
+        CREATE TABLE nodes (id TEXT, rig_id TEXT, runtime TEXT);
+        CREATE TABLE sessions (id INTEGER, node_id TEXT, session_name TEXT);
+        CREATE TABLE events (seq INTEGER PRIMARY KEY, node_id TEXT, type TEXT, payload TEXT);
+        INSERT INTO nodes VALUES ('n-1609', 'rig-demo', 'pi');
+        INSERT INTO sessions VALUES (1, 'n-1609', 'build-arch@demo');
+      `);
+      const eventBus = stubOf<EventBus>({
+        emit(event) {
+          db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)")
+            .run("nodeId" in event ? (event.nodeId ?? null) : null, event.type, JSON.stringify(event));
+          return stubOf<ReturnType<EventBus["emit"]>>({});
+        },
+        eventLog: new SqliteRigEventLog(db),
+      });
+      const store = new AgentActivityStore({
+        sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
+        eventBus,
+        now: () => now,
+        resolveOccupantGeneration: (id) => (id === nId ? liveGen : null),
+        isRegisteredOccupantGeneration: (id, gen) => id === nId && [priorGen, liveGen].includes(gen),
+      });
+      const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }>();
+      app.use("*", async (c, next) => {
+        c.set("agentActivityStore", store);
+        c.set("activityHookToken", "tok-1609");
+        await next();
+      });
+      app.route("/api/activity", activityRoutes);
+
+      // 1. Prior tenure recorded a hook under priorGen; after stored-route relaunch liveGen is current -> generation_mismatch.
+      const priorRes = await app.request("/api/activity/hooks", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer tok-1609" },
+        body: JSON.stringify({
+          runtime: "claude-code",
+          sessionName: sName,
+          nodeId: nId,
+          hookEvent: "Stop",
+          subtype: "prior_turn",
+          generation: priorGen,
+          occurredAt: now.toISOString(),
+        }),
+      });
+      expect(priorRes.status).toBe(200);
+      expect(store.getLatestForNode({ nodeId: nId, sessionName: sName })).toMatchObject({
+        state: "unknown",
+        reason: "generation_mismatch",
+        generation: priorGen,
+        stale: true,
+      });
+
+      // 2. Drive the REAL openrig-tui-bridge.mjs and tail via syncPiTuiActivityLog.
+      const sidecarPath = nodePath.join(tmp, "runner-state.json");
+      const activityLogPath = piTuiActivityLogPath(tmp);
+      const prevEnv = {
+        OPENRIG_PI_SIDECAR_PATH: process.env.OPENRIG_PI_SIDECAR_PATH,
+        OPENRIG_PI_LAUNCH_ID: process.env.OPENRIG_PI_LAUNCH_ID,
+        OPENRIG_PI_SEAT_ROOT: process.env.OPENRIG_PI_SEAT_ROOT,
+      };
+      process.env.OPENRIG_PI_SIDECAR_PATH = sidecarPath;
+      process.env.OPENRIG_PI_LAUNCH_ID = "launch-1609";
+      process.env.OPENRIG_PI_SEAT_ROOT = tmp;
+
+      const handlers = new Map<string, Array<(ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown>>();
+      const fakePi = {
+        on(name: string, fn: (ev: Record<string, unknown>, ctx: Record<string, unknown>) => unknown) {
+          const list = handlers.get(name) ?? [];
+          list.push(fn);
+          handlers.set(name, list);
+        },
+      };
+      const ctx = {
+        sessionManager: {
+          getSessionFile: () => nodePath.join(tmp, "s.jsonl"),
+          getSessionId: () => "sess-1609",
+        },
+      };
+      try {
+        const bridgeMod: unknown = await import(pathToFileURL(BRIDGE_PATH).href);
+        if (typeof bridgeMod === "object" && bridgeMod !== null && "default" in bridgeMod && typeof bridgeMod.default === "function") {
+          (bridgeMod.default as (pi: typeof fakePi) => void)(fakePi);
+        } else {
+          throw new Error("openrig-tui-bridge.mjs did not export default function");
+        }
+        const emit = (name: string, ev: Record<string, unknown> = {}) => {
+          for (const fn of handlers.get(name) ?? []) fn(ev, ctx);
+        };
+        const syncState = createPiTuiActivitySyncState();
+        const postedPayloads: Array<Record<string, unknown>> = [];
+        const drain = () => syncPiTuiActivityLog({
+          activityLogPath,
+          launchId: "launch-1609",
+          sessionName: sName,
+          nodeId: nId,
+          generation: liveGen,
+          now: () => now.toISOString(),
+          syncState,
+          postActivity: async (payload) => {
+            postedPayloads.push(payload);
+            const r = await app.request("/api/activity/hooks", {
+              method: "POST",
+              headers: { "content-type": "application/json", authorization: "Bearer tok-1609" },
+              body: JSON.stringify(payload),
+            });
+            return r.ok;
+          },
+        });
+
+        // Inject a stale prior-launch line, an unallowlisted hookEvent, and a spoofed identity line before real events.
+        fs.appendFileSync(
+          activityLogPath,
+          `${JSON.stringify({ launchId: "stale-launch", hookEvent: "active", subtype: "stale" })}\n`
+            + `${JSON.stringify({ launchId: "launch-1609", hookEvent: "NotAllowedEvent", subtype: "x" })}\n`
+            + `{malformed json\n`,
+          "utf8",
+        );
+        expect(await drain()).toBe(0);
+        expect(postedPayloads).toHaveLength(0);
+
+        // session_start immediately clears generation_mismatch even before any turn runs.
+        emit("session_start");
+        expect(await drain()).toBe(1);
+        expect(store.getLatestForNode({ nodeId: nId, sessionName: sName })).toMatchObject({
+          state: "unknown",
+          reason: "session_start_observed",
+          generation: liveGen,
+          generationProvenance: "resolved",
+          stale: false,
+        });
+
+        // Turn lifecycle: agent_start -> tool_execution_start -> tool_execution_end -> agent_end.
+        emit("agent_start");
+        expect(await drain()).toBe(1);
+        expect(store.getLatestForNode({ nodeId: nId, sessionName: sName })).toMatchObject({
+          state: "running",
+          generation: liveGen,
+          generationProvenance: "resolved",
+          stale: false,
+        });
+
+        emit("tool_execution_start", { toolName: "bash", toolCallId: "tc-1609" });
+        emit("tool_execution_end", { toolName: "bash", toolCallId: "tc-1609", isError: false });
+        emit("agent_end");
+        expect(await drain()).toBe(3);
+        expect(store.getLatestForNode({ nodeId: nId, sessionName: sName })).toMatchObject({
+          state: "idle",
+          reason: "agent_end",
+          generation: liveGen,
+          generationProvenance: "resolved",
+          stale: false,
+        });
+
+        // Spoofed identity/generation inside the log file is never trusted: wrapper identity wins.
+        fs.appendFileSync(
+          activityLogPath,
+          `${JSON.stringify({ launchId: "launch-1609", hookEvent: "active", subtype: "spoof_test", nodeId: "other", sessionName: "other@x", runtime: "claude-code", generation: priorGen })}\n`,
+          "utf8",
+        );
+        expect(await drain()).toBe(1);
+        expect(postedPayloads[postedPayloads.length - 1]).toMatchObject({
+          runtime: "pi",
+          sessionName: sName,
+          nodeId: nId,
+          generation: liveGen,
+          hookEvent: "active",
+          subtype: "spoof_test",
+        });
+      } finally {
+        if (prevEnv.OPENRIG_PI_SIDECAR_PATH === undefined) delete process.env.OPENRIG_PI_SIDECAR_PATH;
+        else process.env.OPENRIG_PI_SIDECAR_PATH = prevEnv.OPENRIG_PI_SIDECAR_PATH;
+        if (prevEnv.OPENRIG_PI_LAUNCH_ID === undefined) delete process.env.OPENRIG_PI_LAUNCH_ID;
+        else process.env.OPENRIG_PI_LAUNCH_ID = prevEnv.OPENRIG_PI_LAUNCH_ID;
+        if (prevEnv.OPENRIG_PI_SEAT_ROOT === undefined) delete process.env.OPENRIG_PI_SEAT_ROOT;
+        else process.env.OPENRIG_PI_SEAT_ROOT = prevEnv.OPENRIG_PI_SEAT_ROOT;
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  it("workspaces-1609: real pi-tui-runner process relays openrig-tui-bridge activity hooks + pi_exited with launch generation over loopback HTTP", async () => {
+    const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-1609-runner-"));
+    dirs.push(root);
+    const bin = nodePath.join(root, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(
+      nodePath.join(bin, "pi"),
+      `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const argv = process.argv.slice(2);
+  if (argv.includes("--version")) { console.log("1.3.0"); process.exit(0); }
+  let sessionDir = process.env.PI_CODING_AGENT_SESSION_DIR || process.cwd();
+  const extensions = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--session-dir" && argv[i + 1]) sessionDir = argv[++i];
+    else if (argv[i] === "--extension" && argv[i + 1]) extensions.push(argv[++i]);
+  }
+  fs.mkdirSync(sessionDir, { recursive: true });
+  const sessionFile = path.join(sessionDir, "s.jsonl");
+  fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", id: "s1" }) + "\\n");
+  const handlers = new Map();
+  const fakePi = { on(n, fn) { if (!handlers.has(n)) handlers.set(n, []); handlers.get(n).push(fn); } };
+  const ctx = { sessionManager: { getSessionFile: () => sessionFile, getSessionId: () => "s1" } };
+  for (const ext of extensions) {
+    if (ext.endsWith("openrig-tui-bridge.mjs")) {
+      const mod = await import(pathToFileURL(ext).href);
+      mod.default(fakePi);
+    }
+  }
+  const emit = (n, ev = {}) => { for (const fn of handlers.get(n) || []) fn(ev, ctx); };
+  emit("session_start");
+  emit("agent_start");
+  emit("agent_end");
+  setTimeout(() => { emit("session_shutdown"); process.exit(0); }, 250);
+})();
+`,
+      { mode: 0o700 },
+    );
+
+    const received: Array<Record<string, unknown>> = [];
+    const server = http.createServer((req, res) => {
+      if (req.method === "POST" && req.url === "/api/activity/hooks") {
+        let body = "";
+        req.on("data", (chunk: Buffer) => { body += chunk.toString("utf8"); });
+        req.on("end", () => {
+          try {
+            const parsed: unknown = JSON.parse(body);
+            if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+              received.push(parsed as Record<string, unknown>);
+            }
+          } catch { /* ignore */ }
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: true }));
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", () => resolve()); });
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    try {
+      const stateRoot = nodePath.join(root, "state");
+      const sName = sessionName("tui-1609@demo");
+      const env = {
+        PATH: `${bin}${nodePath.delimiter}${nodePath.dirname(process.execPath)}${nodePath.delimiter}/usr/bin${nodePath.delimiter}/bin`,
+        HOME: root,
+        TMPDIR: root,
+        OPENRIG_HOME: nodePath.join(root, "home"),
+        OPENRIG_URL: `http://127.0.0.1:${port}`,
+        OPENRIG_NODE_ID: "node-1609-live",
+        OPENRIG_OCCUPANT_GENERATION: "gen-1609-live",
+        OPENROUTER_API_KEY: "sk-or-1609-test",
+        TSX_DISABLE_CACHE: "1",
+      };
+      const child = spawn(
+        process.execPath,
+        [
+          TUI_RUNNER_DIST,
+          "--session-name", sName,
+          "--state-root", stateRoot,
+          "--cwd", root,
+          "--launch-id", "launch-1609-proc",
+          "--model", "openrouter/anthropic/claude-opus-4-6",
+          "--approve",
+        ],
+        { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      const code = await new Promise<number | null>((resolve) => {
+        child.on("exit", (c) => resolve(c));
+        setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 20_000);
+      });
+      expect(code).toBe(0);
+      expect(received.map((r) => `${String(r["hookEvent"])}:${String(r["subtype"])}`)).toEqual([
+        "SessionStart:session_start",
+        "active:agent_start",
+        "Stop:agent_end",
+        "Stop:pi_exited",
+      ]);
+      for (const r of received) {
+        expect(r).toMatchObject({
+          runtime: "pi",
+          sessionName: sName,
+          nodeId: "node-1609-live",
+          generation: "gen-1609-live",
+        });
+      }
+    } finally {
+      await new Promise<void>((resolve) => { server.close(() => resolve()); });
+    }
+  }, 30_000);
 });
