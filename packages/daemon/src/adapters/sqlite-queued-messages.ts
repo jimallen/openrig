@@ -3,6 +3,7 @@ import { DELIVERY_ORDER } from "./sqlite-outbox-entries.js";
 import { openMessageIdsFor } from "./sqlite-message-queries.js";
 import type { QueuedMessageReader, QueuedRow } from "../domain/seat-messaging/queued-messages.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface Row {
   id: string;
@@ -28,10 +29,9 @@ interface Row {
  * SELECT only, in one read transaction, so the count and the rows are of the same moment.
  */
 export class SqliteQueuedMessages implements QueuedMessageReader {
-  constructor(private readonly db: Database.Database) {}
-
-  /** workspaces-pocg.9.11: asked only by createApp (the composition root), never through the domain port: true when this reader reads the given connection. */
-  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   openRowsFor(seat: string, limit: number): { rows: QueuedRow[]; total: number } {
     return this.db.transaction((): { rows: QueuedRow[]; total: number } => {

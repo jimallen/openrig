@@ -20,6 +20,7 @@ import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import type { NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
@@ -47,7 +48,6 @@ class FakeSeatMessages implements SeatMessages {
   nonceOf() { return this.unused("nonceOf"); }
   isRedeliveryTo() { return this.unused("isRedeliveryTo"); }
   actorSharesRigWith() { return this.unused("actorSharesRigWith"); }
-  sharesConnectionWith() { return this.unused("sharesConnectionWith"); }
   openRedeliveries() { return this.unused("openRedeliveries"); }
   senderOf() { return this.unused("senderOf"); }
   recordSocketWrite() { return this.unused("recordSocketWrite"); }
@@ -119,8 +119,8 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
 
   it("a custody shares the connection it was built on and no other", () => {
     const custody: OutboxCustody = new OutboxHandler(db);
-    expect(custody.sharesConnectionWith(db)).toBe(true);
-    expect(custody.sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(custody).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(custody).sharesConnectionWith(other)).toBe(false);
   });
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {

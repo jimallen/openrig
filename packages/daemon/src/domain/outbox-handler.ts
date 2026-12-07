@@ -297,11 +297,6 @@ export function issueDeliveryCustody(ids: readonly string[], previous: DeliveryC
  * orchestrator chain is injected). Every method is one atomic question; `retain` reads, decides and writes inside its own transaction.
  */
 export interface OutboxCustody {
-  /** TRANSITIONAL (build-arch 03:33Z): true when this custody writes on the given database connection. The queue repository refuses an outbox on another
-   *  connection, because a wake intent must commit INSIDE a close's transaction. Deleted with the guards by U12d. */
-  sharesConnectionWith(handle: object): boolean;
-  /** Whether another port participates on the custody connection. */
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
   /** Group custody operations into one atomic write. */
   atomically<T>(work: () => T): T;
   /** A fresh ledger on this custody connection, constructed at send time. */

@@ -153,7 +153,7 @@ export function composeQueueRepositoryFromPorts(
       baseAttachWatchdog(watchdogRepo);
     },
     attachOutbox(outbox: OutboxCustody, seatDirectory: SeatDirectory): void {
-      if (!outbox.sharesConnectionWith(db)) {
+      if (!sqliteConnectionOf(outbox).sharesConnectionWith(db)) {
         throw new QueueRepositoryError(
           "outbox_db_mismatch",
           "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",

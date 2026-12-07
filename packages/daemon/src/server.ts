@@ -14,6 +14,7 @@ import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launc
 import { SqliteLiveRigTopology } from "./adapters/sqlite-live-rig-topology.js";
 import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
 import { sqliteConnectionForEventBus, sqliteDbForEventLog } from "./adapters/sqlite-rig-event-log.js";
+import { sqliteConnectionOf } from "./adapters/sqlite-connection-identity.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
@@ -348,7 +349,7 @@ export interface AppDeps {
   /** workspaces-pocg.9 U13a: the open-rows reader behind GET /api/seat/queued/:seat; the composition root builds it, the route never builds one from a database handle.
    *  workspaces-pocg.9.11 review F001: the composition root, not the domain port, asks which connection the reader's adapter reads (the guard below), so the
    *  domain QueuedMessageReader carries no connection question; SqliteQueuedMessages answers it. */
-  queuedMessages?: QueuedMessageReader & { sharesConnectionWith(handle: object): boolean };
+  queuedMessages?: QueuedMessageReader;
   /** workspaces-gy8r: every live seat with the open task that represents it (GET /api/seat/representation). */
   seatRepresentation?: SeatRepresentationReader;
   /** workspaces-gy8r PR-B: the add_member gate's tracker (members and fork routes). Absent refuses every add (fail closed). */
@@ -726,24 +727,24 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Not covered, by construction: a guard attached to the adapter AFTER createApp returns (the check runs here, once), and a seatRoutes mounted on a Hono
   // without createApp (several tests do; they never reach this check).
   const deliveryGuard = deps.tmuxAdapter?.deliveryGuard;
-  if (deliveryGuard !== undefined && deps.outboxHandler !== undefined && !deliveryGuard.servesOutbox(deps.outboxHandler)) {
+  if (deliveryGuard !== undefined && deps.outboxHandler !== undefined && !sqliteConnectionOf(deliveryGuard.guardStorage).isConnectionSharedBy(sqliteConnectionOf(deps.outboxHandler))) {
     throw new Error("createApp: deliveryGuard and outboxHandler must share the same db handle");
   }
   // workspaces-pocg.9.12 (verify-sec review of pocg.9.2): SessionTransport.attempt builds its own OutboxHandler over its own connection, so a transport and the
   // route outbox on different connections commit a message in one database and look for it in the other (red row at base: create-app-transport-outbox-connection.test.ts, "a transport on one connection and an outbox on another is refused"). Asked of the transport's
   // port, not read off a handle. Optional like the guard check above: either one absent stays absent; a transport swapped in after createApp returns is not covered.
-  if (deps.sessionTransport !== undefined && deps.outboxHandler !== undefined && !deps.sessionTransport.servesOutbox(deps.outboxHandler)) {
+  if (deps.sessionTransport !== undefined && deps.outboxHandler !== undefined && !sqliteConnectionOf(deps.sessionTransport.outbox).isConnectionSharedBy(sqliteConnectionOf(deps.outboxHandler))) {
     throw new Error("createApp: sessionTransport and outboxHandler must share the same db handle");
   }
   // workspaces-pocg.9.11: the transport and seat routes join one message across these ports (cancel-message finds the row through the outbox and closes it
   // through the lane; the queued list reads the lane's open rows for the seat the send routes write), and all three are outbox_entries. A lane on another
   // connection read a live message as gone (red rows at base: create-app-message-lane-outbox-connection.test.ts, 409 "not open" and an empty queued list).
   // Asked of the ports, not read off a handle. Only a lane given in deps: the fallback above is built over the outbox's own connection. Either side absent stays absent.
-  if (deps.seatMessages !== undefined && deps.outboxHandler !== undefined && !deps.outboxHandler.isConnectionSharedBy(deps.seatMessages)) {
+  if (deps.seatMessages !== undefined && deps.outboxHandler !== undefined && !sqliteConnectionOf(deps.outboxHandler).isConnectionSharedBy(sqliteConnectionOf(deps.seatMessages))) {
     throw new Error("createApp: seatMessages and outboxHandler must share the same db handle");
   }
   if (deps.queuedMessages !== undefined && deps.outboxHandler !== undefined &&
-      (typeof deps.queuedMessages.sharesConnectionWith !== "function" || !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages))) {
+      !sqliteConnectionOf(deps.outboxHandler).isConnectionSharedBy(sqliteConnectionOf(deps.queuedMessages))) {
     throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionReconciler)) {

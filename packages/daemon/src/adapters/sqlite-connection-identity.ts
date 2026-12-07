@@ -38,9 +38,10 @@ export function sqliteDbFor(owner: object): Database.Database | undefined {
 
 /**
  * Adapter-edge connection identity for a SQLite-backed adapter or port instance.
- * Unknown/unregistered instances always fail closed (`sharesConnectionWith` and `isConnectionSharedBy` return `false`).
+ * Unknown/unregistered or non-object instances always fail closed (`sharesConnectionWith` and `isConnectionSharedBy` return `false`).
  */
-export function sqliteConnectionOf(owner: object): SqliteConnectionHandle {
+export function sqliteConnectionOf(owner: unknown): SqliteConnectionHandle {
+  if (typeof owner !== "object" || owner === null) return UNBOUND_CONNECTION;
   const db = connections.get(owner);
   return db === undefined ? UNBOUND_CONNECTION : boundConnectionHandle(db);
 }

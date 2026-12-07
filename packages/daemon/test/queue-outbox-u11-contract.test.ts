@@ -560,8 +560,6 @@ function makeInMemoryQueueRig() {
   };
 
   const throwingOutbox: OutboxCustody = {
-    sharesConnectionWith: () => false,
-    isConnectionSharedBy: () => false,
     atomically: (work) => work(),
     messageLedger: () => unexpected("outbox.messageLedger"),
     record: () => {

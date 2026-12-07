@@ -44,7 +44,7 @@ import { OPENRIG_HOME } from "../openrig-compat.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { operatorSeatName } from "./operator-seat-name.js";
-import { listQueued, readQueuedBody, type QueuedMessageReader } from "../domain/seat-messaging/queued-messages.js";
+import { listQueued, readQueuedBody } from "../domain/seat-messaging/queued-messages.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
@@ -122,7 +122,7 @@ seatRoutes.get("/queued/:seat", c => {
   if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
   const raw = Number(c.req.query("limit") ?? QUEUED_DEFAULT_LIMIT);
   const limit = Number.isInteger(raw) && raw > 0 ? Math.min(raw, QUEUED_MAX_LIMIT) : QUEUED_DEFAULT_LIMIT;
-  const queued = c.get("queuedMessages") as QueuedMessageReader | undefined;
+  const queued = c.get("queuedMessages");
   if (!queued) return c.json({ error: "Queued messages unavailable" }, 503);
   const id = c.req.query("id");
   const seat = c.req.param("seat");

@@ -41,8 +41,25 @@ import { countArchivableTransitions } from "../src/adapters/sqlite-storage-reten
 import { composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composeRunWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
+import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { assertSqliteOutboxPortsShare } from "../src/adapters/sqlite-outbox-ports.js";
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
+import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
+import { SqliteSeatDeliveryGuardStorage, composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
+import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
+import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { createApp } from "../src/server.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import type { OutboxCustody } from "../src/domain/outbox-handler.js";
+import type { SeatMessages } from "../src/domain/seat-messaging/message-store.js";
+import type { QueuedMessageReader } from "../src/domain/seat-messaging/queued-messages.js";
+import type { SeatDeliveryGuardStorage } from "../src/domain/seat-delivery-guard.js";
 import type { QueueTransitionTelemetry } from "../src/domain/finite-telemetry.js";
 import type { QueueItems } from "../src/domain/queue-items.js";
 import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
@@ -55,11 +72,17 @@ import type { WorkflowStepTrails } from "../src/domain/workflow-step-trails.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { MissionControlActionLog, type MissionControlActionStore } from "../src/domain/mission-control/mission-control-action-log.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { SessionTransport } from "../src/domain/session-transport.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { testHostRegistryPath, fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createTestApp } from "./helpers/test-app.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { testSeatHistory } from "./helpers/seat-history.js";
+import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 const DAEMON_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DOMAIN_DIR = join(DAEMON_ROOT, "src", "domain");
@@ -88,7 +111,6 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "native-permission-store.ts": 1,
   "node-inventory.ts": 2,
   "occupant-invalidator.ts": 4,
-  "outbox-handler.ts": 3,
   "package-repository.ts": 1,
   "persona-release-drift.ts": 1,
   "pod-repository.ts": 1,
@@ -98,9 +120,7 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "runtime-verifications.ts": 1,
   "runtime-verifier.ts": 1,
   "seat-attention-reconciler.ts": 3,
-  "seat-delivery-guard.ts": 4,
   "seat-identity-store.ts": 1,
-  "seat-messaging/message-store.ts": 1,
   "seat-pending-renewal.ts": 1,
   "seat/seat-inventory-facts.ts": 1,
   "seat/seat-reader.ts": 1,
@@ -109,7 +129,6 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "session-reconciler.ts": 2,
   "session-records.ts": 6,
   "session-registry.ts": 3,
-  "session-transport.ts": 2,
   "snapshot-capture-store.ts": 3,
   "snapshot-capture.ts": 1,
   "snapshot-repository.ts": 1,
@@ -199,7 +218,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (40 files, 76 hits after P2a)", () => {
+  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (36 files, 66 hits after P2b)", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
@@ -226,16 +245,22 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
   });
 
-  it("P1+P2a retired domain classes carry no connection-identity methods on their prototypes", () => {
+  it("P1+P2a+P2b retired domain classes carry no connection-identity methods on their prototypes", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowStepTrailLog.prototype).toBe(false);
     expect("sharesConnectionWith" in MissionControlActionLog.prototype).toBe(false);
     expect("isConnectionSharedBy" in MissionControlActionLog.prototype).toBe(false);
+    expect("servesOutbox" in SeatDeliveryGuard.prototype).toBe(false);
+    expect("sharesConnectionWith" in SeatDeliveryGuard.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SeatDeliveryGuard.prototype).toBe(false);
+    expect("servesOutbox" in SessionTransport.prototype).toBe(false);
+    expect("sharesConnectionWith" in SessionTransport.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SessionTransport.prototype).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown instances and unifies S32 + P1 + P2a SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     try {
@@ -248,6 +273,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf({}))).toBe(false);
       expect(unknownConn.isConnectionSharedBy(UNAVAILABLE_SESSION_RECORDS)).toBe(false);
       expect(unknownConn.isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
+      for (const nonObj of [undefined, null, "db", 42]) {
+        expect(sqliteConnectionOf(nonObj).sharesConnectionWith(dbA)).toBe(false);
+        expect(sqliteConnectionOf(nonObj).isConnectionSharedBy({ sharesConnectionWith: () => true })).toBe(false);
+      }
 
       const bound = {};
       bindSqliteConnection(bound, dbA);
@@ -257,7 +286,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(unknownConn.isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(false);
       expect(sqliteConnectionOf(bound).isConnectionSharedBy(unknownConn)).toBe(false);
 
-      // One identity mechanism covers S32, P1, and P2a SQLite adapters.
+      // One identity mechanism covers S32, P1, P2a, and P2b SQLite adapters.
       const onA = [
         new SqliteRigEventLog(dbA),
         new SqliteSeatStartupFacts(dbA),
@@ -271,6 +300,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteWaitingRecoveryOwner(dbA),
         new SqliteWatchdogJobs(dbA),
         new SqliteMissionControlActionStore(dbA),
+        new OutboxHandler(dbA),
+        new MessageStore(dbA),
+        new SqliteSeatDeliveryGuardStorage(dbA),
+        new SqliteQueuedMessages(dbA),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -285,6 +318,10 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteWaitingRecoveryOwner(dbB),
         new SqliteWatchdogJobs(dbB),
         new SqliteMissionControlActionStore(dbB),
+        new OutboxHandler(dbB),
+        new MessageStore(dbB),
+        new SqliteSeatDeliveryGuardStorage(dbB),
+        new SqliteQueuedMessages(dbB),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -477,6 +514,115 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         db,
         queueItems: unknownItems,
       }))).toThrow("MissionControlFleetCliCapability: Queue items must share the same db handle");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P2b guards refuse unregistered/unknown instances with verbatim error text", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownOutbox = stubOf<OutboxCustody>({});
+      const unknownSeatMessages = stubOf<SeatMessages>({});
+      const unknownQueuedMessages = stubOf<QueuedMessageReader>({});
+      const unknownGuardStorage = stubOf<SeatDeliveryGuardStorage>({});
+      const validOutboxPorts = testOutboxPorts(db);
+      const validEventLog = new SqliteRigEventLog(db);
+      const validSessionNames = new SqliteSessionNameLookup(db);
+      const eventBus = new EventBus(validEventLog);
+      const queueRepo = composeQueueRepository(db, eventBus);
+      const composedRig = composeRigRepository(db);
+      const sessionRecords = new SqliteSessionRecords(db);
+      const sessionRegistry = new SessionRegistry(sessionRecords);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+
+      expect(() => assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, outbox: unknownOutbox }, "Owner")).toThrow(
+        "Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
+      );
+      expect(() => assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, seatMessages: unknownSeatMessages }, "Owner")).toThrow(
+        "Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
+      );
+      expect(() => composeMessageLedger(db, unknownOutbox)).toThrow(
+        "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
+      );
+      expect(() => assertNativeInboxConnections(db, { sessionNames: validSessionNames, eventLog: validEventLog, outbox: unknownOutbox })).toThrow(
+        "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
+      );
+      expect(() => queueRepo.attachOutbox(unknownOutbox, validOutboxPorts.seatDirectory)).toThrow(
+        "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
+      );
+
+      const baseTransportDeps = {
+        seatHistory: testSeatHistory(db),
+        seatInventoryFacts: testSeatInventoryFacts(db),
+        seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+        host: fixedHostEnvironment(),
+        tmuxAdapter: tmux,
+        sessionRecords,
+        outboxPorts: validOutboxPorts,
+        sleep: async () => {},
+      };
+      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox } })).toThrow(
+        "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
+      );
+      expect(() => composeSessionTransport(composedRig, { ...baseTransportDeps, outboxPorts: { ...validOutboxPorts, seatMessages: unknownSeatMessages } })).toThrow(
+        "SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
+      );
+
+      // createApp guards: unknown instances fail closed in both directions (real vs unknown, unknown vs real, unknown vs unknown).
+      const setup = createTestApp(db, { tmux });
+      const unknownGuard = new SeatDeliveryGuard(unknownGuardStorage, () => null);
+      const tmuxWithUnknownGuard = new TmuxAdapter(() => Promise.resolve(""));
+      tmuxWithUnknownGuard.deliveryGuard = unknownGuard;
+      const setupUnknownGuard = createTestApp(db, { tmux: tmuxWithUnknownGuard });
+      expect(() => createApp({ ...setupUnknownGuard.appDependencies, outboxHandler: new OutboxHandler(db) })).toThrow(
+        "createApp: deliveryGuard and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setupUnknownGuard.appDependencies, outboxHandler: unknownOutbox })).toThrow(
+        "createApp: deliveryGuard and outboxHandler must share the same db handle",
+      );
+      const tmuxWithValidGuard = new TmuxAdapter(() => Promise.resolve(""));
+      tmuxWithValidGuard.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const setupValidGuard = createTestApp(db, { tmux: tmuxWithValidGuard });
+      expect(() => createApp({ ...setupValidGuard.appDependencies, outboxHandler: unknownOutbox })).toThrow(
+        "createApp: deliveryGuard and outboxHandler must share the same db handle",
+      );
+
+      const transportWithUnknownOutbox = new SessionTransport({
+        ...baseTransportDeps,
+        rigRepo: composedRig.repository,
+        outboxPorts: { ...validOutboxPorts, outbox: unknownOutbox },
+      });
+      expect(() => createApp({ ...setup.appDependencies, sessionTransport: transportWithUnknownOutbox, outboxHandler: new OutboxHandler(db) })).toThrow(
+        "createApp: sessionTransport and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, sessionTransport: transportWithUnknownOutbox, outboxHandler: unknownOutbox })).toThrow(
+        "createApp: sessionTransport and outboxHandler must share the same db handle",
+      );
+      const validTransport = composeSessionTransport(composedRig, baseTransportDeps);
+      expect(() => createApp({ ...setup.appDependencies, sessionTransport: validTransport, outboxHandler: unknownOutbox })).toThrow(
+        "createApp: sessionTransport and outboxHandler must share the same db handle",
+      );
+
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: new OutboxHandler(db), seatMessages: unknownSeatMessages })).toThrow(
+        "createApp: seatMessages and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: unknownOutbox, seatMessages: new MessageStore(db) })).toThrow(
+        "createApp: seatMessages and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: unknownOutbox, seatMessages: unknownSeatMessages })).toThrow(
+        "createApp: seatMessages and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: new OutboxHandler(db), queuedMessages: unknownQueuedMessages })).toThrow(
+        "createApp: queuedMessages and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: unknownOutbox, queuedMessages: new SqliteQueuedMessages(db) })).toThrow(
+        "createApp: queuedMessages and outboxHandler must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, outboxHandler: unknownOutbox, queuedMessages: unknownQueuedMessages })).toThrow(
+        "createApp: queuedMessages and outboxHandler must share the same db handle",
+      );
     } finally {
       db.close();
     }

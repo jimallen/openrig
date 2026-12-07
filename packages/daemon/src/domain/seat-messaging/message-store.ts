@@ -186,9 +186,6 @@ export interface SeatMessages {
    *  production, and a split composition must not get the other database's answer. TRANSITIONAL: it reads the sessions table through a domain helper; it goes with
    *  the lane's own move to an adapter (U11a-3), where the adapter's own connection answers it. */
   actorSharesRigWith(actor: string, seat: string): boolean;
-  /** TRANSITIONAL (build-arch 03:33Z, like OutboxCustody.sharesConnectionWith; deleted with the guards by U12d): true when this lane reads and writes on the given database
-   *  connection. A class that runs the lane's calls beside its own transaction asks it at construction. */
-  sharesConnectionWith(handle: object): boolean;
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
   openRedeliveries(seat: string): MessageId[];
   senderOf(id: MessageId): string | null;

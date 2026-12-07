@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SeatNameResolution } from "../domain/seat-name-resolution.js";
 import type { Instant } from "../domain/time-values.js";
@@ -13,10 +14,8 @@ import {
 } from "../domain/seat-delivery-guard.js";
 
 export class SqliteSeatDeliveryGuardStorage implements SeatDeliveryGuardStorage {
-  constructor(private readonly db: Database.Database) {}
-
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean {
-    return other.sharesConnectionWith(this.db);
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   recoverActivation(effectiveAt: Instant): void {

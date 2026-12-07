@@ -2,6 +2,7 @@ import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type Nativ
 import type Database from "better-sqlite3";
 import { type MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
@@ -94,6 +95,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
 
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
   }
 
   /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
@@ -113,9 +115,6 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return (this.db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === name);
   }
 
-  /** TRANSITIONAL: the same-connection question the queue repository asks (see OutboxCustody.sharesConnectionWith). */
-  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
   atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
   messageLedger(): MessageLedger { return composeMessageLedger(this.db, this); }
 
@@ -1069,7 +1068,7 @@ export class MessageStore implements SeatMessages {
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
   private readonly firstWrites = new Map<MessageId, { readonly path: "native" | "hc"; readonly fallback?: string }>();
   private readonly outbox: OutboxHandler;
-  constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); }
+  constructor(private readonly db: Database.Database) { this.outbox = new OutboxHandler(db); bindSqliteConnection(this, db); }
 
   /** Commits the row before any attempt (invariant 1). Accepting an id again is the same answer, so a sender may repeat it free. A
    *  row the send path already wrote and has not settled is adopted; one it settled is refused, since accepting it would send it again. */
@@ -1197,8 +1196,6 @@ export class MessageStore implements SeatMessages {
   isRedeliveryTo(id: MessageId, seat: string): boolean {
     return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND destination_session = ? AND message_redelivery_of IS NOT NULL").get(id, seat) !== undefined;
   }
-
-  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
 
   actorSharesRigWith(actor: string, seat: string): boolean {
     const lookup = new SqliteSessionNameLookup(this.db);

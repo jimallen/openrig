@@ -266,7 +266,6 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
         preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
         recordPreferenceChange: () => 1,
         activatePreferenceChange: () => undefined,
-        isConnectionSharedBy: () => true,
       },
       () => ({ nodeId: node.id, session: sessionName, occupant: null, pane: "t9" }),
     );

@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { OutboxCustody } from "../domain/outbox-handler.js";
+import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import {
   MessageLedger,
   type AcceptDecision,
@@ -11,7 +12,7 @@ import {
 export function composeMessageLedger(db: Database.Database, outbox: OutboxCustody): MessageLedger {
   // The accept transaction runs OutboxCustody calls inside THIS db's transaction: a custody on another connection would commit
   // outside it (a rolled-back accept would leave the row, or the row would land in the other database only). verify-sec2 F1.
-  if (!outbox.sharesConnectionWith(db)) throw new Error("MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept");
+  if (!sqliteConnectionOf(outbox).sharesConnectionWith(db)) throw new Error("MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept");
   const storage: MessageLedgerStorage = {
     hasTable: db.prepare<[], { name?: string }>("PRAGMA table_info(outbox_entries)").all().some((col) => col.name === "outbox_id"),
     acceptMessage: (id: string, decide: (prior: PriorAcceptedMessage | undefined) => AcceptDecision): AcceptOutcome =>

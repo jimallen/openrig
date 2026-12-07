@@ -22,7 +22,7 @@ import {
   stripComposerPromptGlyph,
 } from "./composer-prompts.js";
 export { inspectStartupStagedText } from "./startup-submission-evidence.js";
-import { WAKE_INTENT_PREFIX, type DeliveryCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, type DeliveryCustody, type OutboxCustody, type OutboxEntry, type SeatMessageClass, type SeatMessageLane } from "./outbox-handler.js";
 import type { OutboxPorts } from "./outbox-ports.js";
 import { mintMessageId } from "./seat-messaging/message-ledger.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
@@ -1461,9 +1461,10 @@ export class SessionTransport {
   private seatTerminalStatus?: SeatTerminalStatusReader;
   private codexOpenCalls?: SeatOpenCallsSource;
 
-  /** TRANSITIONAL (workspaces-pocg.9.12, until U12d): true when this transport's own outbox work (attempt counts, message state) lands on the connection
-   *  the given outbox writes on. createApp asks this instead of reading `db`, so server.ts holds no new raw-db site. */
-  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return this.outboxPorts.outbox.isConnectionSharedBy(outbox); }
+  /** The outbox custody port this transport writes through, exposed for adapter-edge composition (workspaces-pocg.30 P2b). */
+  get outbox(): OutboxCustody {
+    return this.outboxPorts.outbox;
+  }
 
   constructor(deps: SessionTransportDeps) {
     const sessionNames = deps.sessionRecords.sessionNameLookup;

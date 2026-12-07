@@ -35,7 +35,6 @@ export interface SeatDeliveryGuardStorage {
   preference(nodeId: NodeId): GuardPreference;
   recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: Instant): number | bigint;
   activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: Instant): void;
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
 }
 
 export interface GuardTargetCandidate extends GuardTarget {
@@ -64,12 +63,10 @@ export class SeatDeliveryGuard {
     private readonly uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
   ) {}
 
-  /**
-   * workspaces-pocg.9.2: whether `outbox` records on the connection this guard holds. A held message is a guard row (this connection) and an outbox
-   * row (the outbox's), so the seat routes that match one to the other read and retire nothing when the two sit on different connections.
-   * TRANSITIONAL, like OutboxCustody.sharesConnectionWith, which it asks: it goes when the guard and the outbox share one persistence port.
-   */
-  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return this.storage.isConnectionSharedBy(outbox); }
+  /** The storage port this guard reads and writes through, exposed for adapter-edge composition (workspaces-pocg.30 P2b). */
+  get guardStorage(): SeatDeliveryGuardStorage {
+    return this.storage;
+  }
 
   /** Startup-only, before exposing routes or starting writers. A stopped operation cannot
    * retain an in-memory lease. Persisted desired protection applies at the new boundary. */
