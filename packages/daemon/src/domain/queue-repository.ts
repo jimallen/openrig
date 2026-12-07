@@ -531,9 +531,11 @@ function overdueDeadlineMs(closureRequiredAt: string | null | undefined, cutoffM
 }
 
 function compactRow(item: QueueItem): CompactQueueItem {
-  const row: Record<string, unknown> = { ...item, fieldsElided: [...COMPACT_ELIDED_FIELDS] };
+  type ElidedField = (typeof COMPACT_ELIDED_FIELDS)[number];
+  const row: Omit<QueueItem, ElidedField | "fieldsElided"> & Partial<Pick<QueueItem, ElidedField | "fieldsElided">> = { ...item };
   for (const field of COMPACT_ELIDED_FIELDS) delete row[field];
-  return row as unknown as CompactQueueItem;
+  delete row.fieldsElided;
+  return { ...row, fieldsElided: [...COMPACT_ELIDED_FIELDS] };
 }
 
 /**
