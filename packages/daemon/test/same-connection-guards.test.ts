@@ -1455,6 +1455,80 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
     })))).toThrow("PodRigInstantiator: rigRepo must share the same db handle");
   });
 
+  it("composeRestoreOrchestrator preserves refusal order around nodeLauncher (snapshotCapture -> nodeLauncher -> outboxPorts / launchObservations)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const restoreBase = {
+      ...base,
+      outboxPorts: testOutboxPorts(db),
+      startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    };
+    const foreignLauncher = partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === other });
+    expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...restoreBase,
+      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }),
+      nodeLauncher: foreignLauncher,
+    })))).toThrow("RestoreOrchestrator: snapshotCapture must share the same db handle");
+    expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...restoreBase,
+      nodeLauncher: foreignLauncher,
+      outboxPorts: testOutboxPorts(other),
+    })))).toThrow("RestoreOrchestrator: nodeLauncher must share the same db handle");
+    expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...restoreBase,
+      nodeLauncher: foreignLauncher,
+      launchObservations: foreign.launchObservations,
+    })))).toThrow("RestoreOrchestrator: nodeLauncher must share the same db handle");
+  });
+
+  it("composeRigInstantiator preserves refusal order around nodeLauncher (eventBus -> nodeLauncher -> preflight)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const samePreflight = composeRigSpecPreflight(base.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
+    const foreignPreflight = composeRigSpecPreflight(foreign.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
+    const foreignLauncher = partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other });
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
+      ...base,
+      eventBus: foreign.eventBus,
+      nodeLauncher: foreignLauncher,
+      preflight: samePreflight,
+    }))).toThrow("RigInstantiator: eventBus must share the same db handle");
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
+      ...base,
+      nodeLauncher: foreignLauncher,
+      preflight: foreignPreflight,
+    }))).toThrow("RigInstantiator: nodeLauncher must share the same db handle");
+  });
+
+  it("composePodRigInstantiator preserves refusal order around nodeLauncher (eventBus -> nodeLauncher -> inventory / podRepo)", () => {
+    const db = database();
+    const other = database();
+    const base = on(db);
+    const foreign = on(other);
+    const foreignLauncher = partial<ComposedNodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other });
+    expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...base,
+      eventBus: foreign.eventBus,
+      nodeLauncher: foreignLauncher,
+    })))).toThrow("PodRigInstantiator: eventBus must share the same db handle");
+    expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...base,
+      nodeLauncher: foreignLauncher,
+      inventory: foreign.inventory,
+    })))).toThrow("PodRigInstantiator: nodeLauncher must share the same db handle");
+    expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...base,
+      nodeLauncher: foreignLauncher,
+      podRepo: foreign.podRepo,
+    })))).toThrow("PodRigInstantiator: nodeLauncher must share the same db handle");
+  });
+
   it("preserves the exact composedRigRepo.repository instance (does not substitute a fresh same-db RigRepository)", () => {
     const db = database();
     const deps = on(db);
