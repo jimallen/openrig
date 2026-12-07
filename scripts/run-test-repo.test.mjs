@@ -38,7 +38,7 @@ test("partitionScriptTests splits every scripts/*.test.mjs into disjoint paralle
 
 test("planTestRepoStages and executeTestRepoPlan honor build fail-fast and run all test + guard stages", async () => {
   const files = ["scripts/a.test.mjs", "scripts/build-testbed-cli-pack.test.mjs"];
-  const withBuild = planTestRepoStages({ skipDaemonBuild: false, concurrency: 4, testFiles: files, nodeBin: "/node" });
+  const withBuild = planTestRepoStages({ skipDaemonBuild: false, concurrency: 4, testFiles: files });
   assert.equal(withBuild.buildStage?.name, "build-daemon");
   assert.deepEqual(withBuild.testStages.map((s) => s.name), ["script-tests-parallel", "script-tests-serial"]);
   assert.equal(withBuild.guardStages.length, 4);
@@ -51,7 +51,7 @@ test("planTestRepoStages and executeTestRepoPlan honor build fail-fast and run a
   assert.equal(rcBuildFail, 2);
   assert.deepEqual(seenOnBuildFail, ["build-daemon"]);
 
-  const skipBuild = planTestRepoStages({ skipDaemonBuild: true, concurrency: 4, testFiles: files, nodeBin: "/node" });
+  const skipBuild = planTestRepoStages({ skipDaemonBuild: true, concurrency: 4, testFiles: files });
   assert.equal(skipBuild.buildStage, null);
   const seenOnTestFail = [];
   const rcTestFail = await executeTestRepoPlan(skipBuild, async (stage) => {

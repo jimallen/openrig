@@ -78,11 +78,10 @@ export function exitOf(result) {
 }
 
 /** Build the ordered typecheck jobs (heaviest first so it overlaps with faster tsc runs). */
-export function buildTypecheckJobs(projects, tscBin, nodeBin = process.execPath) {
+export function buildTypecheckJobs(projects, tscBin) {
   const jobs = [
     {
       name: "daemon-tests",
-      cmd: nodeBin,
       args: ["scripts/check-daemon-test-types.mjs"],
     },
   ];
@@ -90,14 +89,12 @@ export function buildTypecheckJobs(projects, tscBin, nodeBin = process.execPath)
     const label = project.replace(/^packages\//, "").replace(/\/tsconfig\.json$/, "");
     jobs.push({
       name: label,
-      cmd: nodeBin,
       args: [tscBin, "--noEmit", "--project", project],
     });
   }
   for (const entry of TEST_TYPECHECK_PROJECTS) {
     jobs.push({
       name: entry.name,
-      cmd: nodeBin,
       args: [tscBin, "--noEmit", "-p", entry.project],
     });
   }
@@ -144,7 +141,7 @@ async function main(argv) {
   const start = (job) => new Promise((resolve) => {
     const t0 = Date.now();
     const out = [];
-    const child = spawn(job.cmd, job.args, { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, job.args, { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => out.push(d));
     let ended = false;

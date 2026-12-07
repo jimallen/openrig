@@ -65,16 +65,16 @@ export function exitOf(result) {
 }
 
 /** Pure orchestration plan for test:repo stages (HEX-005: isolated from process/FS effects). */
-export function planTestRepoStages({ skipDaemonBuild, concurrency, testFiles, nodeBin = process.execPath }) {
+export function planTestRepoStages({ skipDaemonBuild, concurrency, testFiles }) {
   const { parallel, serial } = partitionScriptTests(testFiles);
   const buildStage = skipDaemonBuild
     ? null
-    : { name: "build-daemon", cmd: "npm", args: ["run", "build", "-w", "packages/daemon"], bufferOutput: false };
+    : { name: "build-daemon", runner: "npm", args: ["run", "build", "-w", "packages/daemon"], bufferOutput: false };
   const testStages = [];
   if (parallel.length > 0) {
     testStages.push({
       name: "script-tests-parallel",
-      cmd: nodeBin,
+      runner: "node",
       args: ["--test", `--test-concurrency=${concurrency}`, "--import", "./scripts/seat-path-preload.mjs", ...parallel],
       bufferOutput: false,
     });
@@ -82,16 +82,16 @@ export function planTestRepoStages({ skipDaemonBuild, concurrency, testFiles, no
   if (serial.length > 0) {
     testStages.push({
       name: "script-tests-serial",
-      cmd: nodeBin,
+      runner: "node",
       args: ["--test", "--test-concurrency=1", "--import", "./scripts/seat-path-preload.mjs", ...serial],
       bufferOutput: false,
     });
   }
   const guardStages = [
-    { name: "first-run-references", cmd: nodeBin, args: ["--import", "tsx", "scripts/check-first-run-references.mjs"], bufferOutput: true },
-    { name: "docs-guard", cmd: nodeBin, args: ["scripts/check-docs-guard.mjs"], bufferOutput: true },
-    { name: "mirror-skills", cmd: nodeBin, args: ["scripts/mirror-skills.mjs", "--check"], bufferOutput: true },
-    { name: "context-packs", cmd: nodeBin, args: ["scripts/generate-context-packs.mjs", "--check"], bufferOutput: true },
+    { name: "first-run-references", runner: "node", args: ["--import", "tsx", "scripts/check-first-run-references.mjs"], bufferOutput: true },
+    { name: "docs-guard", runner: "node", args: ["scripts/check-docs-guard.mjs"], bufferOutput: true },
+    { name: "mirror-skills", runner: "node", args: ["scripts/mirror-skills.mjs", "--check"], bufferOutput: true },
+    { name: "context-packs", runner: "node", args: ["scripts/generate-context-packs.mjs", "--check"], bufferOutput: true },
   ];
   return { buildStage, testStages, guardStages };
 }
@@ -113,11 +113,8 @@ export async function executeTestRepoPlan(plan, runStage) {
 function spawnStage(stage, cwd, env) {
   return new Promise((resolve) => {
     const out = [];
-    const child = spawn(stage.cmd, stage.args, {
-      cwd,
-      env,
-      stdio: stage.bufferOutput ? ["ignore", "pipe", "pipe"] : "inherit",
-    });
+    const opts = { cwd, env, stdio: stage.bufferOutput ? ["ignore", "pipe", "pipe"] : "inherit" };
+    const child = stage.runner === "npm" ? spawn("npm", stage.args, opts) : spawn(process.execPath, stage.args, opts);
     if (stage.bufferOutput) {
       child.stdout.on("data", (d) => out.push(d));
       child.stderr.on("data", (d) => out.push(d));

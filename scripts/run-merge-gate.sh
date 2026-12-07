@@ -106,9 +106,10 @@ run_scrubbed() {
     const { spawnSync } = require("node:child_process");
     const env = {};
     for (const [k, v] of Object.entries(process.env)) {
-      if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_")) continue;
+      if (k.startsWith("OPENRIG_") || k.startsWith("RIGGED_") || k === "FORCE_COLOR") continue;
       env[k] = v;
     }
+    env.NO_COLOR = "1";
     const r = spawnSync("bash", ["-c", process.argv[1]], { stdio: "inherit", env });
     if (r.error) {
       console.error(r.error.message);
@@ -222,7 +223,17 @@ grep -E '^ +(Test Files|Tests) ' "$D/suite-tui.log" || true
 grep -E ' FAIL ' "$D/suite-tui.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
 # F3: compare the EXACT SET of distinct observed census file paths against the set on disk.
-observed_set="$(grep -E '(✓|❯|×) test/[^[:space:]]*census[^[:space:]]*\.test\.ts' "$D/suite-daemon.log" | grep -oE 'test/[^[:space:]]*census[^[:space:]]*\.test\.ts' | sort -u || true)"
+# Strip ANSI SGR sequences first so colored vitest output never hides a census file line.
+observed_set="$(node -e '
+  const fs = require("node:fs");
+  const text = fs.readFileSync(process.argv[1], "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+  const matches = new Set();
+  for (const line of text.split("\n")) {
+    const m = /(?:✓|❯|×)\s+(test\/\S*census\S*\.test\.ts)\b/.exec(line);
+    if (m) matches.add(m[1]);
+  }
+  for (const file of [...matches].sort()) console.log(file);
+' "$D/suite-daemon.log" 2>/dev/null || true)"
 disk_set="$(cd "$W/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | sort -u || true)"
 census_ran="$(printf '%s\n' "$observed_set" | awk 'NF { n++ } END { print n + 0 }')"
 census_disk="$(printf '%s\n' "$disk_set" | awk 'NF { n++ } END { print n + 0 }')"

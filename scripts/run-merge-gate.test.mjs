@@ -173,3 +173,26 @@ test("run-merge-gate defaults skip duplicate daemon builds in lint and test-repo
   assert.doesNotMatch(src, /MERGE_GATE_LINT_CMD\s+"npm run lint"/);
   assert.doesNotMatch(src, /MERGE_GATE_TEST_REPO_CMD\s+"npm run test:repo"/);
 });
+
+test("run-merge-gate strips ANSI color codes when matching census lines and forces NO_COLOR=1", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-uhju-ansi-"));
+  try {
+    const { wt, logs } = makeFixtureRepo(root, ["alpha-census.test.ts"]);
+    const res = runGate(wt, logs, {
+      FORCE_COLOR: "1",
+      MERGE_GATE_BUILD_CMD: "true",
+      MERGE_GATE_LINT_CMD: "true",
+      MERGE_GATE_TEST_REPO_CMD: "true",
+      MERGE_GATE_DAEMON_CMD:
+        'printf "\\033[32m✓\\033[39m test/alpha-census.test.ts (1 test) 5ms\\nNO_COLOR=%s FORCE_COLOR=%s\\n" "$NO_COLOR" "${FORCE_COLOR:-unset}"',
+      MERGE_GATE_CLI_CMD: "true",
+      MERGE_GATE_TUI_CMD: "true",
+    }, "1");
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.match(res.stdout, /census files in the daemon run: 1 {2}of 1 on disk/);
+    const daemonLog = readFileSync(join(logs, "suite-daemon.log"), "utf8");
+    assert.match(daemonLog, /NO_COLOR=1 FORCE_COLOR=unset/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

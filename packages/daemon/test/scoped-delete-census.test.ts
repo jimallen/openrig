@@ -260,7 +260,7 @@ const LISTED_REST: Record<string, { count: number; why: string }> = {
 };
 const SINGLE_REST: Record<string, number> = {
   ...Object.fromEntries(UPGRADE.flatMap((d) => [[`${d}/backup-sqlite.mjs`, 1], [`${d}/migrate-telemetry-state-0.5.9.mjs`, 1], [`${d}/refresh-managed-plugin.mjs`, 1]])),
-  "packages/ui/twin/capture/twin-capture.ts": 2, "scripts/build-testbed-cli-pack.test.mjs": 3, "scripts/gate-lane-hermeticity.test.mjs": 2,
+  "packages/ui/twin/capture/twin-capture.ts": 2, "scripts/build-testbed-cli-pack.test.mjs": 1, "scripts/gate-lane-hermeticity.test.mjs": 2,
   "scripts/gate-tiers.mjs": 1, "scripts/lint-eslint.mjs": 1, "scripts/rewrite-daemon-imports.test.mjs": 1,
 };
 

@@ -25,7 +25,7 @@ test("resolveConcurrency parses CLI flag, env var, and rejects bad CLI values", 
 test("buildTypecheckJobs includes daemon-tests first plus all 4 package tsconfigs and 3 test tsconfigs", () => {
   const projects = parseProjectArgs(["--concurrency", "3", ...DEFAULT_PROJECTS]);
   assert.deepEqual(projects, DEFAULT_PROJECTS);
-  const jobs = buildTypecheckJobs(projects, "/tsc", "/node");
+  const jobs = buildTypecheckJobs(projects, "/tsc");
   assert.equal(jobs.length, 8);
   assert.equal(jobs[0].name, "daemon-tests");
   assert.deepEqual(jobs[0].args, ["scripts/check-daemon-test-types.mjs"]);
