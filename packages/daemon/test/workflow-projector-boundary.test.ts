@@ -19,8 +19,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -82,7 +81,7 @@ const DAG_SPEC = `workflow:
 describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", () => {
   let db: ReturnType<typeof createDb>;
   let bus: EventBus;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let dir: string;
 
   beforeEach(() => {
@@ -90,7 +89,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id, name) VALUES('rig', 'rig')").run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queue = new QueueRepository(bus, sqliteQueuePorts(db), {
+    queue = composeQueueRepository(db, bus, {
       validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });

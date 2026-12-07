@@ -22,7 +22,7 @@ import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
 import { SeatGateStore, seatGateLogPath, type GateIntent } from "../src/adapters/seat-gate-store.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteRigTopologyFacts } from "../src/adapters/sqlite-rig-topology-facts.js";
@@ -101,7 +101,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
   let now: number;
   let store: MessageStore;
   let pump: MessagePump;
-  let queue: QueueRepository;
+  let queue: ComposedQueueRepository;
   let gate: SeatGateStore;
   let typed: string[];
   let openIntents: GateIntent[];
@@ -190,7 +190,7 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
       clock: () => now,
       log: () => undefined,
     });
-    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), {
       validateRig: (s: string) => s.endsWith("@eztrack") || s === HUMAN,
       transport: {
         send: (session: string) => {

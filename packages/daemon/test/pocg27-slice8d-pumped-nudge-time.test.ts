@@ -9,10 +9,9 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf, type StoredTime } from "../src/domain/time-values.js";
 import type { PumpedNudge } from "../src/domain/outbox-handler.js";
@@ -111,7 +110,7 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
     insertNudge("n-utc", "q-utc", "2026-11-26 11:00:00");
     insertNudge("n-bad", "q-bad", "corrupt-time");
 
-    const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
     const handOff: MessageHandOff = {
       takes: () => true,
       targetAtAdmission: (seat) => targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, seat),

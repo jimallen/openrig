@@ -23,11 +23,10 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
@@ -109,7 +108,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
       rigDirectory: new SqliteRigDirectory(db),
       discoveryRepo: new SqliteDiscoveryRepository(db),
       eventBus,
-      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }),
+      queueRepo: composeQueueRepository(db, eventBus, { validateRig: () => true }),
     });
   };
 
