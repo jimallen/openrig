@@ -611,6 +611,19 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(out.exitCode).toBe(1);
   });
 
+  it("rig seat set-env-passthrough: prints the body's message, then the hint (human and --json)", async () => {
+    const d = daemon();
+    const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq"]));
+    expect(d.seen).toContainEqual({ path: "/api/seat/set-env-passthrough/dev%40my-rig", status: 403 });
+    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expect(human.exitCode).toBe(1);
+
+    const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq", "--json"]));
+    expect(json.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    expect(json.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+    expect(json.exitCode).toBe(1);
+  });
+
   it("rig walk: a refused record probe stops before sending with the hint", async () => {
     const d = daemon();
     const deps: WalkDeps = { ...d.deps, sleep: () => Promise.resolve(), fileExists: () => true, readFile: () => "piece one" };
@@ -694,9 +707,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // The audited base classifications are pinned per occurrence, not merely by their grand totals.
     // workspaces-pna8 re-keyed the send.ts effect-check sites the PaneEffectTransport port moved (verdicts carried over)
     // and classified its three http host sites; since the g6os rebase (ruling A) the http capture site keeps the hint;
-    // workspaces-fr8q re-classified the local capture site (capture:post) as kept, which it has been since g6os.
+    // workspaces-fr8q re-classified the local capture site (capture:post) as kept, which it has been since g6os;
+    // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept.
     expect(auditDigest(rows))
-      .toBe("1a4dfda079ba5c40972c4b06bca1b380f0fca9fdb73c85cbd1b4a79c80e40026");
+      .toBe("7332ebf1ab3a0eb3a1857be9cf426285f5bacedc47f69e90ce03099332bdb430");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

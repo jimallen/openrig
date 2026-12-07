@@ -7,7 +7,7 @@ import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thr
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
 import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
-import { diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
+import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
 import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
@@ -218,7 +218,8 @@ export interface SeatRefusal {
     | "effort_unsupported_runtime"
     | "effort_unavailable"
     | "invalid_claude_config_dir" | "claude_home_unsupported_runtime" | "claude_home_unavailable" | "claude_config_dir_missing"
-    | "invalid_env_passthrough" | "env_passthrough_conflict" | "env_passthrough_unsupported_runtime" | "env_passthrough_not_saved";
+    | "invalid_env_passthrough" | "env_passthrough_conflict" | "env_passthrough_unsupported_runtime" | "env_passthrough_not_saved"
+    | "env_passthrough_invalid_spec_file" | "env_passthrough_spec_unavailable" | "env_passthrough_seat_undeclared" | "env_passthrough_undeclared";
   message: string;
   guidance?: string;
   previewMessage?: string;
@@ -903,7 +904,7 @@ export class SeatLifecycleService {
    * Validated through the exact BR-3 refusal list (`piEnvPassthroughRefusal`) and max cap; never reads, stores, or
    * prints any environment VALUE; never relaunches the running process.
    */
-  setEnvPassthrough(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string }): Promise<
+  setEnvPassthrough(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string; specFile?: string }): Promise<
     | { ok: true; seat: SeatDescriptor; from: string[]; to: string[]; added: string[]; removed: string[]; changed: boolean; effect: string }
     | SeatRefusal
   > {
@@ -912,13 +913,16 @@ export class SeatLifecycleService {
     });
   }
 
-  private setEnvPassthroughSync(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string }):
+  private setEnvPassthroughSync(input: { seatRef: string; envPassthrough: readonly unknown[]; clear?: boolean; reason: string; actor: string; specFile?: string }):
     | { ok: true; seat: SeatDescriptor; from: string[]; to: string[]; added: string[]; removed: string[]; changed: boolean; effect: string }
     | SeatRefusal {
     const required = this.requireReason(input.reason);
     if (required) return required;
     if (!input.actor?.trim()) {
       return { ok: false, code: "missing_actor", message: "Sender identity is required for the env_passthrough audit; pass --operator <address> when running outside a managed seat." };
+    }
+    if (input.specFile !== undefined && !nodePath.isAbsolute(input.specFile)) {
+      return { ok: false, code: "env_passthrough_invalid_spec_file", message: "--spec takes an absolute path." };
     }
     const checked = validateSeatEnvPassthroughNames(input.envPassthrough, { clear: input.clear === true });
     if (!checked.ok) return { ok: false, code: checked.code, message: checked.message };
@@ -934,6 +938,48 @@ export class SeatLifecycleService {
         code: "env_passthrough_unsupported_runtime",
         message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough applies to pi seats only (Claude, Codex and agy seats inherit the pane environment).`,
       };
+    }
+
+    // workspaces-qfjq.3 F1 (refined threat line): any non-empty env_passthrough list must be a subset of what the trusted
+    // rig spec declares — for a Pi member (base or surge), its own member's list; for a runtime-switched seat (non-Pi
+    // spec member), the union of the rig's Pi members' env_passthrough lists. Refusals list allowed NAMES only, never values.
+    if (checked.names.length > 0) {
+      const mcpTrust = this.mcpTrust;
+      if (!mcpTrust) {
+        return { ok: false, code: "env_passthrough_spec_unavailable", message: "This daemon has no path trust configured, so no spec source can be trusted; nothing was changed." };
+      }
+      const read = readTrustedSeatSpec({
+        specSource: this.rigRepo.getRigSpecSource(seat.rigId),
+        rigName: seat.rigName,
+        node: { logicalId: seat.logicalId, cwd: node.cwd },
+        purpose: "setting seat env_passthrough",
+        surgeMembers: true,
+        ...(input.specFile !== undefined ? { operatorSpecFile: input.specFile } : {}),
+        trustedSpecRoots: mcpTrust.specRoots?.() ?? [],
+        io: mcpTrust.io,
+        recordedExactDepthRoot: mcpTrust.exactDepthRoot,
+        ...(mcpTrust.runningInstall ? { runningInstall: mcpTrust.runningInstall } : {}),
+        ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
+      });
+      if (!read.ok) {
+        return { ok: false, code: "env_passthrough_spec_unavailable", message: read.message };
+      }
+      if (!read.member || !read.pod) {
+        return { ok: false, code: "env_passthrough_seat_undeclared", message: `The spec ${read.specPath} does not declare seat ${seat.logicalId}, so no env_passthrough names are allowed.` };
+      }
+      const allowedPolicy = allowedSeatEnvPassthroughNames(read.spec, read.member);
+      const subsetCheck = checkSeatEnvPassthroughAllowed(checked.names, allowedPolicy.names);
+      if (!subsetCheck.ok) {
+        const scopeLabel = allowedPolicy.scope === "member"
+          ? `member ${qualifyLogicalId(read.pod.id, read.member.id)} (runtime: pi)`
+          : `the rig's pi members (runtime-switched seat; base member ${qualifyLogicalId(read.pod.id, read.member.id)} declares runtime: ${read.member.runtime})`;
+        const allowedSummary = allowedPolicy.names.length > 0 ? `[${allowedPolicy.names.join(", ")}]` : "[] (none declared)";
+        return {
+          ok: false,
+          code: "env_passthrough_undeclared",
+          message: `Refused undeclared env_passthrough name(s) [${subsetCheck.disallowed.join(", ")}] for seat "${input.seatRef}". Allowed by ${scopeLabel} in ${read.specPath}: ${allowedSummary}. Nothing was changed.`,
+        };
+      }
     }
 
     const from = this.rigRepo.getNodeEnvPassthrough(seat.nodeId);

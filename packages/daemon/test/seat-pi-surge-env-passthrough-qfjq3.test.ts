@@ -12,7 +12,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { diffRetainedPiEnvPassthrough, validateSeatEnvPassthroughNames } from "../src/domain/seat-spec-apply.js";
+import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedPiEnvPassthrough, validateSeatEnvPassthroughNames } from "../src/domain/seat-spec-apply.js";
 import { PI_ENV_PASSTHROUGH_MAX } from "../src/domain/runner-vocabulary.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -415,5 +415,122 @@ describe("workspaces-qfjq.3: Pi surge env_passthrough inheritance and runtime-sw
     expect(validateSeatEnvPassthroughNames([], { clear: true })).toEqual({ ok: true, names: [] });
     expect(validateSeatEnvPassthroughNames([], { clear: false }).ok).toBe(false);
     expect(validateSeatEnvPassthroughNames(["PATH"], { clear: false }).ok).toBe(false);
+    const mockSpec = {
+      pods: [
+        { id: "build", label: "B", edges: [], members: [
+          { id: "impl", runtime: "pi" as const, envPassthrough: ["TYPESAFE_API_KEY"] },
+          { id: "other", runtime: "pi" as const, envPassthrough: ["CUSTOM_ONLY"] },
+        ] },
+        { id: "verify", label: "V", edges: [], members: [
+          { id: "qa", runtime: "agy" as const },
+        ] },
+      ],
+    };
+    expect(allowedSeatEnvPassthroughNames(mockSpec, mockSpec.pods[0]!.members[0]!)).toEqual({
+      scope: "member",
+      names: ["TYPESAFE_API_KEY"],
+    });
+    expect(allowedSeatEnvPassthroughNames(mockSpec, mockSpec.pods[1]!.members[0]!)).toEqual({
+      scope: "rig_pi_union",
+      names: ["CUSTOM_ONLY", "TYPESAFE_API_KEY"],
+    });
+    expect(checkSeatEnvPassthroughAllowed(["TYPESAFE_API_KEY"], ["TYPESAFE_API_KEY"])).toEqual({ ok: true });
+    expect(checkSeatEnvPassthroughAllowed(["TYPESAFE_API_KEY", "OPENAI_API_KEY"], ["TYPESAFE_API_KEY"])).toEqual({
+      ok: false,
+      disallowed: ["OPENAI_API_KEY"],
+    });
+  });
+
+  it("F1: set-env-passthrough bounds Pi-member seats to their own member's list and runtime-switched seats to the rig's Pi-member union (never values)", async () => {
+    const sentinel = "ts_live_NEVER_IN_REFUSAL_MSG_12345";
+    const prior = process.env["OPENAI_API_KEY"];
+    process.env["OPENAI_API_KEY"] = sentinel;
+    try {
+      // Spec has two Pi members with distinct lists (build.impl: TYPESAFE_API_KEY, build.extra: EXTRA_FLAG) and agy verify.qa.
+      for (const role of ["engineer", "qa-engineer"]) {
+        const agentDir = join(specDir, "agents", role);
+        mkdirSync(join(agentDir, "guidance"), { recursive: true });
+        writeFileSync(
+          join(agentDir, "agent.yaml"),
+          `name: ${role}\nversion: "1.0.0"\nprofiles:\n  default:\n    uses: {}\nstartup:\n  files:\n    - path: guidance/role.md\n      delivery_hint: guidance_merge\n      required: true\n  actions: []\n`,
+        );
+        writeFileSync(join(agentDir, "guidance", "role.md"), `# ${role}\n`);
+      }
+      writeFileSync(
+        specPath,
+        `version: "0.2"\nname: eztrack\npods:\n  - id: build\n    label: Build\n    members:\n      - id: impl\n        runtime: pi\n        agent_ref: local:agents/engineer\n        profile: default\n        cwd: .\n        env_passthrough: [TYPESAFE_API_KEY]\n      - id: extra\n        runtime: pi\n        agent_ref: local:agents/engineer\n        profile: default\n        cwd: .\n        env_passthrough: [EXTRA_FLAG]\n  - id: verify\n    label: Verify\n    members:\n      - id: qa\n        runtime: agy\n        agent_ref: local:agents/qa-engineer\n        profile: default\n        cwd: .\n`,
+      );
+
+      const setup = makeApp();
+      const rig = setup.rigRepo.createRig("eztrack");
+      setup.rigRepo.setRigSpecSource(rig.id, specPath);
+      const cwdBase = join(root, "ws-f1-impl");
+      const cwdSurge = join(root, "ws-f1-impl3");
+      const cwdSwitched = join(root, "ws-f1-qa2");
+      for (const d of [cwdBase, cwdSurge, cwdSwitched]) mkdirSync(d, { recursive: true });
+
+      const baseNode = setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "pi", cwd: cwdBase, agentRef: "local:agents/engineer", profile: "default" });
+      const surgeNode = setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl3"), { runtime: "pi", cwd: cwdSurge, agentRef: "local:agents/engineer", profile: "default" });
+      const switchedNode = setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa2"), { runtime: "pi", cwd: cwdSwitched, agentRef: "local:agents/qa-engineer", profile: "default" });
+      setup.sessionRegistry.registerSession(baseNode.id, mintSessionName("build-impl@eztrack"));
+      setup.sessionRegistry.registerSession(surgeNode.id, mintSessionName("build-impl3@eztrack"));
+      setup.sessionRegistry.registerSession(switchedNode.id, mintSessionName("verify-qa2@eztrack"));
+
+      // Base Pi seat & surge Pi seat: refused both undeclared OPENAI_API_KEY and sibling Pi member's EXTRA_FLAG.
+      for (const seatRef of ["build-impl@eztrack", "build-impl3@eztrack"]) {
+        for (const bad of [["TYPESAFE_API_KEY", "OPENAI_API_KEY"], ["EXTRA_FLAG"]]) {
+          const refused = await postJson(setup.app, `/api/seat/set-env-passthrough/${encodeURIComponent(seatRef)}`, {
+            envPassthrough: bad,
+            reason: "should refuse undeclared",
+            operator: "exec-cos@eztrack",
+          });
+          expect(refused.status, `${seatRef} with ${bad.join(",")}`).toBe(409);
+          expect(refused.json).toMatchObject({ ok: false, code: "env_passthrough_undeclared" });
+          expect(String(refused.json["message"])).toContain("[TYPESAFE_API_KEY]");
+          expect(JSON.stringify(refused.json)).not.toContain(sentinel);
+        }
+      }
+      expect(setup.rigRepo.getNodeEnvPassthrough(baseNode.id)).toEqual([]);
+      expect(setup.rigRepo.getNodeEnvPassthrough(surgeNode.id)).toEqual([]);
+
+      // Runtime-switched Pi seat (verify-qa2@eztrack): refused OPENAI_API_KEY (lists union [EXTRA_FLAG, TYPESAFE_API_KEY]),
+      // accepted subset of the rig's Pi-member union ([TYPESAFE_API_KEY, EXTRA_FLAG]).
+      const switchedRefused = await postJson(setup.app, `/api/seat/set-env-passthrough/${encodeURIComponent("verify-qa2@eztrack")}`, {
+        envPassthrough: ["TYPESAFE_API_KEY", "OPENAI_API_KEY"],
+        reason: "should refuse outside rig pi union",
+        operator: "exec-cos@eztrack",
+      });
+      expect(switchedRefused.status).toBe(409);
+      expect(switchedRefused.json).toMatchObject({ ok: false, code: "env_passthrough_undeclared" });
+      expect(String(switchedRefused.json["message"])).toContain("[EXTRA_FLAG, TYPESAFE_API_KEY]");
+      expect(JSON.stringify(switchedRefused.json)).not.toContain(sentinel);
+      expect(setup.rigRepo.getNodeEnvPassthrough(switchedNode.id)).toEqual([]);
+
+      const switchedOk = await postJson(setup.app, `/api/seat/set-env-passthrough/${encodeURIComponent("verify-qa2@eztrack")}`, {
+        envPassthrough: ["TYPESAFE_API_KEY", "EXTRA_FLAG"],
+        reason: "within rig pi union",
+        operator: "exec-cos@eztrack",
+      });
+      expect(switchedOk.status).toBe(200);
+      expect(setup.rigRepo.getNodeEnvPassthrough(switchedNode.id)).toEqual(["TYPESAFE_API_KEY", "EXTRA_FLAG"]);
+
+      // Unrecorded spec source fails closed when setting non-empty names.
+      const noSpecRig = setup.rigRepo.createRig("nospec");
+      const noSpecCwd = join(root, "ws-nospec");
+      mkdirSync(noSpecCwd, { recursive: true });
+      const noSpecNode = setup.rigRepo.addNode(noSpecRig.id, mintLogicalId("build.impl"), { runtime: "pi", cwd: noSpecCwd });
+      setup.sessionRegistry.registerSession(noSpecNode.id, mintSessionName("build-impl@nospec"));
+      const noSpecRes = await postJson(setup.app, `/api/seat/set-env-passthrough/${encodeURIComponent("build-impl@nospec")}`, {
+        envPassthrough: ["TYPESAFE_API_KEY"],
+        reason: "no spec recorded",
+        operator: "exec-cos@nospec",
+      });
+      expect(noSpecRes.status).toBe(409);
+      expect(noSpecRes.json).toMatchObject({ ok: false, code: "env_passthrough_spec_unavailable" });
+      expect(setup.rigRepo.getNodeEnvPassthrough(noSpecNode.id)).toEqual([]);
+    } finally {
+      if (prior === undefined) delete process.env["OPENAI_API_KEY"];
+      else process.env["OPENAI_API_KEY"] = prior;
+    }
   });
 });

@@ -125,6 +125,43 @@ export function validateSeatEnvPassthroughNames(
   return { ok: true, names: validated };
 }
 
+/**
+ * Pure policy for `rig seat set-env-passthrough` (workspaces-qfjq.3 refined threat line):
+ * - A seat whose spec member declares `runtime: "pi"` (base or surge) may receive ONLY a subset of its own member's `env_passthrough`.
+ * - A runtime-switched Pi seat whose spec member declares a non-Pi runtime may receive ONLY a subset of the union of `env_passthrough`
+ *   declared by the rig's `runtime: "pi"` members.
+ * Names only — never values.
+ */
+export function allowedSeatEnvPassthroughNames(
+  spec: { pods: ReadonlyArray<{ members: ReadonlyArray<Pick<RigSpecPodMember, "runtime" | "envPassthrough">> }> },
+  member: Pick<RigSpecPodMember, "runtime" | "envPassthrough">,
+): { scope: "member" | "rig_pi_union"; names: string[] } {
+  if (member.runtime === "pi") {
+    const names = [...new Set(member.envPassthrough ?? [])].filter((n) => piEnvPassthroughRefusal(n) === null);
+    return { scope: "member", names };
+  }
+  const union = new Set<string>();
+  for (const pod of spec.pods) {
+    for (const m of pod.members) {
+      if (m.runtime !== "pi") continue;
+      for (const name of m.envPassthrough ?? []) {
+        if (piEnvPassthroughRefusal(name) === null) union.add(name);
+      }
+    }
+  }
+  return { scope: "rig_pi_union", names: [...union].sort() };
+}
+
+/** Check that every requested name lies in the allowed set; returns disallowed variable names only (never values). */
+export function checkSeatEnvPassthroughAllowed(
+  requested: readonly string[],
+  allowed: readonly string[],
+): { ok: true } | { ok: false; disallowed: string[] } {
+  const allowedSet = new Set(allowed);
+  const disallowed = requested.filter((name) => !allowedSet.has(name));
+  return disallowed.length === 0 ? { ok: true } : { ok: false, disallowed };
+}
+
 /** The names the apply adds to and removes from env_passthrough, for the audit line. */
 export function envNameChanges(retained: string[], spec: string[]): { added: string[]; removed: string[] } {
   return { added: spec.filter((n) => !retained.includes(n)), removed: retained.filter((n) => !spec.includes(n)) };
