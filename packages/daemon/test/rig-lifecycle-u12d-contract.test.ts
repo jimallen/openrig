@@ -575,5 +575,24 @@ describe("workspaces-pocg.9 (S28, U12d): createSqliteInPlaceRestartStore.persist
 
     eventBus.notifySubscribers(persistedEvent);
     expect(heard).toEqual([{ type: "seat.restart_in_place_started", inTransaction: false }]);
+
+    // 3. N1 (verify-qa S28 nit): BEFORE INSERT ON events trigger abort propagates, leaves DB byte-identical, and notifies 0 subscribers (kills M5_RESTART_SWALLOW_INSERT).
+    heard.length = 0;
+    db.exec(`
+      CREATE TEMP TRIGGER fail_restart_events_insert
+      BEFORE INSERT ON events
+      BEGIN
+        SELECT RAISE(ABORT, 'n1 events insert aborted');
+      END;
+    `);
+    const beforeAbort = Buffer.from(db.serialize());
+    try {
+      expect(() => store.persistEvent(restartEvent)).toThrow("n1 events insert aborted");
+      expect(Buffer.from(db.serialize()).equals(beforeAbort)).toBe(true);
+    } finally {
+      db.exec(`DROP TRIGGER IF EXISTS temp.fail_restart_events_insert;`);
+    }
+    await Promise.resolve();
+    expect(heard).toEqual([]);
   });
 });
