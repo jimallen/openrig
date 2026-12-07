@@ -8,7 +8,7 @@
 import type { Instant } from "../domain/time-values.js";
 import type Database from "better-sqlite3";
 import type { EventBus } from "../domain/event-bus.js";
-import type { QueueRepository } from "../domain/queue-repository.js";
+import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
 import {
@@ -30,14 +30,14 @@ interface WriteStoreDeps {
   /** The connection the transaction opens on. */
   db: Database.Database;
   eventBus: EventBus;
-  queueRepo: QueueRepository;
+  queueRepo: ComposedQueueRepository;
   actionLog: MissionControlActionLog;
 }
 
 export class SqliteMissionControlWriteStore implements MissionControlWriteStore {
   private readonly db: Database.Database;
   private readonly eventBus: EventBus;
-  private readonly queueRepo: QueueRepository;
+  private readonly queueRepo: ComposedQueueRepository;
   private readonly actionLog: MissionControlActionLog;
 
   constructor(deps: WriteStoreDeps) {

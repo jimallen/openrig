@@ -1,8 +1,8 @@
 import type { OccupantInvalidatorDeps } from "../domain/occupant-invalidator.js";
-import type { QueueRepository } from "../domain/queue-repository.js";
+import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 
-/** Bind the legacy queue repository to the invalidator's durable participant port. */
-export function occupantInvalidatorQueue(queue: Pick<QueueRepository, "sharesConnectionWith" | "releaseClaimsByGeneration" | "currentParkTimerIds">): NonNullable<OccupantInvalidatorDeps["queue"]> {
+/** Bind the composed queue repository to the invalidator's durable participant port. */
+export function occupantInvalidatorQueue(queue: Pick<ComposedQueueRepository, "sharesConnectionWith" | "releaseClaimsByGeneration" | "currentParkTimerIds">): NonNullable<OccupantInvalidatorDeps["queue"]> {
   return {
     sharesConnectionWith: (handle) => queue.sharesConnectionWith(handle),
     releaseClaimsByGeneration: (generation) => queue.releaseClaimsByGeneration(generation),

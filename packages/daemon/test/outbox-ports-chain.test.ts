@@ -21,7 +21,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
-import { assertOutboxPortsShare, type OutboxPorts } from "../src/domain/outbox-ports.js";
+import type { OutboxPorts } from "../src/domain/outbox-ports.js";
+import { assertSqliteOutboxPortsShare } from "../src/adapters/sqlite-outbox-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -41,22 +42,22 @@ function world() {
   return { db, other, composedRigRepo: composeRigRepository(db), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), tmux: tmuxStub({}) };
 }
 
-describe("assertOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
+describe("assertSqliteOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
   it("accepts a bundle built over the class's own database", () => {
     const w = world();
-    expect(() => assertOutboxPortsShare(w.db, testOutboxPorts(w.db), "Owner")).not.toThrow();
+    expect(() => assertSqliteOutboxPortsShare(w.db, testOutboxPorts(w.db), "Owner")).not.toThrow();
   });
 
   it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
     const w = world();
     const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory };
-    expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
+    expect(() => assertSqliteOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
   });
 
   it("refuses a bundle whose seat-message lane is on another connection", () => {
     const w = world();
     const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory };
-    expect(() => assertOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
+    expect(() => assertSqliteOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
   });
 });
 
@@ -97,7 +98,7 @@ describe("RestoreOrchestrator's wiring (pinned as code lines)", () => {
   });
 
   it("its constructor refuses a bundle on another connection", () => {
-    expect(restore).toMatch(/assertOutboxPortsShare\(db, deps\.outboxPorts, "RestoreOrchestrator"\)/);
+    expect(restore).toMatch(/assertSqliteOutboxPortsShare\(db, deps\.outboxPorts, "RestoreOrchestrator"\)/);
   });
 
   it("the StartupOrchestrator its adapter builds receives the bundle and the injectable sleep", () => {

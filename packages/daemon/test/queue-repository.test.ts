@@ -21,7 +21,7 @@ import {
   QueueRepositoryError,
   classifyNudgeFailure,
 } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { assertSqliteQueuePortsShare, sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -1851,10 +1851,10 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
       JSON.stringify({ qitemId: "qitem-testxminimal_123" }),
     );
 
-    // A legacy read must not silently switch connections after the constructor's guard.
+    // A foreign transitions port is refused at SQLite adapter composition before construction (transitionLog is readonly).
     const overdueAt = new Date(realNow).toISOString();
     const differentConnection = vi.spyOn(minPorts.transitions, "sharesConnectionWith").mockReturnValue(false);
-    expect(() => minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt })).toThrow(/legacy.*same.*connection/i);
+    expect(() => assertSqliteQueuePortsShare(minDb, minPorts)).toThrow("queuePorts.transitions must share the repository's database connection");
     differentConnection.mockRestore();
 
     // First call emits qitem.closure_overdue

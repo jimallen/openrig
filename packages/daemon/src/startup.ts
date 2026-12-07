@@ -183,7 +183,7 @@ import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
 import { SqliteTelemetryHistoryFacts } from "./adapters/sqlite-telemetry-history-facts.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
-import { sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
+import { composeQueueRepositoryFromPorts, sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
 import { occupantInvalidatorQueue } from "./adapters/occupant-invalidator-ports.js";
 import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
@@ -267,7 +267,7 @@ import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
-import { QueueRepository, isBlockerLive } from "./domain/queue-repository.js";
+import { isBlockerLive } from "./domain/queue-repository.js";
 import { createWorkflowFrontierPredicate } from "./domain/workflow-frontier-guard.js";
 import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
@@ -691,7 +691,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const daemonSettings = openSettingsStore();
   // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
   const queuePorts = sqliteQueuePorts(db);
-  const queueRepoInstance = new QueueRepository(eventBus, queuePorts, {
+  const queueRepoInstance = composeQueueRepositoryFromPorts(db, eventBus, queuePorts, {
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],

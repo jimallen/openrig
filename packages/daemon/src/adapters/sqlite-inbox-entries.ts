@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
 import type { InboxDropRecord, InboxEntries, InboxState, StoredInboxEntry } from "../domain/inbox-entries.js";
 import type { EventBus } from "../domain/event-bus.js";
-import type { QueueRepository } from "../domain/queue-repository.js";
+import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { instantOf, timeTextOf } from "../domain/time-values.js";
@@ -19,7 +19,7 @@ interface InboxEntryRow {
 
 export class SqliteInboxEntries implements InboxEntries {
   private readonly hasIdentityProvenanceColumn: boolean;
-  constructor(private readonly db: Database.Database, private readonly eventBus: EventBus, private readonly queueRepo: QueueRepository) {
+  constructor(private readonly db: Database.Database, private readonly eventBus: EventBus, private readonly queueRepo: ComposedQueueRepository) {
     if (!queueRepo.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: queue repository must use the same database connection");
     if (!eventBus.sharesConnectionWith(db)) throw new Error("SqliteInboxEntries: event bus must use the same database connection");
     this.hasIdentityProvenanceColumn = (db.prepare("PRAGMA table_info(inbox_entries)").all() as Array<{ name: string }>).some((col) => col.name === "identity_provenance");

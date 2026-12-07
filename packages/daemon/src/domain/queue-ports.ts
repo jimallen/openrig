@@ -1,7 +1,5 @@
-// pocg.9.10 Q1: the Queue aggregate's persistence ports, handed to QueueRepository as one bundle, wired at the composition
-// root (startup.ts) and by the test helper. The repository runs these ports' calls inside its own transaction, so each
-// one must run on the repository's connection (pocg9-rules, "Same-connection guards"): `assertQueuePortsShare` refuses a
-// port built over another handle. It is transitional and goes with the repository's own raw handle (U12d / Q3).
+// pocg.9.10 Q1 / U11 Slice 2: the Queue aggregate's persistence, unit-of-work, and event-journal ports.
+// SQLite connection-sharing guards live at the adapter composition edge (adapters/sqlite-queue-ports.ts).
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 import type { QueueItems } from "./queue-items.js";
@@ -11,6 +9,36 @@ import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
 import type { WatchdogJobs } from "./watchdog-jobs.js";
 import type { ProofReadFs } from "./proof/judgments.js";
 import type { WaitingRecoveryOwner } from "./queue-waiting.js";
+import type { PersistedEvent, RigEvent } from "./types.js";
+
+/**
+ * Outbound port for recording Queue aggregate domain events atomically with queue writes,
+ * publishing committed events after commit, and observing queue/proof events for wait reminders.
+ */
+export interface QueueEventJournal {
+  /** Persist a Queue domain event inside an active atomic unit (participates in any outer notify envelope). */
+  recordInTransaction(event: RigEvent): PersistedEvent;
+  /** Persist a nested Queue domain event (dependent reopen / waiter unblock) and register it with any active outer envelope. */
+  recordAutoRegisteredInTransaction(event: RigEvent): PersistedEvent;
+  /** Execute one atomic Queue mutation under a notification envelope that drains committed rows after commit. */
+  runWithEventEnvelope<T>(work: (record: (event: RigEvent) => PersistedEvent) => T): T;
+  /** Request post-commit subscriber delivery for a committed Queue event. */
+  publishCommitted(event: PersistedEvent): void;
+  /** Subscribe to committed queue/proof events for wait-reminder reconciliation. */
+  subscribe(listener: (event: PersistedEvent) => void): () => void;
+}
+
+/**
+ * Outbound unit-of-work port for dynamic multi-port Queue/Outbox/Watchdog mutations
+ * (explicitly justified under build-arch's UnitOfWork ruling: multi-port queue writes
+ * plus create()'s best-effort wake-intent savepoint).
+ */
+export interface QueueUnitOfWork {
+  /** Run one synchronous atomic Queue mutation across the bound Queue/Outbox/Watchdog ports. */
+  execute<T>(work: () => T): T;
+  /** Run a best-effort sub-step inside an isolated savepoint so failure rolls back only the sub-step. */
+  executeSavepoint<T>(work: () => T): T;
+}
 
 export interface QueuePorts {
   sessionNames: SessionNameLookup;
@@ -26,34 +54,6 @@ export interface QueuePorts {
   telemetry?: QueueTransitionTelemetry;
   /** Filesystem port for reading proof readiness during queue-wait attention revision checks. */
   proofFs?: ProofReadFs;
-  /** Executes `fn` inside an atomic synchronous transaction on the queue's backing store. */
-  runInTransaction<T>(fn: () => T): T;
-  /** Connection identity check for adapter-side composition guards. */
-  sharesConnectionWith(handle: unknown): boolean;
-  /** Asks a collaborator port whether it writes on this queue bundle's own connection. */
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
-}
-
-export function assertQueuePortsShare(ports: QueuePorts): void {
-  if (!ports.isConnectionSharedBy(ports.sessionNames)) {
-    throw new Error("QueueRepository: queuePorts.sessionNames must share the repository's database connection");
-  }
-  if (!ports.isConnectionSharedBy(ports.recoveryOwner)) {
-    throw new Error("QueueRepository: queuePorts.recoveryOwner must share the repository's database connection");
-  }
-  if (!ports.isConnectionSharedBy(ports.watchdogJobs)) {
-    throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
-  }
-  if (!ports.isConnectionSharedBy(ports.transitions)) {
-    throw new Error("QueueRepository: queuePorts.transitions must share the repository's database connection");
-  }
-  if (!ports.isConnectionSharedBy(ports.items)) {
-    throw new Error("QueueRepository: queuePorts.items must share the repository's database connection");
-  }
-  if (!ports.isConnectionSharedBy(ports.wakes)) {
-    throw new Error("QueueRepository: queuePorts.wakes must share the repository's database connection");
-  }
-  if (ports.telemetry && !ports.isConnectionSharedBy(ports.telemetry)) {
-    throw new Error("QueueRepository: queuePorts.telemetry must share the repository's database connection");
-  }
+  /** Executes dynamic multi-port queue mutations and isolated best-effort savepoints atomically. */
+  unitOfWork: QueueUnitOfWork;
 }

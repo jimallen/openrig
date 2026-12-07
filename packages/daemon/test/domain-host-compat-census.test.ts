@@ -268,7 +268,7 @@ describe("production sites hand the domain the instance's human registry (worksp
   // `value` is the expression the key must be bound to at that site: the loader of the instance's own home, never noHumanRegistry or another home.
   const OWN_HOME_LOADER = /loadHumanRegistry:\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)/;
   const SITES: Array<{ file: string; call: RegExp; key: string; value: RegExp }> = [
-    { file: "startup.ts", call: /new QueueRepository\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
+    { file: "startup.ts", call: /composeQueueRepositoryFromPorts\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /new MissionControlReadLayer\(/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "startup.ts", call: /composeWorkflowRuntime\(/g, key: "humanFallbackSeat",
       value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },

@@ -56,7 +56,8 @@ import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { assertSqliteQueuePortsShare, composeQueueRepository, composeQueueRepositoryFromPorts, sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { assertSqliteOutboxPortsShare } from "../src/adapters/sqlite-outbox-ports.js";
 import { SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -84,10 +85,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
-import { assertOutboxPortsShare } from "../src/domain/outbox-ports.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
-import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
-import { QueueRepository } from "../src/domain/queue-repository.js";
 import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
 import { composeRunWakeLadderTick, composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composePromptStateReader } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -187,7 +185,7 @@ function on(db: DB) {
     outboxPorts: testOutboxPorts(db),
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
-    queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)),
+    queueRepo: composeQueueRepository(db, eventBus),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
     launchObservations: new SqliteAppliedLaunchObservations(db),
@@ -320,20 +318,20 @@ const ROWS: Row[] = [
 
   // ---- queue and outbox ports ----
   ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry", "recoveryOwner", "sessionNames"] as const).map((member): Row => ({
-    site: "domain/queue-ports.ts",
+    site: "adapters/sqlite-queue-ports.ts",
     text: member === "watchdogJobs" ? "QueueRepository: watchdog jobs must use the same database connection as db" : `QueueRepository: queuePorts.${member} must share the repository's database connection`,
-    act: (db, other) => assertQueuePortsShare({ ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }),
+    act: (db, other) => assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }),
   })),
-  { site: "domain/queue-repository.ts", text: "QueueRepository: watchdog jobs must use the same database connection as db",
+  { site: "adapters/sqlite-queue-ports.ts", text: "QueueRepository: watchdog jobs must use the same database connection as db",
     act: (db, other) => on(db).queueRepo.attachWatchdogJobsRepository(on(other).watchdogJobs) },
-  { site: "domain/queue-repository.ts", code: "outbox_db_mismatch",
+  { site: "adapters/sqlite-queue-ports.ts", code: "outbox_db_mismatch",
     text: "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
     act: (db, other) => on(db).queueRepo.attachOutbox(on(other).outbox, testOutboxPorts(db).seatDirectory) },
   ...(["outbox", "seatMessages"] as const).map((member): Row => ({
-    site: "domain/outbox-ports.ts",
+    site: "adapters/sqlite-outbox-ports.ts",
     text: "${owner} requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
     message: "RowOwner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
-    act: (db, other) => assertOutboxPortsShare(db, { ...testOutboxPorts(db), [member]: member === "outbox" ? new OutboxHandler(other) : new MessageStore(other) }, "RowOwner"),
+    act: (db, other) => assertSqliteOutboxPortsShare(db, { ...testOutboxPorts(db), [member]: member === "outbox" ? new OutboxHandler(other) : new MessageStore(other) }, "RowOwner"),
   })),
   { site: "adapters/sqlite-message-ledger-composition.ts", text: "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
     act: (db, other) => composeMessageLedger(db, on(other).outbox) },
@@ -651,10 +649,7 @@ const ROWS: Row[] = [
  * Guards no construction can reach with a foreign handle, each with the reason and the structural row that proves it. A mismatch row for one
  * would have to bypass the earlier check that already refuses the same handle, which pins nothing.
  */
-const UNREACHABLE: Array<{ site: string; text: string; reason: string }> = [
-  { site: "domain/queue-repository.ts", text: "legacy closure overdue history must use the same database connection",
-    reason: "transitionLog is readonly and assigned once, from queuePorts.transitions, after assertQueuePortsShare refused a foreign transitions port" },
-];
+const UNREACHABLE: Array<{ site: string; text: string; reason: string }> = [];
 
 async function refusal(row: Row): Promise<{ message: string; code: unknown }> {
   const db = database();
@@ -1299,7 +1294,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "servesStore", "sharesConnectionWith"]);
+    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesStore", "sharesConnectionWith"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 
@@ -1668,35 +1663,42 @@ describe("workspaces-985z slice H: checkedInventoryCaptureOptions edge guard con
 });
 
 describe("a guard no construction can reach stays unreachable", () => {
-  it("queue-repository's legacy closure guard checks the transitions port the constructor already checked", () => {
+  it("queue-repository's transitionLog is readonly, assigned once, and refused at SQLite composition before construction", () => {
     const abs = nodePath.join(SRC, "domain/queue-repository.ts");
     const source = ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true);
     const writes: string[] = [];
     let declaredReadonly = false;
-    let assertedAt = -1;
-    let assignedAt = -1;
     const visit = (node: ts.Node): void => {
       if (ts.isPropertyDeclaration(node) && node.name.getText(source) === "transitionLog") {
         declaredReadonly = (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Readonly) !== 0;
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && node.left.getText(source) === "this.transitionLog") {
         writes.push(node.right.getText(source));
-        assignedAt = node.getStart(source);
       }
-      if (ts.isCallExpression(node) && node.expression.getText(source) === "assertQueuePortsShare") assertedAt = node.getStart(source);
       ts.forEachChild(node, visit);
     };
     visit(source);
     expect(declaredReadonly).toBe(true);
     expect(writes).toEqual(["queuePorts.transitions"]);
+
+    const adapterAbs = nodePath.join(SRC, "adapters/sqlite-queue-ports.ts");
+    const adapterSource = ts.createSourceFile(adapterAbs, readFileSync(adapterAbs, "utf8"), ts.ScriptTarget.Latest, true);
+    let assertedAt = -1;
+    let constructedAt = -1;
+    const visitAdapter = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && node.expression.getText(adapterSource) === "assertSqliteQueuePortsShare") assertedAt = node.getStart(adapterSource);
+      if (ts.isNewExpression(node) && node.expression.getText(adapterSource) === "QueueRepository") constructedAt = node.getStart(adapterSource);
+      ts.forEachChild(node, visitAdapter);
+    };
+    visitAdapter(adapterSource);
     expect(assertedAt).toBeGreaterThan(-1);
-    expect(assertedAt).toBeLessThan(assignedAt);
+    expect(assertedAt).toBeLessThan(constructedAt);
   });
 
-  it("and the constructor refuses that foreign port first, with its own text", () => {
+  it("and the SQLite composer refuses that foreign port first, with its own text", () => {
     const db = database();
     const other = database();
-    expect(() => new QueueRepository(on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }))
+    expect(() => composeQueueRepositoryFromPorts(db, on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }))
       .toThrow("QueueRepository: queuePorts.transitions must share the repository's database connection");
   });
 });

@@ -11,6 +11,7 @@ import type { RigRecords } from "../domain/rig-records.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../domain/session-records.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import type { ComposedQueueRepository } from "./sqlite-queue-ports.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "./sqlite-rig-teardown.js";
@@ -20,10 +21,11 @@ type EdgeDeps = Omit<ConstructorParameters<typeof RigEdgeService>[0], "rigRecord
   db: Database.Database;
   rigRecords: CheckedRigRecords;
 };
-type LifecycleDeps = Omit<ConstructorParameters<typeof RigLifecycleService>[0], "storage" | "rigRepo" | "rigRecords"> & {
+type LifecycleDeps = Omit<ConstructorParameters<typeof RigLifecycleService>[0], "storage" | "rigRepo" | "rigRecords" | "queueRepo"> & {
   db: Database.Database;
   discoveryRepo: DiscoveryRepository;
   rigRecords: CheckedRigRecords;
+  queueRepo: ComposedQueueRepository;
 };
 type TeardownDeps = Omit<ConstructorParameters<typeof RigTeardownOrchestrator>[0], "storage" | "files" | "rigRepo" | "rigRecords"> & {
   db: Database.Database;

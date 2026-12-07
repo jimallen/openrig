@@ -4,7 +4,7 @@ import nodeFs from "node:fs";
 import type Database from "better-sqlite3";
 import { guardedReadOpsFrom } from "../domain/credential-file.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
-import { assertOutboxPortsShare } from "../domain/outbox-ports.js";
+import { assertSqliteOutboxPortsShare } from "./sqlite-outbox-ports.js";
 import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
 import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
 import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
@@ -51,7 +51,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
   if (!deps.snapshotCapture.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
-  assertOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
+  assertSqliteOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
   if (!deps.launchObservations.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
   const orchestrator = new RestoreOrchestrator({
     seatEffortReads: deps.seatEffortReads, notifyHeldSeats: deps.notifyHeldSeats, workspaceRepository: deps.workspaceRepository,

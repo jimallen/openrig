@@ -18,8 +18,13 @@ import { missionControlActionsSchema } from "../src/db/migrations/037_mission_co
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
-import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { QueueRepository, type QueueItem, type QueueRepositoryOptions } from "../src/domain/queue-repository.js";
+import {
+  composeQueueRepository,
+  SqliteQueueEventJournal,
+  sqliteQueuePorts,
+  type ComposedQueueRepository,
+} from "../src/adapters/sqlite-queue-ports.js";
 import { MissionControlActionLog, MissionControlActionLogError, type MissionControlActionStore } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract, MissionControlWriteContractError, type MissionControlWriteStore } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { decideAnnotation, decideClosure, decideResolution } from "../src/domain/mission-control/mission-control-write-decisions.js";
@@ -41,6 +46,15 @@ class ExecutedEventFailsBus extends EventBus {
 /** A queue that records what the write adapter asked it to stage as the successor's wake intent. */
 class StagingSpyQueue extends QueueRepository {
   readonly staged: Array<Parameters<QueueRepository["stageWakeIntent"]>> = [];
+  constructor(private readonly backingDb: Database.Database, eventBus: EventBus, opts?: QueueRepositoryOptions) {
+    super(new SqliteQueueEventJournal(eventBus), sqliteQueuePorts(backingDb), opts);
+  }
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.backingDb;
+  }
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return collaborator.sharesConnectionWith(this.backingDb);
+  }
   override stageWakeIntent(...args: Parameters<QueueRepository["stageWakeIntent"]>): void {
     this.staged.push(args);
     super.stageWakeIntent(...args);
@@ -82,7 +96,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     bus = new EventBus(new SqliteRigEventLog(db));
-    queueRepo = new StagingSpyQueue(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new StagingSpyQueue(db, bus, { validateRig: () => true });
     actionStore = new SqliteMissionControlActionStore(db);
   });
   afterEach(() => {
@@ -228,10 +242,10 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("W1: a terminal close whose successor's wake intent was never staged rolls the whole act back", async () => {
-      class UnstagedQueue extends QueueRepository {
+      class UnstagedQueue extends StagingSpyQueue {
         override stageWakeIntent(): void { /* the wake intent is never written */ }
       }
-      const unstaged = new UnstagedQueue(bus, sqliteQueuePorts(db), { validateRig: () => true });
+      const unstaged = new UnstagedQueue(db, bus, { validateRig: () => true });
       const item = await pending();
       const before = snapshot();
       const contract = new MissionControlWriteContract({
@@ -344,7 +358,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("a read made before the store's transaction would go stale: with the source moved between that read and the envelope, closure and resolve still act on the true facts", async () => {
-      const on = (eventBus: EventBus): QueueRepository => new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+      const on = (eventBus: EventBus): ComposedQueueRepository => composeQueueRepository(db, eventBus, { validateRig: () => true });
       const item = await pending();
       const moving = new MovingBus(db, () => { queueRepo.claim({ qitemId: item.qitemId, destinationSession: "dst@rig" }); });
       const closing = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: moving, queueRepo: on(moving), actionLog: new MissionControlActionLog(actionStore) }), queueRepo: on(moving) });
@@ -379,7 +393,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
   });
 
   describe("same-connection guards at construction (verify-sec FAIL 2; red at 8b4e72007, the state verify-sec reviewed)", () => {
-    const build = (deps: { eventBus?: EventBus; queueRepo?: QueueRepository }): SqliteMissionControlWriteStore =>
+    const build = (deps: { eventBus?: EventBus; queueRepo?: ComposedQueueRepository }): SqliteMissionControlWriteStore =>
       new SqliteMissionControlWriteStore({ db, eventBus: deps.eventBus ?? bus, queueRepo: deps.queueRepo ?? queueRepo, actionLog: new MissionControlActionLog(actionStore) });
 
     it("an event bus on another connection is refused at construction, with its own code, before any verb can run", () => {
@@ -391,7 +405,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
     it("a queue repository on another connection is refused at construction too", () => {
       const other = anotherConnection();
-      const stray = new QueueRepository(new EventBus(new SqliteRigEventLog(other)), sqliteQueuePorts(other), { validateRig: () => true });
+      const stray = composeQueueRepository(other, new EventBus(new SqliteRigEventLog(other)), { validateRig: () => true });
       const refused = (() => { try { build({ queueRepo: stray }); return null; } catch (e) { return e; } })();
       expect(refused).toBeInstanceOf(MissionControlWriteContractError);
       expect(refused).toMatchObject({ code: "queue_other_connection" });

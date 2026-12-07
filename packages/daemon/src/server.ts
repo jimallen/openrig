@@ -161,7 +161,8 @@ import { gatewayRoutes } from "./routes/gateway.js";
 import type { StreamStore } from "./domain/stream-store.js";
 import type { SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { createSlowOpRequestMiddleware } from "./middleware/slow-op-request.js";
-import type { QueueRepository } from "./domain/queue-repository.js";
+import type { ComposedAttentionBoard } from "./adapters/sqlite-attention-board.js";
+import type { ComposedQueueRepository } from "./adapters/sqlite-queue-ports.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
 import type { OutboxCustody } from "./domain/outbox-handler.js";
 import { MessageStore, OutboxHandler } from "./adapters/sqlite-outbox-entries.js";
@@ -248,7 +249,7 @@ export interface AppDeps {
   /** The seat inventory read model (U12d-3a): the routes read the seats of a rig, with their derived state, through it. */
   seatInventory: SeatInventory;
   /** Cross-aggregate facts used by the attention board, composed on the daemon's database. */
-  attentionBoard: import("./domain/attention-board.js").AttentionBoard;
+  attentionBoard: ComposedAttentionBoard;
   /** The seat context's writer (workspaces-pocg.10.5.6): the routes that build a SeatLifecycleService hand it on. */
   seatWriter: SeatWriter;
   nodeLauncher: NodeLauncher;
@@ -332,7 +333,7 @@ export interface AppDeps {
   classifierOccupants?: ClassifierOccupants;
   slowOpRecorder?: SlowOperationInstrumentation;
   requestPhaseObserver?: import("./domain/request-phase-observer.js").RequestPhaseObserver;
-  queueRepo?: QueueRepository;
+  queueRepo?: ComposedQueueRepository;
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
   stuckSweepStatus?: import("./domain/queue-stuck-sweep.js").StuckSweepStatus;
@@ -682,7 +683,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionRegistry)) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
-  if (deps.queueRepo !== undefined && !deps.attentionBoard.servesRepository(deps.queueRepo)) {
+  if (deps.queueRepo !== undefined && !deps.queueRepo.isConnectionSharedBy(deps.attentionBoard)) {
     throw new Error("createApp: attentionBoard and queueRepo must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.snapshotRepo)) {

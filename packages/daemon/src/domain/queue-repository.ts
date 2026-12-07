@@ -2,13 +2,12 @@ import { setOff } from "./active-occupant.js";
 import { TargetNodeAdmissionError, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
-import type { EventBus } from "./event-bus.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { resolveExternal } from "./gateway/external-admission.js";
 import type { PersistedEvent } from "./types.js";
 import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQueueTransitionScope } from "./queue-transition-log.js";
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
-import { assertQueuePortsShare, type QueuePorts } from "./queue-ports.js";
+import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
@@ -712,12 +711,48 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
 }
 
 
+export interface QueueRepositoryOptions {
+  validateRig?: (sessionRef: string) => boolean;
+  destinationAdvisory?: (sessionRef: string) => UnmatchedDestinationSeat | null;
+  /**
+   * R1 fix (PL-004 Phase A revision): durable+waking-by-default transport
+   * for create / handoff / handoff-and-complete. When provided, the
+   * repository nudges the destination after the corresponding transaction
+   * commits and records last_nudge_attempt + last_nudge_result via
+   * recordNudgeAttempt(). When absent, no nudge is issued (caller is in
+   * a test or daemon-bootstrap path where transport is not yet wired).
+   */
+  transport?: QueueNudgeTransport;
+  /**
+   * OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's INJECTED
+   * predicate (the validateRig injection precedent: the queue is
+   * the lower primitive and NEVER imports the workflow domain;
+   * startup wires the workflow domain's exported predicate in).
+   * Absent (tests, bootstrap, pre-workflow schemas) = zero new
+   * behavior.
+   */
+  workflowFrontierPredicate?: (qitemId: QitemId) => { instanceId: string; workflowName: string } | null;
+  /**
+   * GHOST-STAGE (h): resolve the SOURCE seat's atom-B occupant generation-uuid so a handoff
+   * nudge carries the composing generation on its Sent: line (the injected-predicate precedent —
+   * the queue is the lower primitive and never imports the session domain; startup wires
+   * SessionRegistry.currentOccupantGenerationForSession in). Absent ⇒ UNKNOWN ⇒ the gen suffix
+   * is omitted (never forged).
+   */
+  resolveOccupantGeneration?: (sessionName: string) => string | null;
+  loadHumanRegistry?: () => LoadResult;
+  /** The daemon's settings (pickup, waiting and wake-ladder timings); DEFAULT_SETTINGS when absent (workspaces-6ul). */
+  settings?: SettingsReader;
+  /** The operator's wake-suspend override, read once at the composition root (workspaces-egy6.13). */
+  wakeSuspendOverride?: string;
+}
+
 export class QueueRepository {
   private readonly queuePorts: QueuePorts;
   readonly transitionLog: QueueTransitions;
   /** The finite-telemetry reader over the transition log, when the bundle carries one (Q2c-1). */
   readonly transitionTelemetry: QueueTransitionTelemetry | undefined;
-  private readonly eventBus: EventBus;
+  private readonly events: QueueEventJournal;
   /** The typed finding for a destination that names no seat of a locally known rig (domain/seat-destination.ts); the words an operator reads are the route's. */
   readonly destinationAdvisory: (sessionRef: string) => UnmatchedDestinationSeat | null;
   private readonly validateRig: (sessionRef: string) => boolean;
@@ -777,48 +812,13 @@ export class QueueRepository {
     | undefined;
 
   constructor(
-    eventBus: EventBus,
-    /** The Queue aggregate's persistence ports (transitions, park wakes); each must run on the same connection (pocg.9.10 Q1). */
+    events: QueueEventJournal,
+    /** The Queue aggregate's persistence and unit-of-work ports (pocg.9.10 Q1 / U11 Slice 2). */
     queuePorts: QueuePorts,
-    opts?: {
-      validateRig?: (sessionRef: string) => boolean;
-      destinationAdvisory?: (sessionRef: string) => UnmatchedDestinationSeat | null;
-      /**
-       * R1 fix (PL-004 Phase A revision): durable+waking-by-default transport
-       * for create / handoff / handoff-and-complete. When provided, the
-       * repository nudges the destination after the corresponding transaction
-       * commits and records last_nudge_attempt + last_nudge_result via
-       * recordNudgeAttempt(). When absent, no nudge is issued (caller is in
-       * a test or daemon-bootstrap path where transport is not yet wired).
-       */
-      transport?: QueueNudgeTransport;
-      /**
-       * OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's INJECTED
-       * predicate (the validateRig injection precedent: the queue is
-       * the lower primitive and NEVER imports the workflow domain;
-       * startup wires the workflow domain's exported predicate in).
-       * Absent (tests, bootstrap, pre-workflow schemas) = zero new
-       * behavior.
-       */
-      workflowFrontierPredicate?: (qitemId: QitemId) => { instanceId: string; workflowName: string } | null;
-      /**
-       * GHOST-STAGE (h): resolve the SOURCE seat's atom-B occupant generation-uuid so a handoff
-       * nudge carries the composing generation on its Sent: line (the injected-predicate precedent —
-       * the queue is the lower primitive and never imports the session domain; startup wires
-       * SessionRegistry.currentOccupantGenerationForSession in). Absent ⇒ UNKNOWN ⇒ the gen suffix
-       * is omitted (never forged).
-       */
-      resolveOccupantGeneration?: (sessionName: string) => string | null;
-      loadHumanRegistry?: () => LoadResult;
-      /** The daemon's settings (pickup, waiting and wake-ladder timings); DEFAULT_SETTINGS when absent (workspaces-6ul). */
-      settings?: SettingsReader;
-      /** The operator's wake-suspend override, read once at the composition root (workspaces-egy6.13). */
-      wakeSuspendOverride?: string;
-    }
+    opts?: QueueRepositoryOptions,
   ) {
     this.queuePorts = queuePorts;
-    this.eventBus = eventBus;
-    assertQueuePortsShare(queuePorts);
+    this.events = events;
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
     this.transitionLog = queuePorts.transitions;
@@ -845,21 +845,12 @@ export class QueueRepository {
     this.hasOwnerNotificationColumns = transitionCapabilities.ownerNotification;
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.queuePorts.sharesConnectionWith(handle);
-  }
-
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return this.queuePorts.isConnectionSharedBy(collaborator);
-  }
-
   private transaction<T>(fn: () => T): () => T {
-    return () => this.queuePorts.runInTransaction(fn);
+    return () => this.queuePorts.unitOfWork.execute(fn);
   }
 
-  /** Startup attaches the generation-aware port on the same connection. */
+  /** Startup attaches the generation-aware port on the same connection (guarded by ComposedQueueRepository). */
   attachWatchdogJobsRepository(repo: WatchdogJobsRepository): void {
-    if (!this.isConnectionSharedBy(repo)) throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
     this.watchdogJobsRepo = repo;
   }
 
@@ -876,7 +867,7 @@ export class QueueRepository {
 
   startWaitReminders(): () => void {
     this.reconcileWaitReminders();
-    return this.eventBus.subscribe((event) => {
+    return this.events.subscribe((event) => {
       if (event.type.startsWith("queue.") && "qitemId" in event && typeof event.qitemId === "string") {
         this.reconcileWaitReminders(event.qitemId);
       } else if (event.type === "proof.judged" || event.type === "proof.sources_changed") {
@@ -918,16 +909,6 @@ export class QueueRepository {
    * their terminal transaction, so the close and its wake intent are one commit.
    */
   attachOutbox(outbox: OutboxCustody, seatDirectory: SeatDirectory): void {
-    // MF2: the wake intent must commit INSIDE the terminal transaction, which is
-    // only true when the outbox writes on the SAME connection. An outbox backed by
-    // a different DB would let the intent survive a rolled-back close (or vice
-    // versa) — "neither one act nor none". Reject a split-DB outbox at wire time.
-    if (!this.isConnectionSharedBy(outbox)) {
-      throw new QueueRepositoryError(
-        "outbox_db_mismatch",
-        "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
-      );
-    }
     this.outbox = outbox;
     this.seatDirectory = seatDirectory;
   }
@@ -1229,7 +1210,7 @@ export class QueueRepository {
             if (item) {
               this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system",
                 transitionNote: `${notePrefix}: ${fate.reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent.` });
-              returnedEvents.push(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
+              returnedEvents.push(this.events.recordInTransaction({ type: "queue.updated", qitemId, fromState: item.state,
                 toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
             }
           }
@@ -1277,7 +1258,7 @@ export class QueueRepository {
       const custody = this.outbox!.claimDelivery(entries.map(entry => entry.outboxId), "wake");
       return custody ? { entries, custody } : null;
     })();
-    for (const event of returnedEvents) this.eventBus.notifySubscribers(event);
+    for (const event of returnedEvents) this.events.publishCommitted(event);
     if (!group) return superseded ? "failed" : "skipped";
     const { entries, custody } = group;
     // The row that started this delivery names the destination, sender and qitem, as before; only the text order is staging order.
@@ -1331,7 +1312,7 @@ export class QueueRepository {
           ref: blockerRef,
           deliveryStatus: outcome.nudgeResult,
         });
-        return this.eventBus.persistWithinTransaction({
+        return this.events.recordInTransaction({
           type: "queue.updated",
           qitemId,
           fromState: item.state,
@@ -1342,7 +1323,7 @@ export class QueueRepository {
           summary: item.summary ?? null,
         });
       })();
-      if (wakeEvent) this.eventBus.notifySubscribers(wakeEvent);
+      if (wakeEvent) this.events.publishCommitted(wakeEvent);
     }
     return finalState;
   }
@@ -1670,7 +1651,9 @@ export class QueueRepository {
         try {
           // A savepoint removes any partial intent when staging fails, while
           // preserving ordinary create's existing acceptance of the task.
-          this.transaction(() => this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer))();
+          this.queuePorts.unitOfWork.executeSavepoint(() =>
+            this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer),
+          );
           wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
@@ -1726,7 +1709,7 @@ export class QueueRepository {
       }
       throw err;
     }
-    this.eventBus.notifySubscribers(persistedEvent);
+    this.events.publishCommitted(persistedEvent);
     // The receipt acknowledges persistence, not terminal delivery. The intent
     // survives a crash before the scheduled wake if staging succeeded. A staging
     // failure is recorded on the row; callers without an outbox retain their
@@ -1871,7 +1854,7 @@ export class QueueRepository {
       ownerNotificationKind: notification?.kind,
       ownerNotificationLevel: notification?.level,
     });
-    const persistedEvent = this.eventBus.persistWithinTransaction({
+    const persistedEvent = this.events.recordInTransaction({
       type: "queue.created",
       qitemId: id,
       sourceSession: input.sourceSession,
@@ -1940,7 +1923,7 @@ export class QueueRepository {
       });
     }
 
-    const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
+    const events: PersistedEvent[] = [];
 
     const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "handed-off", ts, input.toSession, input.toSession);
@@ -1987,7 +1970,7 @@ export class QueueRepository {
       // back — one act or none.
       this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
 
-      const handoffEvent = this.eventBus.persistWithinTransaction({
+      const handoffEvent = this.events.recordInTransaction({
         type: "queue.handed_off",
         qitemId: source.qitemId,
         fromSession: input.fromSession,
@@ -1995,7 +1978,7 @@ export class QueueRepository {
         closureReason: "handed_off_to",
         summary: source.summary ?? null,
       });
-      events.push({ name: "queue.handed_off", payload: handoffEvent });
+      events.push(handoffEvent);
 
       // OPR.0.5.6.26 — a handed-off blocker actuates its attached rows through the one
       // propagation site, with the update path's exact effect set.
@@ -2006,10 +1989,10 @@ export class QueueRepository {
         identityProvenance: input.identityProvenance ?? null,
         ts,
       })) {
-        events.push({ name: "queue.updated", payload: dependentEvent });
+        events.push(dependentEvent);
       }
 
-      const createdEvent = this.eventBus.persistWithinTransaction({
+      const createdEvent = this.events.recordInTransaction({
         type: "queue.created",
         qitemId: newId,
         sourceSession: input.fromSession,
@@ -2018,7 +2001,7 @@ export class QueueRepository {
         tier,
         summary: input.summary ?? null,
       });
-      events.push({ name: "queue.created", payload: createdEvent });
+      events.push(createdEvent);
 
       // W1-c: the seam guard — the LAST statement in the terminal txn. A close
       // that intended a wake cannot commit without its durable intent; a throw
@@ -2028,7 +2011,7 @@ export class QueueRepository {
 
     txn();
     for (const e of events) {
-      this.eventBus.notifySubscribers(e.payload as import("./types.js").PersistedEvent);
+      this.events.publishCommitted(e);
     }
 
     // Closure and successor are persisted. Delivery is separate and recoverable
@@ -2089,7 +2072,7 @@ export class QueueRepository {
       });
     }
 
-    const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
+    const events: PersistedEvent[] = [];
 
     const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "done", ts, input.toSession, input.toSession);
@@ -2133,7 +2116,7 @@ export class QueueRepository {
       // successor create — one act or none (symmetric with handoff()).
       this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
 
-      const handoffEvent = this.eventBus.persistWithinTransaction({
+      const handoffEvent = this.events.recordInTransaction({
         type: "queue.handed_off",
         qitemId: source.qitemId,
         fromSession: input.fromSession,
@@ -2141,7 +2124,7 @@ export class QueueRepository {
         closureReason: "handed_off_to",
         summary: source.summary ?? null,
       });
-      events.push({ name: "queue.handed_off", payload: handoffEvent });
+      events.push(handoffEvent);
 
       // OPR.0.5.6.26 — a done-via-handoff-and-complete blocker actuates its attached rows through the one
       // propagation site, with the update path's exact effect set (the confirmed R-2 prediction).
@@ -2152,10 +2135,10 @@ export class QueueRepository {
         identityProvenance: input.identityProvenance ?? null,
         ts,
       })) {
-        events.push({ name: "queue.updated", payload: dependentEvent });
+        events.push(dependentEvent);
       }
 
-      const createdEvent = this.eventBus.persistWithinTransaction({
+      const createdEvent = this.events.recordInTransaction({
         type: "queue.created",
         qitemId: newId,
         sourceSession: input.fromSession,
@@ -2164,7 +2147,7 @@ export class QueueRepository {
         tier,
         summary: input.summary ?? null,
       });
-      events.push({ name: "queue.created", payload: createdEvent });
+      events.push(createdEvent);
 
       // W1-c: the seam guard — the LAST statement in the terminal txn. A close
       // that intended a wake cannot commit without its durable intent; a throw
@@ -2174,7 +2157,7 @@ export class QueueRepository {
 
     txn();
     for (const e of events) {
-      this.eventBus.notifySubscribers(e.payload as import("./types.js").PersistedEvent);
+      this.events.publishCommitted(e);
     }
 
     // Return the persisted closure and successor without awaiting terminal delivery.
@@ -2303,7 +2286,7 @@ export class QueueRepository {
     }
 
     const ts = instantOf(new Date());
-    const events: Array<import("./types.js").RigEvent> = [];
+    const events: PersistedEvent[] = [];
 
     const txn = this.transaction(() => {
       this.items.recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
@@ -2323,7 +2306,7 @@ export class QueueRepository {
       // OPR.0.5.8.1 S1b — third member of the handoff family, same bypass.
       this.retireParkGeneratedTimer(input.qitemId, `park_ended:${input.terminalState}`);
 
-      const handoffEvent = this.eventBus.persistWithinTransaction({
+      const handoffEvent = this.events.recordInTransaction({
         type: "queue.handed_off",
         qitemId: input.qitemId,
         fromSession: input.fromSession,
@@ -2351,7 +2334,7 @@ export class QueueRepository {
 
     txn();
     for (const e of events) {
-      this.eventBus.notifySubscribers(e as PersistedEvent);
+      this.events.publishCommitted(e);
     }
 
     return { item: this.getByIdOrThrow(input.qitemId), absorbed: false };
@@ -2467,7 +2450,7 @@ export class QueueRepository {
       // why it looked covered.
       this.retireParkGeneratedTimer(input.qitemId, "park_ended:claimed");
 
-      return this.eventBus.persistWithinTransaction({
+      return this.events.recordInTransaction({
         type: "queue.claimed",
         qitemId: input.qitemId,
         destinationSession: input.destinationSession,
@@ -2478,7 +2461,7 @@ export class QueueRepository {
     });
 
     const persistedEvent = txn();
-    this.eventBus.notifySubscribers(persistedEvent);
+    this.events.publishCommitted(persistedEvent);
     return this.getByIdOrThrow(input.qitemId);
   }
 
@@ -2509,7 +2492,7 @@ export class QueueRepository {
         identityProvenance: identityProvenance ?? null, // P21 §4 era-stamp
       });
 
-      return this.eventBus.persistWithinTransaction({
+      return this.events.recordInTransaction({
         type: "queue.unclaimed",
         qitemId,
         destinationSession,
@@ -2519,7 +2502,7 @@ export class QueueRepository {
     });
 
     const persistedEvent = txn();
-    this.eventBus.notifySubscribers(persistedEvent);
+    this.events.publishCommitted(persistedEvent);
     return this.getByIdOrThrow(qitemId);
   }
 
@@ -2539,7 +2522,7 @@ export class QueueRepository {
   update(input: QueueUpdateInput): QueueItem {
     const txn = this.transaction(() => this.updateInTransactionalContext(input));
     const result = txn();
-    for (const event of result.persistedEvents) this.eventBus.notifySubscribers(event);
+    for (const event of result.persistedEvents) this.events.publishCommitted(event);
     return this.getByIdOrThrow(input.qitemId);
   }
 
@@ -2643,7 +2626,7 @@ export class QueueRepository {
         closureTarget: qitem.state === "in-progress" ? this.retainedClaimBlocker(input.qitemId) : undefined,
         identityProvenance: input.identityProvenance ?? null,
       });
-      const persistedEvent = this.eventBus.persistWithinTransaction({
+      const persistedEvent = this.events.recordInTransaction({
         type: "queue.updated",
         qitemId: input.qitemId,
         fromState: qitem.state,
@@ -3047,7 +3030,7 @@ export class QueueRepository {
         })
       : [];
 
-    const persistedEvent = this.eventBus.persistWithinTransaction({
+    const persistedEvent = this.events.recordInTransaction({
       type: "queue.updated",
       qitemId: input.qitemId,
       fromState,
@@ -3122,10 +3105,9 @@ export class QueueRepository {
         if (!retainedTimer) this.retireParkGeneratedTimer(r.qitemId, "blocker_custody_moved");
         this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitemId, phase: "armed",
           kind: retainedTimer ? "timer" : "blocker", ref: retainedTimer ? oldWake.ref : successor.qitemId, deliveryStatus: null });
-        const event = this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId: r.qitemId,
+        const event = this.events.recordAutoRegisteredInTransaction({ type: "queue.updated", qitemId: r.qitemId,
           fromState: "blocked", toState: "blocked", closureReason: null, closureTarget: null,
           actorSession: input.actorSession, summary: this.getById(r.qitemId)?.summary ?? null });
-        this.eventBus.registerPersistedWithinActiveEnvelope(event);
         dependentEvents.push(event);
         continue;
       }
@@ -3152,7 +3134,7 @@ export class QueueRepository {
         resumeTransitionId: resumeTransition.transitionId,
       });
       if (wakeIntentId) this.deliverWakeIntentAfterCommit(wakeIntentId);
-      const dependentEvent = this.eventBus.persistWithinTransaction({
+      const dependentEvent = this.events.recordAutoRegisteredInTransaction({
         type: "queue.updated",
         qitemId: r.qitemId,
         fromState: "blocked",
@@ -3162,7 +3144,6 @@ export class QueueRepository {
         actorSession: input.actorSession,
         summary: this.getById(r.qitemId)?.summary ?? null,
       });
-      this.eventBus.registerPersistedWithinActiveEnvelope(dependentEvent);
       dependentEvents.push(dependentEvent);
     }
     return dependentEvents;
@@ -3201,26 +3182,26 @@ export class QueueRepository {
   recordForeignWakeReturn(id: string, wakeId: string, reason: string): void {
     const qitemId = mintQitemId(id);
     const note = `Wake target replaced: ${reason}; no authenticated origin is recorded for the host-qualified sender, so no return was sent. Wake: ${wakeId}`;
-    this.eventBus.withNotifyEnvelope((register) => {
+    this.events.runWithEventEnvelope((record) => {
       const item = this.getById(qitemId);
       if (!item || this.transitionLog.listForQitem(qitemId).some((transition) => transition.actorSession === "queue@system" && transition.transitionNote === note)) return;
       this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
-      register(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
-        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
+      record({ type: "queue.updated", qitemId, fromState: item.state,
+        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
     });
   }
 
   /** A native write may already have reached the replaced seat: record that without making the wake retryable. */
   recordNativeTargetReplaced(qitemId: QitemId): void {
     const note = "delivery unconfirmed: target replaced after a native write";
-    this.eventBus.withNotifyEnvelope((register) => {
+    this.events.runWithEventEnvelope((record) => {
       const item = this.getById(qitemId);
       if (!item) return;
       this.recordNudgeAttempt(qitemId, "indeterminate:native_target_replaced");
       if (this.transitionLog.listForQitem(qitemId).some((t) => t.actorSession === "queue@system" && t.transitionNote === note)) return;
       this.transitionLog.append({ qitemId, state: item.state, actorSession: "queue@system", transitionNote: note });
-      register(this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId, fromState: item.state,
-        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null }));
+      record({ type: "queue.updated", qitemId, fromState: item.state,
+        toState: item.state, closureReason: null, closureTarget: null, actorSession: "queue@system", summary: item.summary ?? null });
     });
   }
 
@@ -3263,7 +3244,7 @@ export class QueueRepository {
         ref: jobId,
         deliveryStatus,
       });
-      return this.eventBus.persistWithinTransaction({
+      return this.events.recordInTransaction({
         type: "queue.updated",
         qitemId,
         fromState: "blocked",
@@ -3324,7 +3305,7 @@ export class QueueRepository {
       );
       return [...firedEvents, ...resolutionEvents];
     })();
-    for (const event of events) this.eventBus.notifySubscribers(event);
+    for (const event of events) this.events.publishCommitted(event);
   }
 
   /** Close a direct human request and retain its typed answer in the same transaction.
@@ -3363,7 +3344,7 @@ export class QueueRepository {
       });
     })();
     if (!result) return false;
-    for (const event of result.persistedEvents) this.eventBus.notifySubscribers(event);
+    for (const event of result.persistedEvents) this.events.publishCommitted(event);
     return true;
   }
 
@@ -3587,8 +3568,7 @@ export class QueueRepository {
       if (recordedSince("live")) return null;
       if (this.transitionLog.archivePresent() && recordedSince("archive")) return null;
     } else {
-      // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
-      if (!this.isConnectionSharedBy(this.transitionLog)) throw new Error("legacy closure overdue history must use the same database connection");
+      // Legacy schemas deduplicate from event history; transitionLog is readonly and checked at adapter composition.
       const sinceInstant = legacyClaimSinceInstant(claimSince);
       if (sinceInstant !== null && this.transitionLog.hasLegacyClosureOverdue(qitemId, sinceInstant)) return null;
     }
@@ -3602,7 +3582,7 @@ export class QueueRepository {
           closureTarget: this.retainedClaimBlocker(qitemId),
         });
       }
-      return this.eventBus.persistWithinTransaction({
+      return this.events.recordInTransaction({
         type: "qitem.closure_overdue",
         qitemId,
         destinationSession: qitem.destinationSession,
@@ -3611,7 +3591,7 @@ export class QueueRepository {
       });
     });
     const persisted = txn();
-    this.eventBus.notifySubscribers(persisted);
+    this.events.publishCommitted(persisted);
     return persisted;
   }
 
@@ -3830,7 +3810,7 @@ export class QueueRepository {
         closureTarget: qitem.state === "in-progress" ? this.retainedClaimBlocker(qitemId) : undefined,
       });
 
-      return this.eventBus.persistWithinTransaction({
+      return this.events.recordInTransaction({
         type: "qitem.fallback_routed",
         qitemId,
         originalDestination,
@@ -3840,7 +3820,7 @@ export class QueueRepository {
     });
 
     const persistedEvent = txn();
-    this.eventBus.notifySubscribers(persistedEvent);
+    this.events.publishCommitted(persistedEvent);
     return this.getByIdOrThrow(qitemId);
   }
 
