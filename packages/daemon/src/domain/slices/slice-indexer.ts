@@ -47,8 +47,8 @@ export interface SliceProofPacket {
   videos: string[];
   /** Trace zip paths (relative to dirName). */
   traces: string[];
-  /** mtime of the directory (ISO string). */
-  mtime: string;
+  /** mtime of the directory (canonical Instant). */
+  mtime: Instant;
 }
 
 /** V0.3.1 slice 13 walk-item 7 — `workflow_spec: <name>@<version>`
@@ -1036,7 +1036,7 @@ export class SliceIndexer implements SliceIndex {
       const allTokensPresent = sliceTokens.every((t) => dirTokenSet.has(t));
       if (!allTokensPresent) continue;
       const mtime = this.files.statMtimeMs(path.join(this.dogfoodEvidenceRoot, dirent.name));
-      if (mtime !== null) matches.push({ dirent, mtime });
+      if (mtime !== null && Number.isFinite(mtime) && !Number.isNaN(new Date(mtime).getTime())) matches.push({ dirent, mtime });
     }
     if (matches.length === 0) return null;
     matches.sort((a, b) => b.mtime - a.mtime);
@@ -1090,7 +1090,7 @@ export class SliceIndexer implements SliceIndex {
       screenshots: screenshots.sort(),
       videos: videos.sort(),
       traces: traces.sort(),
-      mtime: new Date(mtimeMs).toISOString(),
+      mtime: instantOf(new Date(mtimeMs)),
     };
   }
 

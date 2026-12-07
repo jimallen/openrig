@@ -3,8 +3,9 @@
 import type {
   AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileWriter, PathFacts, ReadBytesResult, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../../src/domain/files/files-ports.js";
+import { instantOf, type Instant } from "../../src/domain/time-values.js";
 
-interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: string; mode: number }
+interface Entry { kind: FileKind; identity: FileIdentity; bytes: Uint8Array; mtime: Instant; mode: number }
 
 export interface FailureScript {
   /** Fail the next temp write (step temp_write). */
@@ -149,7 +150,7 @@ export class FakeFileIo implements FileIo {
   seedDirectory(path: string): void {
     for (let dir = path; dir !== "" && !this.directories.has(dir); dir = dir.slice(0, dir.lastIndexOf("/"))) {
       this.directories.add(dir);
-      this.entries.set(dir, { kind: "directory", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o755 });
+      this.entries.set(dir, { kind: "directory", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: instantOf(new Date(this.clock)), mode: 0o755 });
     }
   }
 
@@ -161,7 +162,7 @@ export class FakeFileIo implements FileIo {
   private newTemp(target: string): string {
     const tempPath = `${target.slice(0, target.lastIndexOf("/"))}/.openrig-write-fake-${this.serial++}`;
     this.everCreatedTemps.push(tempPath);
-    this.entries.set(tempPath, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: new Date(this.clock).toISOString(), mode: 0o600 });
+    this.entries.set(tempPath, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new Uint8Array(), mtime: instantOf(new Date(this.clock)), mode: 0o600 });
     return tempPath;
   }
 
@@ -175,6 +176,6 @@ export class FakeFileIo implements FileIo {
 
   private put(target: string, content: string, mode: number): void {
     this.clock += 1000;
-    this.entries.set(target, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new TextEncoder().encode(content), mtime: new Date(this.clock).toISOString(), mode });
+    this.entries.set(target, { kind: "file", identity: { device: "fake", inode: String(++this.identitySerial) }, bytes: new TextEncoder().encode(content), mtime: instantOf(new Date(this.clock)), mode });
   }
 }

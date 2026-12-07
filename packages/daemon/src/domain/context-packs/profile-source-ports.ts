@@ -2,6 +2,8 @@
 // A node adapter (adapters/node-profile-source-shelf.ts) implements it. The shelf names what the disk holds; the policy
 // ("a missing root is an unprovisioned root, never an absent file") stays in the domain.
 
+import type { Instant } from "../time-values.js";
+
 export type SourceRead =
   | { kind: "text"; text: string }
   | {
@@ -19,6 +21,6 @@ export interface ProfileSourceShelf {
   read(path: string, root: string): SourceRead;
   /** Where the path really lives (links resolved), or null when it cannot be resolved. */
   realLocation(path: string): string | null;
-  /** The file's modification time as ISO 8601, or undefined when it cannot be read. */
-  modifiedAt(path: string): string | undefined;
+  /** The file's modification time as a canonical Instant, or undefined when it cannot be read. */
+  modifiedAt(path: string): Instant | undefined;
 }

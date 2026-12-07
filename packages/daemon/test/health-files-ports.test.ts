@@ -9,6 +9,7 @@ import { instanceCredentialPaths } from "../src/domain/instance-credential-paths
 import { DEFAULT_HEALTH_POLICY, HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { healthSelectedContext, readHealthArtifact } from "../src/domain/health/health-context.js";
 import type { HealthEvidenceFiles, HealthPolicyFiles } from "../src/domain/health/health-files.js";
+import { parseInstant } from "../src/domain/time-values.js";
 
 describe("health file ports", () => {
   it("wires the routes' protected paths into every production health evidence consumer", () => {
@@ -94,7 +95,7 @@ describe("health file ports", () => {
       protectedPaths: NO_PROTECTED_PATHS,
       resolution: {
         realPath: (p) => p === "/workspace/link" ? "/outside/secret" : p,
-        facts: () => ({ kind: "file", size: 6, mode: 0o600, mtime: "2026-01-01T00:00:00.000Z" }),
+        facts: () => ({ kind: "file", size: 6, mode: 0o600, mtime: parseInstant("2026-01-01T00:00:00.000Z") }),
       },
       exists: () => true,
       isSymbolicLink: () => false,
@@ -129,7 +130,7 @@ describe("health file ports", () => {
       protectedPaths: NO_PROTECTED_PATHS,
       resolution: {
         realPath: (p) => p,
-        facts: () => ({ kind: "file", size: bytes.length, mode: 0o600, mtime: "2026-01-01T00:00:00.000Z" }),
+        facts: () => ({ kind: "file", size: bytes.length, mode: 0o600, mtime: parseInstant("2026-01-01T00:00:00.000Z") }),
       },
       exists: () => true,
       isSymbolicLink: () => false,

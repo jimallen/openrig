@@ -4,6 +4,7 @@
 // (profile-source-ports.ts). The composition root builds it over the ContextPackShelf instance the library service holds.
 import type { ContextPackShelf } from "../domain/context-packs/context-pack-ports.js";
 import type { ProfileSourceShelf, SourceRead } from "../domain/context-packs/profile-source-ports.js";
+import { instantOf, type Instant } from "../domain/time-values.js";
 
 export class LibraryProfileSource implements ProfileSourceShelf {
   constructor(private readonly shelf: ContextPackShelf) {}
@@ -25,9 +26,11 @@ export class LibraryProfileSource implements ProfileSourceShelf {
     return this.shelf.physicalLocation(path);
   }
 
-  modifiedAt(path: string): string | undefined {
+  modifiedAt(path: string): Instant | undefined {
     const facts = this.shelf.factsOf(path);
-    return facts === null ? undefined : new Date(facts.modifiedMs).toISOString();
+    if (facts === null || !Number.isFinite(facts.modifiedMs)) return undefined;
+    const date = new Date(facts.modifiedMs);
+    return Number.isNaN(date.getTime()) ? undefined : instantOf(date);
   }
 }
 

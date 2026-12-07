@@ -2,6 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSy
 import { join } from "node:path";
 import type { HealthCheckpointFiles, HealthEvidenceFiles, HealthPolicyFiles } from "../domain/health/health-files.js";
 import type { ProtectedPathsInput } from "../domain/files/path-safety.js";
+import { instantOf } from "../domain/time-values.js";
 
 export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): HealthEvidenceFiles => ({
   protectedPaths,
@@ -10,7 +11,7 @@ export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): He
     facts: (p) => {
       try {
         const s = statSync(p);
-        return { kind: s.isFile() ? "file" : s.isDirectory() ? "directory" : "other", mtime: s.mtime.toISOString(), size: s.size, mode: s.mode };
+        return { kind: s.isFile() ? "file" : s.isDirectory() ? "directory" : "other", mtime: instantOf(s.mtime), size: s.size, mode: s.mode };
       } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err), absent: (err as NodeJS.ErrnoException).code === "ENOENT" }; }
     },
   },

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import type { PathFacts, PathResolution } from "../src/domain/files/files-ports.js";
 import { FilePathSafetyError, PathSafety, type ProtectedPaths } from "../src/domain/files/path-safety.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 /**
  * A case- and normalization-insensitive volume as the daemon's adapter sees it: a path exists when some entry matches it with case and
@@ -19,8 +20,8 @@ function insensitiveVolume(files: readonly string[], folders: readonly string[])
   const fileKeys = new Set(files.map(key));
   const folderKeys = new Set(folders.map(key));
   const facts = (p: string): PathFacts => {
-    if (fileKeys.has(key(p))) return { kind: "file", mtime: new Date(0).toISOString(), size: 1, mode: 0o600 };
-    if (folderKeys.has(key(p))) return { kind: "directory", mtime: new Date(0).toISOString(), size: 0, mode: 0o700 };
+    if (fileKeys.has(key(p))) return { kind: "file", mtime: instantOf(new Date(0)), size: 1, mode: 0o600 };
+    if (folderKeys.has(key(p))) return { kind: "directory", mtime: instantOf(new Date(0)), size: 0, mode: 0o700 };
     return { kind: "unreadable", message: "ENOENT: no such file or directory", absent: true, code: "ENOENT" };
   };
   return {

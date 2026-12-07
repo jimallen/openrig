@@ -6,6 +6,7 @@ import * as path from "node:path";
 import type {
   AppendResult, CreateResult, FileIdentity, FileIo, FileKind, FileReader, FileSnapshot, FileSnapshotResult, FileWriter, PathFacts, ReadBytesResult, Unreadable, CopyTreeResult, MakeDirectoryResult, OverwriteResult, ReadDirectoryResult, ReplaceResult,
 } from "../domain/files/files-ports.js";
+import { instantOf } from "../domain/time-values.js";
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -47,7 +48,7 @@ function snapshotAt(target: string): FileSnapshot | null {
     const entry = fs.lstatSync(target, { bigint: true });
     const identity = identityOf(fs.fstatSync(fd, { bigint: true }));
     if (!entry.isFile() || !sameIdentity(identity, identityOf(entry))) return null;
-    return { identity, mtime: stat.mtime.toISOString(), mode: stat.mode, content };
+    return { identity, mtime: instantOf(stat.mtime), mode: stat.mode, content };
   } catch {
     return null;
   } finally {
@@ -69,7 +70,7 @@ export class NodeFileReader implements FileReader {
   facts(target: string): PathFacts {
     try {
       const stat = fs.statSync(target);
-      return { kind: kindOf(stat), mtime: stat.mtime.toISOString(), size: stat.size, mode: stat.mode };
+      return { kind: kindOf(stat), mtime: instantOf(stat.mtime), size: stat.size, mode: stat.mode };
     } catch (err) {
       return unreadable(err);
     }
@@ -86,7 +87,7 @@ export class NodeFileReader implements FileReader {
       const stat = fs.fstatSync(fd);
       if (!stat.isFile()) return { kind: "unreadable", message: `not a regular file: '${target}'` };
       const identity = identityOf(fs.fstatSync(fd, { bigint: true }));
-      return { kind: "read", snapshot: { identity, mtime: stat.mtime.toISOString(), mode: stat.mode, content: fs.readFileSync(fd) } };
+      return { kind: "read", snapshot: { identity, mtime: instantOf(stat.mtime), mode: stat.mode, content: fs.readFileSync(fd) } };
     } catch (err) {
       return { kind: "unreadable", message: messageOf(err) };
     } finally {

@@ -2,6 +2,7 @@
 // The errno classification the resolver used to do inline lives here, so no errno name crosses into the domain.
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import type { ProfileSourceShelf, SourceRead } from "../domain/context-packs/profile-source-ports.js";
+import { instantOf, type Instant } from "../domain/time-values.js";
 
 const codeOf = (err: unknown): string => {
   const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
@@ -42,9 +43,10 @@ export class NodeProfileSourceShelf implements ProfileSourceShelf {
     }
   }
 
-  modifiedAt(path: string): string | undefined {
+  modifiedAt(path: string): Instant | undefined {
     try {
-      return statSync(path).mtime.toISOString();
+      const mtime = statSync(path).mtime;
+      return Number.isFinite(mtime.getTime()) ? instantOf(mtime) : undefined;
     } catch {
       return undefined;
     }

@@ -2,6 +2,7 @@
 // (the contract tests run one table against both), so domain code can be driven without a disk.
 import { MAX_RECAP_ARCHIVE_ATTEMPTS, RecapArchiveCollisionError, type RecapLayout, type RestorePendingMarkerSource, type SeatRecapShelf } from "../../src/domain/context-packs/seat-recap-ports.js";
 import type { ProfileSourceShelf, SourceRead } from "../../src/domain/context-packs/profile-source-ports.js";
+import type { Instant } from "../../src/domain/time-values.js";
 
 /** Files keyed by absolute path, directories implied. `failArchive` makes the next publish fail while archiving, as a full disk would. */
 export class FakeSeatRecapShelf implements SeatRecapShelf {
@@ -57,7 +58,7 @@ export class FakeProfileSourceShelf implements ProfileSourceShelf {
   readonly files = new Map<string, string>();
   readonly links = new Map<string, string>();
   readonly roots = new Set<string>();
-  readonly modified = new Map<string, string>();
+  readonly modified = new Map<string, Instant>();
 
   read(path: string, root: string): SourceRead {
     const target = this.links.get(path) ?? path;
@@ -72,7 +73,7 @@ export class FakeProfileSourceShelf implements ProfileSourceShelf {
     return this.files.has(target) || this.roots.has(target) ? target : null;
   }
 
-  modifiedAt(path: string): string | undefined {
+  modifiedAt(path: string): Instant | undefined {
     return this.modified.get(path);
   }
 }

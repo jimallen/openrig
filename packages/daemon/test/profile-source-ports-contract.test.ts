@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 import { makeProfileReadFile, SourceAbsentError, SourceResolutionError, type SourceReadRecord } from "../src/domain/context-packs/profile-source-resolver.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { FakeProfileSourceShelf } from "./helpers/seat-recap-fakes.js";
 
 interface Harness {
@@ -76,7 +77,7 @@ describe.each([["node adapter", nodeHarness], ["in-memory fake", fakeHarness]] a
 
   it("the modification time is ISO text for a file and undefined for an absent path", () => {
     const p = h.file("m.md", "t");
-    if (h.shelf instanceof FakeProfileSourceShelf) h.shelf.modified.set(p, "2026-11-27T00:00:00.000Z");
+    if (h.shelf instanceof FakeProfileSourceShelf) h.shelf.modified.set(p, parseInstant("2026-11-27T00:00:00.000Z"));
     expect(h.shelf.modifiedAt(p)).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     expect(h.shelf.modifiedAt(join(h.root, "none.md"))).toBeUndefined();
   });
@@ -123,7 +124,7 @@ describe("the resolver's policy driven through the in-memory shelf alone", () =>
     shelf.files.set("/elsewhere/secret.md", "s");
     shelf.links.set("/seat/out.md", "/elsewhere/secret.md");
     shelf.files.set("/seat/..hidden-notes.md", "h");
-    shelf.modified.set("/elsewhere/secret.md", "2026-11-27T00:00:00.000Z");
+    shelf.modified.set("/elsewhere/secret.md", parseInstant("2026-11-27T00:00:00.000Z"));
     const records: SourceReadRecord[] = [];
     const read = makeProfileReadFile({ sources: { library: noLibrary, tree: shelf }, packDir: "/pack", roots: { seat: "/seat" }, onRead: (r) => records.push(r) });
     read("seat:out.md");

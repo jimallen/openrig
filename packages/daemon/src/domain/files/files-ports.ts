@@ -13,15 +13,17 @@
 //     no temp file owned by the operation survives a failure.
 //   - createExclusively(): never overwrites; an existing target answers `exists` and is left byte-identical; no temp file survives.
 
+import type { Instant } from "../time-values.js";
+
 export type FileKind = "file" | "directory" | "other";
 
 /** A read the platform refused: its own message (published in error text), whether the path is simply not there, and the platform's short reason
  *  code for a report that publishes it (the domain passes `code` through and never compares it). */
 export interface Unreadable { kind: "unreadable"; message: string; absent: boolean; code?: string }
 
-/** What a stat answers, in the domain's values: the modification time as an ISO string, never an fs.Stats. */
+/** What a stat answers, in the domain's values: the modification time as a canonical Instant, never an fs.Stats. */
 export type PathFacts =
-  | { kind: FileKind; mtime: string; size: number; mode: number }
+  | { kind: FileKind; mtime: Instant; size: number; mode: number }
   | Unreadable;
 
 /** What path-safety needs to judge containment: where a path really is, and what it is. */
@@ -38,7 +40,7 @@ export interface FileIdentity {
 /** A file version captured by the domain and checked again by the writer before replacement. */
 export interface FileSnapshot {
   identity: FileIdentity;
-  mtime: string;
+  mtime: Instant;
   mode: number;
   content: Uint8Array;
 }
