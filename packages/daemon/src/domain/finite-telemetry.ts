@@ -31,11 +31,12 @@ export interface QueueTransitionTelemetry {
     sharesConnectionWith(handle: unknown): boolean;
 }
 export interface TelemetryHistoryFacts {
-    sharesQueueSnapshot(queue: QueueTransitionTelemetry): boolean;
     inSnapshot<T>(read: () => T): T;
     bounds(stream: "events" | "tenures", nodeId?: string): TelemetryBounds;
     eventPage(after: bigint, through: bigint, limit: number): Row[];
     tenurePage(nodeId: string, after: bigint, through: bigint, limit: number, previous: boolean): Row[];
+    /** Queue-transitions reader bound to the same snapshot as this history port (omitted when unwired). */
+    readonly queueTransitions?: QueueTransitionTelemetry;
 }
 type Cursor = {
     v: 1;
@@ -105,7 +106,7 @@ function utc(value: string | null): string | null {
 }
 
 /** One read snapshot and a finite source prefix. No writes, subscription or catch-up loop. */
-export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt = new Date().toISOString(), queue?: QueueTransitionTelemetry) {
+export function readTelemetryPage(history: TelemetryHistoryFacts, source: TelemetrySource, stream: TelemetryStream, input: TelemetryRead, observedAt = new Date().toISOString()) {
     const nodeId = boundedFilter(input.nodeId), rigId = boundedFilter(input.rigId), qitemId = boundedFilter(input.qitemId);
     if (stream === "tenures" ? (!nodeId || rigId || qitemId) : stream === "events" ? qitemId : (nodeId || rigId))
         throw new TelemetryInputError("Unsupported filter for telemetry stream");
@@ -129,8 +130,9 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
     if (!source.bootEpoch || Buffer.byteLength(source.bootEpoch) > 128)
         throw new Error("telemetry_source_unavailable");
     const boot = source.bootEpoch;
-    // The queue stream reads through its port, on the one connection this snapshot runs on; an unwired or foreign port refuses before any read.
-    if (stream === "queue-transitions" && (!queue || !history.sharesQueueSnapshot(queue)))
+    const queue = history.queueTransitions;
+    // The queue stream reads through its port bound to this snapshot at adapter composition; an unwired port refuses before any read.
+    if (stream === "queue-transitions" && !queue)
         throw new Error("telemetry_queue_source_unavailable");
     return history.inSnapshot(() => {
         const ranges = stream === "events" ? [history.bounds("events")] : stream === "tenures" ? [history.bounds("tenures", nodeId!)] :

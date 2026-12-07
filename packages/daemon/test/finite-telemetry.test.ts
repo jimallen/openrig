@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import ts from "typescript";
 import { SqliteTelemetryHistoryFacts, TELEMETRY_PAGE_SQL } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
@@ -7,7 +10,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueTransitionsArchiveSchema } from "../src/db/migrations/054_queue_transitions_archive.js";
 import { occupantTenuresSchema } from "../src/db/migrations/060_occupant_tenures.js";
 import { archiveIdentityProvenanceSchema } from "../src/db/migrations/082_archive_identity_provenance.js";
-import { readTelemetryPage, TELEMETRY_LIMITS } from "../src/domain/finite-telemetry.js";
+import { readTelemetryPage, TELEMETRY_LIMITS, type TelemetryHistoryFacts } from "../src/domain/finite-telemetry.js";
 import { QUEUE_TRANSITION_TELEMETRY_SQL, SqliteQueueTransitionTelemetry } from "../src/adapters/sqlite-queue-telemetry.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
@@ -51,7 +54,7 @@ function tenures(db: Database.Database, count: number, node = "node-a") {
         insert.run(`${node}-${i}`, node, i, `uuid-${node}-${i}`, time); })();
 }
 function app(db: Database.Database) {
-    return new Hono().route("/api/telemetry", telemetryRoutes({ history: () => new SqliteTelemetryHistoryFacts(db), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
+    return new Hono().route("/api/telemetry", telemetryRoutes({ history: (queue) => new SqliteTelemetryHistoryFacts(db, queue), usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db), queueTransitions: () => new SqliteQueueTransitionTelemetry(db), source, nowIso: () => time }));
 }
 afterEach(() => { for (const db of databases.splice(0))
     db.close(); });
@@ -187,14 +190,14 @@ describe("finite telemetry history", () => {
         const db = fixture();
         transitions(db, 300);
         archive(db, 0, 100);
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(first.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 1)));
         expect(first.page.fetched).toBe(228);
         archive(db, 100, 250);
-        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { cursor: first.page.nextCursor! }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const second = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: first.page.nextCursor! });
         expect(second.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 128 }, (_, i) => String(i + 129)));
         expect(second.page.fetched).toBeLessThanOrEqual(256);
-        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { cursor: second.page.nextCursor! }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const third = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: second.page.nextCursor! });
         expect(third.rows.map(row => row.transitionId)).toEqual(Array.from({ length: 44 }, (_, i) => String(i + 257)));
         expect(third.page.hasMore).toBe(false);
         expect(first.rows[0]).toMatchObject({ qitemId: "q-a", state: "pending", actorSession: "seat@rig", identityProvenance: null, closureTarget: null });
@@ -206,14 +209,14 @@ describe("finite telemetry history", () => {
       (transition_id,qitem_id,ts,state,transition_note,actor_session,archived_at)
       SELECT transition_id,qitem_id,ts,state,'different private note',actor_session,? FROM queue_transitions`).run(time);
         db.exec("UPDATE queue_transitions_archive SET state = 'done' WHERE transition_id = 2");
-        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(page.page).toMatchObject({ fetched: 4, scanned: 2, withheld: 1, returned: 1, lastScanned: "2" });
         expect(page.coverage.gaps).toContainEqual({ code: "conflicting_transition_id", id: "2" });
     });
     it("uses source caps before qitem filtering, including repeated same-state records", () => {
         const db = fixture();
         transitions(db, 300);
-        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained", qitemId: "unmatched" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const page = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained", qitemId: "unmatched" });
         expect(page.rows).toEqual([]);
         expect(page.page).toMatchObject({ scanned: 128, filtered: 128, lastScanned: "128", hasMore: true });
     });
@@ -232,7 +235,7 @@ describe("finite telemetry history", () => {
         expect(response.status).toBe(200);
         expect(body.rows[0]).toMatchObject({ nodeId: null, type: null, createdAt: time });
         expect(body.coverage.gaps).toContainEqual({ code: "oversized_field", id: "1", field: "nodeId" });
-        const transition = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const transition = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(transition.rows[0]!.actorSession).toBeNull();
         expect(JSON.stringify([body, transition])).not.toContain("SYNTHETIC_PRIVATE");
         for (const sql of [...Object.values(TELEMETRY_PAGE_SQL), ...Object.values(QUEUE_TRANSITION_TELEMETRY_SQL)])
@@ -243,15 +246,15 @@ describe("finite telemetry history", () => {
         const db = fixture();
         transitions(db, 128);
         db.prepare("UPDATE queue_transitions SET actor_session = ?").run("\u0001".repeat(450));
-        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const first = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(first.page.capReason).toBe("response_byte_limit");
         expect(first.rows.length).toBeGreaterThan(1);
         expect(first.rows.length).toBeLessThan(128);
         expect(Buffer.byteLength(JSON.stringify(first))).toBeLessThanOrEqual(TELEMETRY_LIMITS.responseBytes);
-        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { cursor: first.page.nextCursor! }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const next = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { cursor: first.page.nextCursor! });
         expect(BigInt(next.rows[0]!.transitionId!)).toBe(BigInt(first.page.lastScanned) + 1n);
         db.prepare("UPDATE queue_transitions SET closure_target = ?").run("\u0002".repeat(450));
-        const withheld = readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(db));
+        const withheld = readTelemetryPage(new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(db)), source, "queue-transitions", { start: "retained" });
         expect(withheld.rows).toEqual([]);
         expect(withheld.page).toMatchObject({ scanned: 128, withheld: 128, lastScanned: "128", hasMore: false });
         expect(withheld.coverage.gaps[0]!.code).toBe("record_byte_limit");
@@ -260,7 +263,7 @@ describe("finite telemetry history", () => {
         const db = fixture();
         transitions(db, 1);
         expect(() => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" })).toThrow("telemetry_queue_source_unavailable");
-        expect(() => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), source, "queue-transitions", { start: "retained" }, undefined, new SqliteQueueTransitionTelemetry(fixture()))).toThrow("telemetry_queue_source_unavailable");
+        expect(() => new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(fixture()))).toThrow("telemetry_queue_source_unavailable");
     });
     it("over the route, an unwired queue stream answers 503 while events still answer", async () => {
         const db = fixture();
@@ -370,5 +373,45 @@ describe("finite telemetry history", () => {
         const broken = await app(db).request("/api/telemetry/v1/events");
         expect(broken.status).toBe(503);
         expect(await broken.json()).toEqual({ code: "telemetry_read_unavailable", error: "Telemetry history could not be read.", coverage: { status: "unavailable", historyCompleteness: "unknown" } });
+    });
+    it("S17 AST census & pure in-memory queueTransitions: domain/finite-telemetry.ts carries zero sharesQueueSnapshot and reads queue-transitions through TelemetryHistoryFacts.queueTransitions", () => {
+        const domainPath = resolve(import.meta.dirname, "../src/domain/finite-telemetry.ts");
+        const sf = ts.createSourceFile(domainPath, readFileSync(domainPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+        const identifiers = new Set<string>();
+        const visit = (node: ts.Node): void => {
+            if (ts.isIdentifier(node)) identifiers.add(node.text);
+            ts.forEachChild(node, visit);
+        };
+        visit(sf);
+        expect(identifiers.has("sharesQueueSnapshot")).toBe(false);
+
+        const memoryFacts: TelemetryHistoryFacts = {
+            inSnapshot: <T>(read: () => T) => read(),
+            bounds: () => ({ low: null, high: "0" }),
+            eventPage: () => [],
+            tenurePage: () => [],
+            queueTransitions: {
+                bounds: (table) => (table === "active" ? { low: "1", high: "1" } : { low: null, high: "0" }),
+                page: (table) => (table === "active" ? [{
+                    _id: "1",
+                    qitemId: "q-mem",
+                    state: "pending",
+                    actorSession: "seat@rig",
+                    closureReason: null,
+                    closureTarget: null,
+                    identityProvenance: null,
+                    originalTimestamp: time,
+                }] : []),
+                sharesConnectionWith: () => false,
+            },
+        };
+        const page = readTelemetryPage(memoryFacts, source, "queue-transitions", { start: "retained" }, time);
+        expect(page.rows).toHaveLength(1);
+        expect(page.rows[0]).toMatchObject({ transitionId: "1", qitemId: "q-mem", state: "pending" });
+
+        // Adapter refuses mismatched SQLite handle at construction with verbatim error text.
+        const db = fixture();
+        const other = fixture();
+        expect(() => new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(other))).toThrow("telemetry_queue_source_unavailable");
     });
 });

@@ -172,7 +172,7 @@ describe("finite telemetry app registration", () => {
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     try {
       const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-      const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo, telemetryHistory: () => new SqliteTelemetryHistoryFacts(other) } });
+      const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo, telemetryHistory: (queue) => new SqliteTelemetryHistoryFacts(other, queue) } });
       expect((await app.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
       expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
     } finally { db.close(); other.close(); }

@@ -204,6 +204,7 @@ import { RigEdgeService } from "../../src/domain/rig-edge-service.js";
 import { SqliteRigDirectory } from "../../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { SqliteTelemetryHistoryFacts } from "../../src/adapters/sqlite-telemetry-history-facts.js";
+import type { QueueTransitionTelemetry } from "../../src/domain/finite-telemetry.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
 import { SqlitePiUsage } from "../../src/adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "../../src/adapters/sqlite-seat-lookup.js";
@@ -591,7 +592,7 @@ export function createTestApp(
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
     generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore }),
     authStatusCommand: nodeAuthStatusCommand,
-    telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
+    telemetryHistory: (queue?: QueueTransitionTelemetry) => new SqliteTelemetryHistoryFacts(db, queue),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },
     rigRepo, composedRigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator: composedRestore,

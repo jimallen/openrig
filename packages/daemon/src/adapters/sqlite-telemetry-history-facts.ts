@@ -21,8 +21,13 @@ function bounds(db: Database.Database, table: string, key: string, nodeId?: stri
 }
 
 export class SqliteTelemetryHistoryFacts implements TelemetryHistoryFacts {
-  constructor(private readonly db: Database.Database) {}
-  sharesQueueSnapshot(queue: QueueTransitionTelemetry): boolean { return queue.sharesConnectionWith(this.db); }
+  readonly queueTransitions?: QueueTransitionTelemetry;
+  constructor(private readonly db: Database.Database, queue?: QueueTransitionTelemetry) {
+    if (queue !== undefined && !queue.sharesConnectionWith(this.db)) {
+      throw new Error("telemetry_queue_source_unavailable");
+    }
+    this.queueTransitions = queue;
+  }
   inSnapshot<T>(read: () => T): T { return this.db.transaction(read)(); }
   bounds(stream: "events" | "tenures", nodeId?: string): TelemetryBounds {
     return stream === "events" ? bounds(this.db, "events", "seq") : bounds(this.db, "occupant_tenures", "generation_ordinal", nodeId);

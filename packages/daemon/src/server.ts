@@ -218,7 +218,7 @@ export interface AppDeps {
   /** workspaces-d3a7: applied database schema version read through the persistence port (absent = legacy healthz body). */
   schemaVersion?: import("./domain/schema-version.js").SchemaVersionReader;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
-  telemetryHistory?: () => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
+  telemetryHistory?: (queue?: import("./domain/finite-telemetry.js").QueueTransitionTelemetry) => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
   telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -1169,7 +1169,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.route("/api/scopes", scopesRoutes());
   // 51-08 A3 — usage series + top-N burn over usage_samples (one projection, CLI+HTTP).
   app.route("/api/telemetry", telemetryRoutes({
-    history: () => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(); },
+    history: (queue) => { if (!deps.telemetryHistory) throw new Error("telemetry_history_unavailable"); return deps.telemetryHistory(queue); },
     usageSamples: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.usageSamples(); },
     piUsage: () => { if (!deps.telemetryUsage) throw new Error("telemetry_usage_unavailable"); return deps.telemetryUsage.piUsage(); },
     queueTransitions: () => deps.queueRepo?.transitionTelemetry,

@@ -81,7 +81,6 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
 import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
@@ -338,8 +337,8 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-message-ledger-composition.ts", text: "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
     act: (db, other) => composeMessageLedger(db, on(other).outbox) },
-  { site: "domain/finite-telemetry.ts", text: "telemetry_queue_source_unavailable",
-    act: (db, other) => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { hostId: "host-test", bootEpoch: "boot-test" }, "queue-transitions", {}, undefined, new SqliteQueueTransitionTelemetry(other)) },
+  { site: "adapters/sqlite-telemetry-history-facts.ts", text: "telemetry_queue_source_unavailable",
+    act: (db, other) => new SqliteTelemetryHistoryFacts(db, new SqliteQueueTransitionTelemetry(other)) },
 
   { site: "adapters/sqlite-wake-resolve-composition.ts", text: "Wake session names must share the database connection",
     act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
@@ -1300,7 +1299,7 @@ describe("the table is the census of guards in src", () => {
   });
 
   it("derives the questions and the guard functions src has (a new one is named here before the census counts it)", () => {
-    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "servesStore", "sharesConnectionWith", "sharesQueueSnapshot"]);
+    expect([...vocab.questions].sort()).toEqual(["isConnectionSharedBy", "readsSameEventsAs", "servesOutbox", "servesRepository", "servesStore", "sharesConnectionWith"]);
     expect([...vocab.guardFunctions].sort()).toEqual([["requireSameConnection", { textAt: 2, questions: 1 }]]);
   });
 

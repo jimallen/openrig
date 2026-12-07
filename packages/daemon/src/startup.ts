@@ -2290,7 +2290,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatCredentials,
     seatCredentialEnforce: seatCredentialEnforce.routes,
     rigRepo,
-    telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
+    telemetryHistory: (queue) => new SqliteTelemetryHistoryFacts(db, queue),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage: () => new SqlitePiUsage(db) },
     sessionRegistry,
     daemonLifecycleStore,
