@@ -31,7 +31,7 @@ import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, skillsAfterLaunch, type FreshStartupContext, type SeatStartupSpecReader, type StartupFrom } from "./seat-startup-source.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
-import { seatId } from "./seat/seat.js";
+import { planFreshLaunch, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
@@ -1612,9 +1612,11 @@ export class SeatLifecycleService {
     const historyRefusal = await this.validateFreshHistory(resolved.nodeId, canonicalSessionName, input.seatRef);
     if (historyRefusal) return historyRefusal;
     const retiringRows = this.nonTerminalSessions(node.id);
-    // Detached is terminal for process cleanup, but remains a reboot candidate.
-    // A deliberate fresh launch must retire that prior history as well.
-    const supersededSessionIds = this.sessionRecords.unretiredSessionIdsOf(node.id);
+    // SEAT-INV-3: snapshot live and detached rows before stop/clean transitions them to `exited`,
+    // so supersedeForFreshLaunch retires every predecessor row through planFreshLaunch.
+    const seatKeyId = seatId(seat.rigId, seat.logicalId);
+    const preLaunchSeat = this.seats.seat(seatKeyId);
+    const preLaunchSuperseded = preLaunchSeat ? [...planFreshLaunch(preLaunchSeat).supersede] : [];
     const retiringTenure = this.sessionRecords.currentTenureOf(node.id);
     const retiringGeneration = retiringTenure?.generationUuid ?? null;
 
@@ -1742,8 +1744,12 @@ export class SeatLifecycleService {
       };
     }
 
-    // Historical rows remain append-only but no longer look current.
-    for (const sessionId of supersededSessionIds) this.sessionRecords.markSuperseded(sessionId);
+    // SEAT-INV-3: retire live, detached, and just-stopped predecessor rows via SeatWriter/planFreshLaunch.
+    const supersededOutcome = this.seatWriter.supersedeForFreshLaunch(seatKeyId, { alsoSupersede: preLaunchSuperseded });
+    if (supersededOutcome.kind === "refused") {
+      return { ok: false, ...withHandOver, code: "launch_failed", message: supersededOutcome.reason };
+    }
+    const supersededSessionIds = supersededOutcome.kind === "done" ? [...supersededOutcome.superseded] : [];
     this.occupantInvalidator?.invalidateRetiringOccupant({
       retiringSessionName: canonicalSessionName,
       successorSessionName: canonicalSessionName,
@@ -1880,7 +1886,7 @@ export class SeatLifecycleService {
       listProcesses: this.listProcesses,
     });
     const attentionRequired = !startupResult.ok || !identity.ok;
-    if (!identity.ok) this.sessionRecords.transitionStartup(launch.session.id, "attention_required");
+    if (!identity.ok) this.seatWriter.markStartup(seatKeyId, "attention_required");
 
     // The launch moment is minted here, before the command's transaction opens (CoS 06:46Z), and stored as the base stored it (toISOString).
     const launchedAt = instantOf(new Date());

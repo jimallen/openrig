@@ -2,22 +2,49 @@ import { committedHandoverRole } from "../domain/seat-handover-persistence.js";
 import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "../domain/session-registry.js";
 import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
-import { handoverResultOf, type HandoverCommitInput, type HandoverPersistenceDependencies, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
+import { handoverResultOf, type HandoverCommitInput, type HandoverPersistenceDependencies, type SeatBindingTarget, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
+import { seatId, type SeatBindingExact } from "../domain/seat/seat.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { writeSeatBinding } from "./sqlite-seat-binding.js";
+import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
 import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
+
+function toExactSeatBinding(target: SeatBindingTarget): SeatBindingExact {
+  return target.attachmentType === "hc"
+    ? {
+        attachmentKind: "hc",
+        tmuxSession: target.tmuxSession,
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: target.terminalAddress,
+        externalSessionName: null,
+      }
+    : {
+        attachmentKind: "tmux",
+        tmuxSession: target.tmuxSession,
+        tmuxWindow: target.tmuxWindow,
+        tmuxPane: target.tmuxPane,
+        terminalAddress: null,
+        externalSessionName: null,
+      };
+}
 
 export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
   private readonly appliedLaunchObservations: SqliteAppliedLaunchObservations;
+  private readonly seatWriter: SqliteSeatWriter;
   constructor(private readonly db: Database.Database, private readonly deps: HandoverPersistenceDependencies) {
     this.appliedLaunchObservations = new SqliteAppliedLaunchObservations(db);
+    this.seatWriter = new SqliteSeatWriter(db, deps.sessionRegistry);
   }
   commitHandover(input: HandoverCommitInput) {
     const tx = this.db.transaction(() => {
-      const previousSessionIdsSuperseded = this.deps.sessionRecords.supersedeLiveSessions(input.node.id);
+      const seat = seatId(input.rigId, input.logicalId);
+      // SEAT-INV-3: supersede live and parked (detached) rows through planFreshLaunch/SeatWriter.
+      const superseded = this.seatWriter.supersedeForFreshLaunch(seat);
+      if (superseded.kind === "refused" || superseded.kind === "no-seat") {
+        throw new Error(superseded.kind === "refused" ? superseded.reason : `Seat ${input.logicalId} no longer exists`);
+      }
+      const previousSessionIdsSuperseded = [...superseded.superseded];
 
-      // The binding the core decided (decideHandoverCommit): on hc the terminal the successor's record names, on tmux its pane.
-      writeSeatBinding(this.db, input.node.id, input.decision.binding);
       // (e/Class-B): capture the RETIRING occupant's generation BEFORE registerClaimedSession mints the
       // successor's tenure below — after that mint the node's "current" generation IS the successor's
       // (the name is reused), so this is the only point the retiree's generation is resolvable.
@@ -29,6 +56,12 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
         reservedGeneration: input.occupantGeneration,
         origin: input.decision.origin,
       });
+      // SEAT-INV-2: the binding the core decided (decideHandoverCommit) is written through SeatWriter after the
+      // successor is registered as the current occupant and before beginOccupant records persona identity.
+      const bound = this.seatWriter.replaceBinding(seat, toExactSeatBinding(input.decision.binding));
+      if (bound.kind === "refused" || bound.kind === "no-seat") {
+        throw new Error(bound.kind === "refused" ? bound.reason : `Seat ${input.logicalId} no longer exists`);
+      }
       try {
         const writer = new SqlitePersonaLaunchWriter(this.db);
         const nonce = writer.beginOccupant(input.node.id, newSession.id);

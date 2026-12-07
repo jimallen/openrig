@@ -344,8 +344,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
       resume_provenance: "adoption",
     });
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-driver@test-rig");
+    // SEAT-INV-3 (workspaces-pocg.10.8 / F019): reconcile supersedes the prior parked (detached) row
+    // while leaving its historical resumeToken untouched on that superseded row.
     expect(sessionRegistry.getSessionsForRig(result.result.rigId).find((row) => row.id === session.id)).toMatchObject({
-      status: "detached",
+      status: "superseded",
       resumeToken: stale,
     });
   });

@@ -113,8 +113,8 @@ export interface FreshLaunchRecord {
 export interface SeatWriter {
   /** SEAT-INV-3: supersede the live and parked rows, then register a new session under `sessionName`. */
   launchFreshSession(id: SeatId, sessionName: SessionName): SeatLaunchOutcome;
-  /** SEAT-INV-3: supersede every live and parked row via `planFreshLaunch`, optionally clearing the seat's binding in the same tx. */
-  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome;
+  /** SEAT-INV-3: supersede every live and parked row via `planFreshLaunch` (plus any just-stopped `exited` rows named in `alsoSupersede`), optionally clearing the seat's binding in the same tx. */
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean; readonly alsoSupersede?: readonly string[] }): SeatSupersedeOutcome;
   /** SEAT-INV-3 + SEAT-INV-2: atomically supersede live/parked rows via `planFreshLaunch`, register a claimed running/ready session, bind it, and optionally record verdict + event. */
   reconcileClaimedSeat(id: SeatId, input: ReconcileClaimedSeatInput): SeatReconcileOutcome;
   /** SEAT-INV-4: end the current occupant; `on-purpose` records the intent. */

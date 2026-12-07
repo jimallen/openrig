@@ -90,13 +90,13 @@ export class SqliteSeatWriter implements SeatWriter {
     }
   }
 
-  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome {
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean; readonly alsoSupersede?: readonly string[] }): SeatSupersedeOutcome {
     try {
       return this.db.transaction((): SeatSupersedeOutcome => {
         const node = nodeOfSeat(this.db, id);
         const seat = this.reader.seat(id);
         if (node === null || seat === null) return { kind: "no-seat" };
-        const { supersede } = planFreshLaunch(seat);
+        const { supersede } = planFreshLaunch(seat, opts);
         for (const sessionId of supersede) this.must(this.records.transition(sessionId, "superseded"));
         const cleared = opts?.clearBinding === true ? deleteSeatBindingRow(this.db, asNodeId(node)) : false;
         if (supersede.length === 0 && !cleared) return { kind: "noop", superseded: [] };

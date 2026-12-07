@@ -144,11 +144,11 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     return { kind: "launched", sessionId, superseded: supersede };
   }
 
-  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean }): SeatSupersedeOutcome {
+  supersedeForFreshLaunch(id: SeatId, opts?: { readonly clearBinding?: boolean; readonly alsoSupersede?: readonly string[] }): SeatSupersedeOutcome {
     const held = this.seats.get(seatKey(id));
     const seat = this.snapshot(id);
     if (!held || !seat) return { kind: "no-seat" };
-    const { supersede } = planFreshLaunch(seat);
+    const { supersede } = planFreshLaunch(seat, opts);
     for (const s of held.sessions) if (supersede.includes(s.sessionId)) this.write(s, "superseded", false);
     const cleared = opts?.clearBinding === true && held.binding !== null;
     if (cleared) held.binding = null;

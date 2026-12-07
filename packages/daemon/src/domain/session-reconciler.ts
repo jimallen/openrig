@@ -13,7 +13,7 @@ import {
   paneObservationVerdict,
   type PaneBindingObservation,
 } from "./pane-binding-observation.js";
-import { identityOfVerdict, seatId } from "./seat/seat.js";
+import { identityOfVerdict, seatId, type SeatBindingUpdate } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
@@ -73,7 +73,6 @@ export interface SessionReconcilerNodeRow {
 
 export interface SessionReconcilerStorage {
   getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined;
-  listRunningSessionIds(nodeId: NodeId): string[];
   runInTransaction<T>(fn: () => T): T;
   sharesConnectionWith(handle: unknown): boolean;
   isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
@@ -165,30 +164,6 @@ export class SessionReconciler {
       return { ok: false, code: "tmux_unavailable", detail: "tmux adapter unavailable" };
     }
     return observeSolePane(this.tmuxAdapter, sessionName);
-  }
-
-  private persistPaneBinding(
-    node: { id: NodeId; rig_id: RigId; logical_id: LogicalId },
-
-    sessionName: string,
-    observation: PaneBindingObservation,
-    sessionId: string,
-    tmuxWindow?: string | null,
-  ): void {
-    this.sessionRecords.bind(node.id, {
-      tmuxSession: sessionName,
-      ...(tmuxWindow ? { tmuxWindow } : {}),
-      // hc registers the terminal's address, never a tmux pane; the attachment type follows the host even when the observation failed.
-      ...paneBindingFields(this.tmuxAdapter ? this.host.hostKind() : undefined, observation.ok ? observation.pane : null),
-    });
-    if (!observation.ok) {
-      this.seatWriter.recordIdentityVerdict(seatId(node.rig_id, node.logical_id), identityOfVerdict(paneObservationVerdict({
-        nodeId: node.id,
-        sessionId,
-        sessionName,
-        observation,
-      })));
-    }
   }
 
   /** Best-effort: set OpenRig-owned tmux metadata on an adopted session. */
@@ -426,6 +401,26 @@ export class SessionReconciler {
     // fresh claimed-session row (status running), emit node.reconciled — one tx.
     try {
       const resolvedNode = nodeRow;
+      const seatKey = seatId(resolvedNode.rig_id, resolvedNode.logical_id);
+      const paneFields = paneBindingFields(
+        this.tmuxAdapter ? this.host.hostKind() : undefined,
+        paneObservation.ok ? paneObservation.pane : null,
+      );
+      const binding: SeatBindingUpdate = paneFields.attachmentType === "hc"
+        ? {
+            attachmentKind: "hc",
+            tmuxSession: sessionName,
+            tmuxWindow: null,
+            tmuxPane: null,
+            terminalAddress: paneFields.terminalAddress ?? null,
+          }
+        : {
+            attachmentKind: "tmux",
+            tmuxSession: sessionName,
+            tmuxWindow: null,
+            tmuxPane: paneFields.tmuxPane ?? null,
+            terminalAddress: null,
+          };
       let sessionId = "";
       let persistedEvent: ReturnType<EventBus["persistWithinTransaction"]> | undefined;
       const tx = () => this.storage.runInTransaction(() => {
@@ -434,13 +429,24 @@ export class SessionReconciler {
         const launchedHome = this.sessionRecords.launchedClaudeHomeOf(resolvedNode.id, sessionName);
         // ...and in that row's Code Mode (workspaces-o9o.123: the conversation's mode, not the seat's current declaration).
         const launchedCodeMode = this.sessionRecords.launchedCodeModeOf(resolvedNode.id, sessionName);
-        const stale = this.storage.listRunningSessionIds(resolvedNode.id);
-        for (const staleId of stale) {
-          this.sessionRecords.markSuperseded(staleId);
+        const reconciled = this.seatWriter.reconcileClaimedSeat(seatKey, {
+          sessionName: mintSessionName(sessionName),
+          binding,
+          launchedClaudeHome: launchedHome,
+          launchedCodeMode,
+        });
+        if (reconciled.kind !== "reconciled") {
+          throw new Error(reconciled.kind === "refused" ? reconciled.reason : `Seat ${resolvedNode.logical_id} no longer exists`);
         }
-        const session = this.sessionRecords.registerClaimedSession(resolvedNode.id, sessionName, { launchedClaudeHome: launchedHome, launchedCodeMode });
-        this.persistPaneBinding(resolvedNode, sessionName, paneObservation, session.id);
-        sessionId = session.id;
+        sessionId = reconciled.sessionId;
+        if (!paneObservation.ok) {
+          this.seatWriter.recordIdentityVerdict(seatKey, identityOfVerdict(paneObservationVerdict({
+            nodeId: resolvedNode.id,
+            sessionId,
+            sessionName,
+            observation: paneObservation,
+          })));
+        }
         persistedEvent = this.eventBus.persistWithinTransaction({
           type: "node.reconciled",
           rigId: resolvedNode.rig_id,

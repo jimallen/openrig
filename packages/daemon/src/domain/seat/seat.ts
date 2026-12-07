@@ -191,9 +191,18 @@ export function seatViolations(seat: Seat): SeatViolation[] {
   return out;
 }
 
-/** SEAT-INV-3: a fresh launch supersedes every live row and every parked (detached) row; closed rows (exited, superseded) stay as they are. */
-export function planFreshLaunch(seat: Seat): { readonly supersede: readonly string[] } {
-  return { supersede: seat.sessions.filter((s) => isLiveSessionStatus(s.status) || s.status === "detached").map((s) => s.sessionId) };
+/** SEAT-INV-3: a fresh launch supersedes every live row and every parked (detached) row; closed rows (exited, superseded) stay as they are,
+ *  except any `exited` row in `alsoSupersede` (a predecessor this fresh launch just stopped before superseding its history). */
+export function planFreshLaunch(
+  seat: Seat,
+  opts?: { readonly alsoSupersede?: readonly string[] },
+): { readonly supersede: readonly string[] } {
+  const extra = opts?.alsoSupersede && opts.alsoSupersede.length > 0 ? new Set(opts.alsoSupersede) : null;
+  return {
+    supersede: seat.sessions
+      .filter((s) => isLiveSessionStatus(s.status) || s.status === "detached" || (extra !== null && s.status === "exited" && extra.has(s.sessionId)))
+      .map((s) => s.sessionId),
+  };
 }
 
 /** A stop ends the current occupant. `on-purpose` is the supported stop (`rig down`, `rig seat stop`) and records the intent (SEAT-INV-4);
