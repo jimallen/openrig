@@ -752,22 +752,51 @@ function checkHarnessAnswers(answers: unknown): ReadonlyMap<string, DaemonAnswer
 }
 
 export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<TuiHarness> {
+  return startTuiHarnessUnchecked(opts);
+}
+
+/** Untyped entry point for negative-validation tests; startTuiHarness delegates directly here so both run the exact same guards. */
+export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHarness> {
+  if (!isRecord(rawOpts)) throw new TuiHarnessRefused("tui harness: refused: options must be an object");
   // Every refusal comes before anything is started or written, and the topology's before any file is read.
-  for (const k of Object.keys(opts)) {
+  for (const k of Object.keys(rawOpts)) {
     if (!OPTION_KEYS.has(k)) throw new TuiHarnessRefused(`tui harness: refused: unknown option ${k} (the options are ${[...OPTION_KEYS].join(", ")}; the process root is always ${PROC_ROOT})`);
   }
   checkProcessCensus(PROC_ROOT);
-  const topologyName = opts.topology;
+  const cols = rawOpts.cols;
+  const rows = rawOpts.rows;
+  if (typeof cols !== "number" || typeof rows !== "number") throw new TuiHarnessRefused("tui harness: refused: cols and rows must be numbers");
+  const topologyName = rawOpts.topology;
+  if (topologyName !== undefined && typeof topologyName !== "string") throw new TuiHarnessRefused("tui harness: refused: topology must be a string");
   const topology = topologyName === undefined ? null : checkFixtureSource(topologyName, FIXTURE_ROOT);
-  if (opts.stubScripts !== undefined && topology === null) throw new TuiHarnessRefused("tui harness: refused: stubScripts needs a topology");
-  const staged = opts.stubScripts === undefined || topologyName === undefined ? [] : checkStubScripts(opts.stubScripts, topologyName);
-  const projectName = opts.projectFixture;
+  if (rawOpts.stubScripts !== undefined && topology === null) throw new TuiHarnessRefused("tui harness: refused: stubScripts needs a topology");
+  let stubScripts: Record<string, string> | undefined;
+  if (rawOpts.stubScripts !== undefined) {
+    if (!isRecord(rawOpts.stubScripts)) throw new TuiHarnessRefused("tui harness: refused: stubScripts must be an object");
+    stubScripts = {};
+    for (const [k, v] of Object.entries(rawOpts.stubScripts)) {
+      if (typeof v !== "string") throw new TuiHarnessRefused(`tui harness: refused: stubScripts: ${JSON.stringify(k)} script name must be a string`);
+      stubScripts[k] = v;
+    }
+  }
+  const staged = stubScripts === undefined || topologyName === undefined ? [] : checkStubScripts(stubScripts, topologyName);
+  const projectName = rawOpts.projectFixture;
+  if (projectName !== undefined && typeof projectName !== "string") throw new TuiHarnessRefused("tui harness: refused: projectFixture must be a string");
   if (projectName !== undefined) checkProjectFixture(projectName);
-  if ((opts.sliceQitem !== undefined || opts.breakReads !== undefined) && projectName === undefined) throw new TuiHarnessRefused("tui harness: refused: sliceQitem and breakReads need a projectFixture");
-  if (opts.boundWorkflow !== undefined && (opts.boundWorkflow !== true || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)"); // sliceQitem itself needs a projectFixture, refused above
-  if (opts.claimSliceQitem !== undefined && (opts.claimSliceQitem !== true || opts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: claimSliceQitem needs a projectFixture and sliceQitem (and is true)");
-  const breaks = opts.breakReads === undefined ? [] : checkBreakReads(opts.breakReads);
-  const answerList = checkHarnessAnswers(opts.daemonAnswers);
+  if ((rawOpts.sliceQitem !== undefined || rawOpts.breakReads !== undefined) && projectName === undefined) throw new TuiHarnessRefused("tui harness: refused: sliceQitem and breakReads need a projectFixture");
+  if (rawOpts.boundWorkflow !== undefined && (rawOpts.boundWorkflow !== true || rawOpts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: boundWorkflow needs a projectFixture and sliceQitem (and is true or omitted)"); // sliceQitem itself needs a projectFixture, refused above
+  if (rawOpts.claimSliceQitem !== undefined && (rawOpts.claimSliceQitem !== true || rawOpts.sliceQitem !== true)) throw new TuiHarnessRefused("tui harness: refused: claimSliceQitem needs a projectFixture and sliceQitem (and is true)");
+  let breakReadsMap: Record<string, string> | undefined;
+  if (rawOpts.breakReads !== undefined) {
+    if (!isRecord(rawOpts.breakReads)) throw new TuiHarnessRefused("tui harness: refused: breakReads must be an object");
+    breakReadsMap = {};
+    for (const [k, v] of Object.entries(rawOpts.breakReads)) {
+      if (typeof v !== "string") throw new TuiHarnessRefused(`tui harness: refused: breakReads: ${k}: mode ${JSON.stringify(v)} is not "absent" or "broken"`);
+      breakReadsMap[k] = v;
+    }
+  }
+  const breaks = breakReadsMap === undefined ? [] : checkBreakReads(breakReadsMap);
+  const answerList = checkHarnessAnswers(rawOpts.daemonAnswers);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
@@ -848,13 +877,13 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
         throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
       }
     }
-    if (opts.sliceQitem === true) {
+    if (rawOpts.sliceQitem === true) {
       assertPrivateDaemonEnv(daemon.readEnv, daemon.baseUrl, scaffold.root);
       const created = await runRig(["queue", "create", "--source", "harness@scratch", "--destination", "human@kernel", "--mission", HARNESS_MISSION, "--slice", HARNESS_SLICE, "--tags", `project:${HARNESS_PROJECT}`, "--body", "a queue item on the harness slice", "--summary", HARNESS_QITEM_SUMMARY, "--evidence-ref", "missions/harness-mission/README.md", "--json"], daemon.readEnv, RIG_BIN, 60_000, scaffold.root);
       if (created.code !== 0) throw new Error(`tui harness: rig queue create failed (exit ${created.code}): ${`${created.stderr}\n${created.stdout}`.slice(-3000)}`);
     }
-    if (opts.claimSliceQitem === true) claimHarnessSliceQitem(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
-    if (opts.boundWorkflow === true) seedBoundWorkflow(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
+    if (rawOpts.claimSliceQitem === true) claimHarnessSliceQitem(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
+    if (rawOpts.boundWorkflow === true) seedBoundWorkflow(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root);
     if (breaks.length > 0) applyReadBreaks(harnessDbPath(scaffold.root, scaffold.stateDir), scaffold.root, breaks);
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything
@@ -876,7 +905,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     const createdMs = own.created_ms;
     let captured = "";
     const observed: { end: HcAttachEnd | null } = { end: null };
-    attachment = await new HcAttach(core.socketPath).open({ terminal, cols: opts.cols, rows: opts.rows }, {
+    attachment = await new HcAttach(core.socketPath).open({ terminal, cols, rows }, {
       onData: (bytes) => { captured = (captured + bytes.toString("utf8")).slice(-65_536); }, onEnd: (end) => { observed.end = end; },
     });
     const scratch = core;

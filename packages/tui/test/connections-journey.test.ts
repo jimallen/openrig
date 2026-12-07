@@ -25,7 +25,13 @@ const appSecret = "fixture-private-app-value";
 let config: typeof DEFAULT_CONFIG;
 let gateway: Record<string, unknown>;
 let observed: Array<{ path: string; method: string }>;
-let http: Hono;
+type TestHttpEnv = {
+  Variables: {
+    gatewaySubsystem: { status: () => Record<string, unknown>; restart: ReturnType<typeof vi.fn> };
+    settingsStore: ReturnType<typeof openSettingsStore>;
+  };
+};
+let http: Hono<TestHttpEnv>;
 let external: ReturnType<typeof vi.fn>;
 let client: DaemonClient;
 let humanBlocker = false;
@@ -45,8 +51,8 @@ beforeEach(() => {
   gateway = { state: "active", connector: { outboundReady: true, inboundReady: true, inbound: { state: "connected" }, configurationDigest: channelStateDigest(config) } };
   external = vi.fn(() => { throw new Error("No external calls in passive journey"); });
   vi.stubGlobal("fetch", external);
-  http = new Hono();
-  http.use("*", async (c, next) => { c.set("gatewaySubsystem" as never, { status: () => gateway, restart: external } as never); c.set("settingsStore" as never, settings as never); await next(); });
+  http = new Hono<TestHttpEnv>();
+  http.use("*", async (c, next) => { c.set("gatewaySubsystem", { status: () => gateway, restart: external }); c.set("settingsStore", settings); await next(); });
   http.route("/api/gateway", gatewayRoutes({ home }));
   observed = []; humanBlocker = false;
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {

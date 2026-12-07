@@ -11,11 +11,11 @@ import type { FleetSnapshot } from "../src/types.js";
 // event must be represented by exactly one TRAILING hydrate — at most one, never zero.
 
 function snap(tag: string): FleetSnapshot {
-  return { ...emptySnapshot(), generatedAt: tag } as unknown as FleetSnapshot;
+  return { ...emptySnapshot(), hydratedAt: tag };
 }
 
 function tag(live: ReturnType<typeof createLiveRefresh>): string | undefined {
-  return (live.snapshot() as unknown as { generatedAt?: string }).generatedAt;
+  return live.snapshot().hydratedAt ?? undefined;
 }
 
 describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate, never zero", () => {

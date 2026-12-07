@@ -68,7 +68,7 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
     await c.sliceDetail("11-production-tui-composed-system");
     await c.queueRecentTransitions({ kind: "rig", rig: "openrig-build" });
     await c.queueRecentTransitions({ kind: "instance" });
-    await (c as unknown as { healthFindings(): Promise<unknown> }).healthFindings();
+    await c.healthFindings();
     await c.providerStatus();
     await c.usageAcrossHosts();
     await c.usageCost();
@@ -188,9 +188,9 @@ describe("terminal preview width", () => {
       expect(new URL(requests[1]!).searchParams.has("viewportColumns")).toBe(false);
     } finally {
       if (descriptor) Object.defineProperty(process.stdout, "columns", descriptor);
-      else delete (process.stdout as unknown as Record<string, unknown>)["columns"];
+      else Reflect.deleteProperty(process.stdout, "columns");
       if (ttyDescriptor) Object.defineProperty(process.stdout, "isTTY", ttyDescriptor);
-      else delete (process.stdout as unknown as Record<string, unknown>)["isTTY"];
+      else Reflect.deleteProperty(process.stdout, "isTTY");
     }
   });
 });

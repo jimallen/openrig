@@ -19,6 +19,8 @@ import { costLine } from "../../cli/src/commands/usage.js";
 import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
 import { costApp, seededDb } from "./helpers/cost-fixture.js";
 import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
+import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
+import type { CostBody } from "../src/cost/cost-read.js";
 
 const COST_ROUTE = "/api/telemetry/usage/cost";
 
@@ -39,15 +41,15 @@ type Mode = "serve" | "fail" | "gone" | "malformed";
 function tui(mode: () => Mode = () => "serve") {
   const trace: string[] = [];
   const app = costApp(() => db);
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url: string, init?: RequestInit) => {
-    const u = new URL(String(url));
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: asFetch(async (url, init) => {
+    const u = new URL(requestUrl(url));
     trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     if (u.pathname === COST_ROUTE && mode() === "gone") return new Response("Not Found", { status: 404 });
     if (u.pathname === COST_ROUTE && mode() === "malformed") return Response.json({ seats: [null], note: "" });
     if (u.pathname === COST_ROUTE && mode() === "fail") return Response.json({ error: "telemetry_unavailable" }, { status: 503 });
     if (u.pathname !== COST_ROUTE) return Response.json({ error: "not_found" }, { status: 404 });
     return app.request(u.pathname + u.search, init);
-  }) as unknown as typeof fetch });
+  }) });
   let snap: FleetSnapshot = emptySnapshot();
   const view: ViewStateStore = createViewState({ instanceId: "fixture-view", getSnapshot: () => snap, timeZone: "Europe/London" });
   const refresh = async () => { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); };
@@ -72,7 +74,7 @@ function tui(mode: () => Mode = () => "serve") {
   return { client, trace, view, refresh, draw, click, openView, live, text: () => draw().lines.join("\n"), snap: () => snap };
 }
 
-const served = async () => (await (await costApp(() => db).request(COST_ROUTE)).json()) as { seats: Array<Record<string, unknown>>; note: string };
+const served = async (): Promise<CostBody> => (await (await costApp(() => db).request(COST_ROUTE)).json()) as CostBody;
 /** Every row in every table, so a read that wrote anything shows up. */
 const storeState = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>)
   .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]);
@@ -84,7 +86,7 @@ describe("System → Cost through the TUI", () => {
     await t.openView();
     const lines = t.draw().lines.map((l) => l.slice(l.indexOf("┃") + 1).trim());
     expect(body.seats.length).toBe(7);
-    for (const seat of body.seats) expect(lines).toContain(withLocalStamps(costLine(seat as never), "Europe/London"));
+    for (const seat of body.seats) expect(lines).toContain(withLocalStamps(costLine(seat), "Europe/London"));
     expect(lines).toContain(body.note);
     const strings: string[] = [];
     const walk = (v: unknown, k = "") => {

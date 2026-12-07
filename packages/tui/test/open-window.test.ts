@@ -9,7 +9,8 @@ import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 import { terminalLines } from "../src/terminals/terminal-model.js";
-import type { DaemonClient } from "../src/daemon-client.js";
+import { DaemonClient } from "../src/daemon-client.js";
+import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
 
 // Keep the prior implementation callable: it ignores the optional recovery hook.
 const openWithRecovery: (view: string, endpoint: string, entry?: string, plan?: string, onUnavailable?: () => void) => ReturnType<typeof openTerminalInWindow> = openTerminalInWindow;
@@ -42,15 +43,27 @@ describe("TUI desktop terminal action", () => {
     expect(view.get()).toMatchObject({ section: "terminals", terminalView: action.view });
     const paneCommand = "ssh viewer@other.example \"tmux attach -r -t '=seat with spaces'\"";
     const reads: string[] = [];
-    const client = { baseUrl: "http://selected.example:7654",
-      terminalViews: () => { reads.push("catalog"); return Promise.resolve({ saved: [], rigs: [] }); },
-      previewTerminal: (selected: string) => { reads.push(selected); return Promise.resolve({
-        view: selected, provider: "herdr", planId: "recovery-plan", status: { available: false },
-        composed: { id: "recovery", opened: [{ seat: "remote" }], absent: [], degraded: [],
-          pages: [[{ seat: "remote", label: "Remote seat", readOnly: true, paneCommand }]] },
-        grids: [{ columns: 1, rows: 1, blanks: 0 }],
-      }); },
-    } as unknown as DaemonClient;
+    const client = new DaemonClient({
+      baseUrl: "http://selected.example:7654",
+      fetchImpl: asFetch((input) => {
+        const u = new URL(requestUrl(input));
+        if (u.pathname === "/api/terminal/views") {
+          reads.push("catalog");
+          return Promise.resolve(Response.json({ saved: [], rigs: [] }));
+        }
+        if (u.pathname === "/api/terminal/preview") {
+          const selected = u.searchParams.get("view") ?? "";
+          reads.push(selected);
+          return Promise.resolve(Response.json({
+            view: selected, provider: "herdr", planId: "recovery-plan", status: { available: false },
+            composed: { id: "recovery", opened: [{ seat: "remote" }], absent: [], degraded: [],
+              pages: [[{ seat: "remote", label: "Remote seat", readOnly: true, paneCommand }]] },
+            grids: [{ columns: 1, rows: 1, blanks: 0 }],
+          }));
+        }
+        return Promise.resolve(Response.json({}, { status: 404 }));
+      }),
+    });
     snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
     const text = terminalLines(view.get(), snap, 1000).map(line => line.text).join("\n");
     expect(text).toContain(action.view);

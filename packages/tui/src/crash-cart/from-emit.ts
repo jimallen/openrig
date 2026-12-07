@@ -55,12 +55,19 @@ export function crashCartRenderOpts(emit: CrashCartEmit): CrashCartRenderOpts {
  */
 export async function probeCrashCart(runVerb: () => Promise<string>): Promise<CrashCartRenderOpts> {
   try {
-    const emit = JSON.parse(await runVerb()) as CrashCartEmit;
-    if (!emit || !["up", "down", "unverified"].includes(emit.state)) {
-      const error = emit as unknown as { error?: { message?: string } | string };
-      const detail = typeof error?.error === "string" ? error.error : error?.error?.message;
+    const parsed: unknown = JSON.parse(await runVerb());
+    const record = typeof parsed === "object" && parsed !== null ? parsed : null;
+    const state = record && "state" in record && typeof record.state === "string" ? record.state : null;
+    if (!record || !state || !["up", "down", "unverified"].includes(state)) {
+      const errVal = record && "error" in record ? record.error : undefined;
+      const detail = typeof errVal === "string"
+        ? errVal
+        : typeof errVal === "object" && errVal !== null && "message" in errVal && typeof errVal.message === "string"
+          ? errVal.message
+          : undefined;
       return { unavailable: detail ?? "Crash-cart did not return a daemon verdict." };
     }
+    const emit = record as CrashCartEmit;
     if (emit.state === "down" && !emit.discovery && !emit.refusal) return { unavailable: "Daemon is down; its saved state could not be read." };
     if (emit.state === "unverified" && !emit.evidence) return { unavailable: "Daemon state could not be verified; probe evidence is unavailable." };
     return crashCartRenderOpts(emit);

@@ -23,9 +23,9 @@ let manifestRoute: boolean;
 let config: typeof DEFAULT_CONFIG;
 
 function makeClient(): DaemonClient {
-  const http = new Hono();
+  const http = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string; connector: { outboundReady: boolean; inboundReady: boolean; configurationDigest: string } }; restart: ReturnType<typeof vi.fn> } } }>();
   http.use("*", async (c, next) => {
-    c.set("gatewaySubsystem" as never, { status: () => ({ state: "active", connector: { outboundReady: false, inboundReady: false, configurationDigest: channelStateDigest(config) } }), restart: external } as never);
+    c.set("gatewaySubsystem", { status: () => ({ state: "active", connector: { outboundReady: false, inboundReady: false, configurationDigest: channelStateDigest(config) } }), restart: external });
     await next();
   });
   http.route("/api/gateway", gatewayRoutes({ home }));

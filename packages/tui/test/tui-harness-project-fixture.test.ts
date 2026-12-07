@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   applyReadBreaks, assertPrivateDaemonEnv, BOUND_WORKFLOW_INSTANCE, BREAKABLE_READS, checkBreakReads, CLAIMED_SLICE_QITEM_AT, claimHarnessSliceQitem, checkProjectFixture, harnessDbPath, PROJECT_FIXTURE_MAX_BYTES,
-  HARNESS_QITEM_SUMMARY, insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, seedBoundWorkflow, startTuiHarness, stageProjectFixture, TuiHarnessRefused,
+  HARNESS_QITEM_SUMMARY, insideScaffold, PROJECT_FIXTURE_MAX_ENTRIES, PROJECT_FIXTURE_ROOT, seedBoundWorkflow, startTuiHarness, startTuiHarnessUnchecked, stageProjectFixture, TuiHarnessRefused,
 } from "./helpers/tui-harness.js";
 
 describe("projectFixture: the name and the tree are checked before anything is read or written", () => {
@@ -200,9 +200,9 @@ describe("startTuiHarness refuses a misuse of the project options before it star
   });
   it("a bad fixture name, an unknown table, an unknown mode and an unknown option", async () => {
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "../x" })).rejects.toThrow(TuiHarnessRefused);
-    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_items: "absent" } as never })).rejects.toThrow(/not one of/);
-    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_transitions: "gone" } as never })).rejects.toThrow(/mode/);
-    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", dbPath: "/x" } as never)).rejects.toThrow(/unknown option dbPath/);
+    await expect(startTuiHarnessUnchecked({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_items: "absent" } })).rejects.toThrow(/not one of/);
+    await expect(startTuiHarnessUnchecked({ cols: 80, rows: 24, projectFixture: "harness-project", breakReads: { queue_transitions: "gone" } })).rejects.toThrow(/mode/);
+    await expect(startTuiHarnessUnchecked({ cols: 80, rows: 24, projectFixture: "harness-project", dbPath: "/x" })).rejects.toThrow(/unknown option dbPath/);
   });
 });
 
@@ -271,7 +271,7 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
   it("startTuiHarness refuses boundWorkflow without a projectFixture or without sliceQitem, before it starts anything", async () => {
     await expect(startTuiHarness({ cols: 80, rows: 24, boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", boundWorkflow: true })).rejects.toThrow(/boundWorkflow needs a projectFixture and sliceQitem/);
-    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, boundWorkflow: "yes" as never })).rejects.toThrow(TuiHarnessRefused);
+    await expect(startTuiHarnessUnchecked({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, boundWorkflow: "yes" })).rejects.toThrow(TuiHarnessRefused);
   });
 });
 
@@ -358,6 +358,6 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
   it("startTuiHarness refuses claimSliceQitem without a projectFixture or sliceQitem, or not true, before it starts anything", async () => {
     await expect(startTuiHarness({ cols: 80, rows: 24, claimSliceQitem: true })).rejects.toThrow(/claimSliceQitem needs a projectFixture and sliceQitem/);
     await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", claimSliceQitem: true })).rejects.toThrow(/claimSliceQitem needs a projectFixture and sliceQitem/);
-    await expect(startTuiHarness({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, claimSliceQitem: "yes" as never })).rejects.toThrow(TuiHarnessRefused);
+    await expect(startTuiHarnessUnchecked({ cols: 80, rows: 24, projectFixture: "harness-project", sliceQitem: true, claimSliceQitem: "yes" })).rejects.toThrow(TuiHarnessRefused);
   });
 });

@@ -69,7 +69,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("THE OPEN VIEW UPDATES ITSELF (by effect): a pushed change re-renders the refresh owner's snapshot with ZERO manual refreshes", async () => {
     const { server, url, push, connections } = await sseServer();
     let served = 1;
-    const hydrate = vi.fn((): Promise<FleetSnapshot> => Promise.resolve({ ...emptySnapshot(), generatedAt: `snap-${served++}` } as FleetSnapshot));
+    const hydrate = vi.fn((): Promise<FleetSnapshot> => Promise.resolve({ ...emptySnapshot(), hydratedAt: `snap-${served++}` }));
     const frames: string[] = [];
     const live = createLiveRefresh({ hydrate, onFrame: () => frames.push("frame"), now: () => Date.now() });
     const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void live.refresh(); } });
@@ -78,7 +78,7 @@ describe("S19 AM-R18 — the subscription path", () => {
       expect(hydrate).not.toHaveBeenCalled(); // ZERO idle polling: nothing fires without a push
       push({ type: "seat.activity_changed", seatNodeId: "node-1", seq: 1 });
       await until(() => hydrate.mock.calls.length === 1);
-      await until(() => (live.snapshot() as unknown as { generatedAt?: string }).generatedAt === "snap-1");
+      await until(() => live.snapshot().hydratedAt === "snap-1");
       // A second driven change updates again — the founder sits at the table, it keeps up:
       push({ type: "seat.activity_changed", seatNodeId: "node-1", seq: 2 });
       await until(() => hydrate.mock.calls.length === 2);
@@ -111,7 +111,6 @@ describe("S19 AM-R18 — the subscription path", () => {
       // Drop every socket (server closes connections) — the subscription must come back.
       first.push({ type: "seat.activity_changed", seq: 1 });
       await until(() => events.length === 1);
-      for (const res of [] as never[]) void res;
       await new Promise<void>((r) => { first.server.closeAllConnections(); r(); });
       await until(() => first.connections() === 0);
       // server still listening; reconnect should land a fresh connection

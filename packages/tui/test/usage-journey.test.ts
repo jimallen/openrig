@@ -99,7 +99,14 @@ const SEATS = [
 let home: string, settings: SettingsStore, client: DaemonClient, snap: FleetSnapshot, view: ViewStateStore;
 let trace: string[], model: Record<string, unknown>, providerWired: boolean, hideSwitchKey: boolean;
 let refreshUsage: ReturnType<typeof vi.fn>, external: ReturnType<typeof vi.fn>, noProviderRoutes: boolean;
-let app: Hono;
+type UsageTestEnv = {
+  Variables: {
+    settingsStore: SettingsStore;
+    gatewaySubsystem: { status: () => { state: string }; restart: ReturnType<typeof vi.fn> };
+    providerService?: { getReadModel: () => Promise<Record<string, unknown>>; refreshUsage: ReturnType<typeof vi.fn> };
+  };
+};
+let app: Hono<UsageTestEnv>;
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "s01-usage-journey-"));
@@ -109,11 +116,11 @@ beforeEach(() => {
   refreshUsage = vi.fn(() => Promise.reject(new Error("the view must never refresh")));
   model = { ...BASE, usage: [...USAGE, UNAVAILABLE], seatAccounts: SEATS };
   providerWired = true; hideSwitchKey = false; noProviderRoutes = false;
-  app = new Hono();
+  app = new Hono<UsageTestEnv>();
   app.use("*", async (c, next) => {
-    c.set("settingsStore" as never, settings as never);
-    c.set("gatewaySubsystem" as never, { status: () => ({ state: "disabled" }), restart: external } as never);
-    if (providerWired) c.set("providerService" as never, { getReadModel: () => Promise.resolve(model), refreshUsage } as never);
+    c.set("settingsStore", settings);
+    c.set("gatewaySubsystem", { status: () => ({ state: "disabled" }), restart: external });
+    if (providerWired) c.set("providerService", { getReadModel: () => Promise.resolve(model), refreshUsage });
     await next();
   });
   app.route("/api/provider", providerRoutes());

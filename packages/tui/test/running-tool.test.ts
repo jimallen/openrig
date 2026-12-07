@@ -39,8 +39,8 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
+  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   const node = {
     logicalId: SEAT, podNamespace: "verify", nodeKind: "agent", runtime: "claude-code", lifecycleState: "running", sessionStatus: "running",

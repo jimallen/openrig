@@ -8,7 +8,7 @@ import { buildPulseModel, demoPulseModel } from "../src/pulse/pulse-model.js";
 import { renderPulseView, renderLanes } from "../src/pulse/render-pulse.js";
 import { stylizeLines } from "../src/stylize.js";
 import { createStyle } from "../src/theme.js";
-import type { InputEvent } from "../src/types.js";
+import type { Action, InputEvent } from "../src/types.js";
 
 const snap = demoSnapshot();
 const withSnap = { getSnapshot: () => snap };
@@ -253,8 +253,10 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
   const INV = new RegExp(`(?:${ESC}\\[|;)7(?:;|m)`); // a standalone inverse SGR param (7), not the "7" inside a color triple
   const BG = /48;2;/; // a truecolor background SGR
   const OPTS = { cols: 140, rows: 44, nowMs: DEMO_NOW, colorMode: "truecolor" as const };
-  const agentKey = (a: { type: string; name?: string; target?: { host: string; rig: string; pod: string } }): string =>
-    `agent:${a.target!.host}/${a.target!.rig}/${a.target!.pod}/${a.name}`;
+  const agentKey = (a: Action): string => {
+    if (a.type !== "drill" || !a.target || !a.target.rig || !a.target.pod) throw new Error(`expected agent drill action, got ${a.type}`);
+    return `agent:${a.target.host}/${a.target.rig}/${a.target.pod}/${a.name}`;
+  };
   // content-only inverse: the flashed CELL segs (segRows is the content half),
   // excluding the sidebar's selected-row inverse highlight on the left
   const contentInverse = (s: ReturnType<typeof renderScreen>): boolean =>
@@ -289,7 +291,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     const { v } = primed(1);
     const targets = renderScreen(v.get(), snap, OPTS).contentTargets;
     const driver = targets[0]!; // NOW row 0 = dev50.driver (unselected now)
-    const key = agentKey(driver.action as never);
+    const key = agentKey(driver.action);
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     const painted = stylizeLines(s, truecolor);
     const dy = driver.y;
@@ -311,7 +313,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     const { s: s0 } = primed();
     const jf = s0.contentTargets.find((t) => (t.action as { name?: string }).name === "dev50.guard"); // guard's close-out lives in JF
     expect(jf).toBeDefined();
-    const key = agentKey(jf!.action as never);
+    const key = agentKey(jf!.action);
     const { v } = primed();
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     // the seat's key matches, but only lane 0 (NOW) flashes → no CONTENT cell inverts
@@ -321,7 +323,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
   it("F2 window: an EXPIRED flash (older than the 600ms window) does not invert", () => {
     const { v } = primed(1);
     const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
-    const key = agentKey(driver.action as never);
+    const key = agentKey(driver.action);
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW - 700 }] });
     expect(contentInverse(s)).toBe(false);
   });
@@ -332,7 +334,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     try {
       const { v } = primed(1);
       const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
-      const key = agentKey(driver.action as never);
+      const key = agentKey(driver.action);
       const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
       expect(contentInverse(s)).toBe(false); // no motion in the content pane
       expect(s.lines[driver.y - 1]!).toContain("dev50.driver"); // state still shown, honestly
@@ -346,7 +348,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
   it("F1: an active NOW flash sets motionActive (bounded-expiry redraw); a settled frame with no flash is calm", () => {
     const { v } = primed(1);
     const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
-    const key = agentKey(driver.action as never);
+    const key = agentKey(driver.action);
     const hot = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     expect(hot.motionActive).toBe(true);
     const calm = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [] });

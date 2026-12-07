@@ -14,7 +14,7 @@ import { createViewState, emptySnapshot, computeExplorerRows } from "../src/stat
 import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { resolveKeyAction, resolveEscapeAction, resolveMouseAction } from "../src/input.js";
-import type { FleetSnapshot, ViewStateStore, Screen } from "../src/types.js";
+import type { FleetSnapshot, InputEvent, ViewStateStore, Screen } from "../src/types.js";
 
 let home: string, settings: SettingsStore, client: DaemonClient, snap: FleetSnapshot, view: ViewStateStore;
 let trace: string[], external: ReturnType<typeof vi.fn>, fail: boolean;
@@ -28,12 +28,12 @@ beforeEach(() => {
   settings.set("queue.wake_retry_interval_seconds", "300");
   writeFileSync(join(home, "private.env"), `SLACK_BOT_TOKEN=${secret}\n`, { mode: 0o600 });
   saveConfig({ ...DEFAULT_CONFIG, enabled: false, secretsEnvFile: join(home, "private.env") }, home);
-  const app = new Hono();
+  const app = new Hono<{ Variables: { settingsStore: SettingsStore; gatewaySubsystem: { status: () => { state: string }; restart: ReturnType<typeof vi.fn> } } }>();
   external = vi.fn(() => { throw new Error("unexpected external operation"); });
   vi.stubGlobal("fetch", external);
   app.use("*", async (c, next) => {
-    c.set("settingsStore" as never, settings as never);
-    c.set("gatewaySubsystem" as never, { status: () => ({ state: "disabled" }), restart: external } as never);
+    c.set("settingsStore", settings);
+    c.set("gatewaySubsystem", { status: () => ({ state: "disabled" }), restart: external });
     await next();
   });
   app.route("/api/config", configRoutes({ home }));
@@ -57,7 +57,10 @@ function draw(cols = 80, rows = 24): Screen {
   return renderScreen(view.get(), snap, { cols, rows });
 }
 function key(key: "up" | "down" | "left" | "right" | "enter", screen = draw()) {
-  const action = resolveKeyAction({ type: "key", key } as never, view.get(), screen, computeExplorerRows(view.get(), snap).length);
+  const event: Extract<InputEvent, { type: "key" }> = key === "enter"
+    ? { type: "key", key: "enter", action: { type: "activate" } }
+    : { type: "key", key, action: { type: "select", delta: key === "down" ? 1 : key === "up" ? -1 : 0 } };
+  const action = resolveKeyAction(event, view.get(), screen, computeExplorerRows(view.get(), snap).length);
   if (action) view.dispatch(action);
 }
 function escape() { const action = resolveEscapeAction({ type: "key", key: "escape" }, view.get()); if (action) view.dispatch(action); }
@@ -134,7 +137,7 @@ describe("CONFIG in the normal TUI journey", () => {
   it("wheel scrolls the content and a removed setting has an honest detail", async () => {
     view.dispatch(parseCommand("config all")); await refresh();
     const screen = draw();
-    const wheel = resolveMouseAction({ type: "mouse", button: 65, x: 70, y: 10, release: false } as never, view.get(), screen, 20);
+    const wheel = resolveMouseAction({ type: "mouse", button: 65, x: 70, y: 10 }, view.get(), screen, 20);
     view.dispatch(wheel!);
     expect(view.get().contentOffset).toBe(3);
     view.dispatch(parseCommand("setting removed.setting"));

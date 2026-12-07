@@ -352,7 +352,21 @@ export class DaemonClient {
       if (!data || typeof data.content !== "string" || typeof data.absolutePath !== "string" || typeof data.mtime !== "string" || typeof data.contentHash !== "string" || typeof data.truncated !== "boolean") {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }
-      return data as unknown as import("./reading.js").FileRead;
+      const size = typeof data.size === "number" ? data.size : data.content.length;
+      return {
+        root: typeof data.root === "string" ? data.root : target.root,
+        path: typeof data.path === "string" ? data.path : target.path,
+        absolutePath: data.absolutePath,
+        ...(typeof data.resolvedPath === "string" ? { resolvedPath: data.resolvedPath } : {}),
+        content: data.content,
+        mtime: data.mtime,
+        contentHash: data.contentHash,
+        size,
+        truncated: data.truncated,
+        truncatedAtBytes: typeof data.truncatedAtBytes === "number" ? data.truncatedAtBytes : null,
+        totalBytes: typeof data.totalBytes === "number" ? data.totalBytes : size,
+        ...(typeof data.binary === "boolean" ? { binary: data.binary } : {}),
+      };
     } catch (error) { if (error instanceof DaemonRefusalError) throw error; return { error: "read_unavailable", message: noAnswerText("GET", "/api/files/read", error) }; }
   }
 

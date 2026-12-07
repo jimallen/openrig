@@ -37,6 +37,33 @@ const owner = "orch@example";
 const expectedSteps = ["mission-outcome", "exact-release-candidate", "capability-delta", "exact-cut-substance", "release-verification", "git-canonicalization", "public-release", "parent-adoption", "record-shipped", "release-boundary"];
 const evidenceDir = process.env["S05_EVIDENCE_DIR"];
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function recordArray(v: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(v) ? v.filter(isRecord) : [];
+}
+
+function toExecutionViewSnap(raw: Record<string, unknown>): ExecutionViewSnap {
+  if (raw.view !== "execution" || typeof raw.mission !== "string" || !isRecord(raw.sources)) {
+    throw new Error("buildExecutionView did not return an execution view");
+  }
+  return {
+    view: "execution",
+    mission: raw.mission,
+    derived_at: typeof raw.derived_at === "string" ? raw.derived_at : undefined,
+    sources: raw.sources,
+    q1_lanes: recordArray(raw.q1_lanes),
+    q2_sequencing: recordArray(raw.q2_sequencing),
+    q3_care: Array.isArray(raw.q3_care) ? recordArray(raw.q3_care) : undefined,
+    q4_ladder: recordArray(raw.q4_ladder),
+    q5_park: recordArray(raw.q5_park),
+    q6_parallelism: isRecord(raw.q6_parallelism) ? raw.q6_parallelism : undefined,
+    lifecycle_instances: Array.isArray(raw.lifecycle_instances) ? recordArray(raw.lifecycle_instances) : undefined,
+  };
+}
+
 // Migrated real workflow/queue/wake producers; no daemon startup, provider, auth or tmux.
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "s05-workflow-"));
@@ -52,7 +79,7 @@ function fixture() {
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
-  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), files: nodeExecutionViewFiles, sessions: new SqliteExecutionViewSessions(db), watchdogJobs: jobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }) as unknown as ExecutionViewSnap;
+  const projection = async () => toExecutionViewSnap(await buildExecutionView({ repository: createNodeWorkspaceRepository(), files: nodeExecutionViewFiles, sessions: new SqliteExecutionViewSessions(db), watchdogJobs: jobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }));
   const snapshot = async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), execution: await projection(), executionMission: mission, hydratedAt: new Date().toISOString(), hosts: [{ name: "fixture", reachable: true, rigs: [{ name: "example", pods: [{ name: "orch", agents: [{ name: "orch.lead", session: owner, spec: "analyst", runtime: "codex", model: "gpt-6", context: null, tokens: null, status: "active", live: true }] }] }] }] });
   return { root, missionPath, project, projectBytes, db, queue, jobs, runtime, projection, snapshot, close: () => { stop(); db.close(); rmSync(root, { recursive: true, force: true }); } };
 }

@@ -55,7 +55,7 @@ export interface CommandEntry {
   args: string;
   description: string;
   /** Availability context (PM pin 3): composes with the C3 detector states downstream. */
-  context: "standard" | "always";
+  context: "standard" | "always" | "crash-cart";
   /** Prefix-form commands (`:` jump, `/` filter) parse structurally, not by verb token. */
   prefix?: boolean;
   /** A canonical parseable invocation — the parity suite proves it yields a non-error action. */

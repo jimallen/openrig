@@ -19,8 +19,8 @@ describe("command palette (I3)", () => {
   });
 
   it("context-unavailable entries render dimmed-with-reason, NEVER hidden", () => {
-    const foreign = { name: "restore-everything", aliases: [], args: "", description: "crash-cart primary",
-      context: "crash-cart", sample: "restore-everything" } as unknown as CommandEntry;
+    const foreign: CommandEntry = { name: "restore-everything", aliases: [], args: "", description: "crash-cart primary",
+      context: "crash-cart", sample: "restore-everything" };
     const rows = filterPalette("restore", [...COMMAND_REGISTRY, foreign], "standard");
     const row = rows.find((r: PaletteRow) => r.entry.name === "restore-everything");
     expect(row).toBeDefined(); // never hidden
@@ -29,7 +29,7 @@ describe("command palette (I3)", () => {
   });
 
   it("'always' entries are available in any context", () => {
-    const always = { name: "x-always", aliases: [], args: "", description: "d", context: "always", sample: "x-always" } as CommandEntry;
+    const always: CommandEntry = { name: "x-always", aliases: [], args: "", description: "d", context: "always", sample: "x-always" };
     const rows = filterPalette("x-always", [always], "crash-cart");
     expect(rows[0]!.available).toBe(true);
   });

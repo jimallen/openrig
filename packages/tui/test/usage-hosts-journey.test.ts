@@ -83,7 +83,7 @@ describe("System → Usage across hosts", () => {
     const failing = await host("failing");
     const hub = await host("hub", {
       registry: [a.entry(), b.entry(), c.entry(), off.entry(), older.entry(), { id: "down", transport: "http", url: down }, failing.entry(),
-        { id: "shell", transport: "ssh", target: "example.invalid", user: "x" } as never],
+        { id: "shell", transport: "ssh", target: "example.invalid", user: "x" }],
       routes: { usageAcrossHosts: { now: () => NOW, refreshDeadlineMs: { codex: 300 } } },
     });
     for (const h of [a, b, c, failing]) await refreshDirect(h);

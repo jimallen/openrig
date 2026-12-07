@@ -12,6 +12,8 @@ import { costLines, costHeadLine, formatUsd } from "../src/cost/cost-model.js";
 import { at, costApp, seededDb } from "./helpers/cost-fixture.js";
 import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
 import { localTime } from "../src/time.js";
+import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
+import type { CostBody } from "../src/cost/cost-read.js";
 
 const COST_ROUTE = "/api/telemetry/usage/cost";
 const ZONE = "Europe/London";
@@ -32,17 +34,17 @@ afterEach(() => { vi.unstubAllGlobals(); db.close(); });
 
 function daemonFetch(): typeof fetch {
   const app = costApp(() => db);
-  return (async (url: string, init?: RequestInit) => {
-    const u = new URL(String(url));
+  return asFetch(async (url, init) => {
+    const u = new URL(requestUrl(url));
     trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     const forced = override?.(u.pathname);
     if (forced) return forced;
     return app.request(u.pathname + u.search, init);
-  }) as unknown as typeof fetch;
+  });
 }
 async function read(): Promise<CostRead> { return { status: await new DaemonClient({ baseUrl: "http://fixture", fetchImpl: daemonFetch(), headers: { authorization: "Bearer t" } }).usageCost() }; }
-const text = (r: CostRead, width = 4000) => costLines(r, width, ZONE).map((l) => l.text).join("\n");
-const served = async () => (await (await daemonFetch()("http://fixture" + COST_ROUTE)).json()) as { seats: Array<Record<string, unknown> & { seatSession: string }>; note: string };
+const text = (r: CostRead | undefined, width = 4000) => costLines(r, width, ZONE).map((l) => l.text).join("\n");
+const served = async (): Promise<CostBody> => (await (await daemonFetch()("http://fixture" + COST_ROUTE)).json()) as CostBody;
 
 describe("System → Cost: the presenter over the daemon's cost route", () => {
   it("each seat's first line is the line rig usage cost prints for the same response, its times local (workspaces-9fa)", async () => {
@@ -50,8 +52,8 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     expect(body.seats.map((s) => s.seatSession).sort()).toEqual(["dev-claude@r", "dev-codex@r", "dev-pi@r", "misc@r", "old-claude@r", "quiet-claude@r", "tiny-claude@r"]);
     const out = text(await read()).split("\n").map((l) => l.trim());
     for (const seat of body.seats) {
-      expect(costHeadLine(seat as never, ZONE)).toBe(withLocalStamps(costLine(seat as never), ZONE));
-      expect(out).toContain(withLocalStamps(costLine(seat as never), ZONE));
+      expect(costHeadLine(seat, ZONE)).toBe(withLocalStamps(costLine(seat), ZONE));
+      expect(out).toContain(withLocalStamps(costLine(seat), ZONE));
     }
     expect(out).toContain(body.note);
   });
@@ -115,7 +117,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     ], note: "n" };
     override = (p) => (p === COST_ROUTE ? Response.json(body) : null);
     const out = text(await read());
-    for (const s of body.seats) expect(out.split("\n").map((l) => l.trim())).toContain(withLocalStamps(costLine(s as never), ZONE));
+    for (const s of body.seats) expect(out.split("\n").map((l) => l.trim())).toContain(withLocalStamps(costLine(s), ZONE));
     expect(out).toContain("never added to it: pending · no charge established");
     expect(out).toContain("never added to it: unavailable · no charge established");
     expect(out).toContain("unavailable: the generating credential isn't established: x (1)");
@@ -133,7 +135,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     expect(text(await read())).toContain("Cost unavailable: the response was not a cost view.");
     const down = { status: await new DaemonClient({ baseUrl: "http://x", fetchImpl: () => Promise.reject(new Error("connect ECONNREFUSED")) }).usageCost() };
     expect(text(down)).toContain("Cost unavailable: connect ECONNREFUSED.");
-    expect(text(undefined as never)).toContain("Not read yet.");
+    expect(text(undefined)).toContain("Not read yet.");
   });
 
   it("renders the telemetry unavailable JSON response", async () => {

@@ -41,7 +41,12 @@ describe("bounded event-stream refusal body", () => {
       .mockResolvedValue({ done: true, value: undefined });
     const cancel = vi.fn(() => Promise.resolve());
     const response = new Response(new ReadableStream<Uint8Array>(), { status: 503, headers: { "content-type": "application/json" } });
-    vi.spyOn(response.body!, "getReader").mockReturnValue({ read, cancel } as unknown as ReadableStreamDefaultReader<Uint8Array>);
+    vi.spyOn(response.body!, "getReader").mockReturnValue({
+      read,
+      cancel,
+      closed: Promise.resolve(undefined),
+      releaseLock: () => {},
+    });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 20,
       fetchImpl: () => Promise.resolve(response) });
     const late = setTimeout(() => deliver?.({ done: false, value: new TextEncoder().encode(JSON.stringify({ error: "denied", what_to_do: hint })) }), 80);

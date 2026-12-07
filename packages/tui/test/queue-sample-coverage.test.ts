@@ -22,8 +22,8 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
   const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
+  const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();
+  app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   let sequence = 0;
   const seed = (destination = `${seat}@${rig}`, state = "blocked", blocker = "fold:test", qitemId?: string) => {

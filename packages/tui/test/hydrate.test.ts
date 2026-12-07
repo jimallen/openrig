@@ -202,7 +202,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
   });
   it("hydrates the bounded canonical health projection and stable node join", async () => {
     const snap = await hydrateSnapshot(fixtureClient());
-    expect((snap as unknown as { health: unknown }).health).toMatchObject({
+    expect(snap.health).toMatchObject({
       availability: "loaded",
       total: 1,
       truncated: false,
@@ -597,7 +597,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
 });
 
 describe("footer stream tail via the bounded latest-active projection", () => {
-  function streamClient(responses: unknown[][]): DaemonClient {
+  function streamClient(responses: unknown[][]): DaemonClient & { __calls: string[] } {
     const calls: string[] = [];
     const fetchImpl = ((url: unknown) => {
       const route = String(url).replace("http://x", "");
@@ -623,7 +623,7 @@ describe("footer stream tail via the bounded latest-active projection", () => {
   it("a page hydrate requests no stream: the live loop reads the tail", async () => {
     const client = streamClient([[item(1)]]);
     const snap = await hydrateSnapshot(client, new Map());
-    expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([]);
+    expect(client.__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([]);
     expect(snap.stream).toEqual([]);
   });
 
@@ -632,7 +632,7 @@ describe("footer stream tail via the bounded latest-active projection", () => {
     const client = streamClient([six.slice(-5)]);
     const stream = await readStreamTail(client);
     expect(stream.at(-1)?.body).toBe("item-6");
-    expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([
+    expect(client.__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([
       "/api/stream/list?limit=5&direction=latest",
     ]);
   });
@@ -661,7 +661,7 @@ describe("footer stream tail via the bounded latest-active projection", () => {
   it("one bounded read completes even when the source could always append another full page", async () => {
     const client = streamClient([Array.from({ length: 5 }, (_, index) => item(index + 10))]);
     const stream = await readStreamTail(client);
-    expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list")).length).toBe(1);
+    expect(client.__calls.filter((route) => route.startsWith("/api/stream/list")).length).toBe(1);
     expect(stream.at(-1)?.body).toBe("item-14");
   });
 

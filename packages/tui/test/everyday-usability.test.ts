@@ -52,7 +52,16 @@ describe("registry-backed command completion", () => {
     const { snapshot, view } = fixture();
     view.dispatch(parseCommand(":connections"));
     expect(completeCommand("tab ", { snapshot, state: view.get() }).candidates).toEqual(["pulse"]);
-    snapshot.execution = { mission: "m", lifecycle_instances: [{ instance_id: "run-1", frontier_packets: [{ packet_id: "work-1" }] }] } as never;
+    snapshot.execution = {
+      view: "execution",
+      mission: "m",
+      sources: {},
+      q1_lanes: [],
+      q2_sequencing: [],
+      q4_ladder: [],
+      q5_park: [],
+      lifecycle_instances: [{ instance_id: "run-1", frontier_packets: [{ packet_id: "work-1" }] }],
+    };
     expect(completeCommand("workflow ", { snapshot, state: view.get() }).candidates).toEqual([]);
     view.dispatch(parseCommand("mission m"));
     expect(completeCommand("workflow r", { snapshot, state: view.get() }).line).toBe("workflow run-1");
@@ -146,9 +155,25 @@ describe("named local time", () => {
     const view = createViewState({ instanceId: "z", timeZone: "Europe/London", getSnapshot: () => snapshot });
     view.dispatch(parseCommand("recent 32"));
     expect(renderScreen(view.get(), snapshot, { cols: 140, rows: 50 }).lines.join("\n")).toContain("21:00:00 GMT+1");
-    const ex = { mission: "m", derived_at: ts, lifecycle_instances: [{ instance_id: "run", status: "running", frontier_packets: [{ packet_id: "q", step_id: "work", latest_transition: { ts } }] }] } as never;
+    const ex = {
+      view: "execution" as const,
+      mission: "m",
+      derived_at: ts,
+      sources: {},
+      q1_lanes: [],
+      q2_sequencing: [],
+      q4_ladder: [],
+      q5_park: [],
+      lifecycle_instances: [{ instance_id: "run", status: "running", frontier_packets: [{ packet_id: "q", step_id: "work", latest_transition: { ts } }] }],
+    };
     expect(workflowDetail(ex, "packet:q", 100, "Europe/London")!.map((l) => l.text).join("\n")).toContain("21:00:00 GMT+1");
-    snapshot.health = { records: [{ id: "h", status: "open", severity: "warning", category: "work", detector: "test", summary: "Signal", confidence: "high", explanation: "A recorded condition", threshold: "threshold", suggestedInspection: "Inspect the source", freshness: { state: "fresh", ageSeconds: 1 }, evidence: [], startedAt: ts, lastObservedAt: ts, scope: { type: "instance", instanceId: "local" } }] } as never;
+    snapshot.health = {
+      availability: "loaded",
+      evaluatedAt: ts,
+      total: 1,
+      truncated: false,
+      records: [{ schema: "openrig.health/v0alpha1", id: "h", status: "active", severity: "warning", category: "context", detector: "test", summary: "Signal", confidence: "high", explanation: "A recorded condition", threshold: "threshold", suggestedInspection: "Inspect the source", window: { source: "mixed", startedAt: ts, endedAt: ts, limit: 100, retentionSeconds: 3600 }, freshness: { state: "fresh", evaluatedAt: ts, newestSourceAt: ts, maxAgeSeconds: 60, ageSeconds: 1 }, evidence: [], startedAt: ts, lastObservedAt: ts, scope: { type: "instance", instanceId: "local" }, indeterminateReason: null }],
+    };
     expect(healthDetailLines(snapshot, "h", 100, "Europe/London").map((l) => l.text).join("\n")).toContain("21:00:00 GMT+1");
     view.dispatch(parseCommand("timezone"));
     const help = renderScreen(view.get(), snapshot, { cols: 100, rows: 50 }).lines.join("\n");

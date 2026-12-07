@@ -75,7 +75,11 @@ it.each(["overview", "graph", "health"] as const)("a drilled rig on the %s tab r
     if (u.pathname === "/api/rigs/summary") return Promise.resolve(Response.json([{ id: "r1", name: "rig1", lifecycleState: "running" }]));
     return Promise.resolve(Response.json([]));
   }) });
-  await hydrateSnapshot(client, undefined, null, null, "rig1", { section: "topology", viewTab, drill: [{ kind: "rig", name: "rig1" }] } as never);
+  await hydrateSnapshot(client, undefined, null, null, "rig1", {
+    section: "topology",
+    viewTab,
+    drill: [{ kind: "rig", name: "rig1" }],
+  });
   expect(calls.filter(c => c.startsWith("/api/queue/list"))).toEqual([]);
 });
 
