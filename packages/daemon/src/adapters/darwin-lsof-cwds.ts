@@ -151,6 +151,7 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise
   let tail: Promise<void> = Promise.resolve();
   const runOnce = async (): Promise<ProcessCwds> => {
     if (io.platform !== "darwin") return { ok: false, reason: `process cwds are read with lsof on macOS only; ${io.platform} is unsupported` };
+    if (!Number.isSafeInteger(io.uid) || io.uid < 0) return { ok: false, reason: `invalid current uid ${String(io.uid)}` };
     const seenProbePids = new Set<number>();
     const sampleOwnProbes = (): void => {
       const current = io.ownProbePids?.();

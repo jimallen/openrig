@@ -96,15 +96,16 @@ export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<numb
   if (lines[lines.length - 1] === "") lines.pop();
   if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
   for (const [i, line] of lines.entries()) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
+    const m = /^\s*(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
     if (!m) return { ok: false, reason: `ps process table line ${i + 1} is malformed` };
     const pid = Number(m[1]);
     const ppid = Number(m[2]);
-    const uid = Number(m[3]);
+    const rawUid = Number(m[3]);
+    const uid = Object.is(rawUid, -0) ? 0 : rawUid;
     const state = m[4]!;
     const rawComm = (m[5] ?? "").trim();
     const command = rawComm ? posixBasename(rawComm) : "";
-    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid) || uid < 0) {
+    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid)) {
       return { ok: false, reason: `ps process table line ${i + 1} has invalid fields` };
     }
     if (nodes.has(pid)) return { ok: false, reason: `ps process table line ${i + 1}: pid ${pid} listed twice` };
@@ -129,6 +130,9 @@ export interface ClassifyUnreadableCwdInput {
 
 /** Fail-closed classification for a same-UID process whose cwd could not be read. */
 export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput): UnreadableCwdVerdict {
+  if (!Number.isSafeInteger(input.currentUid) || input.currentUid < 0) {
+    return { kind: "unclassified", reason: `invalid currentUid ${String(input.currentUid)}` };
+  }
   if (input.errorCode !== "EACCES" && input.errorCode !== "LSOF_NO_CWD") {
     return { kind: "unclassified", reason: `error code ${input.errorCode ?? "unknown"} is not EACCES or LSOF_NO_CWD` };
   }

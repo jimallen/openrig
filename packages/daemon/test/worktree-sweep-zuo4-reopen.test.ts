@@ -484,4 +484,141 @@ describe("workspaces-zuo4 reopen: exited-at-snapshot, concurrent sweep probes, e
       expect(res.reason).toContain("pid 23790, 23791");
     }
   });
+
+  it("zuo4.1 RED at ccc7c19e8: macOS header-less ps -A table with uid -2 (nobody) row parses cleanly and unblocks stu sweep", async () => {
+    const stuSnapshotWithNobody = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  128     1    -2 Ss   /usr/libexec/some-nobody-daemon",
+      "  129     1    -0 Ss   /usr/libexec/neg-zero-check",
+      "  400     1   501 Ss   /bin/zsh",
+      "15369   400   501 Z    <defunct>",
+    ].join("\n") + "\n";
+
+    const parsed = parsePsProcessTable(stuSnapshotWithNobody);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.nodes.get(128)).toEqual({
+      pid: 128,
+      ppid: 1,
+      uid: -2,
+      state: "Ss",
+      command: "some-nobody-daemon",
+    });
+    expect(Object.is(parsed.nodes.get(129)?.uid, 0)).toBe(true);
+    expect(parsed.nodes.get(15369)).toEqual({
+      pid: 15369,
+      ppid: 400,
+      uid: 501,
+      state: "Z",
+      command: "<defunct>",
+    });
+
+    const psQueue = [ok("  400\n15369\n"), ok("  400\n15369\n"), ok("  400\n15369\n"), ok(stuSnapshotWithNobody)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    expect(await darwinLsofCwds(io)()).toEqual({ ok: true, cwds: ["/Users/jima"] });
+  });
+
+  it("zuo4.1 fail-closed invariant: whole table still fails closed on any malformed row (including seat-uid rows) even alongside a valid uid -2 row", async () => {
+    const malformedCases = [
+      // Malformed seat-uid row (missing state)
+      "    1     0     0 Ss   /sbin/launchd\n  128     1    -2 Ss   /usr/libexec/nobody-daemon\n15369   400   501\n",
+      // Non-numeric uid on seat row
+      "    1     0     0 Ss   /sbin/launchd\n  128     1    -2 Ss   /usr/libexec/nobody-daemon\n15369   400  501a Z    <defunct>\n",
+      // Double-minus uid
+      "    1     0     0 Ss   /sbin/launchd\n  128     1   --2 Ss   /usr/libexec/nobody-daemon\n",
+      // Lone minus uid
+      "    1     0     0 Ss   /sbin/launchd\n  128     1     - Ss   /usr/libexec/nobody-daemon\n",
+      // Negative pid still rejected
+      "    1     0     0 Ss   /sbin/launchd\n -128     1    -2 Ss   /usr/libexec/nobody-daemon\n",
+      // Negative ppid still rejected
+      "    1     0     0 Ss   /sbin/launchd\n  128    -1    -2 Ss   /usr/libexec/nobody-daemon\n",
+      // Overflow non-safe-integer uid still rejected
+      "    1     0     0 Ss   /sbin/launchd\n  128     1 -9999999999999999999999 Ss /usr/libexec/nobody-daemon\n",
+    ];
+    for (const snapshot of malformedCases) {
+      expect(parsePsProcessTable(snapshot).ok).toBe(false);
+    }
+
+    // End-to-end darwinLsofCwds fails closed when a seat-uid row is malformed alongside a valid uid -2 row
+    const badSeatSnapshot = [
+      "    1     0     0 Ss   /sbin/launchd",
+      "  128     1    -2 Ss   /usr/libexec/nobody-daemon",
+      "  400     1   501 Ss   /bin/zsh",
+      "15369   400   501",
+    ].join("\n") + "\n";
+    const psQueue = [ok("  400\n15369\n"), ok("  400\n15369\n"), ok("  400\n15369\n"), ok(badSeatSnapshot)];
+    const lsofQueue = [ok("p400\nfcwd\nn/Users/jima\n"), ok("", 1)];
+    const io: LsofCwdsIo = {
+      platform: "darwin",
+      uid: 501,
+      openrigRootPids: () => new Set([process.pid]),
+      run: (cmd) => Promise.resolve(cmd === "ps" ? (psQueue.shift() ?? ok("")) : (lsofQueue.shift() ?? ok(""))),
+    };
+    const res = await darwinLsofCwds(io)();
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.reason).toContain("ps process table line 4 is malformed");
+  });
+
+  it("zuo4.1 negative-uid safety: a negative uid row can never equal the seat uid and negative currentUid fails closed in domain and adapter", async () => {
+    const nodes = new Map([
+      [1, { pid: 1, ppid: 0, uid: 0, state: "Ss", command: "launchd" }],
+      [128, { pid: 128, ppid: 1, uid: -2, state: "Z", command: "<defunct>" }],
+      [129, { pid: 129, ppid: 1, uid: -1, state: "Z", command: "<defunct>" }],
+      [130, { pid: 130, ppid: 1, uid: -2, state: "R", command: "lsof" }],
+    ]);
+
+    // Negative currentUid fails closed even if target uid matches -2 or -1
+    expect(classifyUnreadableCwdProcess({
+      pid: 128,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: -2,
+      openrigRootPids: new Set(),
+      readNode: (p) => nodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+
+    expect(classifyUnreadableCwdProcess({
+      pid: 129,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: -1,
+      openrigRootPids: new Set(),
+      readNode: (p) => nodes.get(p) ?? null,
+    }).kind).toBe("unclassified");
+
+    // Seat uid 501 never matches uid -2 for zombie or own-probe classification
+    expect(classifyUnreadableCwdProcess({
+      pid: 128,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set(),
+      readNode: (p) => nodes.get(p) ?? null,
+    }).kind).not.toBe("exited_zombie_process");
+
+    expect(classifyUnreadableCwdProcess({
+      pid: 130,
+      errorCode: "LSOF_NO_CWD",
+      currentUid: 501,
+      openrigRootPids: new Set(),
+      ownProbePids: new Set([130]),
+      readNode: (p) => nodes.get(p) ?? null,
+    }).kind).not.toBe("own_probe_process");
+
+    // Adapter rejects negative io.uid fail-closed before calling ps/lsof
+    let runCalls = 0;
+    const res = await darwinLsofCwds({
+      platform: "darwin",
+      uid: -1,
+      run: () => {
+        runCalls += 1;
+        return Promise.resolve(ok(""));
+      },
+    })();
+    expect(res.ok).toBe(false);
+    expect(runCalls).toBe(0);
+  });
 });
