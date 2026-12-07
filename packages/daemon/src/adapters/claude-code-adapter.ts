@@ -105,6 +105,12 @@ function jsonObjectOrEmpty(text: string | null): Record<string, unknown> {
  * Claude Code runtime adapter. Projects resources to .claude/ targets
  * and delivers startup files via guidance merge, skill install, or tmux send-text.
  */
+// Refuse a readiness decision below this floor; a wider screen still must pass the probe.
+// Measured with real Claude Code 2.1.337 (workspaces-yl92): at <= 30 columns the
+// "Claude Code v2.1.337" banner wraps across lines (11-col mascot + 20-char banner = 31 cols),
+// and at <= 21 columns "accept edits on" truncates to "accept edits".
+const MIN_CLAUDE_READY_COLUMNS = 31;
+
 export class ClaudeCodeAdapter implements RuntimeAdapter {
   readonly runtime = "claude-code";
   private tmux: TmuxAdapter;
@@ -519,6 +525,15 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
       return { ready: false, reason: "tmux session not responsive" };
+    }
+
+    // A viewer can shrink an hc terminal after it starts. At a degenerate width
+    // Claude wraps/truncates its readiness markers, so a shell wrapper is not
+    // evidence that the runtime exited. Keep polling so a re-tile can recover.
+    const panes = await this.tmux.listPanes(binding.tmuxSession).catch(() => []);
+    const activePane = panes.find((pane) => pane.active);
+    if (activePane && activePane.width > 0 && activePane.width < MIN_CLAUDE_READY_COLUMNS) {
+      return { ready: false, code: "terminal_too_narrow", reason: `terminal too narrow (${activePane.width} columns): close or resize the viewer and retry` };
     }
 
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);

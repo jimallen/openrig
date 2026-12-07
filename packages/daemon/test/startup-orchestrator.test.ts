@@ -950,6 +950,20 @@ describe("StartupOrchestrator", () => {
     expect(result.errors.join(" ")).not.toContain("returned to a shell");
   });
 
+  it("reports a five-column Claude screen as too narrow during a fresh launch (workspaces-yl92)", async () => {
+    const seed = seedSession();
+    const screen = readFileSync(new URL("./fixtures/claude-2.1.337-five-cols-yl92.txt", import.meta.url), "utf8");
+    const terminal = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(screen)),
+      listPanes: vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 5, height: 40, active: true }])) });
+    const claude = new ClaudeCodeAdapter({ tmux: terminal, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {} } });
+    const adapter = mockAdapter({ runtime: "claude-code", checkReady: claude.checkReady.bind(claude) });
+    const result = await createOrchestrator(terminal).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 1 }));
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected startup to refuse the narrow Claude screen");
+    expect(result.errors.join(" ")).toContain("terminal too narrow (5 columns)");
+    expect(result.errors.join(" ")).not.toContain("returned to a shell");
+  });
+
   it("failed startup visible in session query", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({

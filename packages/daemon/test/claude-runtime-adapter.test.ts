@@ -265,6 +265,72 @@ describe("Claude Code runtime adapter", () => {
     expect(adapter.runtime).toBe("claude-code");
   });
 
+  it("reports the real five-column Claude screen as too narrow during fresh readiness (workspaces-yl92)", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/claude-2.1.337-five-cols-yl92.txt", import.meta.url), "utf8");
+    const tmux = mockTmux();
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("sh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(paneContent));
+    tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 5, height: 40, active: true }]));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
+    const result = await adapter.checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow" });
+    expect(result.reason).toContain("5");
+  });
+
+  it("reports the real thirty-column Claude screen as too narrow during fresh readiness (workspaces-yl92)", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/claude-2.1.337-thirty-cols-yl92.txt", import.meta.url), "utf8");
+    const tmux = mockTmux();
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("sh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(paneContent));
+    tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 30, height: 40, active: true }]));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
+    const result = await adapter.checkReady(makeBinding());
+    expect(result).toMatchObject({ ready: false, code: "terminal_too_narrow" });
+    expect(result.reason).toContain("30");
+  });
+
+  it("accepts the real ready Claude screen in a usable-width terminal (workspaces-yl92)", async () => {
+    const paneContent = fs.readFileSync(new URL("./fixtures/claude-2.1.337-ready-yl92.txt", import.meta.url), "utf8");
+    const tmux = mockTmux();
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("sh"));
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(paneContent));
+    tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 80, height: 40, active: true }]));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
+    expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
+  it.each([{ width: 30, ready: false }, { width: 31, ready: true }])(
+    "uses the Claude readiness width floor at $width columns (workspaces-yl92)",
+    async ({ width, ready }) => {
+      const tmux = mockTmux();
+      tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width, height: 40, active: true }]));
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
+      const result = await adapter.checkReady(makeBinding());
+      expect(result.ready).toBe(ready);
+      if (!ready) expect(result.code).toBe("terminal_too_narrow");
+    },
+  );
+
+  it("uses the active pane width rather than a different pane's width (workspaces-yl92)", async () => {
+    const tmux = mockTmux();
+    tmux.listPanes = vi.fn(() => Promise.resolve([
+      { id: "%other", index: 0, cwd: "/project", width: 5, height: 40, active: false },
+      { id: "%probe", index: 1, cwd: "/project", width: 80, height: 40, active: true },
+    ]));
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
+    expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
+  it("keeps existing Claude readiness behavior if pane dimensions are unavailable or zero (workspaces-yl92)", async () => {
+    const tmuxRejected = mockTmux();
+    tmuxRejected.listPanes = vi.fn(() => Promise.reject(new Error("unavailable")));
+    expect(await new ClaudeCodeAdapter({ tmux: tmuxRejected, fsOps: mockFs() }).checkReady(makeBinding())).toEqual({ ready: true });
+
+    const tmuxZero = mockTmux();
+    tmuxZero.listPanes = vi.fn(() => Promise.resolve([{ id: "%probe", index: 0, cwd: "/project", width: 0, height: 40, active: true }]));
+    expect(await new ClaudeCodeAdapter({ tmux: tmuxZero, fsOps: mockFs() }).checkReady(makeBinding())).toEqual({ ready: true });
+  });
+
   it("checkReady returns false when the pane has fallen back to a shell prompt", async () => {
     const tmux = mockTmux();
     (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh");
