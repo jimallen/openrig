@@ -64,11 +64,16 @@ it("refuses inventory capture when session records use another database", async 
   const db = createFullTestDb();
   const other = createFullTestDb();
   try {
-    const setup = createTestApp(db, { appDeps: { shadowCapture: capture(), sessionRecords: new SqliteSessionRecords(other) } });
+    const tmux = mockTmuxAdapter();
+    const setup = createTestApp(db, { tmux, appDeps: { shadowCapture: capture(), sessionRecords: new SqliteSessionRecords(other) } });
     const rig = setup.rigRepo.createRig("split-capture");
-    const response = await setup.app.request(`/api/rigs/${rig.id}/nodes?full=true`);
-    expect(response.status).toBe(500);
-    const disabled = createTestApp(db, { appDeps: { sessionRecords: new SqliteSessionRecords(other) } });
+    setup.rigRepo.addNode(rig.id, logicalId("worker"), { runtime: "stub" });
+    expect((await setup.app.request(`/api/rigs/${rig.id}/nodes?full=true`)).status).toBe(500);
+    expect((await setup.app.request(`/api/rigs/${rig.id}/nodes/worker`)).status).toBe(500);
+    expect((await setup.app.request(`/api/rigs/${rig.id}/graph?full=true`)).status).toBe(500);
+    const disabled = createTestApp(db, { tmux, appDeps: { sessionRecords: new SqliteSessionRecords(other) } });
     expect((await disabled.app.request(`/api/rigs/${rig.id}/nodes?full=true`)).status).toBe(200);
+    expect((await disabled.app.request(`/api/rigs/${rig.id}/nodes/worker`)).status).toBe(200);
+    expect((await disabled.app.request(`/api/rigs/${rig.id}/graph?full=true`)).status).toBe(200);
   } finally { other.close(); db.close(); }
 });

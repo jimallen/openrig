@@ -4,6 +4,7 @@ import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { fragmentRelaunchChecksRefusal } from "../domain/relaunch-checks.js";
+import { ComposedRigRepository } from "../adapters/compose-rig-repository.js";
 import { checkedInventoryCaptureOptions } from "../adapters/sqlite-inventory-capture-guard.js";
 import { DeliveryGuardError } from "../domain/seat-delivery-guard.js";
 import { setOff } from "../domain/active-occupant.js";
@@ -247,6 +248,11 @@ function getRepo(c: Context): RigRepository {
   return c.get("rigRepo");
 }
 
+function getComposedRigRepo(c: Context): ComposedRigRepository | undefined {
+  const value: unknown = c.get("composedRigRepo");
+  return value instanceof ComposedRigRepository ? value : undefined;
+}
+
 function getQueueRepo(c: Context): QueueRepository | undefined {
   return c.get("queueRepo");
 }
@@ -453,7 +459,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // stale-cache protection rather than an inconsistency).
   const seatActivityService = c.get("seatActivityService");
   const inventoryWithActivityOnly = tmuxAdapter
-    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
+    ? await attachAgentActivity(inventory, { ...checkedInventoryCaptureOptions(c.get("sessionRecords"), c.get("shadowCapture"), getComposedRigRepo(c)), tmuxAdapter, host: createNodeHostEnvironment(() => tmuxAdapter.hostKind), activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService, captureFallback: graphFull, paneComposerParsers: seatStructuralActivityService?.paneComposerParsers })
     : inventory;
   const inventoryWithActivity = attachTerminalActivityAndWork(inventoryWithActivityOnly, {
     assignedWork: () => seatInventoryOf(c).assignedWorkBySession(),

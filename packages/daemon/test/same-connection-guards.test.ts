@@ -228,7 +228,7 @@ const ROWS: Row[] = [
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
-    act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter), on(db).rigRepo) },
+    act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter), on(db).composedRigRepo) },
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
   { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
@@ -1568,6 +1568,34 @@ describe("workspaces-985z slice G2 composer same-db controls, refusal order, and
     const startup = composeStartupOrchestrator(deps.composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>(deps));
     expect(Reflect.get(Reflect.get(startup, "rigRepo"), marker)).toBe(true);
     expect(Reflect.get(Reflect.get(Reflect.get(startup, "sessionTransport"), "rigRepo"), marker)).toBe(true);
+  });
+});
+
+describe("workspaces-985z slice H: checkedInventoryCaptureOptions edge guard controls", () => {
+  const makeCapture = () => new ShadowCapture(
+    { destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 },
+    openPrivateShadowWriter,
+  );
+
+  it("same-db control: allows inventory capture when sessionRecords shares composedRigRepo.connection", () => {
+    const db = database();
+    const deps = on(db);
+    const capture = makeCapture();
+    const options = checkedInventoryCaptureOptions(deps.sessionRecords, capture, deps.composedRigRepo);
+    expect(options.captureObserver).toBe(capture.observer);
+  });
+
+  it("fails closed when capture is active and composedRigRepo is missing", () => {
+    const db = database();
+    const deps = on(db);
+    expect(() => checkedInventoryCaptureOptions(deps.sessionRecords, makeCapture(), undefined))
+      .toThrow("inventory capture: sessionRecords must share the rig repository database connection");
+  });
+
+  it("returns empty capture options when capture is undefined even without composedRigRepo", () => {
+    const db = database();
+    const deps = on(db);
+    expect(checkedInventoryCaptureOptions(deps.sessionRecords, undefined, undefined)).toEqual({});
   });
 });
 

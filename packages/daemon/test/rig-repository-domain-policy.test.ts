@@ -129,10 +129,9 @@ describe("RigRepository's policy over an in-memory RigRepositoryRecords (workspa
       .toThrow(`Failed to persist services record for rig ${RIG}`);
   });
 
-  it("the connection questions are the port's answers", () => {
-    const handle = {};
-    const repo = new RigRepository(fake({ sharesConnectionWith: (h) => h === handle }).records);
-    expect(repo.sharesConnectionWith(handle)).toBe(true);
-    expect(repo.sharesConnectionWith({})).toBe(false);
+  it("workspaces-985z: RigRepository exposes no database connection-identity methods", () => {
+    const repo = new RigRepository(fake().records);
+    expect("sharesConnectionWith" in repo).toBe(false);
+    expect("isConnectionSharedBy" in repo).toBe(false);
   });
 });

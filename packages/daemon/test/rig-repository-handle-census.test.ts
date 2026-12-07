@@ -173,8 +173,8 @@ describe("the instrument counts by the receiver's type, and finds a repository h
     expect(escapes).toHaveLength(2);
   });
 
-  it("counts nothing for a guard asking the repository, a RigRepository parameter, or another type's db", () => {
-    const quiet = probe('void repo.sharesConnectionWith(other.db); const keep = (x: RigRepository) => x; keep(repo); void other.db; void other["db"]; const { db } = other; void db;');
+  it("counts nothing for an ordinary domain call on the repository, a RigRepository parameter, or another type's db", () => {
+    const quiet = probe('void repo.listRigs(); const keep = (x: RigRepository) => x; keep(repo); void other.db; void other["db"]; const { db } = other; void db;');
     expect(quiet.reads).toEqual([]);
     expect(quiet.escapes).toEqual([]);
   });

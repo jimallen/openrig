@@ -130,16 +130,6 @@ export class RigRepository {
   /** Advice lookup carried by the records adapter on its guarded connection. */
   get rigRefs() { return this.records.rigRefs; }
 
-  /** The same-connection question every holder of the repository asks of it (workspaces-yn3o.1), answered by its records. */
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.records.sharesConnectionWith(handle);
-  }
-
-  /** Asks a collaborator whether it writes through this repository's connection; the records hand it the connection. */
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return this.records.isConnectionSharedBy(collaborator);
-  }
-
   createRig(name: string, installRoot?: string): Rig {
     const id = mintRigId(ulid());
     const rig = this.records.insertRig(id, name, installRoot);

@@ -6,16 +6,18 @@ import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
 
 describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   let db: Database.Database;
+  let composedRigRepo: ComposedRigRepository;
   let rigRepo: RigRepository;
   let podRepo: PodRepository;
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    composedRigRepo = composeRigRepository(db);
+    rigRepo = composedRigRepo.repository;
     podRepo = new SqlitePodRepository(db);
   });
 
@@ -185,16 +187,16 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     expect(keep).toMatchObject({ rigId: rig.id, namespace: "keep", label: "Keep", summary: null, continuityPolicyJson: null });
   });
 
-  // T6: repository methods use the shared DB handle correctly
-  it("repository methods use the shared DB handle", () => {
-    expect(rigRepo.sharesConnectionWith(db)).toBe(true);
+  // T6: repository adapters use the shared DB handle correctly
+  it("repository adapters use the shared DB handle", () => {
+    expect(composedRigRepo.connection.sharesConnectionWith(db)).toBe(true);
     expect(podRepo.sharesConnectionWith(db)).toBe(true);
     const other = createFullTestDb();
     try {
-      expect(rigRepo.sharesConnectionWith(other)).toBe(false);
+      expect(composedRigRepo.connection.sharesConnectionWith(other)).toBe(false);
       expect(podRepo.sharesConnectionWith(other)).toBe(false);
-      // The two repositories answer alike for every handle: they are on one connection, not merely each on some connection.
-      for (const handle of [db, other]) expect(rigRepo.sharesConnectionWith(handle)).toBe(podRepo.sharesConnectionWith(handle));
+      // The two SQLite adapters answer alike for every handle: they are on one connection, not merely each on some connection.
+      for (const handle of [db, other]) expect(composedRigRepo.connection.sharesConnectionWith(handle)).toBe(podRepo.sharesConnectionWith(handle));
     } finally { other.close(); }
   });
 });

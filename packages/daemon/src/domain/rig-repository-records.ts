@@ -50,10 +50,6 @@ export interface RigRepositoryRecords {
   setNodeResolvedSpec(node: NodeId, spec: ResolvedSeatSpec): void;
   /** Reference lookup bound to this records adapter's connection. */
   readonly rigRefs: RigRefLookup;
-  /** Whether `handle` is this port's own connection (the same-connection guards). */
-  sharesConnectionWith(handle: unknown): boolean;
-  /** Asks a collaborator whether it writes through this port's connection, handing it the connection from inside. */
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 
   /** Stores a rig under an id the repository minted and returns it as stored. */
   insertRig(id: RigId, name: string, installRoot?: string): Rig;
