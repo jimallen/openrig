@@ -65,6 +65,7 @@ from `docs/reference/`; this as-built tree is developer documentation. The assem
 | [codemap.md](codemap.md) | Question-to-module navigation and source entry points. |
 | [arteries.md](arteries.md) | Code paths where changes affect several subsystems. |
 | [test-layers.md](test-layers.md) | Test scope, isolation, scenarios and hosted CI. |
+| [builder-commands.md](builder-commands.md) | One-page copy-paste command card for builder seats (`heavy-run`, `--maxWorkers=2`, targeted checks, worktree teardown, `bd note`). |
 | [cli-reference.md](cli-reference.md) | CLI commands and options; confirm changing details in `packages/cli/src/index.ts` and command help. |
 | [frontmatter-schema.md](frontmatter-schema.md) | Metadata fields used by these documents. |
 | [architecture.md](architecture.md) | Compatibility pointer from the former monolithic architecture page. |
