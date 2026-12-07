@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
-  isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, SEAT_MESSAGE_ID_PREFIX,
+  isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, type OutboxEntry, type OutboxRecordInput, SEAT_MESSAGE_ID_PREFIX,
   type OutboxDeliveryPath, type SeatMessageClass, type SeatMessageLane,
   type DeliveryCustody,
 } from "../outbox-handler.js";
@@ -54,16 +54,72 @@ export interface AttemptResult {
   hcPending?: unknown;
 }
 
-export interface MessageLedgerStorage {
-  readonly hasTable: boolean;
-  runInTransaction<T>(fn: () => T): T;
+/** Minimal facts the acceptance decider reads from a prior outbox row. */
+export type PriorAcceptedMessage = Pick<OutboxEntry, "body" | "destinationSession" | "senderSession">;
+
+/** Pure decision returned by `decideMessageAcceptance` inside the adapter's atomic transaction. */
+export type AcceptDecision =
+  | {
+      readonly kind: "record";
+      readonly entry: OutboxRecordInput;
+      readonly target: TargetNode;
+      readonly outcome: { kind: "accepted"; id: string; body: string };
+    }
+  | { readonly kind: "unchanged"; readonly outcome: AcceptOutcome };
+
+/** Pure domain decider: commits a new row when absent, returns conflict on mismatch (unless freezeBody), or reuses the prior body. */
+export function decideMessageAcceptance(
+  prior: PriorAcceptedMessage | undefined,
+  input: AcceptInput,
+  target: TargetNode,
+): AcceptDecision {
+  if (!prior) {
+    return {
+      kind: "record",
+      entry: {
+        outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
+        identityProvenance: input.identityProvenance,
+        ...(input.auditPointer ? { auditPointer: input.auditPointer } : {}),
+        ...(input.messageClass ? { messageClass: input.messageClass } : {}),
+        lane: input.lane ?? (input.messageClass === "command" ? null : defaultLane(input.messageClass)),
+        ...(input.occupantGeneration ? { occupantGeneration: input.occupantGeneration } : {}),
+        // A Command is confirmed by effect and retried by its owner, so it is never the pump's.
+        ...(input.messageClass === "command" ? {} : { messageState: "accepted" as const }),
+      },
+      target,
+      outcome: { kind: "accepted", id: input.id, body: input.body },
+    };
+  }
+  if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || !senderMatchesPrior(prior.senderSession, input.sender))) {
+    return { kind: "unchanged", outcome: { kind: "conflict", id: input.id } };
+  }
+  return { kind: "unchanged", outcome: { kind: "accepted", id: input.id, body: prior.body } };
 }
 
+export interface MessageLedgerStorage {
+  readonly hasTable: boolean;
+  acceptMessage(id: string, decide: (prior: PriorAcceptedMessage | undefined) => AcceptDecision): AcceptOutcome;
+}
+
+/** Minimal outbox custody operations MessageLedger invokes outside the atomic accept transaction. */
+export type MessageLedgerOutbox = Pick<
+  OutboxCustody,
+  | "getById"
+  | "claimDelivery"
+  | "finalizeClaimed"
+  | "releaseDelivery"
+  | "returnToPending"
+  | "markDelivered"
+  | "markIndeterminate"
+  | "markFailed"
+  | "closeMessageState"
+>;
+
 export class MessageLedger {
-  private readonly outbox: OutboxCustody;
+  private readonly outbox: MessageLedgerOutbox;
   private readonly hasTable: boolean;
 
-  constructor(private readonly storage: MessageLedgerStorage, outbox: OutboxCustody) {
+  constructor(private readonly storage: MessageLedgerStorage, outbox: MessageLedgerOutbox) {
     this.outbox = outbox;
     this.hasTable = storage.hasTable;
   }
@@ -83,26 +139,7 @@ export class MessageLedger {
   /** Commits the row, or counts one more attempt on it. Throws when the row cannot be written: the caller must not send. */
   accept(input: AcceptInput, target: TargetNode): AcceptOutcome {
     if (!this.hasTable) return { kind: "no_table", id: input.id, body: input.body };
-    return this.storage.runInTransaction((): AcceptOutcome => {
-      const prior = this.outbox.getById(input.id);
-      if (!prior) {
-        this.outbox.record({
-          outboxId: input.id, senderSession: input.sender, destinationSession: input.seat, body: input.body,
-          identityProvenance: input.identityProvenance,
-          ...(input.auditPointer ? { auditPointer: input.auditPointer } : {}),
-          ...(input.messageClass ? { messageClass: input.messageClass } : {}),
-          lane: input.lane ?? (input.messageClass === "command" ? null : defaultLane(input.messageClass)),
-          ...(input.occupantGeneration ? { occupantGeneration: input.occupantGeneration } : {}),
-          // A Command is confirmed by effect and retried by its owner, so it is never the pump's.
-          ...(input.messageClass === "command" ? {} : { messageState: "accepted" as const }),
-        }, target);
-        return { kind: "accepted", id: input.id, body: input.body };
-      }
-      if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || !senderMatchesPrior(prior.senderSession, input.sender))) {
-        return { kind: "conflict", id: input.id };
-      }
-      return { kind: "accepted", id: input.id, body: prior.body };
-    });
+    return this.storage.acceptMessage(input.id, (prior) => decideMessageAcceptance(prior, input, target));
   }
 
   /** Take the message row before any attempt waits or writes. */

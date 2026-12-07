@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import ts from "typescript";
 import type Database from "better-sqlite3";
 import { createApp } from "../src/server.js";
 import { createDb } from "../src/db/connection.js";
@@ -24,6 +25,7 @@ import type { NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { targetNode, type TargetNode } from "../src/domain/seat-messaging/target-node.js";
+import { MessageLedger, type AcceptDecision, type MessageLedgerOutbox, type MessageLedgerStorage, type PriorAcceptedMessage } from "../src/domain/seat-messaging/message-ledger.js";
 import { type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
 import { crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
 import { messageId, type MessageId } from "../src/domain/seat-messaging/ports.js";
@@ -156,6 +158,72 @@ describe("MessageLedger takes its outbox as a port", () => {
       composeMessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       expect(spy.recorded).toEqual(["ledger-port-1"]);
     } finally { db.close(); }
+  });
+
+  it("S22 (workspaces-pocg.9): domain/seat-messaging/message-ledger.ts holds zero runInTransaction identifiers and uses the acceptMessage decider port", () => {
+    const full = fileURLToPath(new URL("../src/domain/seat-messaging/message-ledger.ts", import.meta.url));
+    const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const ids = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) ids.add(node.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(ids.has("runInTransaction")).toBe(false);
+    expect(ids.has("acceptMessage")).toBe(true);
+    expect(ids.has("decideMessageAcceptance")).toBe(true);
+  });
+
+  it("S22: in-memory MessageLedgerStorage drives accept decider (new, idempotent repeat, conflict, freezeBody, no_table) without SQLite", () => {
+    const rows = new Map<string, PriorAcceptedMessage>();
+    const recorded: OutboxRecordInput[] = [];
+    let acceptCalls = 0;
+    const memStorage: MessageLedgerStorage = {
+      hasTable: true,
+      acceptMessage(id, decide) {
+        acceptCalls++;
+        const decision: AcceptDecision = decide(rows.get(id));
+        if (decision.kind === "record") {
+          recorded.push(decision.entry);
+          rows.set(id, {
+            body: decision.entry.body,
+            destinationSession: decision.entry.destinationSession,
+            senderSession: decision.entry.senderSession,
+          });
+        }
+        return decision.outcome;
+      },
+    };
+    const unusedOutbox: MessageLedgerOutbox = {
+      getById: () => null,
+      claimDelivery: () => { throw new Error("unexpected"); },
+      finalizeClaimed: () => { throw new Error("unexpected"); },
+      releaseDelivery: () => { throw new Error("unexpected"); },
+      returnToPending: () => { throw new Error("unexpected"); },
+      markDelivered: () => { throw new Error("unexpected"); },
+      markIndeterminate: () => { throw new Error("unexpected"); },
+      markFailed: () => { throw new Error("unexpected"); },
+      closeMessageState: () => { throw new Error("unexpected"); },
+    };
+    const ledger = new MessageLedger(memStorage, unusedOutbox);
+    const base = { id: "m-s22-1", seat: "worker@r", sender: "lead@r", body: "hello", identityProvenance: "transport:v1" };
+    expect(ledger.accept(base, targetNode.noLocalNode())).toEqual({ kind: "accepted", id: "m-s22-1", body: "hello" });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.messageState).toBe("accepted");
+    // Identical repeat reuses prior without re-recording
+    expect(ledger.accept(base, targetNode.noLocalNode())).toEqual({ kind: "accepted", id: "m-s22-1", body: "hello" });
+    expect(recorded).toHaveLength(1);
+    // Body mismatch without freezeBody is a conflict
+    expect(ledger.accept({ ...base, body: "changed" }, targetNode.noLocalNode())).toEqual({ kind: "conflict", id: "m-s22-1" });
+    // freezeBody returns prior body verbatim
+    expect(ledger.accept({ ...base, body: "changed", freezeBody: true }, targetNode.noLocalNode())).toEqual({ kind: "accepted", id: "m-s22-1", body: "hello" });
+    expect(acceptCalls).toBe(4);
+
+    // hasTable=false short-circuits to no_table without calling acceptMessage
+    let noTableCalls = 0;
+    const noTableLedger = new MessageLedger({ hasTable: false, acceptMessage: () => { noTableCalls++; throw new Error("should not call"); } }, unusedOutbox);
+    expect(noTableLedger.accept(base, targetNode.noLocalNode())).toEqual({ kind: "no_table", id: "m-s22-1", body: "hello" });
+    expect(noTableCalls).toBe(0);
   });
 });
 
