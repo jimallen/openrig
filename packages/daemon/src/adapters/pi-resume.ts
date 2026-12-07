@@ -23,7 +23,7 @@ import {
   type PiModelOverrides,
   type PiSkillOverride,
 } from "./pi-runner-protocol.js";
-import { applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
+import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
@@ -134,6 +134,14 @@ export class PiResumeAdapter implements PiSeatResume {
         fsOps: this.options.piSettingsFs,
       });
       if (!applied.ok) return { ok: false, code: "resume_failed", message: `pi.skills: ${applied.error}` };
+      if (cwd) {
+        const projectApplied = applyPiProjectSkillsSettings({
+          cwd,
+          skills: piSkills,
+          fsOps: this.options.piSettingsFs,
+        });
+        if (!projectApplied.ok) return { ok: false, code: "resume_failed", message: `pi.skills: ${projectApplied.error}` };
+      }
     }
 
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a

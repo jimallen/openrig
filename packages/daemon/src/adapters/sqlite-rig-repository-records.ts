@@ -270,7 +270,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   }
 
   storedPiSkills(nodeId: NodeId): StoredJson {
-    const row = this.db.prepare("SELECT pi_skills AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
+    const row = this.db.prepare<[NodeId], { v: string | null }>("SELECT pi_skills AS v FROM nodes WHERE id = ?").get(nodeId);
     return decodeStoredJson(row?.v ?? null);
   }
 

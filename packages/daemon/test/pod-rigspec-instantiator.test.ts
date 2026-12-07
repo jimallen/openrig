@@ -40,6 +40,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ContinuityPolicyMaterializer } from "../src/domain/continuity-policy-materializer.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { normalizePiSkills } from "../src/domain/pi-skills.js";
 import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { HarnessLaunchResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -2039,6 +2040,50 @@ state: 2-named
       const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
       expect(result).toEqual({ ok: false, code: "instantiate_error", message: "rig-meta-fault" });
       expect(rigRepo.findRigsByName("test-rig")).toHaveLength(0);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("workspaces-sgwi (B2/M9): instantiating and materializing a pod-aware Pi member persist declared pi.skills on the created node", async () => {
+    const { db, rigRepo, inst } = setup(undefined, { pi: mockAdapter("pi") });
+    try {
+      const piSkills = normalizePiSkills(["!skills/**", "+skills/lessons"]);
+      if (!piSkills) throw new Error("expected valid pi.skills");
+      const spec = makeRigSpec({
+        name: "pi-skills-rig",
+        pods: [{
+          id: "build",
+          label: "Build",
+          members: [{
+            id: "impl",
+            agentRef: "local:agents/impl",
+            profile: "default",
+            runtime: "pi",
+            cwd: ".",
+            piSkills,
+          }],
+          edges: [],
+        }],
+      });
+      // 1. instantiate() path (inline bootstrap addNode)
+      const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      const rig = rigRepo.getRig(result.result.rigId);
+      const node = rig?.nodes.find((n) => n.logicalId === "build.impl");
+      expect(node).toBeDefined();
+      expect(rigRepo.getNodePiSkills(node!.id)).toEqual(["!skills/**", "+skills/lessons"]);
+
+      // 2. materialize() path (materializedMemberOptions / createMemberNode)
+      const matSpec = makeRigSpec({ ...spec, name: "pi-skills-mat-rig" });
+      const matRes = await inst.materialize(RigSpecCodec.serialize(matSpec), RIG_ROOT);
+      expect(matRes.ok).toBe(true);
+      if (!matRes.ok) throw new Error(JSON.stringify(matRes));
+      const matRig = rigRepo.getRig(matRes.result.rigId);
+      const matNode = matRig?.nodes.find((n) => n.logicalId === "build.impl");
+      expect(matNode).toBeDefined();
+      expect(rigRepo.getNodePiSkills(matNode!.id)).toEqual(["!skills/**", "+skills/lessons"]);
     } finally {
       db.close();
     }

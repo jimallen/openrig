@@ -1,17 +1,33 @@
-// workspaces-sgwi: reconcile a Pi seat's declared `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`.
+// workspaces-sgwi: reconcile a Pi seat's declared `pi.skills` into BOTH:
+//   1. `<stateRoot>/<seat>/agent/settings.json` (`applyPiSkillsSettings` — Pi 1.8.0 `userOverrides.skills`,
+//      which filters `~/.agents/skills/` and `<agentDir>/skills/`), and
+//   2. `<cwd>/.pi/settings.json` (`applyPiProjectSkillsSettings` — Pi 1.8.0 `projectOverrides.skills`,
+//      verified in `@earendil-works/pi-coding-agent` dist/core/package-manager.js:751,764,2180-2224,
+//      which filters `<cwd>/.pi/skills/`, `<cwd>/.agents/skills/`, and ancestor `.agents/skills/`).
+//
+// Decision on leftover `.workspaces/<seat>/.agents/skills/` copies (workspaces-sgwi B3):
+//   PiRuntimeAdapter never writes `<cwd>/.agents/skills/` (those copies are written by CodexRuntimeAdapter
+//   when a seat previously ran Codex, or live in ancestor `.agents/skills/` dirs). Deleting files in
+//   `.agents/skills/` risks removing Codex/operator assets outside Pi's ownership; leaving them unfiltered
+//   lets Pi 1.8.0 auto-discover them because `agent/settings.json` only governs user-scoped skills.
+//   Therefore OpenRig leaves `.agents/skills/` untouched on disk AND reconciles the declared `pi.skills`
+//   list into `<cwd>/.pi/settings.json` (preserving every other key verbatim) so Pi natively filters
+//   both user-scoped and project/cwd-scoped skills under the single `pi.skills` declaration.
 //
 // Called at BOTH Pi seat provisioning (`PiRuntimeAdapter.project`) and Pi seat launch/resume
-// (`pi-runner.ts` RPC mode and `preparePiTuiSeatAgentDir` TUI mode).
+// (`PiRuntimeAdapter.launchHarness`, `PiResumeAdapter.resume`, `pi-runner.ts` RPC mode, and
+// `preparePiTuiSeatAgentDir` TUI mode).
 //
 // Invariants (mirroring pi-model-overrides.ts):
-// - If `skills` is undefined (the spec omits `pi.skills`): touch NOTHING in settings.json (do not create, read, or rewrite).
-// - Never write through a symlinked seat dir, agent dir, or settings.json file (checked via agentDirRefusal + lstat).
+// - If `skills` is undefined (the spec omits `pi.skills`): touch NOTHING in settings.json (do not create
+//   `<cwd>/.pi`, do not read, or rewrite either file).
+// - Never write through a symlinked seat dir, agent dir, cwd, `.pi` dir, or `settings.json` file.
 // - Merge, never clobber: preserve EVERY other key (`packages`, `lastChangelogVersion`, `extensionChangelogVersions`,
 //   and any unknown key) verbatim; only set `"skills"`.
 // - Idempotent: when existing `settings.json` already holds the exact same `"skills"` array, do not rewrite.
 // - Refuse comments/BOM/trailing commas, invalid JSON, non-object JSON root, or unsafe integers (> 2^53) instead of
 //   silently dropping operator content.
-// - Atomic write via exclusive temp file in `agentDir` (mode 0600, fsync, rename, fsyncDir, mode read-back).
+// - Atomic write via exclusive temp file in the target dir (mode 0600, fsync, rename, fsyncDir, mode read-back).
 
 import fs from "node:fs";
 import nodePath from "node:path";
@@ -29,6 +45,7 @@ export interface PiSettingsFs {
   realpath(p: string): string;
   fsyncDir(p: string): void;
   readlink(p: string): string;
+  mkdirDir?(p: string): void;
   createExclusive(p: string, data: string): void;
   rename(from: string, to: string): void;
   unlink(p: string): void;
@@ -43,6 +60,7 @@ export const realPiSettingsFs: PiSettingsFs = {
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   },
   readlink: (p) => fs.readlinkSync(p),
+  mkdirDir: (p) => fs.mkdirSync(p, { mode: 0o700 }),
   createExclusive: (p, data) => {
     const fd = fs.openSync(p, "wx", 0o600);
     try {
@@ -82,22 +100,13 @@ function sameStringArray(existing: unknown, wanted: readonly string[]): boolean 
   return true;
 }
 
-export function applyPiSkillsSettings(opts: {
-  stateRoot: string;
-  agentDir: string;
-  skills: readonly PiSkillOverride[] | undefined;
-  fsOps?: PiSettingsFs;
-  tempSuffix?: () => string;
-}): ApplyPiSkillsSettingsResult {
-  if (opts.skills === undefined) return { ok: true, wrote: false, changed: false };
-  const wanted = normalizePiSkills(opts.skills);
-  if (!wanted) {
-    return { ok: false, error: "pi.skills is not valid (expected non-empty list of !glob, +path, -path entries); not touching settings.json" };
-  }
-  const io = opts.fsOps ?? realPiSettingsFs;
-  const file = nodePath.join(opts.agentDir, "settings.json");
-  const dirRefusal = agentDirRefusal(io, opts.stateRoot, opts.agentDir, SETTINGS_WORDING);
-  if (dirRefusal) return { ok: false, error: dirRefusal };
+function reconcilePiSkillsSettingsFile(
+  io: PiSettingsFs,
+  targetDir: string,
+  wanted: readonly PiSkillOverride[],
+  tempSuffix?: () => string,
+): ApplyPiSkillsSettingsResult {
+  const file = nodePath.join(targetDir, "settings.json");
   const refuse = (error: string): ApplyPiSkillsSettingsResult => ({ ok: false, error });
 
   let doc: Record<string, unknown> = {};
@@ -144,8 +153,8 @@ export function applyPiSkillsSettings(opts: {
   }
 
   const nextDoc: Record<string, unknown> = { ...doc, skills: [...wanted] };
-  const suffix = (opts.tempSuffix ?? (() => `${process.pid}.${Math.random().toString(36).slice(2, 10)}`))();
-  const tmp = nodePath.join(opts.agentDir, `.settings.json.${suffix}.tmp`);
+  const suffix = (tempSuffix ?? (() => `${process.pid}.${Math.random().toString(36).slice(2, 10)}`))();
+  const tmp = nodePath.join(targetDir, `.settings.json.${suffix}.tmp`);
   try {
     io.createExclusive(tmp, `${JSON.stringify(nextDoc, null, 2)}\n`);
   } catch (err) {
@@ -160,7 +169,7 @@ export function applyPiSkillsSettings(opts: {
     return refuse(`could not write ${file}: ${code}; the previous file ${existed ? "is unchanged" : "was not created"}`);
   }
   try {
-    io.fsyncDir(opts.agentDir);
+    io.fsyncDir(targetDir);
   } catch (err) {
     const code = err instanceof Error && "code" in err ? String(err.code) : "error";
     return refuse(`replaced ${file} but could not fsync its directory (${code}); the new content is in place`);
@@ -174,4 +183,86 @@ export function applyPiSkillsSettings(opts: {
   if (after.isSymbolicLink() || !after.isFile()) return refuse(`${file} is not a regular file after the write`);
   if ((after.mode & 0o777) !== 0o600) return refuse(`${file} has mode ${(after.mode & 0o777).toString(8)} after the write, not 600`);
   return { ok: true, wrote: true, changed: true };
+}
+
+export function applyPiSkillsSettings(opts: {
+  stateRoot: string;
+  agentDir: string;
+  skills: readonly PiSkillOverride[] | undefined;
+  fsOps?: PiSettingsFs;
+  tempSuffix?: () => string;
+}): ApplyPiSkillsSettingsResult {
+  if (opts.skills === undefined) return { ok: true, wrote: false, changed: false };
+  const wanted = normalizePiSkills(opts.skills);
+  if (!wanted) {
+    return { ok: false, error: "pi.skills is not valid (expected non-empty list of !glob, +path, -path entries); not touching settings.json" };
+  }
+  const io = opts.fsOps ?? realPiSettingsFs;
+  const dirRefusal = agentDirRefusal(io, opts.stateRoot, opts.agentDir, SETTINGS_WORDING);
+  if (dirRefusal) return { ok: false, error: dirRefusal };
+  return reconcilePiSkillsSettingsFile(io, opts.agentDir, wanted, opts.tempSuffix);
+}
+
+/**
+ * Reconcile `pi.skills` into `<cwd>/.pi/settings.json` so Pi 1.8.0's `projectOverrides.skills`
+ * filters project/cwd-scoped `.agents/skills/` (including leftover Codex copies in a seat workspace
+ * and ancestor `.agents/skills/` directories) as well as `<cwd>/.pi/skills/`.
+ */
+export function applyPiProjectSkillsSettings(opts: {
+  cwd: string;
+  skills: readonly PiSkillOverride[] | undefined;
+  fsOps?: PiSettingsFs;
+  tempSuffix?: () => string;
+}): ApplyPiSkillsSettingsResult {
+  if (opts.skills === undefined) return { ok: true, wrote: false, changed: false };
+  const wanted = normalizePiSkills(opts.skills);
+  if (!wanted) {
+    return { ok: false, error: "pi.skills is not valid (expected non-empty list of !glob, +path, -path entries); not touching .pi/settings.json" };
+  }
+  const io = opts.fsOps ?? realPiSettingsFs;
+  let cwdStat: fs.Stats;
+  try {
+    cwdStat = io.lstat(opts.cwd);
+  } catch (err) {
+    const code = err instanceof Error && "code" in err ? String(err.code) : "error";
+    return { ok: false, error: `cannot inspect seat cwd ${opts.cwd} (${code}); cannot reconcile pi.skills into .pi/settings.json` };
+  }
+  if (cwdStat.isSymbolicLink()) {
+    let target = "(unreadable)";
+    try { target = io.readlink(opts.cwd); } catch { /* message still names cwd */ }
+    return { ok: false, error: `${opts.cwd} is a symlink (to ${target}); OpenRig never writes .pi/settings.json through a symlink, so pi.skills cannot be reconciled.` };
+  }
+  if (!cwdStat.isDirectory()) {
+    return { ok: false, error: `${opts.cwd} is not a directory; cannot reconcile pi.skills into .pi/settings.json.` };
+  }
+
+  const piDir = nodePath.join(opts.cwd, ".pi");
+  let piDirStat: fs.Stats | undefined;
+  try {
+    piDirStat = io.lstat(piDir);
+  } catch (err) {
+    const code = err instanceof Error && "code" in err ? String(err.code) : "error";
+    if (code !== "ENOENT") {
+      return { ok: false, error: `cannot inspect ${piDir} (${code}); not writing pi.skills` };
+    }
+  }
+  if (piDirStat) {
+    if (piDirStat.isSymbolicLink()) {
+      let target = "(unreadable)";
+      try { target = io.readlink(piDir); } catch { /* message still names piDir */ }
+      return { ok: false, error: `${piDir} is a symlink (to ${target}); OpenRig never writes .pi/settings.json through a symlink. Replace the link with a real directory, or remove pi.skills from the spec.` };
+    }
+    if (!piDirStat.isDirectory()) {
+      return { ok: false, error: `${piDir} is not a directory; OpenRig will not write .pi/settings.json inside it.` };
+    }
+  } else {
+    try {
+      (io.mkdirDir ?? realPiSettingsFs.mkdirDir!)(piDir);
+    } catch (err) {
+      const code = err instanceof Error && "code" in err ? String(err.code) : "error";
+      return { ok: false, error: `could not create ${piDir}: ${code}; pi.skills cannot be reconciled into .pi/settings.json` };
+    }
+  }
+
+  return reconcilePiSkillsSettingsFile(io, piDir, wanted, opts.tempSuffix);
 }

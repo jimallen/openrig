@@ -629,6 +629,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
   const prepared = preparePiTuiSeatAgentDir({
     stateRoot: args.stateRoot,
     sessionName: args.sessionName,
+    cwd: args.cwd,
     modelOverrides: args.modelOverrides,
     operatorLoginDir: args.operatorLoginDir,
     linkOperatorModels: args.linkOperatorModels,

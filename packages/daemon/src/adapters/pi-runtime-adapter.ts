@@ -38,7 +38,7 @@ import {
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides, type PiSkillOverride,
 } from "./pi-runner-protocol.js";
-import { applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
+import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
 import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { shellQuote } from "./shell-quote.js";
@@ -222,7 +222,8 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     }
 
     // workspaces-sgwi: reconcile declared `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
-    // at Pi seat provisioning; when absent, settings.json is left untouched.
+    // and `<cwd>/.pi/settings.json` (projectOverrides.skills for cwd/ancestor `.agents/skills/`)
+    // at Pi seat provisioning; when absent, neither settings.json is touched.
     if (this.runtime === "pi" && binding.tmuxSession) {
       const skills = this.piSkillsFor(binding.tmuxSession);
       if (skills !== undefined) {
@@ -236,6 +237,15 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         });
         if (!applied.ok) {
           failed.push({ effectiveId: "pi.skills", error: applied.error });
+        } else if (binding.cwd) {
+          const projectApplied = applyPiProjectSkillsSettings({
+            cwd: binding.cwd,
+            skills,
+            fsOps: this.piSettingsFs,
+          });
+          if (!projectApplied.ok) {
+            failed.push({ effectiveId: "pi.skills", error: projectApplied.error });
+          }
         }
       }
     }
@@ -357,7 +367,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     }
 
     // workspaces-sgwi: reconcile `pi.skills` into `<stateRoot>/<seat>/agent/settings.json`
-    // at launch as well as provisioning; when absent, settings.json is untouched.
+    // and `<cwd>/.pi/settings.json` at launch as well as provisioning; when absent, neither is touched.
     const piSkills = this.runtime === "pi" ? this.piSkillsFor(sessionName) : undefined;
     if (piSkills !== undefined) {
       const applied = applyPiSkillsSettings({
@@ -367,6 +377,14 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         fsOps: this.piSettingsFs,
       });
       if (!applied.ok) return { ok: false, error: `pi.skills: ${applied.error}` };
+      if (binding.cwd) {
+        const projectApplied = applyPiProjectSkillsSettings({
+          cwd: binding.cwd,
+          skills: piSkills,
+          fsOps: this.piSettingsFs,
+        });
+        if (!projectApplied.ok) return { ok: false, error: `pi.skills: ${projectApplied.error}` };
+      }
     }
 
     // Launch-attempt scoping (guard fold): overwrite any stale sidecar from a

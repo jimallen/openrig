@@ -1474,8 +1474,8 @@ function normalizePod(raw: Record<string, unknown>): RigSpecPod {
     envPassthrough: Array.isArray(m["env_passthrough"]) ? (m["env_passthrough"] as string[]) : undefined,
     modelOverrides: normalizePiModelOverrides(m["model_overrides"]) ?? undefined,
     // Only a validated `true` survives; false/absent normalize to undefined (nothing is linked).
-    piLinkOperatorModels: typeof m["pi"] === "object" && m["pi"] !== null && (m["pi"] as Record<string, unknown>)["link_operator_models"] === true ? true : undefined,
-    piSkills: typeof m["pi"] === "object" && m["pi"] !== null ? (normalizePiSkills((m["pi"] as Record<string, unknown>)["skills"]) ?? undefined) : undefined,
+    piLinkOperatorModels: isMapping(m["pi"]) && m["pi"]["link_operator_models"] === true ? true : undefined,
+    piSkills: isMapping(m["pi"]) ? (normalizePiSkills(m["pi"]["skills"]) ?? undefined) : undefined,
     role: m["role"] as string | undefined,
     permissionPolicy: m["permission_policy"] as string | undefined,
     cwd: m["cwd"] as string,

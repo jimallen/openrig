@@ -819,5 +819,31 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         }
       });
     });
+
+    it("workspaces-sgwi (B2/M10): apply-spec sets, updates, clears, and repairs damaged pi.skills on a Pi seat", async () => {
+      const s = seat("eztrack");
+      writeSpec("        pi:\n          skills: [\"!skills/**\", \"+skills/lessons\"]\n");
+      const setRes = await apply(s.ref, { yes: true, actor: "jim@host" });
+      expect(setRes).toMatchObject({ ok: true, written: true, changed: true });
+      expect(rigRepo.getNodePiSkills(s.node.id)).toEqual(["!skills/**", "+skills/lessons"]);
+
+      writeSpec("        pi:\n          skills: [\"!skills/**\", \"+skills/house-doctrine\"]\n");
+      const updRes = await apply(s.ref, { yes: true, actor: "jim@host" });
+      expect(updRes).toMatchObject({ ok: true, written: true, changed: true });
+      expect(rigRepo.getNodePiSkills(s.node.id)).toEqual(["!skills/**", "+skills/house-doctrine"]);
+
+      // Clear pi.skills when spec omits it
+      writeSpec("");
+      const clearRes = await apply(s.ref, { yes: true, actor: "jim@host" });
+      expect(clearRes).toMatchObject({ ok: true, written: true, changed: true });
+      expect(rigRepo.getNodePiSkills(s.node.id)).toBeUndefined();
+
+      // Repair damaged pi_skills row via apply-spec
+      db.prepare("UPDATE nodes SET pi_skills = ? WHERE id = ?").run("{damaged", s.node.id);
+      writeSpec("        pi:\n          skills: [\"!skills/**\", \"+skills/lessons\"]\n");
+      const repairRes = await apply(s.ref, { yes: true, actor: "jim@host" });
+      expect(repairRes).toMatchObject({ ok: true, written: true, changed: true });
+      expect(rigRepo.getNodePiSkills(s.node.id)).toEqual(["!skills/**", "+skills/lessons"]);
+    });
   });
 });

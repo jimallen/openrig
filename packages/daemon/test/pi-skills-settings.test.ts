@@ -7,17 +7,22 @@ import nodePath from "node:path";
 import Database from "better-sqlite3";
 import { RigSpecSchema, validatePiRetainedMemberFields } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
+import { selectSpecHostOverlay } from "../src/domain/rigspec-host-overlay.js";
 import { normalizePiSkills, type PiSkillOverride } from "../src/domain/pi-skills.js";
 import { PiRuntimeAdapter, type PiAdapterFsOps } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
-import { applyPiSkillsSettings } from "../src/adapters/pi-settings.js";
+import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "../src/adapters/pi-settings.js";
 import { buildPiRunnerCommand, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { parsePiTuiRunnerArgs } from "../src/adapters/pi-tui-runner.js";
 import { preparePiTuiSeatAgentDir } from "../src/adapters/pi-tui-launch.js";
 import { piRetainedFieldLookups } from "../src/adapters/pi-retained-field-lookups.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -414,22 +419,31 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
       expect(tuiParsed.piSkills).toEqual(["!skills/**", "+skills/house-doctrine"]);
       expect(() => parsePiTuiRunnerArgs([...baseArgv, "--skills", '["bad-entry"]'])).toThrow(/--skills/);
 
-      // TUI agentDir prep reconciles settings.json preserving existing keys
+      // TUI agentDir prep reconciles both agent/settings.json and <cwd>/.pi/settings.json preserving existing keys
       const { agentDir, sessionsDir } = piSeatPaths(stateRoot, sessionName);
       fs.mkdirSync(agentDir, { recursive: true });
       fs.mkdirSync(sessionsDir, { recursive: true });
       const settingsPath = nodePath.join(agentDir, "settings.json");
       fs.writeFileSync(settingsPath, JSON.stringify({ packages: ["npm:@example/pkg"], keep: "yes" }), "utf8");
+      const projectPiDir = nodePath.join(cwd, ".pi");
+      fs.mkdirSync(projectPiDir, { recursive: true });
+      const projectSettingsPath = nodePath.join(projectPiDir, "settings.json");
+      fs.writeFileSync(projectSettingsPath, JSON.stringify({ theme: "dark", customProjectKey: 42 }), "utf8");
 
-      const prepared = preparePiTuiSeatAgentDir({ stateRoot, sessionName, piSkills: skills });
+      const prepared = preparePiTuiSeatAgentDir({ stateRoot, sessionName, cwd, piSkills: skills });
       expect(prepared).toEqual({ ok: true });
       expect(readJsonRecord(settingsPath)).toEqual({
         packages: ["npm:@example/pkg"],
         keep: "yes",
         skills: ["!skills/**", "+skills/house-doctrine"],
       });
+      expect(readJsonRecord(projectSettingsPath)).toEqual({
+        theme: "dark",
+        customProjectKey: 42,
+        skills: ["!skills/**", "+skills/house-doctrine"],
+      });
 
-      // Resume reconciles settings.json and passes --skills in the tmux command
+      // Resume reconciles both settings files and passes --skills in the tmux command
       const sent: string[] = [];
       const sessionFile = nodePath.join(sessionsDir, "sess.jsonl");
       fs.writeFileSync(sessionFile, "{}\n", "utf8");
@@ -451,6 +465,278 @@ describe("workspaces-sgwi: Pi seat provisioning & launch reconcile agent/setting
         keep: "yes",
         skills: ["!skills/**", "+skills/lessons"],
       });
+      expect(readJsonRecord(projectSettingsPath)).toEqual({
+        theme: "dark",
+        customProjectKey: 42,
+        skills: ["!skills/**", "+skills/lessons"],
+      });
     });
+  });
+
+  it("B1: host overlay merges pi subkeys without clobbering siblings, clears skills on null, and round-trips through RigSpecCodec", () => {
+    const mustRecord = (value: unknown): Record<string, unknown> => {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new Error("expected plain object");
+      }
+      return Object.fromEntries(Object.entries(value));
+    };
+    const selectStu = (raw: Record<string, unknown>): Record<string, unknown> => {
+      const sel = selectSpecHostOverlay(raw, { hostName: "stu" });
+      if (!sel.ok) throw new Error(sel.error);
+      return sel.raw;
+    };
+
+    // 1. Base has link_operator_models: true; host overlay sets pi.skills -> BOTH survive
+    const baseWithLink = basePiRig({ pi: { link_operator_models: true } });
+    baseWithLink["hosts"] = {
+      stu: { members: { "build.impl": { pi: { skills: ["!skills/**", "+skills/lessons"] } } } },
+    };
+    expect(RigSpecSchema.validate(baseWithLink).valid).toBe(true);
+    const eff1 = selectStu(baseWithLink);
+    expect(RigSpecSchema.validate(eff1).valid).toBe(true);
+    const norm1 = RigSpecSchema.normalize(eff1);
+    expect(norm1.pods[0]?.members[0]?.piLinkOperatorModels).toBe(true);
+    expect(norm1.pods[0]?.members[0]?.piSkills).toEqual(["!skills/**", "+skills/lessons"]);
+
+    const rt1 = mustRecord(RigSpecCodec.parse(RigSpecCodec.serialize(RigSpecSchema.normalize(baseWithLink))));
+    expect(RigSpecSchema.validate(rt1).valid).toBe(true);
+    const rt1Norm = RigSpecSchema.normalize(selectStu(rt1));
+    expect(rt1Norm.pods[0]?.members[0]?.piLinkOperatorModels).toBe(true);
+    expect(rt1Norm.pods[0]?.members[0]?.piSkills).toEqual(["!skills/**", "+skills/lessons"]);
+
+    // 2. Base has pi.skills; host overlay sets link_operator_models: true -> BOTH survive
+    const baseWithSkills = basePiRig({ pi: { skills: ["!skills/**", "+skills/house-doctrine"] } });
+    baseWithSkills["hosts"] = {
+      stu: { members: { "build.impl": { pi: { link_operator_models: true } } } },
+    };
+    expect(RigSpecSchema.validate(baseWithSkills).valid).toBe(true);
+    const norm2 = RigSpecSchema.normalize(selectStu(baseWithSkills));
+    expect(norm2.pods[0]?.members[0]?.piLinkOperatorModels).toBe(true);
+    expect(norm2.pods[0]?.members[0]?.piSkills).toEqual(["!skills/**", "+skills/house-doctrine"]);
+
+    // 3. Base has both link_operator_models and skills; host overlay sets pi: { skills: null } -> clears skills, keeps link_operator_models
+    const baseWithBoth = basePiRig({ pi: { link_operator_models: true, skills: ["!skills/**", "+skills/lessons"] } });
+    baseWithBoth["hosts"] = {
+      stu: { members: { "build.impl": { pi: { skills: null } } } },
+    };
+    expect(RigSpecSchema.validate(baseWithBoth).valid).toBe(true);
+    const norm3 = RigSpecSchema.normalize(selectStu(baseWithBoth));
+    expect(norm3.pods[0]?.members[0]?.piLinkOperatorModels).toBe(true);
+    expect(norm3.pods[0]?.members[0]?.piSkills).toBeUndefined();
+
+    const rt3 = mustRecord(RigSpecCodec.parse(RigSpecCodec.serialize(RigSpecSchema.normalize(baseWithBoth))));
+    expect(RigSpecSchema.validate(rt3).valid).toBe(true);
+    const rt3Norm = RigSpecSchema.normalize(selectStu(rt3));
+    expect(rt3Norm.pods[0]?.members[0]?.piLinkOperatorModels).toBe(true);
+    expect(rt3Norm.pods[0]?.members[0]?.piSkills).toBeUndefined();
+
+    // 4. Base has only pi.skills; host overlay sets pi: { skills: null } -> clears whole pi block cleanly
+    const baseSkillsOnly = basePiRig({ pi: { skills: ["!skills/**"] } });
+    baseSkillsOnly["hosts"] = {
+      stu: { members: { "build.impl": { pi: { skills: null } } } },
+    };
+    expect(RigSpecSchema.validate(baseSkillsOnly).valid).toBe(true);
+    const norm4 = RigSpecSchema.normalize(selectStu(baseSkillsOnly));
+    expect(norm4.pods[0]?.members[0]?.piSkills).toBeUndefined();
+    expect(norm4.pods[0]?.members[0]?.piLinkOperatorModels).toBeUndefined();
+
+    // 5. Unknown key set to null inside host overlay pi is still rejected
+    const baseBadSubkey = basePiRig({ pi: { skills: ["!skills/**"] } });
+    baseBadSubkey["hosts"] = {
+      stu: { members: { "build.impl": { pi: { bogus: null } } } },
+    };
+    expect(RigSpecSchema.validate(baseBadSubkey).valid).toBe(false);
+  });
+
+  it("B2 & B3: direct undefined no-op, array root refusal, non-array skills reconcile, and <cwd>/.pi/settings.json project overrides", async () => {
+    await withTempDir("sgwi-b2b3-", (root) => {
+      const stateRoot = nodePath.join(root, "state-pi");
+      const agentDir = piSeatPaths(stateRoot, "seat-noop@sgwi").agentDir;
+      const cwd = nodePath.join(root, "seat-cwd");
+      fs.mkdirSync(agentDir, { recursive: true });
+      fs.mkdirSync(cwd, { recursive: true });
+      const skills = mustSkills(["!skills/**", "+skills/house-doctrine"]);
+
+      // M3 kill: direct calls with skills: undefined touch nothing (neither settings.json nor <cwd>/.pi)
+      expect(applyPiSkillsSettings({ stateRoot, agentDir, skills: undefined })).toEqual({ ok: true, wrote: false, changed: false });
+      expect(fs.existsSync(nodePath.join(agentDir, "settings.json"))).toBe(false);
+      expect(applyPiProjectSkillsSettings({ cwd, skills: undefined })).toEqual({ ok: true, wrote: false, changed: false });
+      expect(fs.existsSync(nodePath.join(cwd, ".pi"))).toBe(false);
+
+      // Non-object JSON root (`[]`) refused without clobbering
+      const agentSettings = nodePath.join(agentDir, "settings.json");
+      fs.writeFileSync(agentSettings, "[]\n", "utf8");
+      const arrRes = applyPiSkillsSettings({ stateRoot, agentDir, skills });
+      expect(arrRes.ok).toBe(false);
+      if (!arrRes.ok) expect(arrRes.error).toMatch(/not a JSON object/);
+      expect(fs.readFileSync(agentSettings, "utf8")).toBe("[]\n");
+
+      // Non-array `"skills"` field is reconciled cleanly while preserving sibling keys
+      fs.writeFileSync(agentSettings, JSON.stringify({ skills: "not-an-array", packages: ["npm:@example/pkg"], customKey: 9 }), "utf8");
+      const nonArrRes = applyPiSkillsSettings({ stateRoot, agentDir, skills });
+      expect(nonArrRes).toEqual({ ok: true, wrote: true, changed: true });
+      expect(readJsonRecord(agentSettings)).toEqual({
+        skills: ["!skills/**", "+skills/house-doctrine"],
+        packages: ["npm:@example/pkg"],
+        customKey: 9,
+      });
+
+      // B3: <cwd>/.pi/settings.json reconciles projectOverrides.skills, preserves other keys, leaves <cwd>/.agents/skills/ intact, and refuses symlinks
+      const leftoverSkill = nodePath.join(cwd, ".agents", "skills", "leftover-codex", "SKILL.md");
+      fs.mkdirSync(nodePath.dirname(leftoverSkill), { recursive: true });
+      fs.writeFileSync(leftoverSkill, "---\nname: leftover-codex\ndescription: leftover\n---\n", "utf8");
+      const piDir = nodePath.join(cwd, ".pi");
+      fs.mkdirSync(piDir, { recursive: true });
+      const projSettings = nodePath.join(piDir, "settings.json");
+      fs.writeFileSync(projSettings, JSON.stringify({ packages: ["npm:@example/proj"], extra: true }), "utf8");
+
+      const proj1 = applyPiProjectSkillsSettings({ cwd, skills });
+      expect(proj1).toEqual({ ok: true, wrote: true, changed: true });
+      expect(readJsonRecord(projSettings)).toEqual({
+        packages: ["npm:@example/proj"],
+        extra: true,
+        skills: ["!skills/**", "+skills/house-doctrine"],
+      });
+      // Leftover .agents/skills file stays untouched on disk (filtered via projectOverrides.skills instead of deleted)
+      expect(fs.existsSync(leftoverSkill)).toBe(true);
+      // Idempotent second call
+      expect(applyPiProjectSkillsSettings({ cwd, skills })).toEqual({ ok: true, wrote: false, changed: false });
+
+      // Symlinked .pi dir refused
+      const symCwd = nodePath.join(root, "sym-cwd");
+      fs.mkdirSync(symCwd, { recursive: true });
+      fs.symlinkSync(piDir, nodePath.join(symCwd, ".pi"));
+      const symRes = applyPiProjectSkillsSettings({ cwd: symCwd, skills });
+      expect(symRes.ok).toBe(false);
+      if (!symRes.ok) expect(symRes.error).toMatch(/is a symlink/);
+    });
+  });
+
+  it("B2 (M6): PiRuntimeAdapter.launchHarness reconciles both agent/settings.json and <cwd>/.pi/settings.json before sending --skills", async () => {
+    await withTempDir("sgwi-launch-harness-", async (root) => {
+      const stateRoot = nodePath.join(root, "state-pi");
+      const cwd = nodePath.join(root, "seat-cwd");
+      const sessionName = "build-impl@sgwi-launch";
+      const paths = piSeatPaths(stateRoot, sessionName);
+      fs.mkdirSync(paths.agentDir, { recursive: true });
+      fs.mkdirSync(paths.sessionsDir, { recursive: true });
+      fs.mkdirSync(cwd, { recursive: true });
+
+      const agentSettingsPath = nodePath.join(paths.agentDir, "settings.json");
+      fs.writeFileSync(agentSettingsPath, JSON.stringify({ packages: ["npm:@example/a"], keepAgent: true }), "utf8");
+      fs.mkdirSync(nodePath.join(cwd, ".pi"), { recursive: true });
+      const projSettingsPath = nodePath.join(cwd, ".pi", "settings.json");
+      fs.writeFileSync(projSettingsPath, JSON.stringify({ keepProject: "yes" }), "utf8");
+
+      const sent: string[] = [];
+      let agentSeenBeforeSend: Record<string, unknown> | null = null;
+      let projSeenBeforeSend: Record<string, unknown> | null = null;
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+      vi.spyOn(tmux, "sendShellCommand").mockImplementation((_session, text) => {
+        sent.push(text);
+        agentSeenBeforeSend = readJsonRecord(agentSettingsPath);
+        projSeenBeforeSend = readJsonRecord(projSettingsPath);
+        const readySessionFile = nodePath.join(paths.sessionsDir, "ready.jsonl");
+        fs.writeFileSync(readySessionFile, "{}\n", "utf8");
+        fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
+          launchId: "launch-m6",
+          ready: true,
+          sessionFile: readySessionFile,
+          pid: process.pid,
+          updatedAt: new Date().toISOString(),
+        }), "utf8");
+        return Promise.resolve({ ok: true });
+      });
+
+      const skills = mustSkills(["!skills/**", "+skills/house-doctrine"]);
+      const adapter = new PiRuntimeAdapter({
+        tmux,
+        fsOps: realFsOps(),
+        stateRoot,
+        runnerEntryPath: "/opt/pi-runner.js",
+        piSkillsFor: () => skills,
+        newLaunchId: () => "launch-m6",
+        sleep: () => Promise.resolve(),
+      });
+
+      const binding: NodeBinding = {
+        id: "bind-m6",
+        nodeId: nodeId("node-m6"),
+        attachmentType: "tmux",
+        tmuxSession: mintSessionName(sessionName),
+        tmuxWindow: null,
+        tmuxPane: null,
+        terminalAddress: null,
+        updatedAt: timeTextOf(new Date().toISOString()),
+        cwd,
+      };
+      const result = await adapter.launchHarness(binding, { name: mintSessionName(sessionName) });
+      expect(result.ok).toBe(true);
+      expect(sent[0]).toContain("--skills");
+      expect(agentSeenBeforeSend).toEqual({
+        packages: ["npm:@example/a"],
+        keepAgent: true,
+        skills: ["!skills/**", "+skills/house-doctrine"],
+      });
+      expect(projSeenBeforeSend).toEqual({
+        keepProject: "yes",
+        skills: ["!skills/**", "+skills/house-doctrine"],
+      });
+    });
+  });
+
+  it("B2 (M8 & M10): RigSpecExporter round-trips pi.skills and setNodePiRetainedFields sets, updates, clears, and repairs damaged pi_skills", () => {
+    const db = new Database(":memory:");
+    try {
+      migrate(db, ALL_MIGRATIONS);
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const podRepo = new SqlitePodRepository(db);
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const rig = rigRepo.createRig("sgwi-export-rig");
+      const pod = podRepo.createPod(rig.id, "build", "Build", { summary: "build pod" });
+      const initialSkills = mustSkills(["!skills/**", "+skills/lessons"]);
+      const node = rigRepo.addNode(rig.id, logicalId("build.impl"), {
+        runtime: "pi",
+        cwd: ".",
+        podId: pod.id,
+        agentRef: "local:impl",
+        profile: "default",
+        piSkills: initialSkills,
+      });
+
+      // M8 kill: RigSpecExporter.exportRig includes piSkills and RigSpecCodec round-trips it
+      const exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, podRepo });
+      const exported = exporter.exportRig(rig.id);
+      if (!("pods" in exported)) throw new Error("expected pod-aware exported spec");
+      expect(exported.pods[0]?.members[0]?.piSkills).toEqual(["!skills/**", "+skills/lessons"]);
+      const reparsedRaw = RigSpecCodec.parse(RigSpecCodec.serialize(exported));
+      if (typeof reparsedRaw !== "object" || reparsedRaw === null || Array.isArray(reparsedRaw)) {
+        throw new Error("expected object reparsed spec");
+      }
+      const reparsed = Object.fromEntries(Object.entries(reparsedRaw));
+      expect(RigSpecSchema.validate(reparsed).valid).toBe(true);
+      expect(RigSpecSchema.normalize(reparsed).pods[0]?.members[0]?.piSkills).toEqual(["!skills/**", "+skills/lessons"]);
+
+      // M10 kill: setNodePiRetainedFields sets, updates, clears, and repairs damaged pi_skills
+      const updatedSkills = mustSkills(["!skills/**", "+skills/house-doctrine"]);
+      expect(rigRepo.setNodePiRetainedFields(node.id, { envPassthrough: [], modelOverrides: undefined, piLinkOperatorModels: false, piSkills: updatedSkills })).toBe(true);
+      expect(rigRepo.getNodePiSkills(node.id)).toEqual(["!skills/**", "+skills/house-doctrine"]);
+
+      // Clear pi.skills
+      expect(rigRepo.setNodePiRetainedFields(node.id, { envPassthrough: [], modelOverrides: undefined, piLinkOperatorModels: false })).toBe(true);
+      expect(rigRepo.getNodePiSkills(node.id)).toBeUndefined();
+
+      // Set from absent
+      expect(rigRepo.setNodePiRetainedFields(node.id, { envPassthrough: [], modelOverrides: undefined, piLinkOperatorModels: false, piSkills: initialSkills })).toBe(true);
+      expect(rigRepo.getNodePiSkills(node.id)).toEqual(["!skills/**", "+skills/lessons"]);
+
+      // Repair damaged stored JSON via setNodePiRetainedFields
+      db.prepare("UPDATE nodes SET pi_skills = ? WHERE id = ?").run("{broken", node.id);
+      expect(() => rigRepo.getNodePiSkills(node.id)).toThrow(/pi_skills/);
+      expect(rigRepo.setNodePiRetainedFields(node.id, { envPassthrough: [], modelOverrides: undefined, piLinkOperatorModels: false, piSkills: updatedSkills })).toBe(true);
+      expect(rigRepo.getNodePiSkills(node.id)).toEqual(["!skills/**", "+skills/house-doctrine"]);
+    } finally {
+      db.close();
+    }
   });
 });

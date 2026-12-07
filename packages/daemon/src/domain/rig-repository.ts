@@ -425,6 +425,9 @@ export class RigRepository {
     for (const [declaration, column] of [["envPassthrough", "env_passthrough"], ["modelOverrides", "model_overrides"], ["linkOperatorModels", "pi_link_operator_models"]] as const) {
       if (!this.records.canStore(declaration)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
+    if (fields.piSkills !== undefined && !this.records.canStore("piSkills")) {
+      throw new Error("nodes.pi_skills is missing; the retained spec fields cannot be stored");
+    }
     for (const name of fields.envPassthrough) {
       const refusal = piEnvPassthroughRefusal(name);
       if (refusal) throw new Error(`env_passthrough ${name} ${refusal}`);

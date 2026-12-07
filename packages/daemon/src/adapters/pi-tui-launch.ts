@@ -23,7 +23,7 @@ import {
 } from "./pi-runner-protocol.js";
 import { resolvePiExtensions } from "../domain/pi-extension-policy.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
-import { applyPiSkillsSettings } from "./pi-settings.js";
+import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
 import type { PiSkillOverride } from "../domain/pi-skills.js";
 import { linkPiOperatorLogin, piSeatCredentialRefusal } from "./pi-operator-login.js";
 
@@ -146,6 +146,7 @@ export function buildPiTuiChildPlan(opts: BuildPiTuiChildPlanOptions): BuildPiTu
 export function preparePiTuiSeatAgentDir(opts: {
   stateRoot: string;
   sessionName: string;
+  cwd?: string;
   modelOverrides?: PiModelOverrides;
   operatorLoginDir?: string;
   linkOperatorModels?: boolean;
@@ -183,6 +184,13 @@ export function preparePiTuiSeatAgentDir(opts: {
       skills: opts.piSkills,
     });
     if (!applied.ok) return { ok: false, error: applied.error };
+    if (opts.cwd) {
+      const projectApplied = applyPiProjectSkillsSettings({
+        cwd: opts.cwd,
+        skills: opts.piSkills,
+      });
+      if (!projectApplied.ok) return { ok: false, error: projectApplied.error };
+    }
   }
   const refusal = piSeatCredentialRefusal(paths.agentDir, opts.operatorLoginDir);
   if (refusal) return { ok: false, error: refusal };

@@ -153,6 +153,7 @@ export function mergeHostMemberOverride(
   const effective: Record<string, unknown> = { ...baseMember };
   const hasOverrideRuntime = Object.prototype.hasOwnProperty.call(override, "runtime") && override["runtime"] !== undefined;
   const runtimeChanged = hasOverrideRuntime && override["runtime"] !== baseMember["runtime"];
+  const effectiveRuntime = hasOverrideRuntime ? override["runtime"] : baseMember["runtime"];
   if (runtimeChanged) {
     for (const key of RUNTIME_SCOPED_MEMBER_KEYS) {
       delete effective[key];
@@ -162,6 +163,23 @@ export function mergeHostMemberOverride(
     if (value === undefined) continue;
     if (value === null && key !== "runtime") {
       delete effective[key];
+      continue;
+    }
+    if (key === "pi" && isPlainRecord(value)) {
+      const mergedPi: Record<string, unknown> = isPlainRecord(effective["pi"]) ? { ...effective["pi"] } : {};
+      for (const [subKey, subVal] of Object.entries(value)) {
+        if (subVal === undefined) continue;
+        if (subKey === "skills" && subVal === null && effectiveRuntime === "pi") {
+          delete mergedPi["skills"];
+          continue;
+        }
+        mergedPi[subKey] = subVal;
+      }
+      if (Object.keys(mergedPi).length === 0) {
+        delete effective["pi"];
+      } else {
+        effective["pi"] = mergedPi;
+      }
       continue;
     }
     effective[key] = value;

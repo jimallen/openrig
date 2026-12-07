@@ -43,7 +43,7 @@ import {
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
-import { applyPiSkillsSettings } from "./pi-settings.js";
+import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { resolvePiExtensions, type PiExtensionSpec } from "../domain/pi-extension-policy.js";
@@ -1462,6 +1462,10 @@ export function main(argv = process.argv.slice(2)): Promise<void> {
   if (runtime === "pi" && args.piSkills !== undefined) {
     const applied = applyPiSkillsSettings({ stateRoot: args.stateRoot, agentDir: paths.agentDir, skills: args.piSkills });
     if (!applied.ok) { refuseLaunch(`pi.skills: ${applied.error}`); return Promise.resolve(); }
+    if (args.cwd) {
+      const projectApplied = applyPiProjectSkillsSettings({ cwd: args.cwd, skills: args.piSkills });
+      if (!projectApplied.ok) { refuseLaunch(`pi.skills: ${projectApplied.error}`); return Promise.resolve(); }
+    }
   }
   if (runtime === "pi") {
     const linked = linkPiOperatorLogin({ stateRoot: args.stateRoot, agentDir: paths.agentDir, sessionName: args.sessionName, operatorDir: args.operatorLoginDir, linkModels: args.linkOperatorModels === true });
