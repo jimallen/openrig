@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { computeCostView } from "../src/domain/usage-series.js";
-import { mintBootEpoch, timeTextOf } from "../src/domain/time-values.js";
+import { mintBootEpoch, parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -64,7 +64,7 @@ describe("finite telemetry app registration", () => {
     try {
       const samples = new SqliteUsageSamples(usageDb);
       for (const [at, input] of [["2026-10-04T09:00:00.000Z", 10], ["2026-10-04T09:01:00.000Z", 25]] as const) {
-        samples.appendContextSample({ nodeId: mintNodeId("node-a"), seatSession: "seat@rig", source: "claude_statusline_json", sampledAt: timeTextOf(at), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10 }, at);
+        samples.appendContextSample({ nodeId: mintNodeId("node-a"), seatSession: "seat@rig", source: "claude_statusline_json", sampledAt: timeTextOf(at), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10 }, parseInstant(at));
       }
       const baseline = new SqliteUsageSamples(usageDb).series({ seatSession: "seat@rig" });
       expect(baseline).toHaveLength(2);

@@ -16,6 +16,7 @@ import type { ContextCostSample, UsageSamples, UsageSeriesQuery, UsageSeriesRow 
 export type { UsageSeriesQuery, UsageSeriesRow } from "./usage-samples.js";
 import type { PiUsage, PiUsageEntry } from "./pi-usage-ledger.js";
 import { openRouterChargeTarget } from "./openrouter-charge.js";
+import { timeTextOf } from "./time-values.js";
 
 /** Serve the RAW stored rows, oldest first. Bounds are absolute on captured_at (since inclusive-of-later, i.e. `>=`; until exclusive `<`). */
 export function queryUsageSeries(samples: UsageSamples, q: UsageSeriesQuery): UsageSeriesRow[] {
@@ -72,9 +73,9 @@ function hoursBetween(aIso: string, bIso: string): number {
 /** The money question: top-N seats by token burn over the last H hours. */
 export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnResult {
   const nowMs = new Date(q.nowIso).getTime();
-  const sinceIso = new Date(nowMs - q.windowHours * 3_600_000).toISOString();
+  const sinceIso = timeTextOf(new Date(nowMs - q.windowHours * 3_600_000).toISOString());
   // Stored captures use millisecond ISO timestamps; retain the exact endpoint.
-  const untilIso = new Date(nowMs + 1).toISOString();
+  const untilIso = timeTextOf(new Date(nowMs + 1).toISOString());
 
   const seats = samples.seatsWithSamples();
 

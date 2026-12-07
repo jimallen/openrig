@@ -11,7 +11,12 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import type { ContextSampleInput, ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, parseInstant, storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
+
+const T1 = parseInstant("2026-08-07T09:00:01.000Z");
+const T2 = parseInstant("2026-08-07T09:00:02.000Z");
+const T3 = parseInstant("2026-08-07T09:05:01.000Z");
+const T4 = parseInstant("2026-08-07T09:05:02.000Z");
 
 function freshDb(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -50,37 +55,37 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
 
   it("two ADVANCED context samples append two rows; an unchanged sample appends none (zero idle growth)", () => {
-    expect(store.appendContextSample(ctx(), "2026-08-07T09:00:01.000Z")).toBe(true);
+    expect(store.appendContextSample(ctx(), parseInstant("2026-08-07T09:00:01.000Z"))).toBe(true);
     // identical sample re-observed on the next tick — the idle seat
-    expect(store.appendContextSample(ctx(), "2026-08-07T09:00:31.000Z")).toBe(false);
+    expect(store.appendContextSample(ctx(), parseInstant("2026-08-07T09:00:31.000Z"))).toBe(false);
     expect(count()).toBe(1);
     // the sample ADVANCED (new sampled_at + token movement)
     expect(
       store.appendContextSample(
         ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 5000, usedPercentage: 14.1 }),
-        "2026-08-07T09:01:01.000Z",
+        parseInstant("2026-08-07T09:01:01.000Z"),
       ),
     ).toBe(true);
     expect(count()).toBe(2);
   });
 
   it("a value change with an unmoved sampled_at still appends (values are part of advancement)", () => {
-    store.appendContextSample(ctx(), "t1");
-    expect(store.appendContextSample(ctx({ totalOutputTokens: 900 }), "t2")).toBe(true);
+    store.appendContextSample(ctx(), T1);
+    expect(store.appendContextSample(ctx({ totalOutputTokens: 900 }), T2)).toBe(true);
     expect(count()).toBe(2);
   });
 
   it("advance detection is per SEAT: another seat's identical values append independently", () => {
-    store.appendContextSample(ctx(), "t1");
-    expect(store.appendContextSample(ctx({ seatSession: "dev-qa@v-openrig-build", nodeId: mintNodeId("node-2") }), "t1")).toBe(true);
+    store.appendContextSample(ctx(), T1);
+    expect(store.appendContextSample(ctx({ seatSession: "dev-qa@v-openrig-build", nodeId: mintNodeId("node-2") }), T1)).toBe(true);
     expect(count()).toBe(2);
     // and the first seat's unchanged sample still refuses growth
-    expect(store.appendContextSample(ctx(), "t2")).toBe(false);
+    expect(store.appendContextSample(ctx(), T2)).toBe(false);
   });
 
   it("rows are APPEND-only: a new sample never mutates the prior row (unlike context_usage's upsert)", () => {
-    store.appendContextSample(ctx(), "t1");
-    store.appendContextSample(ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 9999 }), "t2");
+    store.appendContextSample(ctx(), T1);
+    store.appendContextSample(ctx({ sampledAt: timeTextOf("2026-08-07T09:00:30.000Z"), totalInputTokens: 9999 }), T2);
     const rows = db
       .prepare("SELECT total_input_tokens AS tin FROM usage_samples ORDER BY id")
       .all() as Array<{ tin: number }>;
@@ -99,8 +104,8 @@ describe("062 usage_samples — provider rate-limit windows (contract item 2)", 
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get() as { n: number }).n;
 
   it("five_hour and weekly windows accrue per-seat series rows carrying usedPercent + resetsAt", () => {
-    expect(store.appendProviderWindowSample(win(), "t1")).toBe(true);
-    expect(store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), "t1")).toBe(true);
+    expect(store.appendProviderWindowSample(win(), T1)).toBe(true);
+    expect(store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), T1)).toBe(true);
     expect(count()).toBe(2);
     const row = db
       .prepare("SELECT window, window_used_percent AS up, resets_at AS ra FROM usage_samples WHERE window = 'five_hour'")
@@ -110,12 +115,12 @@ describe("062 usage_samples — provider rate-limit windows (contract item 2)", 
   });
 
   it("advance-only holds per (seat, window): unchanged asOf+values append none; movement appends", () => {
-    store.appendProviderWindowSample(win(), "t1");
-    expect(store.appendProviderWindowSample(win(), "t2")).toBe(false);
-    expect(store.appendProviderWindowSample(win({ asOf: "2026-08-07T09:05:00.000Z", usedPercent: 43 }), "t3")).toBe(true);
+    store.appendProviderWindowSample(win(), T1);
+    expect(store.appendProviderWindowSample(win(), T2)).toBe(false);
+    expect(store.appendProviderWindowSample(win({ asOf: "2026-08-07T09:05:00.000Z", usedPercent: 43 }), T3)).toBe(true);
     // the sibling window's advancement is independent
-    store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), "t3");
-    expect(store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), "t4")).toBe(false);
+    store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), T3);
+    expect(store.appendProviderWindowSample(win({ window: "weekly", usedPercent: 12 }), T4)).toBe(false);
     expect(count()).toBe(3);
   });
 
@@ -142,9 +147,9 @@ describe("context identity across same-name rig histories", () => {
         sampledAt: timeTextOf("2026-08-07T10:00:00.000Z"), totalInputTokens: 1000,
         totalOutputTokens: 100, usedPercentage: 10,
       };
-      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, "2026-08-07T10:00:00.000Z")).toBe(true);
-      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, "2026-08-07T10:00:00.000Z")).toBe(true);
-      for (const capturedAt of ["2026-08-07T11:00:00.000Z", "2026-08-07T12:00:00.000Z"]) {
+      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, parseInstant("2026-08-07T10:00:00.000Z"))).toBe(true);
+      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, parseInstant("2026-08-07T10:00:00.000Z"))).toBe(true);
+      for (const capturedAt of [parseInstant("2026-08-07T11:00:00.000Z"), parseInstant("2026-08-07T12:00:00.000Z")]) {
         expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, capturedAt)).toBe(false);
         expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, capturedAt)).toBe(false);
       }
@@ -156,8 +161,8 @@ describe("context identity across same-name rig histories", () => {
 // workspaces-pocg.9 U6a: the adapter's read questions (moved verbatim from usage-series.ts and claude-usage-windows.ts), over real SQLite.
 describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
   const full = (): Database => { const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS); return db; };
-  const at = (n: number) => new Date(Date.parse("2026-08-07T10:00:00.000Z") + n * 1000).toISOString();
-  const ctx = (seat: string, n: number, input: number, extra: Partial<ContextSampleInput> = {}): [ContextSampleInput, string] =>
+  const at = (n: number) => instantOf(new Date(Date.parse("2026-08-07T10:00:00.000Z") + n * 1000));
+  const ctx = (seat: string, n: number, input: number, extra: Partial<ContextSampleInput> = {}): [ContextSampleInput, Instant] =>
     [{ nodeId: mintNodeId("n1"), seatSession: seat, source: "claude_statusline_json", sampledAt: timeTextOf(at(n)), totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 1, ...extra }, at(n)];
 
   it("series: since is inclusive, until exclusive, oldest first, capped by the limit; completeSeries ignores the cap", () => {
@@ -165,7 +170,7 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
     try {
       const store = new SqliteUsageSamples(db);
       for (let n = 0; n < 5; n++) store.appendContextSample(...ctx("a@r", n, n * 10));
-      expect(store.series({ seatSession: "a@r", sinceIso: at(1), untilIso: at(4) }).map((r) => r.totalInputTokens)).toEqual([10, 20, 30]);
+      expect(store.series({ seatSession: "a@r", sinceIso: timeTextOf(at(1)), untilIso: timeTextOf(at(4)) }).map((r) => r.totalInputTokens)).toEqual([10, 20, 30]);
       expect(store.series({ seatSession: "a@r", limit: 2 })).toHaveLength(2);
       expect(store.completeSeries({ seatSession: "a@r", limit: 2 })).toHaveLength(5);
       expect(store.series({ seatSession: "a@r", lane: "provider_window" })).toEqual([]);
@@ -179,8 +184,11 @@ describe("SqliteUsageSamples read questions (workspaces-pocg.9 U6a)", () => {
     try {
       const store = new SqliteUsageSamples(db);
       store.appendContextSample({ nodeId: mintNodeId("n1"), seatSession: "t@r", source: "claude_statusline_json", sampledAt: timeTextOf("2026-08-07T10:00:00Z"),
-        totalInputTokens: 1, totalOutputTokens: 0, usedPercentage: 1 }, "2026-08-07T10:00:01Z");
-      store.appendProviderWindowSample({ seatSession: "t@r", window: "weekly", usedPercent: 3, resetsAt: timeTextOf("2026-08-14T00:00:00Z"), asOf: "2026-08-07T10:00:02Z" }, "2026-08-07T10:00:03Z");
+        totalInputTokens: 1, totalOutputTokens: 0, usedPercentage: 1 }, parseInstant("2026-08-07T10:00:01.000Z"));
+      store.appendProviderWindowSample({ seatSession: "t@r", window: "weekly", usedPercent: 3, resetsAt: timeTextOf("2026-08-14T00:00:00Z"), asOf: "2026-08-07T10:00:02Z" }, parseInstant("2026-08-07T10:00:03.000Z"));
+      const ids = db.prepare("SELECT id FROM usage_samples ORDER BY id").pluck().all();
+      db.prepare("UPDATE usage_samples SET captured_at = ? WHERE id = ?").run("2026-08-07T10:00:01Z", ids[0]);
+      db.prepare("UPDATE usage_samples SET captured_at = ? WHERE id = ?").run("2026-08-07T10:00:03Z", ids[1]);
       expect(db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all()).toEqual([
         { sampled_at: "2026-08-07T10:00:00Z", captured_at: "2026-08-07T10:00:01Z", resets_at: null },
         { sampled_at: "2026-08-07T10:00:02Z", captured_at: "2026-08-07T10:00:03Z", resets_at: "2026-08-14T00:00:00Z" },

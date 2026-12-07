@@ -11,7 +11,7 @@ import { queryUsageSeries, computeTopBurn, computeCostView } from "../src/domain
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { usageSeriesRowView } from "../src/domain/usage-samples.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -32,7 +32,7 @@ function seeded(): Database {
         totalOutputTokens: 0,
         usedPercentage: 10,
       },
-      at,
+      parseInstant(at),
     );
   seed("burner@r", "2026-08-07T10:00:00.000Z", 100_000);
   seed("burner@r", "2026-08-07T12:00:00.000Z", 700_000);
@@ -57,12 +57,18 @@ describe("telemetry routes", () => {
     migrate(db, ALL_MIGRATIONS);
     try {
       const store = new SqliteUsageSamples(db);
+      const nonCanonicalCaptured: string[] = [];
       for (const [sampled, captured, input, cost] of [["2026-08-07T11:00:00Z", "2026-08-07T11:00:01Z", 100, 1.5], ["2026-08-07T11:30:00Z", "2026-08-07T11:30:01Z", 900, 2.5]] as const) {
         store.appendContextSample({ nodeId: mintNodeId("n-text"), seatSession: "text@r", source: "claude_statusline_json", sampledAt: timeTextOf(sampled),
-          totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10, nativeSessionId: "s1", clientCostEstimateUsd: cost }, captured);
+          totalInputTokens: input, totalOutputTokens: 0, usedPercentage: 10, nativeSessionId: "s1", clientCostEstimateUsd: cost }, parseInstant(captured.replace("Z", ".000Z")));
+        nonCanonicalCaptured.push(captured);
       }
       store.appendProviderWindowSample({ seatSession: "text@r", window: "five_hour", usedPercent: 40, resetsAt: timeTextOf("2026-08-07T15:00:00Z"),
-        asOf: "2026-08-07T11:30:00Z" }, "2026-08-07T11:30:02Z");
+        asOf: "2026-08-07T11:30:00Z" }, parseInstant("2026-08-07T11:30:02.000Z"));
+      nonCanonicalCaptured.push("2026-08-07T11:30:02Z");
+      const ids = db.prepare("SELECT id FROM usage_samples ORDER BY id").pluck().all();
+      const rewriteCaptured = db.prepare("UPDATE usage_samples SET captured_at = ? WHERE id = ?");
+      for (let i = 0; i < ids.length; i++) rewriteCaptured.run(nonCanonicalCaptured[i]!, ids[i]);
       const stored = db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all() as { sampled_at: string | null; captured_at: string; resets_at: string | null }[];
       expect(stored.map((r) => r.captured_at)).toEqual(["2026-08-07T11:00:01Z", "2026-08-07T11:30:01Z", "2026-08-07T11:30:02Z"]);
       const app = appWith(db, NOW);

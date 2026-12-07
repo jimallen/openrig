@@ -12,7 +12,7 @@ import { SqliteUsageSamples } from "../../../daemon/src/adapters/sqlite-usage-sa
 import { SqlitePiUsage } from "../../../daemon/src/adapters/sqlite-pi-usage.js";
 import { telemetryRoutes } from "../../../daemon/src/routes/telemetry.js";
 import { nodeId as mintNodeId } from "../../../daemon/src/domain/node-id.js";
-import { timeTextOf } from "../../../daemon/src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../../../daemon/src/domain/time-values.js";
 
 export const NOW = "2026-10-14T05:00:00.000Z";
 export const at = (min: number) => new Date(Date.parse("2026-10-14T04:00:00.000Z") + min * 60_000).toISOString();
@@ -21,7 +21,7 @@ export function seed(d: Database.Database) {
   const samples = new SqliteUsageSamples(d);
   const ctx = (seat: string, source: string, minute: number, session: string | null, cost: number | null, input = 1000, output = 50) =>
     samples.appendContextSample({ nodeId: mintNodeId("n"), seatSession: seat, source, sampledAt: timeTextOf(at(minute)), totalInputTokens: input,
-      totalOutputTokens: output, usedPercentage: 5, nativeSessionId: session, clientCostEstimateUsd: cost }, at(minute));
+      totalOutputTokens: output, usedPercentage: 5, nativeSessionId: session, clientCostEstimateUsd: cost }, parseInstant(at(minute)));
   // Claude: a reset inside one session, then a fresh estimate; a stale one; one with no cost reported.
   ctx("dev-claude@r", "claude_statusline_json", 50, "s1", 2.0);
   ctx("dev-claude@r", "claude_statusline_json", 52, "s1", 0.3);

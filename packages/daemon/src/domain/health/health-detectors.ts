@@ -25,6 +25,7 @@ import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAI
 import type { QitemId } from "../qitem-id.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
+import { timeTextOf } from "../time-values.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;
@@ -323,7 +324,7 @@ export class LiveContextHealthSource implements HealthObservationSource {
               ...queryUsageSeries(this.deps.usageSamples, {
                 seatSession: liveSession.sessionName,
                 lane: "context",
-                sinceIso: startedAt,
+                sinceIso: timeTextOf(startedAt),
                 limit: 10_000,
               })
                 .filter((sample) => sample.nodeId === node.id

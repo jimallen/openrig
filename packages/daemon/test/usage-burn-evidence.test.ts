@@ -4,7 +4,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 const NOW = "2026-08-07T12:00:00.000Z";
 let db: Database;
 let store: SqliteUsageSamples;
@@ -12,7 +12,7 @@ beforeEach(() => { db = new BetterSqlite3(":memory:"); db.exec(usageSamplesSchem
 afterEach(() => db.close());
 function sample(at: string, input: number | null, output: number | null) {
   store.appendContextSample({ nodeId: mintNodeId("node-fixture"), seatSession: "dev@fixture", source: "fixture",
-    sampledAt: timeTextOf(at), totalInputTokens: input, totalOutputTokens: output, usedPercentage: 50 }, at);
+    sampledAt: timeTextOf(at), totalInputTokens: input, totalOutputTokens: output, usedPercentage: 50 }, parseInstant(at));
 }
 it("reports unknown instead of zero burn when token counters are unavailable", () => {
   sample("2026-08-07T10:00:00.000Z", null, null); sample(NOW, null, null);
@@ -37,7 +37,7 @@ it("includes the exact snapshot endpoint but excludes future context observation
 it("excludes future provider observations from the same reporting snapshot", () => {
   sample("2026-08-07T10:00:00.000Z", 1000, 0); sample(NOW, 1100, 0);
   for (const [at, usedPercent] of [["2026-08-07T10:00:00.000Z", 10], [NOW, 20], ["2026-08-07T13:00:00.000Z", 90]] as const) {
-    store.appendProviderWindowSample({ seatSession: "dev@fixture", window: "five_hour", usedPercent, resetsAt: null, asOf: at }, at);
+    store.appendProviderWindowSample({ seatSession: "dev@fixture", window: "five_hour", usedPercent, resetsAt: null, asOf: at }, parseInstant(at));
   }
   const row = computeTopBurn(new SqliteUsageSamples(db), { windowHours: 4, nowIso: NOW }).ranked[0]!.windows[0]!;
   expect(row.usedPercentLast).toBe(20); expect(row.percentPerHour).toBe(5);

@@ -9,7 +9,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { queryUsageSeries, computeTopBurn } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 
@@ -36,7 +36,7 @@ function seedContext(
       totalOutputTokens: tout,
       usedPercentage: 10,
     },
-    at,
+    parseInstant(at),
   );
 }
 
@@ -56,20 +56,20 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
     seedContext(store, "a@r", "2026-08-07T09:59:59.999Z", 1, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 2, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 3, 0);
-    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: bound })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: utc }));
-    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: bound })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: utc }));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: timeTextOf(bound) })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: timeTextOf(utc) }));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: timeTextOf(bound) })).toEqual(queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", untilIso: timeTextOf(utc) }));
   });
 
   it.each(["2026-02-30T10:00:00Z", "2026-01-32T10:00:00Z", "2026-08-07T24:00:00Z", "2026-08-07T10:60:00Z", "2026-08-07T10:00:60Z"])("keeps unsupported invalid bound %s unchanged", (bound) => {
     seedContext(store, "a@r", "2026-03-01T10:00:00.000Z", 1, 0);
     const expected = db.prepare("SELECT total_input_tokens FROM usage_samples WHERE captured_at >= ? ORDER BY captured_at, id").all(bound) as { total_input_tokens: number }[];
-    expect(queryUsageSeries(new SqliteUsageSamples(db), { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual(expected.map(row => row.total_input_tokens));
+    expect(queryUsageSeries(new SqliteUsageSamples(db), { sinceIso: timeTextOf(bound) }).map(row => row.totalInputTokens)).toEqual(expected.map(row => row.total_input_tokens));
   });
 
   it("keeps inclusive/exclusive edges for a bound between stored millisecond instants", () => {
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1, 0);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 2, 0);
-    const bound = "2026-08-07T11:00:00.0001+01:00";
+    const bound = timeTextOf("2026-08-07T11:00:00.0001+01:00");
     expect(queryUsageSeries(new SqliteUsageSamples(db), { sinceIso: bound }).map(row => row.totalInputTokens)).toEqual([2]);
     expect(queryUsageSeries(new SqliteUsageSamples(db), { untilIso: bound }).map(row => row.totalInputTokens)).toEqual([1]);
   });
@@ -78,7 +78,7 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1000, 100);
     seedContext(store, "a@r", "2026-08-07T11:00:00.000Z", 3000, 200);
     seedContext(store, "b@r", "2026-08-07T11:00:00.000Z", 500, 50);
-    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: "2026-08-07T09:00:00.000Z" });
+    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: timeTextOf("2026-08-07T09:00:00.000Z") });
     expect(rows.map((r) => r.totalInputTokens)).toEqual([1000, 3000]);
     expect(rows.every((r) => r.seatSession === "a@r")).toBe(true);
     // no account field in any served row (Option-A pin at the projection)
@@ -90,7 +90,7 @@ describe("queryUsageSeries — raw rows, time-bounded, per-seat", () => {
   it("since-bound is absolute on captured_at: a row just outside is excluded, just inside included", () => {
     seedContext(store, "a@r", "2026-08-07T09:59:59.999Z", 1000, 100);
     seedContext(store, "a@r", "2026-08-07T10:00:00.001Z", 2000, 100);
-    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: "2026-08-07T10:00:00.000Z" });
+    const rows = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "a@r", sinceIso: timeTextOf("2026-08-07T10:00:00.000Z") });
     expect(rows.length).toBe(1);
     expect(rows[0]!.totalInputTokens).toBe(2000);
   });
@@ -146,11 +146,11 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
   it("window velocity rides the provider lane per window kind (facts: first/last/velocity)", () => {
     store.appendProviderWindowSample(
       { seatSession: "a@r", window: "five_hour", usedPercent: 20, resetsAt: null, asOf: "2026-08-07T10:00:00.000Z" },
-      "2026-08-07T10:00:00.000Z",
+      parseInstant("2026-08-07T10:00:00.000Z"),
     );
     store.appendProviderWindowSample(
       { seatSession: "a@r", window: "five_hour", usedPercent: 60, resetsAt: null, asOf: "2026-08-07T12:00:00.000Z" },
-      "2026-08-07T12:00:00.000Z",
+      parseInstant("2026-08-07T12:00:00.000Z"),
     );
     seedContext(store, "a@r", "2026-08-07T10:00:00.000Z", 1000, 0);
     seedContext(store, "a@r", "2026-08-07T12:00:00.000Z", 2000, 0);
@@ -177,7 +177,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
 describe("top burn across same-name node histories", () => {
   function sample(store: SqliteUsageSamples, nodeId: string, at: string, total: number) {
     store.appendContextSample({ nodeId: mintNodeId(nodeId), seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
-      sampledAt: timeTextOf(at), totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, at);
+      sampledAt: timeTextOf(at), totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, parseInstant(at));
   }
 
   it("does not treat alternating node counter baselines as consumption or resets", () => {

@@ -27,7 +27,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
+import { parseInstant, storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
 
 interface ReplayCorpus {
   cases: {
@@ -577,7 +577,7 @@ describe("daemon health projection route", () => {
           totalInputTokens: 205000,
           totalOutputTokens: 5000,
           usedPercentage,
-        }, sampledAt);
+        }, parseInstant(sampledAt));
       };
       samples.appendContextSample({
         nodeId: node.id,
@@ -587,7 +587,7 @@ describe("daemon health projection route", () => {
         totalInputTokens: 200000,
         totalOutputTokens: 5000,
         usedPercentage: 99,
-      }, sampleAt(-20));
+      }, parseInstant(sampleAt(-20)));
       writeUsage(96, 0);
 
       const list = await setup.app.request(`/api/health?scope_type=seat&scope_id=${node.id}&limit=1`);
@@ -698,9 +698,9 @@ describe("daemon health projection route", () => {
       expect(firstText).not.toBe(iso(0));
       const samples = new SqliteUsageSamples(db);
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl",
-        sampledAt: timeTextOf(firstText), totalInputTokens: 205000, totalOutputTokens: 5000, usedPercentage: 96 }, firstText);
+        sampledAt: timeTextOf(firstText), totalInputTokens: 205000, totalOutputTokens: 5000, usedPercentage: 96 }, parseInstant(iso(0)));
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl",
-        sampledAt: timeTextOf(iso(10)), totalInputTokens: 206000, totalOutputTokens: 5000, usedPercentage: 97 }, iso(10));
+        sampledAt: timeTextOf(iso(10)), totalInputTokens: 206000, totalOutputTokens: 5000, usedPercentage: 97 }, parseInstant(iso(10)));
       db.prepare(`INSERT INTO context_usage (
           node_id, session_id, session_name, availability, reason, source,
           used_percentage, remaining_percentage, context_window_size,

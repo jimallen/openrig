@@ -8,6 +8,7 @@ import { usageSeriesRowView, type UsageSamples } from "../domain/usage-samples.j
 import type { PiUsage } from "../domain/pi-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource } from "../domain/finite-telemetry.js";
+import { timeTextOf } from "../domain/time-values.js";
 
 export interface TelemetryRouteDeps {
   history: (queue?: QueueTransitionTelemetry) => TelemetryHistoryFacts;
@@ -44,8 +45,10 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
   app.get("/usage/series", (c) => {
     const seat = c.req.query("seat") || undefined;
     const lane = c.req.query("lane");
-    const sinceIso = c.req.query("since") || undefined;
-    const untilIso = c.req.query("until") || undefined;
+    const rawSince = c.req.query("since") || undefined;
+    const rawUntil = c.req.query("until") || undefined;
+    const sinceIso = rawSince ? timeTextOf(rawSince) : undefined;
+    const untilIso = rawUntil ? timeTextOf(rawUntil) : undefined;
     const limitRaw = c.req.query("limit");
     if (lane && lane !== "context" && lane !== "provider_window") {
       return c.json({ error: `unknown lane "${lane}" — known: context, provider_window` }, 400);

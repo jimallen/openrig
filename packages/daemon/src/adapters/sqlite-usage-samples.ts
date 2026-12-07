@@ -6,7 +6,7 @@ import type {
   ContextCostSample, ContextSampleInput, ProviderWindowSampleInput, UsageSamples, UsageSeriesQuery, UsageSeriesRow,
 } from "../domain/usage-samples.js";
 import type { ClaudeWindowSample } from "../domain/provider/claude-usage-windows.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { storedTimeOf, type Instant, type TimeText } from "../domain/time-values.js";
 
 /** Whether migration 105's cost columns exist (a database built from 062 alone has none). */
 function hasClientCostColumns(db: Database): boolean {
@@ -21,7 +21,7 @@ function hasClientCostColumns(db: Database): boolean {
 /** Captures are stored at millisecond precision in UTC. Keep the indexed column
  * comparison, but compare an ISO cutoff's instant rather than its offset/spelling.
  * Both >= and < use the next stored instant for a sub-millisecond boundary. */
-function capturedAtBound(value: string): string {
+function capturedAtBound(value: TimeText): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
   if (!match) return value;
   const [year = NaN, month = NaN, day = NaN, hour = NaN, minute = NaN, second = NaN] = match.slice(1, 7).map(Number);
@@ -53,7 +53,7 @@ export class SqliteUsageSamples implements UsageSamples {
   /** Append the context-lane sample IFF it advanced past the seat's latest row. One statement, so a second connection cannot land between the look
    *  at the latest row and the write (workspaces-pocg.9 U6a, verify-sec). A repeat of the latest row is the only refusal: an older value appended
    *  after a newer one is a change and is stored. `node_id = ?` keeps the old reading: a null node never matches, so it always appends. */
-  appendContextSample(s: ContextSampleInput, capturedAt: string): boolean {
+  appendContextSample(s: ContextSampleInput, capturedAt: Instant): boolean {
     const cost = this.withCost();
     const nativeSessionId = s.nativeSessionId ?? null;
     const estimate = s.clientCostEstimateUsd ?? null;
@@ -76,7 +76,7 @@ export class SqliteUsageSamples implements UsageSamples {
   }
 
   /** Append the provider-window sample IFF it advanced past the seat's latest row for that window. One statement, for the same reason. */
-  appendProviderWindowSample(s: ProviderWindowSampleInput, capturedAt: string): boolean {
+  appendProviderWindowSample(s: ProviderWindowSampleInput, capturedAt: Instant): boolean {
     const resetsAt = s.resetsAt ?? null;
     const result = this.db
       .prepare(

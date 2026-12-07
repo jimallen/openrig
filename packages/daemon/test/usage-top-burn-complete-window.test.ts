@@ -5,11 +5,11 @@ import { usageSamplesLatestIndexesSchema } from "../src/db/migrations/094_usage_
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeTopBurn, queryUsageSeries } from "../src/domain/usage-series.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
 const start = Date.parse("2026-08-07T09:00:00.000Z");
 const nowIso = "2026-08-07T12:00:00.000Z";
-const at = (index: number) => new Date(start + index * 1000).toISOString();
+const at = (index: number) => instantOf(new Date(start + index * 1000));
 
 it("counts the latest context change beyond the raw-series default page", () => {
   const db = new BetterSqlite3(":memory:"); db.exec(usageSamplesSchema.sql); db.exec(usageSamplesLatestIndexesSchema.sql);

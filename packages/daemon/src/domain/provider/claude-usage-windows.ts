@@ -26,7 +26,36 @@ import {
   type UsageReadOutcome,
   type UsageRefreshResult,
 } from "./usage-windows.js";
-import type { StoredTime } from "../time-values.js";
+import { instantOf, InvalidTimeValueError, parseInstant, parseSqliteUtcInstant, type Instant, type StoredTime } from "../time-values.js";
+
+/** Parse a reader's observedAt into a canonical Instant: canonical ISO, no-ms/offset ISO, or SQLite UTC text
+ *  ("YYYY-MM-DD HH:MM:SS", read as UTC). Empty or unparseable values return null so runRead() records a failed
+ *  refresh instead of throwing across daemon/HTTP callers. */
+function parseObservedInstant(text: string): Instant | null {
+  try {
+    return parseInstant(text);
+  } catch (e) {
+    if (!(e instanceof InvalidTimeValueError)) throw e;
+  }
+  try {
+    return parseSqliteUtcInstant(text);
+  } catch (e) {
+    if (!(e instanceof InvalidTimeValueError)) throw e;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|([+-])(\d{2}):(\d{2}))$/.exec(text);
+  if (!match) return null;
+  const [year = NaN, month = NaN, day = NaN, hour = NaN, minute = NaN, second = NaN] = match.slice(1, 7).map(Number);
+  if (match[8] !== undefined && (Number(match[9]) > 23 || Number(match[10]) > 59)) return null;
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  check.setUTCHours(hour, minute, second, 0);
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month ||
+    check.getUTCDate() !== day || check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute || check.getUTCSeconds() !== second) return null;
+  const epoch = Date.parse(text);
+  if (!Number.isFinite(epoch)) return null;
+  return instantOf(new Date(epoch));
+}
 
 /** The status line's only bucket: its session and weekly windows cover all models. */
 export const CLAUDE_STATUSLINE_BUCKET = "all models";
@@ -133,15 +162,15 @@ const NO_SEAT = "no Claude seat has reported status-line rate limits yet";
 interface Snapshot {
   identity: ClaudeUsageIdentity;
   key: string | null;
-  at: string;
+  at: Instant;
   picks: Pick[];
 }
 
 export class ClaudeUsageWindows {
   private readonly now: () => string;
   private current: Snapshot | null = null;
-  private readonly frozen = new Map<string, Snapshot & { supersededAt: string }>();
-  private frozenUnresolved: Array<Snapshot & { supersededAt: string }> = [];
+  private readonly frozen = new Map<string, Snapshot & { supersededAt: Instant }>();
+  private frozenUnresolved: Array<Snapshot & { supersededAt: Instant }> = [];
   private unresolvedDropped = 0;
   private lastRefresh: UsageRefreshOutcome | null = null;
   private inflight: Promise<UsageRefreshOutcome> | null = null;
@@ -174,17 +203,27 @@ export class ClaudeUsageWindows {
       this.lastRefresh = { at: outcome.at, outcome: "failed", reason: outcome.reason, detail: outcome.detail };
       return this.lastRefresh;
     }
+    const observedAt = parseObservedInstant(outcome.observedAt);
+    if (observedAt === null) {
+      this.lastRefresh = {
+        at: this.now(),
+        outcome: "failed",
+        reason: "auth_status_failed",
+        detail: `invalid observedAt timestamp: ${JSON.stringify(outcome.observedAt.slice(0, 80))}`,
+      };
+      return this.lastRefresh;
+    }
     const identity = claudeIdentityFromAuth(outcome.auth);
     const key = claudeUsageIdentityKey(identity);
     let picks: Pick[] = [];
     try {
-      picks = pickClaudeWindows(this.deps.listSamples(), outcome.observedAt);
+      picks = pickClaudeWindows(this.deps.listSamples(), observedAt);
     } catch { /* unreadable samples: the identity still lands; the view says the samples couldn't be read */ }
     const prev = this.current;
     // The same resolved login: the row continues. Anything else (another login, or an unresolved one, which can
     // never be matched) freezes the earlier row as it was at its own last refresh.
     if (prev && !(prev.key !== null && prev.key === key)) {
-      const done = { ...prev, supersededAt: outcome.observedAt };
+      const done = { ...prev, supersededAt: observedAt };
       if (prev.key !== null) this.frozen.set(prev.key, done);
       else {
         this.frozenUnresolved.push(done);
@@ -195,8 +234,8 @@ export class ClaudeUsageWindows {
       }
     }
     if (key !== null) this.frozen.delete(key);
-    this.current = { identity, key, at: outcome.observedAt, picks };
-    this.lastRefresh = { at: outcome.observedAt, outcome: "ok" };
+    this.current = { identity, key, at: observedAt, picks };
+    this.lastRefresh = { at: observedAt, outcome: "ok" };
     return this.lastRefresh;
   }
 

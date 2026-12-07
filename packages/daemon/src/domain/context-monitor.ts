@@ -122,7 +122,7 @@ export class ContextMonitor {
                   nativeSessionId: observed.sessionId,
                   clientCostEstimateUsd: observed.clientCostEstimateUsd ?? null,
                 },
-                new Date().toISOString(),
+                instantOf(new Date()),
               );
             } catch { /* series write must never break polling */ }
           }
@@ -146,7 +146,7 @@ export class ContextMonitor {
   private drainProviderWindowSamples(): void {
     if (!this.usageSamples || !this.providerWindowSampler) return;
     try {
-      const capturedAt = new Date().toISOString();
+      const capturedAt = instantOf(new Date());
       for (const sample of this.providerWindowSampler()) {
         this.usageSamples.appendProviderWindowSample(sample, capturedAt);
       }

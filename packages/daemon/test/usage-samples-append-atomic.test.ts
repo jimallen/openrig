@@ -14,9 +14,9 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { ContextSampleInput, ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 
-const NOW = "2026-11-23T10:00:00.000Z";
+const NOW = parseInstant("2026-11-23T10:00:00.000Z");
 const CONTEXT: ContextSampleInput = { nodeId: mintNodeId("n1"), seatSession: "a@r", source: "fixture", sampledAt: timeTextOf(NOW), totalInputTokens: 10, totalOutputTokens: 5, usedPercentage: 12 };
 const WINDOW: ProviderWindowSampleInput = { seatSession: "a@r", window: "five_hour", usedPercent: 40, resetsAt: timeTextOf("2026-11-23T15:00:00.000Z"), asOf: NOW };
 

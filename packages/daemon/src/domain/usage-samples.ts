@@ -12,7 +12,7 @@
 import type { ClaudeWindowSample } from "./provider/claude-usage-windows.js";
 import type { ProviderSignal } from "./provider/provider-types.js";
 import type { NodeId } from "./node-id.js";
-import { timeTextOf, type StoredTime, type TimeText } from "./time-values.js";
+import { timeTextOf, type Instant, type StoredTime, type TimeText } from "./time-values.js";
 
 export interface ContextSampleInput {
   nodeId: NodeId;
@@ -73,8 +73,8 @@ export function usageSeriesRowView(row: UsageSeriesRow): UsageSeriesRowView {
 export interface UsageSeriesQuery {
   seatSession?: string;
   lane?: "context" | "provider_window";
-  sinceIso?: string;
-  untilIso?: string;
+  sinceIso?: TimeText;
+  untilIso?: TimeText;
   limit?: number;
 }
 
@@ -98,9 +98,9 @@ export interface ContextCostSample {
  */
 export interface UsageSamples {
   /** Append the context-lane sample IFF it advanced past the seat's latest row. Returns whether a row was added. */
-  appendContextSample(sample: ContextSampleInput, capturedAt: string): boolean;
+  appendContextSample(sample: ContextSampleInput, capturedAt: Instant): boolean;
   /** Append the provider-window sample IFF it advanced past the seat's latest row for that window. */
-  appendProviderWindowSample(sample: ProviderWindowSampleInput, capturedAt: string): boolean;
+  appendProviderWindowSample(sample: ProviderWindowSampleInput, capturedAt: Instant): boolean;
   /** The stored rows, oldest first, at most `query.limit` (default 10,000). Bounds are absolute on captured_at (since `>=`, until `<`). */
   series(query: UsageSeriesQuery): UsageSeriesRow[];
   /** The same rows without the page cap: the internal projections must not inherit the public cap. */

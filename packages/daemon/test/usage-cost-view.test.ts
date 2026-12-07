@@ -28,7 +28,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { timeTextOf } from "../src/domain/time-values.js";
+import { parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const dirs: string[] = [];
@@ -71,7 +71,7 @@ function seriesDb(withCost = true): Database.Database {
 }
 function claude(samples: SqliteUsageSamples, at: string, session: string, cost: number | null, tokens = 100) {
   return samples.appendContextSample({ nodeId: mintNodeId("n1"), seatSession: "dev-claude@r", source: "claude_statusline_json", sampledAt: timeTextOf(at),
-    totalInputTokens: tokens, totalOutputTokens: 10, usedPercentage: 5, nativeSessionId: session, clientCostEstimateUsd: cost }, at);
+    totalInputTokens: tokens, totalOutputTokens: 10, usedPercentage: 5, nativeSessionId: session, clientCostEstimateUsd: cost }, parseInstant(at));
 }
 
 describe("SqliteUsageSamples keeps the estimate with its session", () => {
@@ -141,7 +141,7 @@ describe("computeCostView", () => {
 
   it("a Codex seat shows tokens and the method-scoped no-cost note, and no dollar figure", () => {
     samples.appendContextSample({ nodeId: mintNodeId("n2"), seatSession: "dev-codex@r", source: "codex_token_count_jsonl", sampledAt: timeTextOf("2026-10-13T10:04:00.000Z"),
-      totalInputTokens: 5000, totalOutputTokens: 400, usedPercentage: 12, nativeSessionId: "019a-thread", clientCostEstimateUsd: null }, "2026-10-13T10:04:00.000Z");
+      totalInputTokens: 5000, totalOutputTokens: 400, usedPercentage: 12, nativeSessionId: "019a-thread", clientCostEstimateUsd: null }, parseInstant("2026-10-13T10:04:00.000Z"));
     const [seat] = computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: NOW }).seats;
     expect(seat).toEqual({ seatSession: "dev-codex@r", runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,
       window: { nativeSessionId: "019a-thread", asOf: "2026-10-13T10:04:00.000Z" }, tokens: { input: 5000, output: 400 } });
