@@ -9,7 +9,7 @@ import type { SessionName } from "./session-name.js";
 import type { SessionSourceSpec } from "./types.js";
 import { admitSeats, type SeatAdmission } from "./seat-tasks/seat-admission.js";
 
-import { RigSpecSchema as PodRigSpecSchema } from "./rigspec-schema.js";
+import { resolveRigSpecForHost } from "./rigspec-schema.js";
 
 interface RigExpansionServiceDeps {
   rigRepo: RigRepository;
@@ -87,9 +87,13 @@ export class RigExpansionService {
     const podNamespace = pod.id;
 
     // 5. Launch and fully start the newly created nodes via the launch core on
-    // the structured spec (no YAML round-trip; normalize is pure).
+    // the structured spec (no YAML round-trip; resolveRigSpecForHost is pure).
+    const resolvedSpec = resolveRigSpecForHost(specObject, this.deps.podInstantiator.resolveSpecHostSelector?.() ?? {});
+    if (!resolvedSpec.ok) {
+      return { ok: false, code: resolvedSpec.error, error: resolvedSpec.message };
+    }
     const launchOutcome = await this.deps.podInstantiator.launchValidatedSpec(
-      PodRigSpecSchema.normalize(specObject),
+      resolvedSpec.spec,
       request.rigRoot ?? ".",
       request.rigId,
     );

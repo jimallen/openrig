@@ -145,7 +145,8 @@ export class RigSpecPreflight {
 // -- Rebooted rig preflight (AgentSpec reboot) --
 
 import { RigSpecCodec } from "./rigspec-codec.js";
-import { RigSpecSchema } from "./rigspec-schema.js";
+import { resolveRigSpecForHost, RigSpecSchema } from "./rigspec-schema.js";
+import type { SpecHostSelector } from "./rigspec-host-overlay.js";
 import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
 import { resolveNodeConfig } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
@@ -201,6 +202,8 @@ export interface RigPreflightInput {
   mcpTrustIo?: PreflightSpecContext["mcpTrustIo"];
   /** When true, attach per-seat estimated boot/prefix token footprints to PreflightResult. */
   includeFootprints?: boolean;
+  /** workspaces-j6qm: this host's overlay selector (`host.name` + `self_host_identity`). */
+  hostSelector?: SpecHostSelector;
 }
 
 /**
@@ -251,6 +254,8 @@ export interface PreflightSpecContext {
   claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
   /** When true, attach per-seat estimated boot/prefix token footprints to PreflightResult. */
   includeFootprints?: boolean;
+  /** workspaces-j6qm: this host's overlay selector (`host.name` + `self_host_identity`). */
+  hostSelector?: SpecHostSelector;
 }
 
 /**
@@ -352,7 +357,11 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     if (!validation.valid) {
       return { ready: false, errors: validation.errors, warnings: [] };
     }
-    rigSpec = RigSpecSchema.normalize(raw as Record<string, unknown>);
+    const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, input.hostSelector ?? {});
+    if (!resolved.ok) {
+      return { ready: false, errors: [resolved.message], warnings: [] };
+    }
+    rigSpec = resolved.spec;
   } catch (err) {
     return { ready: false, errors: [`Parse error: ${(err as Error).message}`], warnings: [] };
   }

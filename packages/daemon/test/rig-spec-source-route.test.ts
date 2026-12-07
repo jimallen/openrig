@@ -767,7 +767,7 @@ edges:
 
   describe("show", () => {
     it("a rig that records nothing says so", async () => {
-      expect(await (await show()).json()).toEqual({ ok: true, rigId, rigName: "team", specSource: null, resolvedPath: null, unavailable: null });
+      expect(await (await show()).json()).toEqual({ ok: true, rigId, rigName: "team", specSource: null, resolvedPath: null, unavailable: null, hostOverlay: null });
     });
 
     it("a recorded source that no longer exists is reported unusable, with the recorded spelling kept", async () => {

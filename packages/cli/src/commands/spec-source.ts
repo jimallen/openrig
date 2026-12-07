@@ -52,6 +52,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
         rigName?: string;
         resolvedPath?: string | null;
         unavailable?: string | null;
+        hostOverlay?: string | null;
       }
       const res = await client.get<SpecSourceShowResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
@@ -73,6 +74,7 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
       }
       console.log(`Spec source: ${source}`);
       if (res.data.resolvedPath && res.data.resolvedPath !== source) console.log(`  now leads to: ${res.data.resolvedPath}`);
+      if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
       if (res.data.unavailable) console.log(`  cannot be used now: ${res.data.unavailable}`);
     });
 
@@ -126,6 +128,7 @@ Examples:
         to?: string;
         effect?: string;
         warnings?: string[];
+        hostOverlay?: string | null;
       }
       const res = await client.post<SpecSourceSetResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
         path: nodePath.resolve(path), ...(opts.operator ? { operator: opts.operator } : {}),
@@ -145,8 +148,13 @@ Examples:
         process.exitCode = isDaemonServerError(res) ? 2 : 1;
         return;
       }
-      if (res.data.changed === false) { console.log(`Spec source already ${res.data.to}; nothing changed.`); return; }
+      if (res.data.changed === false) {
+        console.log(`Spec source already ${res.data.to}; nothing changed.`);
+        if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
+        return;
+      }
       console.log(`Spec source of ${res.data.rigName}: ${res.data.from ?? "(none)"} -> ${res.data.to}`);
+      if (res.data.hostOverlay) console.log(`  host overlay: ${res.data.hostOverlay}`);
       console.log(String(res.data.effect));
       const warnings = res.data.warnings;
       if (Array.isArray(warnings)) for (const w of warnings) console.error(`Warning: ${String(w)}`);

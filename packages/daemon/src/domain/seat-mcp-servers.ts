@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { RigSpecCodec } from "./rigspec-codec.js";
-import { RigSpecSchema } from "./rigspec-schema.js";
+import { resolveRigSpecForHost, RigSpecSchema } from "./rigspec-schema.js";
+import type { SpecHostSelector } from "./rigspec-host-overlay.js";
 import { specMemberForSeat } from "./surge-seat.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
@@ -118,12 +119,12 @@ export const declarationSha256 = (declaration: Record<string, unknown>) =>
 export type DeclaredServerRead =
   | { ok: true; entry: StoredSeatMcpServer }
   | { ok: false; code: "mcp_spec_source_unrecorded" | "mcp_spec_source_unavailable" | "mcp_spec_source_changed" | "mcp_server_undeclared" | "mcp_server_unusable"
-      | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted"; message: string };
+      | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous"; message: string };
 
 /** Why a spec could not be read for a seat; each caller maps a kind to its own refusal code. */
-export type TrustedSeatSpecFailureKind = "unrecorded" | "unavailable" | "file_unavailable" | "untrusted" | "file_untrusted" | "rig_mismatch";
+export type TrustedSeatSpecFailureKind = "unrecorded" | "unavailable" | "file_unavailable" | "untrusted" | "file_untrusted" | "rig_mismatch" | "host_ambiguous";
 export type TrustedSeatSpecRead =
-  | { ok: true; specPath: string; specSha256: string; operator: boolean; raw: Record<string, unknown>; spec: RigSpec; pod?: RigSpecPod; member?: RigSpecPodMember;
+  | { ok: true; specPath: string; specSha256: string; operator: boolean; raw: Record<string, unknown>; spec: RigSpec; matchedHost: string | null; pod?: RigSpecPod; member?: RigSpecPodMember;
       /** True when `member` is the base member of a surge seat (`<member><N>`, see surge-seat.ts), not the seat's own declaration. */
       surge?: boolean }
   | { ok: false; kind: TrustedSeatSpecFailureKind; message: string };
@@ -164,6 +165,8 @@ export function readTrustedSeatSpec(input: {
   recordedExactDepthRoot: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
   runningInstall?: () => string | null;
+  /** workspaces-j6qm: this host's overlay selector (`host.name` + `self_host_identity`). */
+  hostSelector?: SpecHostSelector;
 }): TrustedSeatSpecRead {
   const operator = input.operatorSpecFile !== undefined;
   const specSource = operator ? input.operatorSpecFile! : input.specSource;
@@ -227,25 +230,28 @@ export function readTrustedSeatSpec(input: {
   try { raw = RigSpecCodec.parse(yaml); } catch (err) { return unavailable(`it no longer parses (${(err as Error).message}).`); }
   const validation = RigSpecSchema.validate(raw);
   if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`);
-  const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
+  const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, input.hostSelector ?? {});
+  if (!resolved.ok) return { ok: false, kind: "host_ambiguous", message: resolved.message };
+  const { raw: effectiveRaw, spec, matchedHost } = resolved;
   const node = input.node;
-  if (operator && !declaresRig(raw as Record<string, unknown>, input.rigName, node.cwd)) {
-    return { ok: false, kind: "rig_mismatch", message: `The spec file ${specPath} declares rig "${spec.name}", not this seat's rig "${input.rigName}"${(raw as Record<string, unknown>)["project_rig"] === true ? " (as a project rig it would name the rig after its project folder, which is not this seat's)" : ""}.` };
+  if (operator && !declaresRig(effectiveRaw, input.rigName, node.cwd)) {
+    return { ok: false, kind: "rig_mismatch", message: `The spec file ${specPath} declares rig "${spec.name}", not this seat's rig "${input.rigName}"${effectiveRaw["project_rig"] === true ? " (as a project rig it would name the rig after its project folder, which is not this seat's)" : ""}.` };
   }
   if (input.surgeMembers) {
     const declared = specMemberForSeat(spec.pods, node.logicalId);
-    return { ok: true, specPath, specSha256, operator, raw: raw as Record<string, unknown>, spec,
+    return { ok: true, specPath, specSha256, operator, raw: effectiveRaw, spec, matchedHost,
       ...(declared ? { pod: declared.pod, member: declared.member, surge: declared.surge } : {}) };
   }
   const pod = spec.pods.find((p) => p.members.some((m) => `${p.id}.${m.id}` === node.logicalId));
   const member = pod?.members.find((m) => qualifyLogicalId(pod.id, m.id) === node.logicalId);
-  return { ok: true, specPath, specSha256, operator, raw: raw as Record<string, unknown>, spec, ...(pod ? { pod } : {}), ...(member ? { member } : {}) };
+  return { ok: true, specPath, specSha256, operator, raw: effectiveRaw, spec, matchedHost, ...(pod ? { pod } : {}), ...(member ? { member } : {}) };
 }
 
 
 const MCP_REFUSAL_CODE = {
   unrecorded: "mcp_spec_source_unrecorded", unavailable: "mcp_spec_source_unavailable", file_unavailable: "mcp_spec_file_unavailable",
   untrusted: "mcp_spec_source_untrusted", file_untrusted: "mcp_spec_file_untrusted", rig_mismatch: "mcp_spec_rig_mismatch",
+  host_ambiguous: "mcp_spec_host_ambiguous",
 } as const;
 
 /**
@@ -273,6 +279,8 @@ export function readDeclaredMcpServer(input: {
   recordedExactDepthRoot: () => string;
   /** workspaces-o9o.91: the running install's daemon folder (SpecSourceTrust.runningInstall). */
   runningInstall?: () => string | null;
+  /** workspaces-j6qm: this host's overlay selector (`host.name` + `self_host_identity`). */
+  hostSelector?: SpecHostSelector;
 }): DeclaredServerRead {
   const read = readTrustedSeatSpec({
     specSource: input.specSource, rigName: input.rigName, node: input.node, purpose: "MCP servers",
@@ -281,6 +289,7 @@ export function readDeclaredMcpServer(input: {
     io: input.io,
     recordedExactDepthRoot: input.recordedExactDepthRoot,
     ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}),
+    ...(input.hostSelector ? { hostSelector: input.hostSelector } : {}),
   });
   if (!read.ok) return { ok: false, code: MCP_REFUSAL_CODE[read.kind], message: read.message };
   const { specPath, specSha256, operator, pod, member } = read;

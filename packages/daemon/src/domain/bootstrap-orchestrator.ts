@@ -874,7 +874,7 @@ export class BootstrapOrchestrator {
       // Plan mode: validate + preflight only
       const { rigPreflight } = await import("./rigspec-preflight.js");
       const { RigSpecCodec: PodCodec } = await import("./rigspec-codec.js");
-      const { RigSpecSchema: PodSchema } = await import("./rigspec-schema.js");
+      const { resolveRigSpecForHost, RigSpecSchema: PodSchema } = await import("./rigspec-schema.js");
 
       try {
         const raw = PodCodec.parse(rigSpecYaml);
@@ -884,13 +884,21 @@ export class BootstrapOrchestrator {
           this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
           return { runId: run.id, status: "failed", stages, errors: validation.errors, warnings };
         }
-        const spec = PodSchema.normalize(raw as Record<string, unknown>);
+        const hostSelector = podInstantiator.resolveSpecHostSelector?.() ?? {};
+        const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
+        if (!resolved.ok) {
+          stages.push({ stage: "resolve_spec", status: "failed", detail: { code: resolved.error, errors: [resolved.message] } });
+          this.deps.bootstrapRepo.updateRunStatus(run.id, "failed");
+          return { runId: run.id, status: "failed", stages, errors: [resolved.message], warnings };
+        }
+        const spec = resolved.spec;
         stages.push({
           stage: "resolve_spec",
           status: "ok",
           detail: {
             specName: spec.name,
             specVersion: spec.version,
+            ...(resolved.matchedHost !== null ? { hostOverlay: resolved.matchedHost } : {}),
             members: spec.pods.flatMap((p) => p.members.map((m) => ({ logicalId: `${p.id}.${m.id}`, runtime: m.runtime }))),
           },
         });
@@ -905,6 +913,7 @@ export class BootstrapOrchestrator {
           fsOps: podInstantiator["deps"].fsOps,
           skillsRoot: podInstantiator.resolveSkillsRoot?.(),
           ...podInstantiator.catalogJudge?.(),
+          hostSelector,
           exec: this.deps.preflightExec,
           probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
         });
@@ -1087,7 +1096,7 @@ export class BootstrapOrchestrator {
     let configuredProjectName: string | undefined;
     try {
       const { RigSpecCodec: PodCodec } = await import("./rigspec-codec.js");
-      const { RigSpecSchema: PodSchema } = await import("./rigspec-schema.js");
+      const { resolveRigSpecForHost, RigSpecSchema: PodSchema } = await import("./rigspec-schema.js");
       const raw = PodCodec.parse(rigSpecYaml);
       const validation = PodSchema.validate(raw);
       if (!validation.valid) return undefined;
@@ -1096,7 +1105,9 @@ export class BootstrapOrchestrator {
         const rawProjectName = (rawServices as Record<string, unknown>)["project_name"];
         if (typeof rawProjectName === "string") configuredProjectName = rawProjectName;
       }
-      normalizedSpec = PodSchema.normalize(raw as Record<string, unknown>);
+      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.deps.podInstantiator?.resolveSpecHostSelector?.() ?? {});
+      if (!resolved.ok) return undefined;
+      normalizedSpec = resolved.spec;
     } catch {
       return undefined;
     }

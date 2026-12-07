@@ -496,6 +496,7 @@ export function createTestApp(
   const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
+    ...(opts?.appDeps?.specHostSelector ? { specHostSelector: opts.appDeps.specHostSelector } : {}),
     db, inventory: inventoryOver(db), composedRigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
     tmuxAdapter: tmux,
     startupOrchestrator,

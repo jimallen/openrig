@@ -7,7 +7,8 @@ import type { LifecycleBroadcast } from "./rig-record-lifecycle.js";
 import type { RigRepository } from "./rig-repository.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
-import { RigSpecSchema } from "./rigspec-schema.js";
+import { resolveRigSpecForHost, RigSpecSchema } from "./rigspec-schema.js";
+import type { SpecHostSelector, SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { declaresRig } from "./seat-mcp-servers.js";
 import { judgeSpecSource, SPEC_SOURCE_REFUSED, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 
@@ -19,6 +20,7 @@ import type { RigId } from "./rig-id.js";
 export type SpecSourceRefusalCode =
   | "rig_not_found" | "missing_operator" | "missing_path" | "path_not_absolute"
   | "spec_untrusted" | "spec_unreadable" | "spec_invalid" | "spec_mismatch" | "spec_packaged_elsewhere"
+  | "spec_host_ambiguous"
   /** The rig records port is not wired: the change cannot be committed, so nothing is changed. */
   | "rig_records_unavailable";
 
@@ -30,10 +32,12 @@ export type SpecSourceShow = {
   resolvedPath: string | null;
   /** Why a recorded source cannot be read now; null when it can or none is recorded. */
   unavailable: string | null;
+  /** workspaces-j6qm: host overlay key active for this host when the recorded spec loads; null when none matches or unavailable. */
+  hostOverlay: string | null;
 };
 
 export type SpecSourceSetResult =
-  | { ok: true; rigId: RigId; rigName: string; from: string | null; to: string; changed: boolean; resolvedPath: string; effect: string;
+  | { ok: true; rigId: RigId; rigName: string; from: string | null; to: string; changed: boolean; resolvedPath: string; hostOverlay: string | null; effect: string;
       /** Seats whose runtime, agent_ref or profile differ from this spec: a fresh launch of each would be refused. */
       warnings: string[] }
   | { ok: false; code: SpecSourceRefusalCode; message: string; mismatches?: string[] };
@@ -47,12 +51,12 @@ export type OperatorIdentity = "transport:v1" | "claimed:v1";
 
 type Declared = { runtime: string | null; agentRef: string | null; profile: string | null };
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
-type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; declared: (logicalId: LogicalId) => Declared | null }
-  | { ok: false; code: "spec_unreadable" | "spec_invalid"; message: string };
+type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; matchedHost: string | null; declared: (logicalId: LogicalId) => Declared | null }
+  | { ok: false; code: "spec_unreadable" | "spec_invalid" | "spec_host_ambiguous"; message: string };
 
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
  *  running install when it is a shipped spec); `set` reads exactly the file it judges and records (`reanchor: false`). */
-function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): Loaded {
+function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true, hostSelector: SpecHostSelector = {}): Loaded {
   let resolvedPath: string;
   let yaml: string;
   try {
@@ -74,14 +78,18 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): 
   if (!validation.valid) {
     return { ok: false, code: "spec_invalid", message: `${specSource} is not a valid rig spec (${validation.errors.join("; ")}).` };
   }
-  const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
+  const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
+  if (!resolved.ok) {
+    return { ok: false, code: "spec_host_ambiguous", message: resolved.message };
+  }
+  const { spec, raw: effectiveRaw, matchedHost } = resolved;
   const declared = (logicalId: LogicalId): Declared | null => {
     const found = specMemberForSeat(spec.pods, logicalId);
     if (!found) return null;
     const { member } = found;
     return { runtime: member.runtime ?? null, agentRef: member.agentRef ?? null, profile: member.profile ?? null };
   };
-  return { ok: true, resolvedPath, specName: spec.name, raw: raw as Record<string, unknown>, declared };
+  return { ok: true, resolvedPath, specName: spec.name, raw: effectiveRaw, matchedHost, declared };
 }
 
 export class RigSpecSourceService {
@@ -94,6 +102,8 @@ export class RigSpecSourceService {
     /** Where a recorded spec may live, and (trust.files, the SpecSourceFiles port; workspaces-c2w) how a spec source is located and
      *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
+    /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
+    specHostSelector?: SpecHostSelectorResolver;
   }) {
   }
 
@@ -103,6 +113,7 @@ export class RigSpecSourceService {
     const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
     let resolvedPath: string | null = null;
     let unavailable: string | null = null;
+    let hostOverlay: string | null = null;
     if (specSource) {
       if (!nodePath.isAbsolute(specSource)) unavailable = `${specSource} is not an absolute path, so it cannot be located.`;
       else {
@@ -110,12 +121,17 @@ export class RigSpecSourceService {
         const judged = judgeSpecSource({ specSource, use: "read", rigName: rig.rig.name, seatFolders: rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c), trust: this.deps.trust });
         if (!judged.ok && judged.code !== "spec_unreadable") unavailable = `A launch would refuse this source: ${judged.message}`;
         else {
-          const loaded = loadSpec(this.deps.trust.files, specSource);
-          if (loaded.ok) resolvedPath = loaded.resolvedPath; else unavailable = loaded.message;
+          const loaded = loadSpec(this.deps.trust.files, specSource, true, this.deps.specHostSelector?.() ?? {});
+          if (loaded.ok) {
+            resolvedPath = loaded.resolvedPath;
+            hostOverlay = loaded.matchedHost;
+          } else {
+            unavailable = loaded.message;
+          }
         }
       }
     }
-    return { ok: true, rigId, rigName: rig.rig.name, specSource, resolvedPath, unavailable };
+    return { ok: true, rigId, rigName: rig.rig.name, specSource, resolvedPath, unavailable, hostOverlay };
   }
 
   set(input: { rigId: RigId; path: string; operator: string; operatorIdentity: OperatorIdentity; authorizedBy: "operator_bearer" | "trusted_spec_root" }): SpecSourceSetResult {
@@ -142,7 +158,7 @@ export class RigSpecSourceService {
     const seatFolders = rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c);
     const judged = judgeSpecSource({ specSource, use: "record", rigName: rig.rig.name, seatFolders, trust: this.deps.trust });
     if (!judged.ok) return { ok: false, code: judged.code, message: judged.message };
-    const loaded = loadSpec(this.deps.trust.files, specSource, false);
+    const loaded = loadSpec(this.deps.trust.files, specSource, false, this.deps.specHostSelector?.() ?? {});
     if (!loaded.ok) return { ok: false, code: loaded.code, message: loaded.message };
 
     // The spec's own name, or, for a project rig (named after its project folder at launch), the name the launch path
@@ -174,9 +190,9 @@ export class RigSpecSourceService {
 
     const { from, event } = rigRecords.setSpecSource(input.rigId, specSource, { operator, operatorIdentity: input.operatorIdentity, authorizedBy: input.authorizedBy });
     if (!event) {
-      return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: false, resolvedPath: loaded.resolvedPath, effect: "Already recorded; nothing changed.", warnings };
+      return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: false, resolvedPath: loaded.resolvedPath, hostOverlay: loaded.matchedHost, effect: "Already recorded; nothing changed.", warnings };
     }
     this.deps.broadcast.notify(event);
-    return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: true, resolvedPath: loaded.resolvedPath, effect: EFFECT, warnings };
+    return { ok: true, rigId: input.rigId, rigName: rig.rig.name, from, to: specSource, changed: true, resolvedPath: loaded.resolvedPath, hostOverlay: loaded.matchedHost, effect: EFFECT, warnings };
   }
 }

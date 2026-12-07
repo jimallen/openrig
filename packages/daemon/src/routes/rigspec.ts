@@ -289,6 +289,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       fsOps,
       skillsRoot: podInstantiator.resolveSkillsRoot?.(),
       ...podInstantiator.catalogJudge?.(),
+      hostSelector: podInstantiator.resolveSpecHostSelector?.(),
       exec,
       ...(includeFootprints ? { includeFootprints: true } : {}),
       probeSeatRuntime: podInstantiator["deps"]?.probeSeatRuntime,

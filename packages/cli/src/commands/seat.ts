@@ -1020,6 +1020,7 @@ Examples:
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const surgeOf = typeof data["surgeOf"] === "string" ? `, surge seat of ${data["surgeOf"]}` : "";
         console.log(`${data["dryRun"] === true ? "Dry run for" : data["written"] === true ? "Applied to" : "Checked"} ${s?.logicalId}@${s?.rigName} (spec ${String(data["declaredIn"])}, ${String(data["specSource"])}${surgeOf}):`);
+        if (typeof data["hostOverlay"] === "string") console.log(`  host overlay: ${data["hostOverlay"]}`);
         for (const f of (data["fields"] as Array<{ field: string; retained: string[]; spec: string[]; changed: boolean }> | undefined) ?? []) {
           const flag = f.field === "pi.link_operator_models" || f.field === "remote_control" || f.field === "ask_in_modal" || f.field === "code_mode";
           const show = (v: string[]) => (flag ? (v.length ? "true" : "false") : `[${v.join(", ")}]`);

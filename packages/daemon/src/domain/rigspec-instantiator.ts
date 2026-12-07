@@ -313,7 +313,8 @@ export class RigInstantiator {
 // -- Pod-aware instantiator (AgentSpec reboot) --
 
 import { RigSpecCodec as PodRigSpecCodec } from "./rigspec-codec.js";
-import { RigSpecSchema as PodRigSpecSchema, VALID_EDGE_KINDS } from "./rigspec-schema.js";
+import { resolveRigSpecForHost, RigSpecSchema as PodRigSpecSchema, VALID_EDGE_KINDS } from "./rigspec-schema.js";
+import type { SpecHostSelector, SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { specMemberForSeat } from "./surge-seat.js";
 import { rigPreflight, preflightValidatedSpec } from "./rigspec-preflight.js";
 import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
@@ -443,6 +444,8 @@ interface PodInstantiatorDeps {
   /** S20 P4 — materializes the selected Claude continuity policy by
    *  registering jobs in the existing watchdog engine after startup succeeds. */
   continuityPolicyMaterializer?: Pick<ContinuityPolicyMaterializer, "arm">;
+  /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
+  specHostSelector?: SpecHostSelectorResolver;
 }
 
 export interface MaterializeResult {
@@ -597,6 +600,11 @@ export class PodRigInstantiator {
     return this.deps.skillsRootResolver?.();
   }
 
+  /** workspaces-j6qm: canonical host-overlay selector for all spec reads sharing this instantiator. */
+  resolveSpecHostSelector(): SpecHostSelector {
+    return this.deps.specHostSelector?.() ?? {};
+  }
+
   /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
   catalogJudge(): { catalogPathJudgeIo: PathJudgeIo; mcpTrustIo?: PathJudgeIo; catalogGitReads: CatalogRepositoryReads; catalogTreeReads: CatalogTreeReads; openrigHome?: string } {
     return {
@@ -654,7 +662,11 @@ export class PodRigInstantiator {
       return { ok: false, code: "validation_failed", errors: validation.errors };
     }
 
-    const rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
+    const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.resolveSpecHostSelector());
+    if (!resolved.ok) {
+      return { ok: false, code: "validation_failed", errors: [resolved.message] };
+    }
+    const rigSpec = resolved.spec;
     const preflight = await rigPreflight({
       host: this.deps.host,
       rigSpecYaml,
@@ -666,6 +678,7 @@ export class PodRigInstantiator {
       rigNameOverride: targetRig?.rig.name,
       externalQualifiedIds: targetRig?.nodes.map((node) => node.logicalId),
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(opts?.targetRigId),
+      hostSelector: this.resolveSpecHostSelector(),
       exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
       claudeActivityAssets: this.deps.claudeActivityAssets, // §6: restore main's activity-hook asset threading
     });
@@ -717,7 +730,11 @@ export class PodRigInstantiator {
       return { ok: false, code: "validation_failed", errors: validation.errors };
     }
 
-    const rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
+    const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.resolveSpecHostSelector());
+    if (!resolved.ok) {
+      return { ok: false, code: "validation_failed", errors: [resolved.message] };
+    }
+    const rigSpec = resolved.spec;
     const preflight = await preflightValidatedSpec(rigSpec, {
       host: this.deps.host,
       rigRoot,
@@ -936,7 +953,11 @@ export class PodRigInstantiator {
       return { ok: false, code: "validation_failed", errors: validation.errors };
     }
 
-    const rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
+    const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.resolveSpecHostSelector());
+    if (!resolved.ok) {
+      return { ok: false, code: "validation_failed", errors: [resolved.message] };
+    }
+    const rigSpec = resolved.spec;
     return this.launchValidatedSpec(rigSpec, rigRoot, targetRigId);
   }
 
@@ -1120,7 +1141,11 @@ export class PodRigInstantiator {
     if (!validation.valid) {
       return { ok: false, code: "validation_failed", errors: validation.errors };
     }
-    const rigSpec = PodRigSpecSchema.normalize(rawSpec);
+    const resolved = resolveRigSpecForHost(rawSpec, this.resolveSpecHostSelector());
+    if (!resolved.ok) {
+      return { ok: false, code: "validation_failed", errors: [resolved.message] };
+    }
+    const rigSpec = resolved.spec;
     if (absoluteCulture) rigSpec.cultureFile = cultureFile;
     const member = rigSpec.pods[0]!.members[0]!;
     const qualifiedId = qualifyLogicalId(podNamespace, member.id);
@@ -1316,7 +1341,9 @@ export class PodRigInstantiator {
     const rawSpec = { version: "0.2", name: rig.rig.name, pods: [{ id: podRow.namespace, label: podRow.label, members: [memberFragment], edges: [] }], edges: [] };
     const validation = PodRigSpecSchema.validate(rawSpec);
     if (!validation.valid) return refuse(validation.errors.join("; "));
-    const rigSpec = PodRigSpecSchema.normalize(rawSpec);
+    const resolvedSpec = resolveRigSpecForHost(rawSpec, this.resolveSpecHostSelector());
+    if (!resolvedSpec.ok) return refuse(resolvedSpec.message);
+    const rigSpec = resolvedSpec.spec;
     const pod = rigSpec.pods[0]!;
     const member = pod.members[0]!;
     // These overrides were not retained on the old node. Refuse to guess them or
@@ -1405,7 +1432,11 @@ export class PodRigInstantiator {
       }
       const unprojected = unprojectedProjectRigError(raw);
       if (unprojected) return { ok: false, code: "validation_failed", errors: [unprojected] };
-      rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
+      const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.resolveSpecHostSelector());
+      if (!resolved.ok) {
+        return { ok: false, code: "validation_failed", errors: [resolved.message] };
+      }
+      rigSpec = resolved.spec;
     } catch (err) {
       return { ok: false, code: "validation_failed", errors: [(err as Error).message] };
     }
@@ -1421,7 +1452,7 @@ export class PodRigInstantiator {
     if (!nameGuard.ok) return nameGuard;
 
     // 2. Preflight
-    const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
+    const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), hostSelector: this.resolveSpecHostSelector(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
     if (!preflight.ready) {
       return { ok: false, code: "preflight_failed", errors: preflight.errors, warnings: preflight.warnings };
     }
@@ -2892,8 +2923,10 @@ export class PodRigInstantiator {
     }
     const validation = PodRigSpecSchema.validate(raw);
     if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`);
+    const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, this.resolveSpecHostSelector());
+    if (!resolved.ok) return unavailable(resolved.message);
     // The rig's own name, not the spec's: a project rig is named after its project at launch.
-    const rigSpec = { ...PodRigSpecSchema.normalize(raw as Record<string, unknown>), name: rig.rig.name };
+    const rigSpec = { ...resolved.spec, name: rig.rig.name };
     const rigRoot = nodePath.dirname(specPath);
 
     // A seat the spec does not declare (added with `rig add`, or dropped from the spec) has only its saved context. A surge

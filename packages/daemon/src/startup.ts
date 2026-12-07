@@ -1514,7 +1514,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   );
 
-  const podInstantiator = composePodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env,
+  // workspaces-j6qm: canonical host-overlay selector shared across all daemon spec readers (never os.hostname()).
+  const specHostSelector = (): { hostName: string | null; selfHostId: string | null } => {
+    const rawHostName = openSettingsStore().resolveOne("host.name").value;
+    return {
+      hostName: typeof rawHostName === "string" ? rawHostName : null,
+      selfHostId: getSelfHostId(),
+    };
+  };
+
+  const podInstantiator = composePodRigInstantiator({ seatEffortReads: new SqliteSeatReader(db), host: hostEnvironment, catalogPathJudgeIo: pathJudgeIo, mcpTrustIo: pathJudgeIo, env: process.env, specHostSelector,
     db, projectionManifest: projectionManifestStore, inventory: seatInventory, composedRigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
@@ -2505,6 +2514,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     kernelBootTracker,
     specReviewService,
     mcpTrust,
+    specHostSelector,
     pathJudgeIo,
     // workspaces-o9o.8: what `rig seat lease` registers and a fresh launch's relaunch checks read.
     seatLeases: seatLeaseStore,

@@ -74,6 +74,9 @@ export interface SpecHostSelector {
   selfHostId?: string | null;
 }
 
+/** Outbound port supplied by the composition root to resolve this host's spec-overlay selector. */
+export type SpecHostSelectorResolver = () => SpecHostSelector;
+
 export type HostOverlaySelection =
   | {
       ok: true;

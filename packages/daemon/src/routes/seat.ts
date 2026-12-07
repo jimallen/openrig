@@ -17,6 +17,8 @@ import { launchObservationsOf } from "./launch-observations-of.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type SeatStartupSpecReader, type StartupFrom } from "../domain/seat-startup-source.js";
 import { messageBodiesForReader } from "../domain/message-body-access.js";
 import { Hono } from "hono";
+import "./spec-host-selector-context.js";
+import type { SpecHostSelectorResolver } from "../domain/rigspec-host-overlay.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
@@ -425,8 +427,14 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
 
 // S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model / stop / clean.
 // One service, one resolution path, one status mapping shared by all three verbs.
-export function seatLifecycleService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatLifecycleService {
+export function seatLifecycleService(
+  c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown },
+  specHostSelectorOverride?: SpecHostSelectorResolver,
+): SeatLifecycleService {
   const seatLeases = c.get("seatLeases") as SeatLeaseStore | undefined;
+  const podInstantiator = (c.get("podInstantiator") as (SeatStartupSpecReader & { resolveSpecHostSelector?: SpecHostSelectorResolver }) | undefined) ?? undefined;
+  const specHostSelector = specHostSelectorOverride
+    ?? (podInstantiator?.resolveSpecHostSelector ? () => podInstantiator.resolveSpecHostSelector!() : undefined);
   return new SeatLifecycleService({
     startupStore: c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),
@@ -440,8 +448,9 @@ export function seatLifecycleService(c: { get<K extends keyof import("hono").Con
     activityOracle: (c.get("seatActivityService") as import("../domain/seat-activity-service.js").SeatActivityService | undefined) ?? undefined,
     transcripts: (c.get("contextUsageStore") as ContextUsageStore | undefined) ?? undefined,
     // OF-32: the instantiator re-reads a fresh seat's startup policy from its rig's spec source.
-    seatStartupSource: (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined,
+    seatStartupSource: podInstantiator,
     mcpTrust: (c.get("mcpTrust") as import("../domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"] | undefined) ?? undefined,
+    specHostSelector,
     // set-claude-home's read-only findings about a Claude home (names only; never a credential file).
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
     cwdFs: nodeCwdFs,
@@ -532,7 +541,7 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ ok: false, code: "missing_actor", message: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
-  const result = await seatLifecycleService(c).setMcpServer({
+  const result = await seatLifecycleService(c, c.get("specHostSelector")).setMcpServer({
     seatRef: c.req.param("seatRef"),
     server: typeof body["server"] === "string" ? body["server"] : "",
     state: body["state"] === "on" || body["state"] === "off" ? body["state"] : ("" as "on"),
@@ -550,7 +559,7 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
 seatRoutes.post("/apply-spec/:seatRef", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" && body.operator.trim() ? body.operator.trim() : null);
-  const result = await seatLifecycleService(c).applySpec({
+  const result = await seatLifecycleService(c, c.get("specHostSelector")).applySpec({
     seatRef: c.req.param("seatRef"),
     yes: body["yes"] === true,
     actor,
@@ -605,7 +614,7 @@ seatRoutes.post("/launch-plan/:seatRef", async (c) => {
   if (startupFrom === null) return c.json(INVALID_STARTUP_FROM, 400);
   const despite = despiteOf(body);
   if (despite === null) return c.json(INVALID_DESPITE, 400);
-  const result = await seatLifecycleService(c).planFresh({
+  const result = await seatLifecycleService(c, c.get("specHostSelector")).planFresh({
     seatRef: c.req.param("seatRef"), fresh: body["fresh"] === true, stop: body["stop"] === true, startupFrom,
     ...(despite.length > 0 ? { despite } : {}),
   });
@@ -622,7 +631,7 @@ seatRoutes.post("/launch/:seatRef", async (c) => {
   }
   const despite = despiteOf(body);
   if (despite === null) return c.json(INVALID_DESPITE, 400);
-  const result = await seatLifecycleService(c).launchFresh({
+  const result = await seatLifecycleService(c, c.get("specHostSelector")).launchFresh({
     ...(despite.length > 0 ? { despite } : {}),
     startupFrom,
     seatRef: c.req.param("seatRef"),

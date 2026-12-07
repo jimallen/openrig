@@ -96,6 +96,7 @@ import { specReviewRoutes } from "./routes/spec-review.js";
 import { specLibraryRoutes } from "./routes/spec-library.js";
 import "./routes/path-judge-context.js";
 import "./routes/app-context.js";
+import "./routes/spec-host-selector-context.js";
 // Phase 3a slice 3.3 — plugin discovery routes (read-only).
 // SC-29 EXCEPTION #8 verbatim: see packages/daemon/src/routes/plugins.ts
 // header for full declaration.
@@ -491,6 +492,8 @@ export interface AppDeps {
   contextUsageStore?: import("./domain/context-usage-store.js").ContextUsageStore;
   /** Per-seat Codex MCP servers: trusted --spec roots (and, in tests, the trust rule's reads). */
   mcpTrust?: import("./domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"];
+  /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
+  specHostSelector?: import("./domain/rigspec-host-overlay.js").SpecHostSelectorResolver;
   /** The file-system reads of the path trust rule, for the routes that judge an agents-release persona folder; absent, such a ref is refused. */
   pathJudgeIo?: import("./domain/provider/codex/codex-mcp-servers.js").PathJudgeIo;
   /** workspaces-o9o.8: seat leases (rig seat lease), read by a fresh launch's relaunch checks. */
@@ -754,11 +757,19 @@ export function createApp(deps: CreateAppDeps): Hono {
     throw new Error("createApp: podInstantiator must share the same db handle");
   }
 
+  const specHostSelector = deps.specHostSelector ?? (() => {
+    const rawHostName = deps.settingsStore?.resolveOne("host.name").value;
+    return {
+      hostName: typeof rawHostName === "string" ? rawHostName : null,
+      selfHostId: getSelfHostId(),
+    };
+  });
   const seatStatusService = composeSeatStatusService(deps.composedRigRepo, { eventLog: deps.eventBus.eventLog, inventory: deps.seatInventory, nativePermissions, launchObservations });
   const rigSpecSourceService = deps.mcpTrust ? composeRigSpecSourceService(deps.composedRigRepo, {
     rigRecords: deps.rigRecords,
     broadcast: broadcastOver(deps.eventBus),
     trust: specSourceTrustOf(nodeSpecSourceFiles, deps.mcpTrust, resolveSharedDocsRigsRoot),
+    specHostSelector,
   }) : undefined;
 
   const app = new Hono();
@@ -906,6 +917,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("profileSourceShelf", deps.profileSourceShelf);
     c.set("libraryProfileSource", deps.libraryProfileSource);
     c.set("mcpTrust", deps.mcpTrust);
+    c.set("specHostSelector", specHostSelector);
     c.set("pathJudgeIo", deps.pathJudgeIo);
     c.set("seatLeases", deps.seatLeases);
     c.set("healthProjection", deps.healthProjection);

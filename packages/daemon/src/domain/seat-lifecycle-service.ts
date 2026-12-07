@@ -2,6 +2,7 @@ import type { StartupReadPorts } from "./seat-startup-records.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
+import type { SpecHostSelectorResolver } from "./rigspec-host-overlay.js";
 import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
@@ -125,6 +126,8 @@ export interface SeatLifecycleDeps {
   transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null };
   /** Reads the trailing bytes of a native transcript for effort verification. */
   readTranscriptTail?: TranscriptTailReader;
+  /** workspaces-j6qm: resolves this host's overlay selector (`host.name` + `self_host_identity`). */
+  specHostSelector?: SpecHostSelectorResolver;
 }
 
 class ApplySpecNotSaved extends Error {}
@@ -133,6 +136,7 @@ class ApplySpecNotSaved extends Error {}
 const APPLY_SPEC_REFUSAL_CODE: Record<TrustedSeatSpecFailureKind, SeatRefusal["code"]> = {
   unrecorded: "apply_spec_source_unrecorded", unavailable: "apply_spec_source_unavailable", file_unavailable: "apply_spec_file_unavailable",
   untrusted: "apply_spec_source_untrusted", file_untrusted: "apply_spec_file_untrusted", rig_mismatch: "apply_spec_rig_mismatch",
+  host_ambiguous: "apply_spec_host_ambiguous",
 };
 
 /** The raw (snake_case) member of a parsed spec, for the validator that checks the spec's own spelling. */
@@ -171,11 +175,11 @@ export interface SeatRefusal {
     // rig seat set-mcp
     | "missing_actor" | "invalid_mcp_server" | "invalid_mcp_state" | "mcp_unsupported_runtime" | "mcp_unavailable"
     | "mcp_spec_source_unrecorded" | "mcp_spec_source_unavailable" | "mcp_spec_source_changed" | "mcp_server_undeclared" | "mcp_server_unusable"
-    | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "invalid_mcp_spec_file" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted"
+    | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "invalid_mcp_spec_file" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous"
     // rig seat apply-spec (OF-283)
     | "apply_spec_unsupported_runtime" | "apply_spec_runtime_mismatch" | "apply_spec_seat_undeclared" | "apply_spec_invalid_spec_file"
     | "apply_spec_source_unrecorded" | "apply_spec_source_unavailable" | "apply_spec_source_untrusted"
-    | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_fields_refused" | "apply_spec_not_saved"
+    | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_host_ambiguous" | "apply_spec_fields_refused" | "apply_spec_not_saved"
     | "apply_spec_code_mode_needs_home" | "code_mode_needs_home"
     | "missing_model"
     | "missing_reason"
@@ -440,6 +444,7 @@ export class SeatLifecycleService {
   private readonly seatLeases: SeatLeaseRegistry | null;
 
   private readonly mcpTrust?: SeatLifecycleDeps["mcpTrust"];
+  private readonly specHostSelector: SpecHostSelectorResolver | null;
   private readonly claudeHomeRead: ClaudeHomeRead | undefined;
   private readonly cwdFs: import("./cwd-resolution.js").CwdFs | undefined;
   constructor(deps: SeatLifecycleDeps) {
@@ -453,6 +458,7 @@ export class SeatLifecycleService {
     this.startupContext = ports.startupContext;
     this.inventory = deps.inventory;
     this.mcpTrust = deps.mcpTrust;
+    this.specHostSelector = deps.specHostSelector ?? null;
     this.claudeHomeRead = deps.claudeHomeRead;
     this.cwdFs = deps.cwdFs;
     this.rigRepo = deps.store.rigRepo;
@@ -679,6 +685,7 @@ export class SeatLifecycleService {
         io: mcpTrust.io,
         recordedExactDepthRoot: mcpTrust.exactDepthRoot,
         ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
+        ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
         now: () => instantOf(new Date()),
       });
@@ -740,7 +747,7 @@ export class SeatLifecycleService {
    * taken from it; the surge seat's own per-seat fields (and its id, session, folder) are its own and are not rewritten.
    */
   applySpec(input: { seatRef: string; yes: boolean; actor: string | null; reason?: string; specFile?: string }): Promise<
-    | { ok: true; seat: SeatDescriptor; dryRun: boolean; written: boolean; changed: boolean; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+    | { ok: true; seat: SeatDescriptor; dryRun: boolean; written: boolean; changed: boolean; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string; hostOverlay: string | null;
         fields: RetainedFieldDiff[]; identity: IdentityFieldDiff[]; surgeOf?: string; envAdded: string[]; envRemoved: string[]; effect: string }
     | SeatRefusal
   > {
@@ -750,7 +757,7 @@ export class SeatLifecycleService {
   }
 
   private applySpecSync(input: { seatRef: string; yes: boolean; actor: string | null; reason?: string; specFile?: string }):
-    | { ok: true; seat: SeatDescriptor; dryRun: boolean; written: boolean; changed: boolean; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+    | { ok: true; seat: SeatDescriptor; dryRun: boolean; written: boolean; changed: boolean; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string; hostOverlay: string | null;
         fields: RetainedFieldDiff[]; identity: IdentityFieldDiff[]; surgeOf?: string; envAdded: string[]; envRemoved: string[]; effect: string }
     | SeatRefusal {
     if (input.specFile !== undefined && !nodePath.isAbsolute(input.specFile)) {
@@ -782,6 +789,7 @@ export class SeatLifecycleService {
       io: mcpTrust.io,
       recordedExactDepthRoot: mcpTrust.exactDepthRoot,
       ...(this.mcpTrust?.runningInstall ? { runningInstall: this.mcpTrust.runningInstall } : {}),
+      ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
     });
     if (!read.ok) return { ok: false, code: APPLY_SPEC_REFUSAL_CODE[read.kind], message: read.message };
     const { member, pod, specPath, specSha256 } = read;
@@ -834,7 +842,7 @@ export class SeatLifecycleService {
     const fieldsChanged = fields.some((f) => f.changed);
     const identityChanged = identity.some((f) => f.changed);
     const changed = fieldsChanged || identityChanged;
-    const base = { seat, changed, declaredIn: specPath, specSource: read.operator ? "operator" as const : "recorded" as const, specSha256, fields, identity,
+    const base = { seat, changed, declaredIn: specPath, specSource: read.operator ? "operator" as const : "recorded" as const, specSha256, hostOverlay: read.matchedHost, fields, identity,
       ...(surgeOf ? { surgeOf } : {}), envAdded, envRemoved };
 
     if (!input.yes) {
@@ -1982,6 +1990,7 @@ export class SeatLifecycleService {
       trustedSpecRoots: this.mcpTrust?.specRoots?.() ?? [],
       io: mcpTrust.io,
       recordedExactDepthRoot: mcpTrust.exactDepthRoot,
+      ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
     });
     if (!read.ok) {
       return read.kind === "unrecorded" ? { settings: DEFAULT_RELAUNCH_CHECK_SETTINGS }

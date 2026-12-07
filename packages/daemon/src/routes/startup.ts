@@ -16,7 +16,8 @@ import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { captureSeatFromCurrentState, matchesSnapshotOccupants } from "../domain/rehydrate-eligibility.js";
 import { observeSolePane } from "../domain/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
-import { RigSpecSchema } from "../domain/rigspec-schema.js";
+import { resolveRigSpecForHost } from "../domain/rigspec-schema.js";
+import "./spec-host-selector-context.js";
 import { seatLifecycleService } from "./seat.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
@@ -138,7 +139,9 @@ startupRoutes.get("/:rigId", async (c) => {
 function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): KernelSeatLaunch {
   const root = kernelRoot();
   const raw = RigSpecCodec.parse(readFileSync(root + kernelVariantOfRuntime(node.runtime ?? ""), "utf8"));
-  const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
+  const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, dep<PodRigInstantiator>(c, "podInstantiator").resolveSpecHostSelector?.() ?? {});
+  if (!resolved.ok) return { matches: false };
+  const spec = resolved.spec;
   const found = matchKernelSeat(node, spec.pods);
   if (!found) return { matches: false };
   const { pod, member } = found;
@@ -166,8 +169,8 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
 
 function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatStartPorts {
   const effects: StartEffects = {
-    continueFresh: async (sessionName) => ({ ...await seatLifecycleService(c).continueFreshStartup(sessionName) }),
-    launchFresh: async (request) => ({ ...await seatLifecycleService(c).launchFresh(request) }),
+    continueFresh: async (sessionName) => ({ ...await seatLifecycleService(c, c.get("specHostSelector")).continueFreshStartup(sessionName) }),
+    launchFresh: async (request) => ({ ...await seatLifecycleService(c, c.get("specHostSelector")).launchFresh(request) }),
     kernelSeat: () => Promise.resolve(kernelSeatOf(c, rig, node)),
     prepareResume: () => Promise.resolve(resumeOf(c, rig, node)),
     refreshNativeMetadata: () => refreshNativeMetadata(c, rig.rig.id),
