@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -19,7 +21,7 @@ function world() {
   const db = createFullTestDb(); open.push(db);
   const setup = createTestApp(db);
   const pods = new SqlitePodRepository(db);
-  return { db, rigs: setup.rigRepo, pods, store: new SqliteRigMaterializationStore(db, setup.composedRigRepo, pods, setup.eventBus) };
+  return { db, rigs: setup.rigRepo, pods, events: setup.eventBus, store: new SqliteRigMaterializationStore(db, setup.composedRigRepo, pods, setup.eventBus) };
 }
 function plan(name: string): TopologyMaterialization {
   return { name, version: "0.2", pods: [{ id: "dev", label: "Dev",
@@ -107,5 +109,45 @@ describe("SQLite topology store contract", () => {
     request.edges.push({ from: "dev.impl", to: "ops.missing", kind: "delegates_to" }); const before = counts(db);
     expect(store.materializeTopology(request)).toEqual({ ok: false, conflict: { kind: "cross_edge_missing_node", from: "dev.impl", to: "ops.missing" } });
     expect(counts(db)).toEqual(before);
+  });
+
+  it("S27 (workspaces-pocg.9, U10) AST boundary: sqlite-rig-materialization-store holds zero persistWithinTransaction tokens and uses appendEventInTransaction", () => {
+    const full = fileURLToPath(new URL("../src/adapters/sqlite-rig-materialization-store.ts", import.meta.url));
+    const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const tokens = new Set<string>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) || ts.isStringLiteral(node)) tokens.add(node.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    expect(tokens.has("persistWithinTransaction")).toBe(false);
+    expect(tokens.has("appendEventInTransaction")).toBe(true);
+  });
+
+  it("S27 (workspaces-pocg.9, U10) SQLite rollback & post-commit subscriber order: rolls back byte-identically with 0 notifications on event insert abort, then commits and delivers exact order", () => {
+    const { db, events, store } = world();
+    const heard: string[] = [];
+    const unsub = events.subscribe((ev) => { heard.push(ev.type); });
+    db.exec(`
+      CREATE TRIGGER fail_rig_imported_insert
+      BEFORE INSERT ON events
+      WHEN NEW.type = 'rig.imported'
+      BEGIN
+        SELECT RAISE(ABORT, 'injected rig.imported failure');
+      END;
+    `);
+    const beforeBytes = Buffer.from(db.serialize());
+    try {
+      expect(() => store.materializeTopology(plan("rb-event"))).toThrow("injected rig.imported failure");
+      expect(Buffer.from(db.serialize()).equals(beforeBytes)).toBe(true);
+      expect(heard).toEqual([]);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_rig_imported_insert;");
+    }
+
+    const ok = store.materializeTopology(plan("ok-event"));
+    unsub();
+    expect(ok.ok).toBe(true);
+    expect(heard).toEqual(["rig.created", "pod.created", "node.added", "topology.roster_recorded", "rig.imported"]);
   });
 });

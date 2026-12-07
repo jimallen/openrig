@@ -4,7 +4,9 @@ import type { PodRepository } from "../domain/pod-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigRepository } from "../domain/rig-repository.js";
+import type { PersistedEvent } from "../domain/types.js";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
+import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../domain/rig-topology-decisions.js";
 
 class GenerationSetChanged extends Error {}
@@ -29,13 +31,13 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
     const pods = this.pods;
     const events = this.events;
     if (!pods || !events) throw new Error("Topology materialization needs pod and event collaborators");
-    const persisted: Array<ReturnType<EventBus["persistWithinTransaction"]>> = [];
+    const persisted: PersistedEvent[] = [];
     try {
       const result = this.db.transaction(() => {
         let rigId = plan.targetRigId;
         if (!rigId) {
           rigId = this.rigs.createRig(plan.name).id;
-          persisted.push(events.persistWithinTransaction({ type: "rig.created", rigId }));
+          persisted.push(appendEventInTransaction(this.db, { type: "rig.created", rigId }));
         }
         if (plan.workspace) this.rigs.setRigWorkspace(rigId, plan.workspace);
         if (plan.managedBlocks?.["claude-code"]) this.rigs.setRigClaudeManagedBlockFile(rigId, plan.managedBlocks["claude-code"]);
@@ -69,10 +71,10 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
             summary: pod.summary,
             continuityPolicyJson: pod.continuityPolicy ? JSON.stringify(pod.continuityPolicy) : undefined,
           });
-          if (!existing) persisted.push(events.persistWithinTransaction({ type: "pod.created", rigId, podId: recorded.id, namespace: recorded.namespace, label: pod.label }));
+          if (!existing) persisted.push(appendEventInTransaction(this.db, { type: "pod.created", rigId, podId: recorded.id, namespace: recorded.namespace, label: pod.label }));
           for (const member of pod.members) {
             const node = this.rigs.addNode(rigId, member.logicalId, { ...decided(member.options), podId: recorded.id });
-            const event = events.persistWithinTransaction({ type: "node.added", rigId, nodeId: node.id, logicalId: member.logicalId });
+            const event = appendEventInTransaction(this.db, { type: "node.added", rigId, nodeId: node.id, logicalId: member.logicalId });
             nodeIdsByLogical.set(member.logicalId, node.id);
             const attachment = decided(member.attachment);
             if (attachment) this.rigs.setNodePolicyProvenance(node.id, { origin: attachment.origin, resolvedTarget: attachment.resolvedTarget ?? null,
@@ -96,8 +98,8 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
           if (!resolved.ok) throw new TopologyConflict(resolved.conflict);
           this.rigs.addEdge(rigId, resolved.from, resolved.to, resolved.kind);
         }
-        persisted.push(events.persistWithinTransaction({ type: "topology.roster_recorded", rigId, intendedNodeIds: [...nodeIdsByLogical.values()], source: "materialized_topology" }));
-        if (!plan.suppressSummaryEvent) persisted.push(events.persistWithinTransaction({ type: "rig.imported", rigId, specName: plan.name, specVersion: plan.version }));
+        persisted.push(appendEventInTransaction(this.db, { type: "topology.roster_recorded", rigId, intendedNodeIds: [...nodeIdsByLogical.values()], source: "materialized_topology" }));
+        if (!plan.suppressSummaryEvent) persisted.push(appendEventInTransaction(this.db, { type: "rig.imported", rigId, specName: plan.name, specVersion: plan.version }));
         return { rigId, nodeIds };
       })();
       for (const event of persisted) events.notifySubscribers(event);

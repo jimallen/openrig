@@ -523,10 +523,10 @@ describe("placement and the transitional seam", () => {
   // workspaces-pocg.9.64 (U11 Slice 2): QueueRepository moved EventBus.persistWithinTransaction behind QueueEventJournal into adapters/sqlite-queue-ports.ts (SqliteQueueEventJournal) to preserve W2b notify-envelope parity until the planned final pocg.9 slice.
   // workspaces-pocg.9 (S25, U4): SqliteSnapshotCaptureStore moved snapshot.created persistence to appendEventInTransaction and SnapshotCaptureStore dropped EventBus.persistWithinTransaction.
   // workspaces-pocg.9 (S26, U5): SqliteClassifierLeases and SqliteProjectClassifications moved event persistence to appendEventInTransaction.
+  // workspaces-pocg.9 (S27, U10): SqliteRigMaterializationStore moved topology event persistence to appendEventInTransaction.
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-stream-items.ts": "U7", "adapters/sqlite-queue-ports.ts": "U11",
     "adapters/sqlite-mission-control-write-store.ts": "U13",
-    "adapters/sqlite-rig-materialization-store.ts": "U10",
     "adapters/node-in-place-restart-io.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
@@ -553,5 +553,6 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U4 (pocg.9 S25): SqliteSnapshotCaptureStore commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-snapshot-capture-store.ts");
     expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteClassifierLeases commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-classifier-leases.ts");
     expect(SEAM_CALLERS, "U5 (pocg.9 S26): SqliteProjectClassifications commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-project-classifications.ts");
+    expect(SEAM_CALLERS, "U10 (pocg.9 S27): SqliteRigMaterializationStore commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-rig-materialization-store.ts");
   });
 });
