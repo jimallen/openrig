@@ -231,6 +231,8 @@ const LISTED_REST: Record<string, { count: number; why: string }> = {
   "scripts/check-docs-guard.test.mjs|listTrackedDocsPaths(callback)|command": { count: 1, why: `the injected exec; its one call runs git; ${RULE2}` },
   "scripts/check-docs-guard.test.mjs|test(callback)|rmSync": { count: 1, why: `rmSync destructured from a dynamic import; it removes the test's own mkdtemp repo; ${RULE1}` },
   "scripts/ci-macos-process-probe.mjs|observe|file": { count: 1, why: `runs the ps binary under test; ${RULE2}` },
+  'scripts/disk-retention.mjs|makeTrashAdapter|["version"]': { count: 1, why: "runs `gio version` to check whether gio trash is installed (deletes nothing; census counts any gio spawn fail-closed) (workspaces-xdez)" },
+  'scripts/disk-retention.mjs|trashWithGio|["trash", "--", safePath]': { count: 1, why: "dry-run-by-default retention tool (--apply only) moving classified expired targets to system trash after verifyNoSymlinkEscape(rootDir, path), live-seat and active-process fail-closed checks, and .md/.json verdict preservation (workspaces-xdez)" },
   "scripts/gate-lane.mjs|realExec|cmd": { count: 1, why: `runs the gate's own ledger commands; ${RULE2}` },
   "scripts/gate-lane-run.mjs|cleanStaleVendoredBundle|rmSync": { count: 1, why: `the injectable remover's default; ${RULE1}` },
   "scripts/gate-lane-run.mjs|cleanStaleVendoredBundle|vendored": { count: 1, why: "<repo root>/packages/cli/daemon, the CLI package's vendored daemon copy that package-time assembly makes; its callers pass the repository root" },
