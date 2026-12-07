@@ -50,6 +50,23 @@ export function isNonSeatSender(sender: string | null | undefined): boolean {
   return typeof sender === "string" && sender.startsWith(NON_SEAT_SENDER_PREFIX);
 }
 
+/** True when a stored or incoming sender represents an unattributed/non-seat sender
+ *  (legacy `"unknown"`, blank, or a `shell:...` display attribution). */
+export function isUnattributedSender(sender: string | null | undefined): boolean {
+  if (typeof sender !== "string") return true;
+  const trimmed = sender.trim();
+  return trimmed === "" || trimmed.toLowerCase() === "unknown" || isNonSeatSender(trimmed);
+}
+
+/** True when `incomingSender` matches `priorSender` on an idempotent retry under the same deliveryId.
+ *  Authenticated seat senders must match strictly; unattributed/non-seat senders match any prior
+ *  unattributed/non-seat sender (legacy `"unknown"` rows, pre-host-id rows, or different OS user),
+ *  never an authenticated seat sender (and vice versa). */
+export function senderMatchesPrior(priorSender: string, incomingSender: string): boolean {
+  if (priorSender === incomingSender) return true;
+  return isUnattributedSender(priorSender) && isUnattributedSender(incomingSender);
+}
+
 /** True when `candidate` is shaped like a seat/system address or matches a registered seat name. */
 export function isSeatLikeLabel(candidate: string, isKnownSeat?: (name: string) => boolean): boolean {
   const trimmed = candidate.trim();

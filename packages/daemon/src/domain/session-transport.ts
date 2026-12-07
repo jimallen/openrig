@@ -50,7 +50,7 @@ import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, renderShortStamp, renderToLine, type EnvelopeScope } from "../lib/pane-envelope.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
-import { formatNonSeatSender } from "./seat-messaging/non-seat-sender.js";
+import { formatNonSeatSender, senderMatchesPrior } from "./seat-messaging/non-seat-sender.js";
 import { envelopeLabelFromEnveloped } from "./seat-messaging/reply-path.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
@@ -1898,7 +1898,7 @@ export class SessionTransport {
     if (this.deliveryGuard && accepted.kind !== "no_table") {
       const prior = this.outboxPorts.outbox.getById(accepted.id);
       if (prior?.guardBinding && (prior.deliveryState === "retained" || prior.deliveryState === "retired")) {
-        if (prior.body !== text || prior.destinationSession !== sessionName || prior.senderSession !== sender) {
+        if (prior.body !== text || prior.destinationSession !== sessionName || !senderMatchesPrior(prior.senderSession, sender)) {
           return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
         }
         return { ok: true, sessionName, outcome: "retained", sent: false, verified: false, outboxIds: [accepted.id],
@@ -2007,13 +2007,32 @@ export class SessionTransport {
     return accepted.supersession ? { ...result, supersession: accepted.supersession } : result;
   }
 
-  /** workspaces-utzs: whether `name` matches any registered local seat (for non-seat label spoof rejection). */
+  /** workspaces-utzs: whether `name` matches any registered local seat — exact, case-insensitive,
+   *  `@rig`-less member name, or logical id — so a non-seat label cannot impersonate a seat. */
   isKnownSeat(name: string): boolean {
+    const trimmed = name.trim();
+    if (!trimmed) return false;
     try {
-      return this.sessionRecords.fallbackSession(name) !== null;
-    } catch {
-      return false;
-    }
+      if (this.sessionRecords.fallbackSession(trimmed) !== null) return true;
+    } catch { /* fall through to fleet scan */ }
+    const lower = trimmed.toLowerCase();
+    try {
+      if (typeof this.seatInventoryFacts?.seatRows === "function") {
+        for (const row of this.seatInventoryFacts.seatRows("all")) {
+          if (row.sessionName) {
+            const seatLower = row.sessionName.toLowerCase();
+            if (seatLower === lower) return true;
+            const atIdx = seatLower.indexOf("@");
+            if (atIdx > 0 && seatLower.slice(0, atIdx) === lower) return true;
+          }
+          if (row.logicalId) {
+            const logicalLower = row.logicalId.toLowerCase();
+            if (logicalLower === lower || logicalLower.replace(/\./g, "-") === lower) return true;
+          }
+        }
+      }
+    } catch { /* fail safe to false when inventory is stubbed */ }
+    return false;
   }
 
   /** workspaces-utzs: OS user from the injected HostEnvironment, if set. */
@@ -2109,7 +2128,7 @@ export class SessionTransport {
       if (!opts?.committedOutboxIds && opts?.deliveryId) {
         const prior = outbox.getById(opts.deliveryId);
         if (prior?.guardBinding) {
-          if (prior.body !== text || prior.destinationSession !== sessionName || prior.senderSession !== this.resolveAttributedSender(text, opts)) {
+          if (prior.body !== text || prior.destinationSession !== sessionName || !senderMatchesPrior(prior.senderSession, this.resolveAttributedSender(text, opts))) {
             return { ok: false, sessionName, sent: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." };
           }
           if (prior.deliveryState === "retained" || prior.deliveryState === "retired") return retainedResult();

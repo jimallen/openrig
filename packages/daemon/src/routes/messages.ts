@@ -8,7 +8,7 @@ import { crossHostMessageId, farSeatName, parseFarSeat, isCrossHostMessageId, ME
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, arrivalSender, envelopeLabelFromEnveloped, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
-import { formatNonSeatSender } from "../domain/seat-messaging/non-seat-sender.js";
+import { formatNonSeatSender, senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
 import { HANDED_TO_PUMP, isPumpableText, MESSAGE_MAX_BYTES, type SessionTransport } from "../domain/session-transport.js";
 import { replaceKeyNotHere, requireSeatMessageId, refusedMessageId, refusedUrgent } from "./transport.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -126,7 +126,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
       : accept.origin.sender;
     if (existing) {
       const sameNode = !bound || (existing.targetNode.kind === "node" && existing.targetNode.nodeId === body.targetNodeId);
-      if (existing.senderSession !== resolvedSender || existing.destinationSession !== accept.seat
+      if (!senderMatchesPrior(existing.senderSession, resolvedSender) || existing.destinationSession !== accept.seat
         || existing.body !== arrivedText(c, id, accept, opts?.hosts, isKnownSeat) || existing.messageClass !== accept.class || !sameNode) {
         return c.json({ error: "The message id already names different content or target identity.", code: "delivery_identity_conflict" }, 409);
       }
@@ -203,7 +203,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     const old = typeof body.deliveryId === "string" ? c.get("outboxHandler")?.getById(body.deliveryId) : undefined;
     if (old) {
       const address = parseFarSeat(old.destinationSession);
-      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || old.senderSession !== attributedSender) {
+      if (!address || address.hostId !== host || (old.farRequestedSeat ?? address.seat) !== session || old.body !== text || !senderMatchesPrior(old.senderSession, attributedSender)) {
         return c.json({ ok: false, reason: "delivery_identity_conflict", error: "Delivery ID names different content/identity." }, 409);
       }
       const state = c.get("seatMessages")?.outcomeOf(messageId(old.outboxId)) ?? "unknown";

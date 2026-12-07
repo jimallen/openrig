@@ -11,7 +11,7 @@
 import { wrapPaneEnvelope } from "../../lib/pane-envelope.js";
 import { setOff, shellWord } from "../active-occupant.js";
 import { validateSessionName } from "../session-name.js";
-import { formatNonSeatSender, isSeatLikeLabel, nonSeatEnvelopeLines, sanitizeNonSeatLabel } from "./non-seat-sender.js";
+import { formatNonSeatSender, nonSeatEnvelopeLines, sanitizeNonSeatLabel } from "./non-seat-sender.js";
 
 /** The outbound port: this host's name for another host, by that host's own id. Null when this host cannot name it. */
 export interface HostDirectory {
@@ -54,6 +54,7 @@ export function originOf(host: unknown, sender: unknown, body: string, extraLabe
 /** The envelope's marker for a send with no sender, read off the daemon twin (wrapPaneEnvelope) so it is defined in one place. It names nobody,
  *  so it is never a label. */
 const NO_SENDER = wrapPaneEnvelope(undefined, "", "").split("\n")[0]!.replace(/^From: /, "");
+const NO_SENDER_REPLY = `↩ Reply: rig send ${NO_SENDER} '...'`;
 const FROM = "From: ";
 const REPLY = "↩ Reply";
 const RULE = "---";
@@ -103,8 +104,10 @@ export function envelopeLabelFromEnveloped(body: string): string | null {
   return isEnvelope(body.split("\n")) ? envelopeLabel(body) : null;
 }
 
-/** Rewrites a local non-seat envelope that attempted to spoof a seat-like From: line so the seat name
- *  is neither shown in From: nor offered as a reply command. Non-envelopes and non-seat labels ride untouched. */
+/** Rewrites any local non-seat envelope so an unauthenticated sender can never show a forged From:
+ *  label (seat-like, @rig-less seat name, case variant, Unicode confusable, zero-width, `"unknown"`,
+ *  or header injection) or offer a `↩ Reply: rig send <label>` command on the delivered text.
+ *  Non-envelopes and the daemon's own bare `<unknown sender>` envelope (o9o16-c) ride untouched. */
 export function restampLocalSpoofedEnvelope(
   body: string,
   input: { host?: string | null; osUser?: string | null; operatorLabel?: string | null; isKnownSeat?: (name: string) => boolean },
@@ -112,8 +115,14 @@ export function restampLocalSpoofedEnvelope(
   const lines = body.split("\n");
   if (!isEnvelope(lines)) return body;
   const rawLabel = envelopeLabel(body);
-  if (rawLabel === null || !isSeatLikeLabel(rawLabel, input.isKnownSeat)) return body;
-  const display = nonSeatEnvelopeLines({ label: input.operatorLabel, host: input.host, osUser: input.osUser, isKnownSeat: input.isKnownSeat });
+  if (rawLabel === null && lines[lines.length - 1] === NO_SENDER_REPLY) return body;
+  const safeLabel = rawLabel !== null ? sanitizeNonSeatLabel(rawLabel, input.isKnownSeat) : null;
+  const display = nonSeatEnvelopeLines({
+    label: safeLabel ?? input.operatorLabel,
+    host: input.host,
+    osUser: input.osUser,
+    isKnownSeat: input.isKnownSeat,
+  });
   lines[0] = `${FROM}${display.fromLine}`;
   lines[lines.length - 1] = display.replyLine;
   return lines.join("\n");

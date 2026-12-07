@@ -6,6 +6,7 @@ import {
 } from "../outbox-handler.js";
 import { defaultLane } from "./message-store.js";
 import type { TargetNode } from "./target-node.js";
+import { senderMatchesPrior } from "./non-seat-sender.js";
 
 /**
  * The `Message` aggregate's write seam (Seat Messaging; design: census-delivery-guarantees-20261101, part 2). Two invariants live here:
@@ -97,7 +98,7 @@ export class MessageLedger {
         }, target);
         return { kind: "accepted", id: input.id, body: input.body };
       }
-      if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || prior.senderSession !== input.sender)) {
+      if (!input.freezeBody && (prior.body !== input.body || prior.destinationSession !== input.seat || !senderMatchesPrior(prior.senderSession, input.sender))) {
         return { kind: "conflict", id: input.id };
       }
       return { kind: "accepted", id: input.id, body: prior.body };

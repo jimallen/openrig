@@ -7,6 +7,7 @@ import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
+import { senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
@@ -285,7 +286,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return this.db.transaction(() => {
       const existing = this.getById(input.outboxId);
       if (existing) {
-        if (existing.senderSession !== input.senderSession || existing.destinationSession !== input.destinationSession || existing.body !== input.body ||
+        if (!senderMatchesPrior(existing.senderSession, input.senderSession) || existing.destinationSession !== input.destinationSession || existing.body !== input.body ||
             (existing.guardBinding && JSON.stringify(existing.guardBinding) !== JSON.stringify(binding))) {
           throw new OutboxHandlerError("delivery_identity_conflict", "The delivery ID already names different content or target identity.");
         }
@@ -1076,7 +1077,7 @@ export class MessageStore implements SeatMessages {
     if (input.messageClass === "command") throw new OutboxHandlerError("command_not_pumped", "A command is confirmed by its effect and stays with its owner; the pump never carries it.");
     return this.db.transaction(() => {
       const existing = this.outbox.getById(input.id);
-      if (existing && (existing.senderSession !== input.sender || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body)
+      if (existing && (!senderMatchesPrior(existing.senderSession, input.sender) || existing.destinationSession !== input.seat || (!input.freezeBody && existing.body !== input.body)
         || (target.kind === "node" && existing.targetNode.kind === "node" && existing.targetNode.nodeId !== target.nodeId)
         || (input.requireTargetNode && (target.kind !== "node" || existing.targetNode.kind !== "node" || existing.targetNode.nodeId !== target.nodeId))
         || (input.farRequestedSeat !== undefined && (existing.farRequestedSeat !== input.farRequestedSeat || existing.farBindingMode !== input.farBindingMode)))) {
