@@ -242,6 +242,7 @@ initial record is explicitly reported as unverified delivery.`)
         } catch (err) {
           preProbe = { status: 0, data: { message: `generation-record probe failed: ${(err as Error).message}` } };
         }
+        if (handleWalkGuidedRefusal(preProbe, Boolean(opts.json))) return;
         const verifiable = preProbe.status === 200 && typeof preProbe.data.generationId === "string";
         if (!verifiable) {
           console.error(`walk: consumption unverified for ${seat} — ${preProbe.data.message ?? preProbe.data.error ?? `generation record unavailable (HTTP ${preProbe.status})`}. Pieces are delivered without per-piece effect verification.`);

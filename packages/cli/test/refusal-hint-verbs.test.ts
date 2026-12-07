@@ -611,18 +611,12 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(out.exitCode).toBe(1);
   });
 
-  it("rig walk: the refused record probe and the refused first send each print the hint under their own line", async () => {
+  it("rig walk: a refused record probe stops before sending with the hint", async () => {
     const d = daemon();
     const deps: WalkDeps = { ...d.deps, sleep: () => Promise.resolve(), fileExists: () => true, readFile: () => "piece one" };
     const out = await run(() => walkCommand(deps).parseAsync(["node", "walk", "dev@my-rig", "--through", "one.md", "--pace", "0ms"]));
-    expect(d.seen.map((s) => s.status)).toEqual([403, 403]);
-    const probe = out.stderr.findIndex((line) => line.startsWith("walk: consumption unverified for dev@my-rig"));
-    expect(probe).toBeGreaterThanOrEqual(0);
-    expect(out.stderr[probe + 1]).toBe(HINT);
-    const abort = out.stderr.findIndex((line) => line.startsWith("walk aborted at piece 1/1"));
-    expect(abort).toBeGreaterThanOrEqual(0);
-    expect(out.stderr[abort + 1]).toBe(HINT);
-    expect(out.stderr.filter((line) => line === HINT)).toHaveLength(2);
+    expect(d.seen).toEqual([{ path: "/api/sessions/dev%40my-rig/generation-record", status: 403 }]);
+    expectHintUnder(out.stderr, "Daemon refused the request (HTTP 403, outside_tailnet)");
     expect(out.exitCode).toBe(1);
   });
 });

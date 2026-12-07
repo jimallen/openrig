@@ -105,6 +105,16 @@ const GROUP_J_ROWS: GroupJRow[] = [
     },
   ),
   {
+    name: "walk preProbe initial generation-record refusal stops before send",
+    args: (f) => ["walk", "dev@ob79", "--through", f.pieceFile, "--pace", "0ms"],
+    target: "GET /api/sessions/dev%40ob79/generation-record",
+    forbiddenAfter: ["POST /api/transport/send"],
+    configure: (responses, status, body) => {
+      responses["GET /api/sessions/dev%40ob79/generation-record"] = { status, body };
+      responses["POST /api/transport/send"] = { status: 200, body: { ok: true } };
+    },
+  },
+  {
     name: "walk pre-piece generation-record refusal stops before send",
     args: (f) => ["walk", "dev@ob79", "--through", f.pieceFile, "--pace", "0ms"],
     target: "GET /api/sessions/dev%40ob79/generation-record",
@@ -332,10 +342,23 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
       const daemon = await guidedRefusalDaemon({ responses });
       const fixtures = seedWaveJFixtures(daemon.home, daemon.url);
       try {
-        const humanChecks: Array<{ name: string; args: string[]; target: string; prereqs?: Record<string, AnswerSpec> }> = [
+        const humanChecks: Array<{
+          name: string;
+          args: string[];
+          target: string;
+          prereqs?: Record<string, AnswerSpec>;
+          forbiddenAfter?: string[];
+        }> = [
           { name: "telemetry events human", args: ["telemetry", "events"], target: "GET /api/telemetry/v1/events?" },
           { name: "usage cost human", args: ["usage", "cost"], target: "GET /api/telemetry/usage/cost" },
           { name: "view list human", args: ["view", "list"], target: "GET /api/views/list" },
+          {
+            name: "walk preProbe human stops before send",
+            args: ["walk", "dev@ob79", "--through", fixtures.pieceFile, "--pace", "0ms"],
+            target: "GET /api/sessions/dev%40ob79/generation-record",
+            prereqs: { "POST /api/transport/send": { status: 200, body: { ok: true } } },
+            forbiddenAfter: ["POST /api/transport/send"],
+          },
           {
             name: "walk send human",
             args: ["walk", "dev@ob79", "--through", fixtures.pieceFile, "--pace", "0ms"],
@@ -348,16 +371,25 @@ describe("ob79.2 Wave J (Deferred Slice D Part 1): telemetry, usage, view, walk,
         ];
         for (const check of humanChecks) {
           for (const key of Object.keys(responses)) delete responses[key];
+          daemon.requests.length = 0;
           if (check.prereqs) Object.assign(responses, check.prereqs);
           responses[check.target] = { status: 403, body: GUIDED_REFUSAL };
           const r = await daemon.run(check.args, undefined, { json: false });
+          for (const forbidden of check.forbiddenAfter ?? []) {
+            expect(daemon.requests, `${check.name} must not call ${forbidden}`).not.toContain(forbidden);
+          }
           expect(r.exit, check.name).toBe(1);
           expect(r.stdout.trim(), check.name).toBe("");
           expect(r.stderr, check.name).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
         }
 
-        // Unguided 2xx happy-path controls
+        // Unguided 2xx happy-path controls (+ unguided 404 preProbe still falls back to consumptionVerified: false)
         for (const key of Object.keys(responses)) delete responses[key];
+        responses["GET /api/sessions/dev%40ob79/generation-record"] = { status: 404, body: { error: "no_record" } };
+        responses["POST /api/transport/send"] = { status: 200, body: { ok: true } };
+        const walkUnverified = await daemon.run(["walk", "dev@ob79", "--through", fixtures.pieceFile, "--pace", "0ms"]);
+        expect(walkUnverified.exit).toBe(0);
+        expect(JSON.parse(walkUnverified.stdout)).toMatchObject({ seat: "dev@ob79", pieces: 1, consumptionVerified: false });
         responses["GET /api/telemetry/usage/cost"] = { status: 200, body: { seats: [], note: "ok" } };
         const usageOk = await daemon.run(["usage", "cost"]);
         expect(usageOk.exit).toBe(0);
