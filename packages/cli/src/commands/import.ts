@@ -1,6 +1,13 @@
 import nodePath from "node:path";
 import { Command } from "commander";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -12,6 +19,16 @@ export interface ImportDeps extends StatusDeps {
 }
 
 const LONG_RUNNING_IMPORT_TIMEOUT_MS = 120_000;
+
+function handleImportGuidedRefusal(response: { status: number; data: unknown }): boolean {
+  if (reportGuidedRedirect(response, false)) return true;
+  const payload = decodeRefusalPayload(response.data);
+  if (refusalHintLine(payload) === null) return false;
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
+}
 
 export function importCommand(depsOverride?: ImportDeps): Command {
   const cmd = new Command("import").description("Import a rig spec from YAML");
@@ -88,7 +105,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           { rigId: string; changed: boolean; workspace: unknown }
           | { ok: false; code: string; errors?: string[]; message?: string; error?: string }
         >("/api/rigs/import/workspace", yaml, "text/yaml", { "X-Target-Rig-Id": opts.targetRig });
-        if (reportGuidedRedirect(res, false)) return;
+        if (handleImportGuidedRefusal(res)) return;
         if (isDaemonResponseError(res)) {
           const data = res.data as { errors?: string[]; message?: string; error?: string };
           const detail = data.errors?.join("\n  ") ?? data.message ?? data.error ?? `status ${res.status}`;
@@ -106,7 +123,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
 
       if (opts.preflight) {
         const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
-        if (reportGuidedRedirect(res, false)) return;
+        if (handleImportGuidedRefusal(res)) return;
         if (isDaemonResponseError(res)) {
           console.error(`Preflight failed (HTTP ${res.status}). Check your spec syntax and rig-root path.`);
           printRefusalHint(res.data);
@@ -142,6 +159,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           ...(opts.task !== undefined ? { "X-Seat-Task": opts.task } : {}),
         };
         const res = await client.postText<{ rigId: string; specName: string; specVersion: string; nodes: Array<{ logicalId: string; status: string }> } | { ok: false; code: string; errors?: string[]; message?: string; error?: string }>("/api/rigs/import/materialize", yaml, "text/yaml", headers);
+        if (handleImportGuidedRefusal(res)) return;
         if (res.status === 409 || res.status === 400 || res.status === 404 || res.status === 503) {
           const data = res.data as { ok?: false; code?: string; errors?: string[]; message?: string; error?: string };
           if (data.code === "rig_name_running") {
@@ -156,7 +174,6 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           process.exitCode = 1;
           return;
         }
-        if (reportGuidedRedirect(res, false)) return;
         if (isDaemonResponseError(res)) {
           console.error(`Materialize failed (HTTP ${res.status}). Check spec and daemon logs.`);
           printRefusalHint(res.data);
@@ -179,6 +196,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           extraHeaders,
           { timeoutMs: LONG_RUNNING_IMPORT_TIMEOUT_MS },
         );
+        if (handleImportGuidedRefusal(res)) return;
         if (res.status === 409 || res.status === 400) {
           const data = res.data as { ok: false; code: string; errors?: string[]; message?: string; error?: string };
           if (data.code === "rig_name_running") {
@@ -191,8 +209,6 @@ export function importCommand(depsOverride?: ImportDeps): Command {
           console.error(`Import failed:\n  ${detail}\nFix: check your rig spec and retry. Validate first with: rig spec validate <path>`);
           if (res.status === 409) printRefusalHint(data);
           process.exitCode = 1;
-        } else if (reportGuidedRedirect(res, false)) {
-          return;
         } else if (isDaemonResponseError(res)) {
           console.error(`Import failed (HTTP ${res.status}). Check spec and daemon logs.`);
           printRefusalHint(res.data);
@@ -213,7 +229,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
 
       // Default: validate only
       const res = await client.postText<{ valid?: boolean; errors?: string[] }>("/api/rigs/import/validate", yaml);
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleImportGuidedRefusal(res)) return;
       if (isDaemonResponseError(res)) {
         console.error(`Validation failed: invalid spec (HTTP ${res.status}). Check your YAML syntax and retry.`);
         printRefusalHint(res.data);

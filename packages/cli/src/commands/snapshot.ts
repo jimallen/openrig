@@ -1,10 +1,27 @@
 import { Command } from "commander";
-import { isDaemonResponseError, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+
+function handleSnapshotGuidedRefusal(response: { status: number; data: unknown }): boolean {
+  if (reportGuidedRedirect(response, false)) return true;
+  const payload = decodeRefusalPayload(response.data);
+  if (refusalHintLine(payload) === null) return false;
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
+}
 
 export function snapshotCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("snapshot").description("Manage rig snapshots");
@@ -30,7 +47,7 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
         `/api/rigs/${encodeURIComponent(rigId)}/snapshots`,
         intendedSeats ? { intendedSeats } : undefined,
       );
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleSnapshotGuidedRefusal(res)) return;
       if (res.status === 404) {
         console.error(`Rig '${rigId}' not found`);
         process.exitCode = 1;
@@ -55,7 +72,7 @@ export function snapshotCommand(depsOverride?: StatusDeps): Command {
       if (!client) { process.exitCode = 1; return; }
 
       const res = await client.get<Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>>(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`);
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleSnapshotGuidedRefusal(res)) return;
       if (isDaemonResponseError(res)) {
         console.error(`Failed to list snapshots: ${(res.data as { error?: string }).error ?? "unknown error"}`);
         printRefusalHint(res.data);

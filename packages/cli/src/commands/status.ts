@@ -1,5 +1,12 @@
 import { Command } from "commander";
-import { printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  printHumanHealthRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import {
   getDaemonStatus,
@@ -31,6 +38,16 @@ function formatSnapshotAge(snapshotAt: string | null): string {
   return `${diffDay}d ago`;
 }
 
+function handleStatusGuidedRefusal(response: { status: number; data: unknown }): boolean {
+  if (reportGuidedRedirect(response, false)) return true;
+  const payload = decodeRefusalPayload(response.data);
+  if (refusalHintLine(payload) === null) return false;
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
+}
+
 export function statusCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("status").description("Show rig status");
 
@@ -41,6 +58,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     };
 
     const status = await getDaemonStatus(deps.lifecycleDeps);
+    if (printHumanHealthRefusal(status)) return;
 
     if (status.state === "stopped" || status.state === "stale") {
       console.log(statusGuardMessage(status).fact); // B8-1b: one language source
@@ -72,16 +90,19 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
 
     const client = deps.clientFactory(getDaemonUrl(status));
 
-    // Fetch summary + kernel readiness
-    const [summaryRes, kernelRes, healthRes] = await Promise.all([
-      client.get<Array<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null }>>("/api/rigs/summary"),
-      client.get<{
-        kernel_state?: string;
-        error?: string;
-        last_boot_failure?: { state: string; detail: string | null; at: string | null } | null;
-      }>("/api/kernel/status").catch(() => null),
-      client.get<unknown>("/healthz").catch(() => null),
-    ]);
+    // Fetch summary, kernel readiness, and health sequentially so a refused lookup stops immediately.
+    const summaryRes = await client.get<Array<{ id: string; name: string; nodeCount: number; latestSnapshotAt: string | null; latestSnapshotId: string | null }>>("/api/rigs/summary");
+    if (handleStatusGuidedRefusal(summaryRes)) return;
+
+    const kernelRes = await client.get<{
+      kernel_state?: string;
+      error?: string;
+      last_boot_failure?: { state: string; detail: string | null; at: string | null } | null;
+    }>("/api/kernel/status").catch(() => null);
+    if (kernelRes && handleStatusGuidedRefusal(kernelRes)) return;
+
+    const healthRes = await client.get<unknown>("/healthz").catch(() => null);
+    if (healthRes && handleStatusGuidedRefusal(healthRes)) return;
 
     console.log(`Daemon running on port ${status.port}`);
     // workspaces-annq: where the daemon listens; a loopback-only default bind means other hosts cannot reach it.
@@ -118,7 +139,6 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
       // config resolution unavailable - omit rather than guess.
     }
 
-    if (reportGuidedRedirect(summaryRes, false)) return;
     if (summaryRes.status !== 200) {
       console.error(`Failed to fetch rig summary (HTTP ${summaryRes.status})`);
       printRefusalHint(summaryRes.data);

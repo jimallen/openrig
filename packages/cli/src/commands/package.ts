@@ -1,10 +1,28 @@
 import { Command } from "commander";
 import { resolve } from "node:path";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, isDaemonServerError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  isDaemonServerError,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+function handlePackageGuidedRefusal(response: { status: number; data: unknown }): boolean {
+  if (reportGuidedRedirect(response, false)) return true;
+  const payload = decodeRefusalPayload(response.data);
+  if (refusalHintLine(payload) === null) return false;
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
+}
 
 export function packageCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("package").description("Manage agent packages (legacy)");
@@ -32,7 +50,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         manifest?: { name: string; version: string; summary: string; runtimes: string[]; exportCounts: Record<string, number> };
       }>("/api/packages/validate", { sourceRef: sourcePath, cwd: process.cwd() });
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handlePackageGuidedRefusal(res)) return;
       if (isDaemonResponseError(res) || !res.data.valid) {
         if (res.data.errors) {
           console.error("Validation errors:");
@@ -92,7 +110,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         roleName: opts.role,
       });
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handlePackageGuidedRefusal(res)) return;
       if (isDaemonResponseError(res)) {
         if (res.data.errors) {
           console.error("Validation errors:");
@@ -153,7 +171,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         allowMerge: opts.allowMerge ?? false,
       });
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handlePackageGuidedRefusal(res)) return;
 
       // 500 → exitCode 2
       if (isDaemonServerError(res)) {
@@ -227,7 +245,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         error?: string;
       }>(`/api/packages/${encodeURIComponent(installId)}/rollback`);
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handlePackageGuidedRefusal(res)) return;
 
       if (isDaemonServerError(res)) {
         console.error(res.data.error ?? "Rollback failed");
@@ -269,7 +287,7 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         createdAt: string;
       }>>("/api/packages");
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handlePackageGuidedRefusal(res)) return;
 
       if (isDaemonResponseError(res)) {
         console.error("Failed to list packages");

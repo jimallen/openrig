@@ -1,13 +1,26 @@
 import { Command } from "commander";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
 
 export interface UiDeps {
   lifecycleDeps: LifecycleDeps;
   exec: (cmd: string, args: string[]) => Promise<void>;
-  /** Reads the daemon's own answer for the UI page. Defaults to fetch with a short timeout. */
-  probeUi?: (url: string) => Promise<{ status: number; headers: { get(name: string): string | null } }>;
+  /** Reads the daemon's own answer for the UI page. Defaults to fetch with guided redirect policy and a short timeout. */
+  probeUi?: (url: string) => Promise<{
+    status: number;
+    headers: { get(name: string): string | null };
+    text?: () => Promise<string>;
+    json?: () => Promise<unknown>;
+  }>;
 }
 
 export const UI_DISABLED_GUIDANCE =
@@ -53,9 +66,31 @@ export function uiCommand(depsOverride?: UiDeps): Command {
 
       const url = getDaemonUrl(status);
       // Ask the running daemon, not local config: the setting takes effect when the daemon starts.
-      const probeUi = deps.probeUi ?? ((target: string) => fetch(target, { signal: AbortSignal.timeout(3000) }));
+      const guidedFetch = redirectPolicyFetch(fetch, guidedRedirectPolicy);
+      const probeUi = deps.probeUi ?? ((target: string) => guidedFetch(target, { signal: AbortSignal.timeout(3000) }));
       try {
         const res = await probeUi(url);
+        let payload: unknown = null;
+        if (typeof res.text === "function") {
+          try {
+            payload = decodeRefusalPayload(await res.text());
+          } catch {
+            payload = null;
+          }
+        } else if (typeof res.json === "function") {
+          try {
+            payload = await res.json();
+          } catch {
+            payload = null;
+          }
+        }
+        if (reportGuidedRedirect({ status: res.status, data: payload }, false)) return;
+        if (refusalHintLine(payload) !== null) {
+          console.error(formatHumanRefusal(payload, res.status));
+          printRefusalHint(payload);
+          process.exitCode = 1;
+          return;
+        }
         if (res.status === 404 && res.headers.get("x-openrig-web-ui") === "off") {
           console.error(UI_DISABLED_GUIDANCE);
           process.exitCode = 1;

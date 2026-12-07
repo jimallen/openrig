@@ -1,8 +1,18 @@
 import { Command } from "commander";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { ConfigStore } from "../config-store.js";
 import { formatDaemonHostForUrl, localDaemonUrl } from "../client.js";
+import {
+  asPlainRecord,
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  GuidedHealthRefusalError,
+  isGuidedRedirect,
+  printRefusalHint,
+  refusalHintLine,
+} from "../daemon-refusal.js";
 import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { realDeps } from "./daemon.js";
 import { getDefaultOpenRigPath, getPreferredOpenRigHome, readOpenRigEnv } from "../openrig-compat.js";
@@ -112,45 +122,104 @@ export function destroyStopStep(lifecycleDeps: LifecycleDeps): DestroyDeps["stop
   };
 }
 
+/** workspaces-ob79.7: probe a local listener's /healthz without following guided redirects and classify guided refusals first. */
+export async function inspectDestroyListener(
+  host: string,
+  port: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ListenerInspection> {
+  try {
+    const transport = redirectPolicyFetch(fetchImpl, guidedRedirectPolicy);
+    const res = await transport(`http://${formatDaemonHostForUrl(host)}:${port}/healthz`);
+    const text = await res.text();
+    const payload = decodeRefusalPayload(text);
+    if (isGuidedRedirect({ status: res.status, data: payload }) || refusalHintLine(payload) !== null) {
+      return {
+        kind: "refused",
+        healthy: false,
+        refusal: { message: formatHumanRefusal(payload, res.status), body: payload },
+      };
+    }
+    if (!res.ok) {
+      return {
+        kind: "other_http",
+        healthy: false,
+        detail: `HTTP ${res.status}`,
+      };
+    }
+
+    let body: unknown = null;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return {
+        kind: "other_http",
+        healthy: false,
+        detail: "Response body was not valid OpenRig health JSON.",
+      };
+    }
+
+    const rec = asPlainRecord(body);
+    if (rec?.["status"] === "ok") {
+      return { kind: "openrig", healthy: true };
+    }
+
+    return {
+      kind: "other_http",
+      healthy: false,
+      detail: "Response body did not match the OpenRig health contract.",
+    };
+  } catch {
+    return { kind: "unreachable" };
+  }
+}
+
 function realDestroyDeps(): DestroyDeps {
   const lifecycleDeps = realDeps();
+  const guidedFetch = redirectPolicyFetch(fetch, guidedRedirectPolicy);
   return {
-    stopDaemon: destroyStopStep(lifecycleDeps),
-    inspectListener: async (host: string, port: number): Promise<ListenerInspection> => {
+    stopDaemon: async (endpoint) => {
+      const captured: { refusal: { record: Record<string, unknown>; message: string } | null } = { refusal: null };
+      const guidedLifecycleDeps: LifecycleDeps = {
+        ...lifecycleDeps,
+        fetch: async (url) => {
+          const res = await guidedFetch(url, { signal: AbortSignal.timeout(1_500) });
+          const text = await res.text();
+          const payload = decodeRefusalPayload(text);
+          if (isGuidedRedirect({ status: res.status, data: payload }) || refusalHintLine(payload) !== null) {
+            const record = asPlainRecord(payload) ?? {
+              error: `HTTP ${res.status}`,
+              what_to_do: (refusalHintLine(payload) ?? "").replace(/^what to do:\s*/, ""),
+            };
+            captured.refusal = { record, message: formatHumanRefusal(payload, res.status) };
+            return {
+              ok: false,
+              status: res.status,
+              text: () => Promise.resolve(text),
+              json: () => Promise.resolve(payload),
+            };
+          }
+          return {
+            ok: res.ok,
+            status: res.status,
+            text: () => Promise.resolve(text),
+            json: () => Promise.resolve(JSON.parse(text)),
+          };
+        },
+      };
       try {
-        const res = await fetch(`http://${formatDaemonHostForUrl(host)}:${port}/healthz`);
-        if (!res.ok) {
-          return {
-            kind: "other_http",
-            healthy: false,
-            detail: `HTTP ${res.status}`,
-          };
+        await destroyStopStep(guidedLifecycleDeps)(endpoint);
+      } catch (err) {
+        if (captured.refusal !== null) {
+          throw new GuidedHealthRefusalError(captured.refusal.record, captured.refusal.message);
         }
-
-        let body: unknown = null;
-        try {
-          body = await res.json();
-        } catch {
-          return {
-            kind: "other_http",
-            healthy: false,
-            detail: "Response body was not valid OpenRig health JSON.",
-          };
-        }
-
-        if (body && typeof body === "object" && (body as Record<string, unknown>).status === "ok") {
-          return { kind: "openrig", healthy: true };
-        }
-
-        return {
-          kind: "other_http",
-          healthy: false,
-          detail: "Response body did not match the OpenRig health contract.",
-        };
-      } catch {
-        return { kind: "unreachable" };
+        throw err;
+      }
+      if (captured.refusal !== null) {
+        throw new GuidedHealthRefusalError(captured.refusal.record, captured.refusal.message);
       }
     },
+    inspectListener: (host: string, port: number) => inspectDestroyListener(host, port),
     findListeningPid: findListeningPidWithLsof,
     killProcess: (pid: number) => {
       process.kill(pid, "SIGTERM");
@@ -273,6 +342,12 @@ export function destroyCommand(depsOverride?: DestroyCommandDeps): Command {
       printPlan(plan.scope, plan.backup, runtimeConfig, plan.managedTmuxSessions, plan.managedHcSeats, [...warnings, ...plan.warnings]);
       plan.warnings = [...warnings, ...plan.warnings];
       const result = await executeDestroy(plan, deps.destroyDeps);
+      if (result.listenerRefusal !== undefined) {
+        console.error(result.listenerRefusal.message);
+        printRefusalHint(result.listenerRefusal.body);
+        process.exitCode = 1;
+        return;
+      }
       printResult(result);
       if (!result.portCleared || result.hcUnconfirmed.length > 0 || result.hcRefused.length > 0 || result.databaseRefused !== null) {
         process.exitCode = 1;

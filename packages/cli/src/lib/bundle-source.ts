@@ -7,6 +7,7 @@ import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError } from "../daemon-lifecycle.js";
+import { asPlainRecord, decodeRefusalPayload, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { readLocalOrigin } from "../local-origin.js";
 import { getOpenRigHome } from "../openrig-compat.js";
@@ -94,10 +95,19 @@ export async function localBundleClient(deps: StatusDeps, host?: string): Promis
   const client = deps.clientFactory(getDaemonUrl(status));
   const localId = readLocalOrigin();
   if (!localId) throw new Error(BUNDLE_LOCALITY_HELP);
+  let health: { status: number; data: { selfHostId?: string } };
   try {
-    const health = await client.get<{ selfHostId?: string }>("/healthz", { timeoutMs: 3000 });
-    if (health.status !== 200 || health.data.selfHostId !== localId) throw new Error();
+    health = await client.get<{ selfHostId?: string }>("/healthz", { timeoutMs: 3000 });
   } catch { throw new Error(BUNDLE_LOCALITY_HELP); }
+  const healthPayload = decodeRefusalPayload(health.data);
+  if (isGuidedRedirect(health) || refusalHintLine(healthPayload) !== null) {
+    const record = asPlainRecord(healthPayload) ?? {
+      error: `HTTP ${health.status}`,
+      what_to_do: (refusalHintLine(healthPayload) ?? "").replace(/^what to do:\s*/, ""),
+    };
+    throw new GuidedHealthRefusalError(record, BUNDLE_LOCALITY_HELP);
+  }
+  if (health.status !== 200 || health.data.selfHostId !== localId) throw new Error(BUNDLE_LOCALITY_HELP);
   return client;
 }
 
@@ -348,6 +358,9 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
   // A returned response settles this request. A timeout above does not authorize deleting its input.
   removeOwnedTemp(prepared.checkoutDir);
   if (configurationStaging) removeOwnedTemp(configurationStaging);
+  if (isGuidedRedirect(res) || refusalHintLine(decodeRefusalPayload(res.data)) !== null) {
+    return { client, bundlePath, res };
+  }
   if (res.status < 400 && (!(res.data.packageDigest as { value?: unknown } | undefined)?.value
     || (res.data.source as BundleSource | undefined)?.resolvedCommit !== prepared.source.resolvedCommit)) {
     throw new Error(`The daemon did not return bundle source/digest evidence. Update the local daemon before importing links. The created archive is retained at ${bundlePath}; no install was requested.`);

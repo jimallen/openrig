@@ -9,6 +9,7 @@ import { createDatabaseOwnershipClaim, databaseOwnershipRoot, type DatabaseOwner
 // other configured judge-then-act site uses, so there is no second copy of the walk here (workspaces-68co).
 import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
 import { isOwnHostUrl } from "./own-daemon-endpoint.js";
+import { GuidedHealthRefusalError } from "./daemon-refusal.js";
 
 export const DESTROY_CONFIRM_TOKEN = "destroy-openrig-state";
 
@@ -75,6 +76,8 @@ export interface DestroyResult {
   seatEnumerationFailures: string[];
   /** workspaces-s4jl: why the database was left in place because another process owns or holds it, or null. State is untouched when set. */
   databaseRefused: string | null;
+  /** workspaces-ob79.7: guided refusal from the listener health probe; nothing was signalled or removed. */
+  listenerRefusal?: { message: string; body: unknown };
   warnings: string[];
 }
 
@@ -82,9 +85,10 @@ export interface DestroyResult {
 export type OpenFileHolders = { kind: "found"; pids: number[] } | { kind: "unavailable"; reason: string };
 
 export interface ListenerInspection {
-  kind: "openrig" | "other_http" | "unreachable";
+  kind: "openrig" | "other_http" | "unreachable" | "refused";
   healthy?: boolean;
   detail?: string;
+  refusal?: { message: string; body: unknown };
 }
 
 export interface DestroyDeps {
@@ -269,6 +273,33 @@ function isLocalHost(host: string): boolean {
   return host === "0.0.0.0" || isOwnHostUrl(host);
 }
 
+function listenerRefusedResult(
+  plan: DestroyPlan,
+  warnings: string[],
+  refusal: { message: string; body: unknown },
+): DestroyResult {
+  return {
+    scope: plan.scope,
+    backup: plan.backup,
+    stateRoot: plan.stateRoot,
+    backupPaths: [],
+    daemonStopped: false,
+    portCleared: false,
+    stateRecreated: false,
+    tmuxKilled: 0,
+    tmuxMissing: 0,
+    tmuxUnended: [],
+    hcKilled: 0,
+    hcMissing: 0,
+    hcRefused: [],
+    hcUnconfirmed: [],
+    seatEnumerationFailures: [],
+    databaseRefused: null,
+    listenerRefusal: refusal,
+    warnings,
+  };
+}
+
 export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Promise<DestroyResult> {
   const warnings = [...plan.warnings];
   const backupPaths: string[] = [];
@@ -306,10 +337,20 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     try {
       await deps.stopDaemon({ host: plan.daemonHost, port: plan.daemonPort });
     } catch (err) {
+      if (err instanceof GuidedHealthRefusalError) {
+        return listenerRefusedResult(plan, warnings, { message: err.message, body: err.refusal });
+      }
       warnings.push(`stopDaemon failed: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (isLocalHost(plan.daemonHost)) {
       const before = await deps.inspectListener(plan.daemonHost, plan.daemonPort);
+      if (before.kind === "refused") {
+        return listenerRefusedResult(
+          plan,
+          warnings,
+          before.refusal ?? { message: before.detail ?? "Daemon refused the request.", body: null },
+        );
+      }
       if (before.kind === "openrig") {
         const listenerPid = deps.findListeningPid(plan.daemonPort);
         if (listenerPid !== null) {
@@ -319,7 +360,15 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
             warnings.push(`Failed to terminate listener pid ${listenerPid}: ${err instanceof Error ? err.message : String(err)}`);
           }
           for (let attempt = 0; attempt < 20; attempt += 1) {
-            if ((await deps.inspectListener(plan.daemonHost, plan.daemonPort)).kind === "unreachable") break;
+            const inspected = await deps.inspectListener(plan.daemonHost, plan.daemonPort);
+            if (inspected.kind === "refused") {
+              return listenerRefusedResult(
+                plan,
+                warnings,
+                inspected.refusal ?? { message: inspected.detail ?? "Daemon refused the request.", body: null },
+              );
+            }
+            if (inspected.kind === "unreachable") break;
             await deps.sleep(100);
           }
         } else {
@@ -330,6 +379,13 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
       }
 
       const after = await deps.inspectListener(plan.daemonHost, plan.daemonPort);
+      if (after.kind === "refused") {
+        return listenerRefusedResult(
+          plan,
+          warnings,
+          after.refusal ?? { message: after.detail ?? "Daemon refused the request.", body: null },
+        );
+      }
       portCleared = after.kind === "unreachable";
       daemonStopped = portCleared;
     } else {

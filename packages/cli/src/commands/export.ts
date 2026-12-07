@@ -1,10 +1,27 @@
 import { Command } from "commander";
 import { writeTextAtomically } from "../atomic-text-write.js";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  decodeRefusalPayload,
+  formatHumanRefusal,
+  isDaemonResponseError,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+function handleExportGuidedRefusal(response: { status: number; data: unknown }): boolean {
+  if (reportGuidedRedirect(response, false)) return true;
+  const payload = decodeRefusalPayload(response.data);
+  if (refusalHintLine(payload) === null) return false;
+  console.error(formatHumanRefusal(payload, response.status));
+  printRefusalHint(payload);
+  process.exitCode = 1;
+  return true;
+}
 
 export interface ExportDeps extends StatusDeps {
   writeFile: (path: string, content: string) => void;
@@ -30,7 +47,7 @@ export function exportCommand(depsOverride?: ExportDeps): Command {
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.getText(`/api/rigs/${encodeURIComponent(rigId)}/spec`);
 
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleExportGuidedRefusal(res)) return;
       if (res.status === 404) {
         console.error(`Rig '${rigId}' not found`);
         process.exitCode = 1;

@@ -9,7 +9,14 @@ import { resolveEffectiveHost } from "../host-selection.js";
 import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import {
+  formatHumanRefusal,
+  isDaemonResponseError,
+  printJsonRefusal,
+  printRefusalHint,
+  refusalHintLine,
+  reportGuidedRedirect,
+} from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
@@ -168,6 +175,16 @@ release rather than from the repository.
         try {
           const imported = await importGitHubBundle(source, deps, opts);
           if (reportGuidedRedirect(imported.res, Boolean(opts.json))) return;
+          if (!isDaemonResponseError(imported.res) && refusalHintLine(imported.res.data) !== null) {
+            if (opts.json) {
+              if (printJsonRefusal(imported.res.data)) return;
+            } else {
+              console.error(formatHumanRefusal(imported.res.data, imported.res.status));
+              printRefusalHint(imported.res.data);
+              process.exitCode = 1;
+              return;
+            }
+          }
           if (isDaemonResponseError(imported.res)) {
             if (opts.json) console.log(JSON.stringify(imported.res.data)); else {
               console.error(imported.res.data.error ?? "Create failed");
