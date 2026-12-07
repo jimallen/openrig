@@ -360,7 +360,7 @@ export type RigEvent =
   | { type: "project.classified"; projectId: string; streamItemId: string; classifierSession: string; classificationType: string | null; classificationDestination: string | null }
   | { type: "classifier.lease_acquired"; leaseId: string; classifierSession: string; acquiredAt: string; expiresAt: string }
   | { type: "classifier.lease_expired"; leaseId: string; classifierSession: string; expiredAt: string }
-  | { type: "classifier.dead"; leaseId: string; classifierSession: string; lastHeartbeat: string; detectedAt: string }
+  | { type: "classifier.dead"; leaseId: string; classifierSession: string; lastHeartbeat: TimeText; detectedAt: string }
   | { type: "classifier.reclaimed"; leaseId: string; previousClassifierSession: string; reclaimedBySession: string; reason: string; reclaimedAt: string }
   | { type: "view.changed"; viewName: string; cause: string }
   // PL-004 Phase C: daemon-native Watchdog supervision tree events.

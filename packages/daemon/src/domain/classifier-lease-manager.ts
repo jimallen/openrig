@@ -4,7 +4,7 @@ import type { EventBus } from "./event-bus.js";
 /** All the manager asks of the event bus: tell subscribers after a commit. (Persisting the events is the store's, in the same transaction.) */
 export type EventNotifier = Pick<EventBus, "notifySubscribers">;
 import type { RigEvent } from "./types.js";
-import { instantOf, type StoredTime } from "./time-values.js";
+import { instantOf, timeTextOf, type StoredTime } from "./time-values.js";
 import type { ClassifierLeases, NewClassifierLease } from "./classification-ports.js";
 
 /**
@@ -38,7 +38,7 @@ export interface ClassifierLease {
   /** workspaces-pocg.15: stored times, minted by the adapter's row mapping; comparisons and every served form read `text`, as the base did. */
   acquiredAt: StoredTime;
   expiresAt: StoredTime;
-  lastHeartbeat: string;
+  lastHeartbeat: StoredTime;
   state: LeaseState;
   reclaimedBySession: string | null;
   reclaimReason: string | null;
@@ -46,10 +46,10 @@ export interface ClassifierLease {
 
 /** workspaces-pocg.15: a lease as it is served (every route response, and the worker's port over HTTP): each stored time is the text the
  *  store holds, byte for byte, in the field's own position. */
-export type ClassifierLeaseView = Omit<ClassifierLease, "acquiredAt" | "expiresAt"> & { acquiredAt: string; expiresAt: string };
+export type ClassifierLeaseView = Omit<ClassifierLease, "acquiredAt" | "expiresAt" | "lastHeartbeat"> & { acquiredAt: string; expiresAt: string; lastHeartbeat: string };
 
 export function classifierLeaseView(lease: ClassifierLease): ClassifierLeaseView {
-  return { ...lease, acquiredAt: lease.acquiredAt.text, expiresAt: lease.expiresAt.text };
+  return { ...lease, acquiredAt: lease.acquiredAt.text, expiresAt: lease.expiresAt.text, lastHeartbeat: lease.lastHeartbeat.text };
 }
 
 export class ClassifierLeaseError extends Error {
@@ -176,7 +176,7 @@ export class ClassifierLeaseManager {
   }
 
   private isPastTtl(lease: ClassifierLease): boolean {
-    return this.now().toISOString() > lease.expiresAt.text;
+    return instantOf(this.now()) > lease.expiresAt.text;
   }
 
   /**
@@ -211,8 +211,8 @@ export class ClassifierLeaseManager {
     }
 
     const now = this.now();
-    const lastHeartbeat = now.toISOString();
-    const expiresAt = new Date(now.getTime() + this.ttlMs).toISOString();
+    const lastHeartbeat = instantOf(now);
+    const expiresAt = instantOf(new Date(now.getTime() + this.ttlMs));
 
     this.leases.extend(leaseId, lastHeartbeat, expiresAt);
 
@@ -252,7 +252,7 @@ export class ClassifierLeaseManager {
         type: "classifier.dead",
         leaseId: active.leaseId,
         classifierSession: active.classifierSession,
-        lastHeartbeat: active.lastHeartbeat,
+        lastHeartbeat: timeTextOf(active.lastHeartbeat.text),
         detectedAt: nowIso,
       });
     }

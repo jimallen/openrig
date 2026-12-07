@@ -62,7 +62,7 @@ describe("classification adapters (real SQLite)", () => {
     it("issue stores an ACTIVE lease (last heartbeat = acquired) with its event, atomically; a second active lease violates the singleton and leaves no event behind", () => {
       const persisted = leases.issue(lease("L1", "c@rig"), acquired("L1", "c@rig"));
       expect(persisted.type).toBe("classifier.lease_acquired");
-      expect(leases.findActive()).toMatchObject({ leaseId: "L1", state: "active", lastHeartbeat: AT, reclaimedBySession: null, reclaimReason: null });
+      expect(leases.findActive()).toMatchObject({ leaseId: "L1", state: "active", lastHeartbeat: storedTimeOf(AT), reclaimedBySession: null, reclaimReason: null });
       expect(() => leases.issue(lease("L2", "d@rig"), acquired("L2", "d@rig"))).toThrow();
       expect(leases.findById("L2")).toBeNull();
       expect(eventTypes()).toEqual(["classifier.lease_acquired"]);
@@ -92,8 +92,8 @@ describe("classification adapters (real SQLite)", () => {
       leases.issue(lease("L2", "b@rig", parseInstant("2026-11-23T09:30:00.000Z")), acquired("L2", "b@rig"));
       leases.expire("L2", []);
       leases.issue(lease("L3", "a@rig", parseInstant("2026-11-23T10:00:00.000Z")), acquired("L3", "a@rig"));
-      leases.extend("L3", "2026-11-23T10:05:00.000Z", "2026-11-23T10:20:00.000Z");
-      expect(leases.findById("L3")).toMatchObject({ lastHeartbeat: "2026-11-23T10:05:00.000Z", expiresAt: storedTimeOf("2026-11-23T10:20:00.000Z") });
+      leases.extend("L3", parseInstant("2026-11-23T10:05:00.000Z"), parseInstant("2026-11-23T10:20:00.000Z"));
+      expect(leases.findById("L3")).toMatchObject({ lastHeartbeat: storedTimeOf("2026-11-23T10:05:00.000Z"), expiresAt: storedTimeOf("2026-11-23T10:20:00.000Z") });
       expect(leases.list({ limit: 10 }).map((l) => l.leaseId)).toEqual(["L3", "L2", "L1"]);
       expect(leases.list({ classifierSession: "a@rig", limit: 10 }).map((l) => l.leaseId)).toEqual(["L3", "L1"]);
       expect(leases.list({ limit: 2 }).map((l) => l.leaseId)).toEqual(["L3", "L2"]);

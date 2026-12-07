@@ -37,7 +37,7 @@ export interface ClassifierLeases {
   /** Mark the lease reclaimed (only if still active), record who and why, and persist the event, atomically. */
   reclaim(leaseId: string, bySession: string, reason: string, event: RigEvent): PersistedEvent;
   /** Slide the heartbeat and the expiry. */
-  extend(leaseId: string, lastHeartbeat: string, expiresAt: string): void;
+  extend(leaseId: string, lastHeartbeat: Instant, expiresAt: Instant): void;
 }
 
 /** A new attempt for an identity: in flight, first execution, count 1. */

@@ -3,7 +3,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
 import type { ClassifierLeases, NewClassifierLease } from "../domain/classification-ports.js";
 import type { ClassifierLease, LeaseState } from "../domain/classifier-lease-manager.js";
-import { storedTimeOf } from "../domain/time-values.js";
+import { storedTimeOf, type Instant } from "../domain/time-values.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the ClassifierLeases port (domain/classification-ports.ts), the classifier_leases table (at most one
 // `active` row: the partial unique index idx_classifier_leases_active_singleton). Each lifecycle write composes the event bus's
@@ -93,7 +93,7 @@ export class SqliteClassifierLeases implements ClassifierLeases {
     })();
   }
 
-  extend(leaseId: string, lastHeartbeat: string, expiresAt: string): void {
+  extend(leaseId: string, lastHeartbeat: Instant, expiresAt: Instant): void {
     this.db
       .prepare(
         `UPDATE classifier_leases
@@ -122,7 +122,7 @@ function toLease(row: ClassifierLeaseRow): ClassifierLease {
     classifierSession: row.classifier_session,
     acquiredAt: storedTimeOf(row.acquired_at),
     expiresAt: storedTimeOf(row.expires_at),
-    lastHeartbeat: row.last_heartbeat,
+    lastHeartbeat: storedTimeOf(row.last_heartbeat),
     state: row.state as LeaseState,
     reclaimedBySession: row.reclaimed_by_session,
     reclaimReason: row.reclaim_reason,

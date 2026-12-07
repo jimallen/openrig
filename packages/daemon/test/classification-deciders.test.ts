@@ -10,7 +10,7 @@ import type {
   NewClassifierLease, ProjectClassifications, RecordDecision, RecordFacts, RecordOutcome, RecordRequest,
 } from "../src/domain/classification-ports.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
-import { mintEvidenceEpoch, storedTimeOf } from "../src/domain/time-values.js";
+import { mintEvidenceEpoch, storedTimeOf, type Instant } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -28,7 +28,7 @@ class FakeLeases implements ClassifierLeases {
     return [...this.rows.values()].filter((l) => !opts.classifierSession || l.classifierSession === opts.classifierSession).reverse().slice(0, opts.limit);
   }
   private put(lease: NewClassifierLease): void {
-    this.rows.set(lease.leaseId, { ...lease, acquiredAt: storedTimeOf(lease.acquiredAt), expiresAt: storedTimeOf(lease.expiresAt), lastHeartbeat: lease.acquiredAt, state: "active", reclaimedBySession: null, reclaimReason: null });
+    this.rows.set(lease.leaseId, { ...lease, acquiredAt: storedTimeOf(lease.acquiredAt), expiresAt: storedTimeOf(lease.expiresAt), lastHeartbeat: storedTimeOf(lease.acquiredAt), state: "active", reclaimedBySession: null, reclaimReason: null });
   }
   private log(event: RigEvent): PersistedEvent { this.events.push(event); return persisted(event, this.events.length); }
   issue(lease: NewClassifierLease, acquired: RigEvent): PersistedEvent { this.put(lease); return this.log(acquired); }
@@ -44,9 +44,9 @@ class FakeLeases implements ClassifierLeases {
     if (cur && cur.state === "active") this.rows.set(id, { ...cur, state: "reclaimed", reclaimedBySession: by, reclaimReason: reason });
     return this.log(event);
   }
-  extend(id: string, lastHeartbeat: string, expiresAt: string): void {
+  extend(id: string, lastHeartbeat: Instant, expiresAt: Instant): void {
     const cur = this.rows.get(id);
-    if (cur) this.rows.set(id, { ...cur, lastHeartbeat, expiresAt: storedTimeOf(expiresAt) });
+    if (cur) this.rows.set(id, { ...cur, lastHeartbeat: storedTimeOf(lastHeartbeat), expiresAt: storedTimeOf(expiresAt) });
   }
   private setState(id: string, state: ClassifierLease["state"]): void {
     const cur = this.rows.get(id);
@@ -160,7 +160,7 @@ describe("ClassifierLeaseManager over a fake ClassifierLeases", () => {
   it("acquire stores an active lease with its acquired event, notifies after the write, and is idempotent for the holder", () => {
     const w = world();
     const lease = w.manager.acquire("c@rig");
-    expect(lease).toMatchObject({ classifierSession: "c@rig", state: "active", acquiredAt: storedTimeOf(iso(T0)), expiresAt: storedTimeOf(iso(T0 + 60_000)), lastHeartbeat: iso(T0) });
+    expect(lease).toMatchObject({ classifierSession: "c@rig", state: "active", acquiredAt: storedTimeOf(iso(T0)), expiresAt: storedTimeOf(iso(T0 + 60_000)), lastHeartbeat: storedTimeOf(iso(T0)) });
     expect(w.leasesStore.events.map((e) => e.type)).toEqual(["classifier.lease_acquired"]);
     expect(w.notified.map((e) => e.type)).toEqual(["classifier.lease_acquired"]);
     expect(w.manager.acquire("c@rig").leaseId).toBe(lease.leaseId);
@@ -189,7 +189,7 @@ describe("ClassifierLeaseManager over a fake ClassifierLeases", () => {
     const w = world({ ttlMs: 1_000 });
     const lease = w.manager.acquire("c@rig");
     w.tick(500);
-    expect(w.manager.heartbeat(lease.leaseId, "c@rig")).toMatchObject({ lastHeartbeat: iso(T0 + 500), expiresAt: storedTimeOf(iso(T0 + 1_500)) });
+    expect(w.manager.heartbeat(lease.leaseId, "c@rig")).toMatchObject({ lastHeartbeat: storedTimeOf(iso(T0 + 500)), expiresAt: storedTimeOf(iso(T0 + 1_500)) });
     expect(code(() => w.manager.heartbeat(lease.leaseId, "x@rig"))).toBe("lease_session_mismatch");
     expect(code(() => w.manager.heartbeat("nope", "c@rig"))).toBe("lease_not_found");
     w.tick(2_000);

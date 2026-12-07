@@ -67,7 +67,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     const m = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000, now: fakeNow });
     const acquired = m.acquire("alice@rig");
     const beat = m.heartbeat(acquired.leaseId, "alice@rig");
-    expect(beat.lastHeartbeat > acquired.lastHeartbeat).toBe(true);
+    expect(beat.lastHeartbeat.text > acquired.lastHeartbeat.text).toBe(true);
     expect(beat.expiresAt.text > acquired.expiresAt.text).toBe(true);
   });
 
