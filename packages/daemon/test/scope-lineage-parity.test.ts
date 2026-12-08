@@ -56,14 +56,16 @@ it("canonical and generated attestationLineage bodies are byte-identical (the sy
 
 it("both surfaces CONSUME the shared derivation — no private builder copies remain", () => {
   const cliSurface = readFileSync(join(root, "packages/cli/src/commands/scope.ts"), "utf8");
-  const daemonSurface = readFileSync(join(root, "packages/daemon/src/routes/scope-audit.ts"), "utf8");
+  const daemonDomain = readFileSync(join(root, "packages/daemon/src/domain/scope/audit-tree.ts"), "utf8");
+  const daemonRoute = readFileSync(join(root, "packages/daemon/src/routes/scope-audit.ts"), "utf8");
 
-  // Neither surface defines its own copy any more…
+  // No surface defines its own copy any more…
   expect(cliSurface).not.toContain("function attestationLineage(");
-  expect(daemonSurface).not.toContain("function attestationLineage(");
+  expect(daemonDomain).not.toContain("function attestationLineage(");
+  expect(daemonRoute).not.toContain("function attestationLineage(");
   // …both import their package-local module.
   expect(cliSurface).toMatch(/from "\.\.\/lib\/scope\/attestation-lineage\.js"/);
-  expect(daemonSurface).toMatch(/from "\.\.\/domain\/scope\/attestation-lineage\.generated\.js"/);
+  expect(daemonDomain).toMatch(/from "\.\/attestation-lineage\.generated\.js"/);
 });
 
 it("the shared derivation behaves identically through BOTH package-local modules (behavioral belt)", async () => {

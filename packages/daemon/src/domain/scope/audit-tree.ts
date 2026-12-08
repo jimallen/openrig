@@ -240,7 +240,8 @@ export function auditMissionTree(
       for (const dirEntry of listedSlices.entries) {
         const entry = dirEntry.name;
         const sliceDir = path.join(slicesDir, entry);
-        if (reader.facts(sliceDir).kind !== "directory") continue;
+        const sliceFacts = reader.facts(sliceDir);
+        if (sliceFacts.kind === "unreadable" || sliceFacts.kind !== "directory") continue;
         const sliceReadme = resolveNodeFile(reader, sliceDir) ?? path.join(sliceDir, "SPEC.md");
         const sliceProgress = path.join(sliceDir, "PROGRESS.md");
         const proofFile = path.join(sliceDir, "PROOF.md");
