@@ -116,40 +116,40 @@ export class WhoamiAmbiguousError extends Error {
   }
 }
 
-export interface WhoamiNodeRow {
+export interface WhoamiNode {
   id: NodeId;
-  rig_id: RigId;
-  logical_id: LogicalId;
+  rigId: RigId;
+  logicalId: LogicalId;
   role: string | null;
   runtime: string | null;
   cwd: string | null;
-  pod_id: string | null;
-  agent_ref: string | null;
+  podId: string | null;
+  agentRef: string | null;
   profile: string | null;
   label: string | null;
-  resolved_spec_name: string | null;
-  resolved_spec_version: string | null;
+  resolvedSpecName: string | null;
+  resolvedSpecVersion: string | null;
 }
 
-export interface WhoamiEdgeRow {
-  source_id: string;
-  target_id: string;
+export interface WhoamiEdge {
+  sourceId: string;
+  targetId: string;
   kind: string;
 }
 
-export interface WhoamiBindingRow {
-  attachment_type: string | null;
-  tmux_session: SessionName | null;
-  external_session_name: SessionName | null;
+export interface WhoamiBinding {
+  attachmentType: string | null;
+  tmuxSession: SessionName | null;
+  externalSessionName: SessionName | null;
 }
 
-export interface WhoamiResumeRow {
-  resume_token: string | null;
-  resume_type: string | null;
-  resume_last_probe_status: string | null;
+export interface WhoamiResume {
+  resumeToken: string | null;
+  resumeType: string | null;
+  resumeLastProbeStatus: string | null;
 }
 
-export interface WhoamiOccupantRow {
+export interface WhoamiOccupant {
   sessionId: string | null;
   sessionName: SessionName | null;
   sessionCreatedAt: StoredTime | null;
@@ -160,11 +160,11 @@ export interface WhoamiOccupantRow {
 }
 
 export interface WhoamiRecords {
-  getNodeById(nodeId: NodeId): WhoamiNodeRow | undefined;
-  bindingOf(nodeId: NodeId): WhoamiBindingRow | undefined;
-  listEdgesForRig(rigId: RigId): WhoamiEdgeRow[];
-  getLatestResumeRow(nodeId: NodeId): WhoamiResumeRow | null;
-  getCurrentOccupantContext(nodeId: NodeId): WhoamiOccupantRow | undefined;
+  getNodeById(nodeId: NodeId): WhoamiNode | undefined;
+  bindingOf(nodeId: NodeId): WhoamiBinding | undefined;
+  listEdgesForRig(rigId: RigId): WhoamiEdge[];
+  getLatestResumeRow(nodeId: NodeId): WhoamiResume | null;
+  getCurrentOccupantContext(nodeId: NodeId): WhoamiOccupant | undefined;
   getLatestSessionStatus(nodeId: NodeId, sessionName: string): string | undefined;
   getLatestSessionName(nodeId: NodeId): SessionName | null;
 }
@@ -208,7 +208,7 @@ export class WhoamiService {
   }
 
   resolve(query: { nodeId?: NodeId; sessionName?: string; targetRepoOverride?: string; compact?: boolean }): WhoamiResult | null {
-    let nodeRow: WhoamiNodeRow | undefined;
+    let nodeRow: WhoamiNode | undefined;
     let resolvedBy: "node_id" | "session_name";
     let currentSessionName: string | null;
 
@@ -246,18 +246,18 @@ export class WhoamiService {
     }
 
     // Get rig
-    const rig = this.rigRepo.getRig(nodeRow.rig_id);
+    const rig = this.rigRepo.getRig(nodeRow.rigId);
     if (!rig) return null;
 
     // Derive member identity
-    const parts = nodeRow.logical_id.split(".");
-    const memberId = parts.length > 1 ? parts.slice(1).join(".") : nodeRow.logical_id;
+    const parts = nodeRow.logicalId.split(".");
+    const memberId = parts.length > 1 ? parts.slice(1).join(".") : nodeRow.logicalId;
 
     // Get pod info
     let podLabel: string | null = null;
     let podNamespace: string | null = null;
-    if (nodeRow.pod_id) {
-      const pod = this.podRepo.getPod(nodeRow.pod_id);
+    if (nodeRow.podId) {
+      const pod = this.podRepo.getPod(nodeRow.podId);
       podLabel = pod?.label ?? null;
       podNamespace = pod?.namespace ?? null;
     }
@@ -271,12 +271,12 @@ export class WhoamiService {
     const binding = this.records.bindingOf(nodeRow.id);
 
     const identity: WhoamiResult["identity"] = {
-      rigId: nodeRow.rig_id,
+      rigId: nodeRow.rigId,
       rigName: rig.rig.name,
       nodeId: nodeRow.id,
-      logicalId: nodeRow.logical_id,
-      attachmentType: (binding?.attachment_type as WhoamiResult["identity"]["attachmentType"]) ?? "tmux",
-      podId: nodeRow.pod_id,
+      logicalId: nodeRow.logicalId,
+      attachmentType: (binding?.attachmentType as WhoamiResult["identity"]["attachmentType"]) ?? "tmux",
+      podId: nodeRow.podId,
       podNamespace,
       podLabel,
       memberId,
@@ -284,14 +284,14 @@ export class WhoamiService {
       sessionName: currentSessionName,
       runtime: nodeRow.runtime ?? "unknown",
       cwd: nodeRow.cwd,
-      agentRef: nodeRow.agent_ref,
+      agentRef: nodeRow.agentRef,
       profile: nodeRow.profile,
-      resolvedSpecName: nodeRow.resolved_spec_name,
-      resolvedSpecVersion: nodeRow.resolved_spec_version,
+      resolvedSpecName: nodeRow.resolvedSpecName,
+      resolvedSpecVersion: nodeRow.resolvedSpecVersion,
     };
 
     // One query for the rig's reconciler verdicts (no tmux call, no per-peer query).
-    const identityVerdicts = this.seatReader.identityOfRig(nodeRow.rig_id);
+    const identityVerdicts = this.seatReader.identityOfRig(nodeRow.rigId);
 
     // Build peers — other nodes in this rig with their current sessions
     const peers: WhoamiResult["peers"] = [];
@@ -321,7 +321,7 @@ export class WhoamiService {
     const outgoing: WhoamiResult["edges"]["outgoing"] = [];
     const incoming: WhoamiResult["edges"]["incoming"] = [];
 
-    const edgeRows = this.records.listEdgesForRig(nodeRow.rig_id);
+    const edgeRows = this.records.listEdgesForRig(nodeRow.rigId);
 
     // Build node ID → logicalId + sessionName map
     const nodeMap = new Map<string, { logicalId: LogicalId; sessionName: string | null }>();
@@ -333,13 +333,13 @@ export class WhoamiService {
     }
 
     for (const edge of edgeRows) {
-      if (edge.source_id === nodeRow.id) {
-        const target = nodeMap.get(edge.target_id);
+      if (edge.sourceId === nodeRow.id) {
+        const target = nodeMap.get(edge.targetId);
         if (target) {
           outgoing.push({ kind: edge.kind, to: { logicalId: target.logicalId, sessionName: target.sessionName } });
         }
-      } else if (edge.target_id === nodeRow.id) {
-        const source = nodeMap.get(edge.source_id);
+      } else if (edge.targetId === nodeRow.id) {
+        const source = nodeMap.get(edge.sourceId);
         if (source) {
           incoming.push({ kind: edge.kind, from: { logicalId: source.logicalId, sessionName: source.sessionName } });
         }
@@ -381,7 +381,7 @@ export class WhoamiService {
     // PL-007: workspace block resolved from RigSpec.workspace. activeRepo
     // resolves per-rig default first; envOverride lets per-session
     // OPENRIG_TARGET_REPO override (subject to repo-name validation).
-    const workspaceSpec = this.rigRepo.getRigWorkspace(nodeRow.rig_id);
+    const workspaceSpec = this.rigRepo.getRigWorkspace(nodeRow.rigId);
     const workspace = resolveWorkspaceContext({
       spec: workspaceSpec,
       cwd: nodeRow.cwd,
@@ -431,8 +431,8 @@ export class WhoamiService {
       const latest = this.latestResumeRow(nodeId);
       return {
         runtime: "codex",
-        threadId: latest?.resume_type === "codex_id" && latest.resume_last_probe_status === "resumable"
-          ? latest.resume_token
+        threadId: latest?.resumeType === "codex_id" && latest.resumeLastProbeStatus === "resumable"
+          ? latest.resumeToken
           : null,
         conversationId: null,
         estimatedTokens,
@@ -442,7 +442,7 @@ export class WhoamiService {
     if (runtime === "claude-code") {
       return {
         runtime: "claude-code",
-        resumeToken: this.latestResumeRow(nodeId)?.resume_token ?? null,
+        resumeToken: this.latestResumeRow(nodeId)?.resumeToken ?? null,
         estimatedTokens,
         lastSampledAt,
       };
@@ -454,7 +454,7 @@ export class WhoamiService {
 
   /** resumeToken lives on sessions.resume_token (migration 006).
    *  Read the most-recent session for this node. */
-  private latestResumeRow(nodeId: NodeId): WhoamiResumeRow | null {
+  private latestResumeRow(nodeId: NodeId): WhoamiResume | null {
     return this.records.getLatestResumeRow(nodeId);
   }
 
@@ -485,8 +485,8 @@ export class WhoamiService {
   private getCurrentSessionName(nodeId: NodeId): string | null {
     // Prefer binding's current transport/session anchor
     const binding = this.records.bindingOf(nodeId);
-    if (binding?.tmux_session) return binding.tmux_session;
-    if (binding?.external_session_name) return binding.external_session_name;
+    if (binding?.tmuxSession) return binding.tmuxSession;
+    if (binding?.externalSessionName) return binding.externalSessionName;
 
     // Fall back to newest session by ULID
     return this.records.getLatestSessionName(nodeId);

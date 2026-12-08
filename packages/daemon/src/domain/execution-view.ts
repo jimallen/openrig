@@ -120,20 +120,20 @@ export interface ExecutionViewDeps {
   rigsRoot: () => string;
 }
 
-interface QueueRowLite {
+interface ExecutionMissionCandidate {
   summary?: string | null;
-  qitem_id: QitemId;
-  source_session: string;
-  destination_session: string;
+  qitemId: QitemId;
+  sourceSession: string;
+  destinationSession: string;
   state: string;
   tags: string | null;
   body: string | null;
-  claimed_at: string | null;
-  last_heartbeat: string | null;
-  blocked_on: string | null;
-  ts_created: string;
-  ts_updated: string;
-  post_claim_motion?: number;
+  claimedAt: string | null;
+  lastHeartbeat: string | null;
+  blockedOn: string | null;
+  createdAt: string;
+  updatedAt: string;
+  postClaimMotion?: number;
 }
 
 function parseTags(raw: string | null): string[] {
@@ -750,20 +750,20 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     if (transitionsUnreadable !== null) return empty;
     try { return read(); } catch { transitionsUnreadable = TRANSITIONS_UNREADABLE_REASON; return empty; }
   };
-  const candidateRows: QueueRowLite[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => {
+  const candidateRows: ExecutionMissionCandidate[] = deps.queueItems.executionMissionRows(missionLikes).map((row) => {
     const claimedAtInstant = row.claimedAt?.at ?? null;
     return {
-      qitem_id: row.qitemId, source_session: row.sourceSession, destination_session: row.destinationSession, state: row.state,
-      tags: row.tags, body: row.body, summary: row.summary, claimed_at: row.claimedAt?.text ?? null,
-      last_heartbeat: row.lastHeartbeat?.text ?? null, blocked_on: row.blockedOn, ts_created: row.tsCreated.text, ts_updated: row.tsUpdated.text,
-      post_claim_motion: claimedAtInstant ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, claimedAtInstant)) : 0,
+      qitemId: row.qitemId, sourceSession: row.sourceSession, destinationSession: row.destinationSession, state: row.state,
+      tags: row.tags, body: row.body, summary: row.summary, claimedAt: row.claimedAt?.text ?? null,
+      lastHeartbeat: row.lastHeartbeat?.text ?? null, blockedOn: row.blockedOn, createdAt: row.tsCreated.text, updatedAt: row.tsUpdated.text,
+      postClaimMotion: claimedAtInstant ? history(0, () => deps.queueTransitions.motionAfterClaim(row.qitemId, claimedAtInstant)) : 0,
     };
   });
   const meaningfulAt = (qitemId: QitemId): string | undefined => history(undefined, () => deps.queueTransitions.lastMeaningfulOf(qitemId)?.at.text);
 
   const rows = candidateRows.filter(row => !opts?.project || belongsToProject(row.tags, opts.project));
 
-  const sliceOfRow = (r: QueueRowLite): string | null => {
+  const sliceOfRow = (r: ExecutionMissionCandidate): string | null => {
     for (const t of parseTags(r.tags)) {
       const m = t.match(SLICE_TAG);
       if (m?.[1]) return m[1];
@@ -815,20 +815,20 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       fragileJoin = true;
       joinBasis = "row/branch naming only (EC-3 field absent — legacy baton)";
     }
-    const arbitrated = deps.seatActivity?.getSeatStateBySession(r.destination_session) ?? null;
+    const arbitrated = deps.seatActivity?.getSeatStateBySession(r.destinationSession) ?? null;
     const pickup = derivePickup({
       state: r.state,
-      lastMeaningfulAt: meaningfulAt(r.qitem_id),
+      lastMeaningfulAt: meaningfulAt(r.qitemId),
       activity: arbitrated?.activity, needsInput: arbitrated?.needsInput.count,
-      claimedAt: r.claimed_at,
-      lastHeartbeat: r.last_heartbeat,
-      postClaimMotionCount: Number(r.post_claim_motion ?? 0),
+      claimedAt: r.claimedAt,
+      lastHeartbeat: r.lastHeartbeat,
+      postClaimMotionCount: Number(r.postClaimMotion ?? 0),
       now: now(),
     }, deps.settings);
     lanes.push({
-      qitem_id: r.qitem_id,
+      qitem_id: r.qitemId,
       slice,
-      seat: r.destination_session,
+      seat: r.destinationSession,
       worktree_path: worktreePath,
       branch,
       head_sha: headSha,
@@ -848,7 +848,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
             source: "SeatActivityService arbitrated seat state (no answer floors INDETERMINATE, never idle/dead)",
           },
       pickup,
-      source: { qitem_id: r.qitem_id },
+      source: { qitem_id: r.qitemId },
     });
   }
 
@@ -913,7 +913,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       ? { value: true, basis: `frontmatter approved-spec-at=${fm["approved-spec-at"]}` }
       : { value: false, basis: "no approved-spec-at in frontmatter" };
     // built: latest candidate:<sha> tag on a row bound to this slice.
-    const candidatesById = new Map(rows.filter((r) => sliceOfRow(r) === facts.id || sliceOfRow(r) === facts.dir).map((r) => [r.qitem_id, r]));
+    const candidatesById = new Map(rows.filter((r) => sliceOfRow(r) === facts.id || sliceOfRow(r) === facts.dir).map((r) => [r.qitemId, r]));
     const candRows = orderedCandidateIds.flatMap((qitemId) => { const row = candidatesById.get(qitemId); return row ? [row] : []; });
     let candidateSha: string | null = null;
     let candidateRow: string | null = null;
@@ -922,7 +922,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         const m = t.match(CANDIDATE_TAG);
         if (m?.[1]) {
           candidateSha = m[1];
-          candidateRow = r.qitem_id;
+          candidateRow = r.qitemId;
           break;
         }
       }
@@ -1027,9 +1027,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // Only LIVE rows can hold work blocked: stale blockedOn on a terminal row is
     // record, not state, and must not govern dispatchability.
     const blockedRows = rows
-      .filter((r) => (sliceOfRow(r) === s.id || sliceOfRow(r) === s.dir) && r.blocked_on
+      .filter((r) => (sliceOfRow(r) === s.id || sliceOfRow(r) === s.dir) && r.blockedOn
         && ["pending", "in-progress", "blocked"].includes(r.state))
-      .map((r) => ({ qitem_id: r.qitem_id, blocked_on: r.blocked_on }));
+      .map((r) => ({ qitem_id: r.qitemId, blocked_on: r.blockedOn }));
     const claimedLane = lanes.some((l) => l.slice === s.id || l.slice === s.dir);
     const ownFolded = (await ladderFor(s))["folded"] as Rung;
     let nextUp: boolean | Indeterminate;
@@ -1082,9 +1082,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       planned_owners: arranged?.plannedOwners ?? [],
       work_rows: rows.filter(r => (sliceOfRow(r) === s.id || sliceOfRow(r) === s.dir)
         && ["pending", "in-progress", "blocked"].includes(r.state))
-        .sort((a, b) => compareStoredInstants(a.ts_updated, b.ts_updated, "desc") || b.qitem_id.localeCompare(a.qitem_id))
-        .map(r => ({ qitem_id: r.qitem_id, seat: r.destination_session, state: r.state,
-          summary: r.summary ?? null, blocked_on: r.blocked_on, claimed_at: r.claimed_at })),
+        .sort((a, b) => compareStoredInstants(a.updatedAt, b.updatedAt, "desc") || b.qitemId.localeCompare(a.qitemId))
+        .map(r => ({ qitem_id: r.qitemId, seat: r.destinationSession, state: r.state,
+          summary: r.summary ?? null, blocked_on: r.blockedOn, claimed_at: r.claimedAt })),
       depends_on: dependsOn,
       soft_after: softAfter,
       blocked_on_rows: blockedRows,
@@ -1125,19 +1125,19 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // read throws, is named in the queue_db source cell, and the park rows are still served without a wake.
   const armedWake = (qitemId: QitemId): { ref: string } | null => wakeRead(null, () => deps.queueWakes.armedWakeOf(qitemId));
   const q5 = rows
-    .filter((r) => r.state === "blocked" || (r.claimed_at && ["in-progress", "pending"].includes(r.state)))
+    .filter((r) => r.state === "blocked" || (r.claimedAt && ["in-progress", "pending"].includes(r.state)))
     .map((r) => {
-      const activity = deps.seatActivity?.getSeatStateBySession(r.destination_session);
+      const activity = deps.seatActivity?.getSeatStateBySession(r.destinationSession);
       const pickup = derivePickup({
-        lastMeaningfulAt: meaningfulAt(r.qitem_id),
+        lastMeaningfulAt: meaningfulAt(r.qitemId),
         activity: activity?.activity, needsInput: activity?.needsInput.count,
         state: r.state,
-        claimedAt: r.claimed_at,
-        lastHeartbeat: r.last_heartbeat,
-        postClaimMotionCount: Number(r.post_claim_motion ?? 0),
+        claimedAt: r.claimedAt,
+        lastHeartbeat: r.lastHeartbeat,
+        postClaimMotionCount: Number(r.postClaimMotion ?? 0),
         now: now(),
       }, deps.settings);
-      const wake = armedWake(r.qitem_id);
+      const wake = armedWake(r.qitemId);
       // park_kind is a CLOSED enum from the DESIGN: deliberate-with-wake |
       // stalled | indeterminate. Nothing else may leak in (the live artifact
       // once emitted 'working' here), and the enum member is lowercase.
@@ -1149,9 +1149,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       } else {
         parkKind = "indeterminate";
       }
-      const ageMinutes = r.claimed_at ? Math.floor((now().getTime() - Date.parse(r.claimed_at)) / 60_000) : null;
+      const ageMinutes = r.claimedAt ? Math.floor((now().getTime() - Date.parse(r.claimedAt)) / 60_000) : null;
       return {
-        qitem_id: r.qitem_id,
+        qitem_id: r.qitemId,
         pickup_state: pickup.state,
         ...(pickup.evidence ? { pickup_evidence: pickup.evidence } : {}),
         park_kind: parkKind,
@@ -1160,12 +1160,12 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
           : "no armed wake row (deliberate-park-without-wake vs strand is underivable here — rig parked owns wake diagnosis)",
         wake_target: wake?.ref ?? null,
         age_minutes: ageMinutes,
-        source: { qitem_id: r.qitem_id },
+        source: { qitem_id: r.qitemId },
       };
     });
 
   // ---- Q6 parallelism health ----
-  const inProgressSeats = new Set(rows.filter((r) => r.state === "in-progress").map((r) => r.destination_session));
+  const inProgressSeats = new Set(rows.filter((r) => r.state === "in-progress").map((r) => r.destinationSession));
   // Idle capacity: the ROSTER comes from sessions (names only); idleness comes
   // from the ACTIVITY ORACLE — sessions.status is not consulted (it labeled
   // live working lanes `superseded` on the real board).
@@ -1216,7 +1216,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     lanes_possible: q2.filter((s) => s.next_up === true).length,
     idle_seats_with_capacity: { value: idleSeats, basis: idleBasis },
     heavy_slot_holder: heavyRow
-      ? { value: heavyRow.qitem_id, basis: "in-progress row tagged heavy-slot" }
+      ? { value: heavyRow.qitemId, basis: "in-progress row tagged heavy-slot" }
       : { value: null, basis: "no in-progress row tagged heavy-slot — absence of the tag, not proof of an idle lane" },
     df_margin: dfMargin,
   };

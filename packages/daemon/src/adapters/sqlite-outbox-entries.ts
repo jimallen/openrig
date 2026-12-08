@@ -889,14 +889,35 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   unsettledGroups(lookbackFrom: string, staleBefore: string): OutboxUnsettledGroup[] {
     // A row the pump may still carry is not "never settles": it is `pending` for as long as a busy seat keeps it (design-delivery-s4 N7).
     const known = OUTBOX_DELIVERY_STATES.map((state) => `'${state}'`).join(", ");
-    return this.db.prepare(`SELECT coalesce(identity_provenance, '(unattributed)') AS prov,
+    const rows = this.db.prepare(`SELECT coalesce(identity_provenance, '(unattributed)') AS prov,
         CASE WHEN delivery_state IN (${known}) THEN delivery_state ELSE 'other' END AS state,
         CASE WHEN ts_dispatched >= ? THEN CASE WHEN ts_dispatched < ? THEN 'window' ELSE 'young' END ELSE 'legacy' END AS band,
         count(*) AS n, min(rowid) AS first_id, max(rowid) AS last_id, min(ts_dispatched) AS first_seen, max(ts_dispatched) AS last_seen,
         sum(CASE WHEN tags IS NOT NULL AND NOT json_valid(tags) THEN 1 ELSE 0 END) AS damaged
       FROM outbox_entries WHERE retired_at IS NULL AND message_state IS NULL
         AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tags) THEN tags ELSE '[]' END) WHERE value = ?)
-      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as OutboxUnsettledGroup[];
+      GROUP BY prov, state, band`).all(lookbackFrom, staleBefore, OUTBOX_ORIGIN_MANUAL_RECORD_TAG) as Array<{
+        prov: string;
+        state: string;
+        band: string;
+        n: number;
+        first_id: number;
+        last_id: number;
+        first_seen: string;
+        last_seen: string;
+        damaged: number;
+      }>;
+    return rows.map((row) => ({
+      prov: row.prov,
+      state: row.state,
+      band: row.band,
+      n: row.n,
+      firstId: row.first_id,
+      lastId: row.last_id,
+      firstSeen: row.first_seen,
+      lastSeen: row.last_seen,
+      damaged: row.damaged,
+    }));
   }
 
   unreadableTagRows(): string[] {

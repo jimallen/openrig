@@ -323,7 +323,7 @@ export class SessionRegistry {
   /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
   private resumeTokenHeldElsewhere(sessionId: string, type: string, token: string): boolean {
     try {
-      return this.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
+      return this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
     } catch {
       return true;
     }

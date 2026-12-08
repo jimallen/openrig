@@ -124,7 +124,7 @@ describe("the outbox answers the questions its readers used to put to the table"
     const reference = db.prepare(`SELECT coalesce(identity_provenance, '(unattributed)') AS prov,
         CASE WHEN delivery_state IN (${known}) THEN delivery_state ELSE 'other' END AS state,
         CASE WHEN ts_dispatched >= ? THEN CASE WHEN ts_dispatched < ? THEN 'window' ELSE 'young' END ELSE 'legacy' END AS band,
-        count(*) AS n, min(rowid) AS first_id, max(rowid) AS last_id, min(ts_dispatched) AS first_seen, max(ts_dispatched) AS last_seen,
+        count(*) AS n, min(rowid) AS firstId, max(rowid) AS lastId, min(ts_dispatched) AS firstSeen, max(ts_dispatched) AS lastSeen,
         sum(CASE WHEN tags IS NOT NULL AND NOT json_valid(tags) THEN 1 ELSE 0 END) AS damaged
       FROM outbox_entries WHERE retired_at IS NULL AND message_state IS NULL
         AND NOT EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(tags) THEN tags ELSE '[]' END) WHERE value = ?)

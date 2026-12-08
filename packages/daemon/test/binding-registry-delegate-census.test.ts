@@ -17,10 +17,8 @@ import ts from "typescript";
 const PACKAGES = fileURLToPath(new URL("../..", import.meta.url));
 const NAMES = new Set(["getBindingForNode", "updateBinding"]);
 
-/** Production callers of the registry's binding methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/seed.ts#updateBinding": 1,
-};
+/** Production callers of the registry's binding methods, `file#method: sites`. Zero outright (workspaces-pocg.31 R1). */
+const BASELINE: Readonly<Record<string, number>> = {};
 
 /** `method -> count` of the calls to the registry's binding methods in one source text. */
 function bindingCalls(text: string): Record<string, number> {
@@ -58,10 +56,10 @@ function census(): { sites: Record<string, number>; files: number } {
 describe("the registry's binding methods have no new production caller (transitional, until U12c-6)", () => {
   const found = census();
 
-  it("positive control: the census read the source tree, and found the baseline's population", () => {
+  it("positive control: the census read the source tree, and production callers are zero", () => {
     expect(found.files, "files scanned").toBeGreaterThan(1000);
-    expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
-    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(found.sites, "files#method rows found").toEqual({});
+    expect(Object.values(BASELINE).reduce((a, b) => a + b, 0)).toBe(0);
   });
 
   it("no production file calls getBindingForNode or updateBinding more than the baseline allows (a new caller asks the port)", () => {

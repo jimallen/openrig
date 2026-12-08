@@ -93,24 +93,36 @@ export interface ReviewGathererDeps {
   now?: () => string;
 }
 
-interface QitemRow {
-  qitem_id: QitemId;
-  ts_created: string;
-  destination_session: string;
+interface ReviewQueueCandidate {
+  qitemId: QitemId;
+  createdAt: string;
+  destinationSession: string;
   state: string;
   priority: string | null;
   tier: string | null;
   tags: string | null;
   summary: string | null;
-  blocked_on: string | null;
-  closure_required_at: string | null;
-  ts_updated: string;
+  blockedOn: string | null;
+  closureRequiredAt: string | null;
+  updatedAt: string;
+  evidenceRef: string | null;
 }
 
-function reviewAttentionRow(f: ReviewAttentionCandidate): QitemRow & { evidence_ref: string | null } {
-  return { qitem_id: f.qitemId, ts_created: (f.createdAt?.text ?? null) as string, ts_updated: (f.updatedAt?.text ?? null) as string,
-    destination_session: f.destinationSession, state: f.state, priority: f.priority, tier: f.tier, tags: f.tags, summary: f.summary,
-    blocked_on: f.blockedOn, closure_required_at: f.closureRequiredAt?.text ?? null, evidence_ref: f.evidenceRef };
+function reviewAttentionCandidate(f: ReviewAttentionCandidate): ReviewQueueCandidate {
+  return {
+    qitemId: f.qitemId,
+    createdAt: (f.createdAt?.text ?? null) as string,
+    updatedAt: (f.updatedAt?.text ?? null) as string,
+    destinationSession: f.destinationSession,
+    state: f.state,
+    priority: f.priority,
+    tier: f.tier,
+    tags: f.tags,
+    summary: f.summary,
+    blockedOn: f.blockedOn,
+    closureRequiredAt: f.closureRequiredAt?.text ?? null,
+    evidenceRef: f.evidenceRef,
+  };
 }
 
 const ACTIVE_STATES = ["pending", "in-progress", "claimed", "blocked", "handed-off"];
@@ -502,7 +514,7 @@ export class ReviewGatherer {
       : tagIsMission
         ? tag.slice("mission:".length)
         : null;
-    const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionRow);
+    const rows = this.queueItems.reviewAttentionCandidates(tag).map(reviewAttentionCandidate);
     return rows
       .filter((r) => {
         // Row-level canonical confirm (authoritative over the prefilter).
@@ -529,17 +541,17 @@ export class ReviewGatherer {
         // tags; OMITTED for non-workflow rows (byte-identity-by-omission).
         const workflow = workflowRefFromTags(r.tags);
         return {
-          qitemId: r.qitem_id,
+          qitemId: r.qitemId,
           summary: r.summary,
           leg: r.state === "blocked" ? "park-on-human" : "human-routed",
-          where: r.destination_session,
-          createdAtIso: r.ts_created,
+          where: r.destinationSession,
+          createdAtIso: r.createdAt,
           priority: r.priority,
           tier: r.tier,
-          evidenceRef: r.evidence_ref ?? null,
-          unblocks: r.state === "blocked" ? r.qitem_id : null,
-          destinationSession: r.destination_session,
-          closureRequiredAtIso: r.closure_required_at,
+          evidenceRef: r.evidenceRef ?? null,
+          unblocks: r.state === "blocked" ? r.qitemId : null,
+          destinationSession: r.destinationSession,
+          closureRequiredAtIso: r.closureRequiredAt,
           ...(workflow ? { workflow } : {}),
         };
       });
@@ -554,10 +566,10 @@ export class ReviewGatherer {
   ): AgentInput[] {
     const missionName = opts.missionName ?? null;
     if (!this.queueItems.reviewQueuePresent()) return [];
-    const rows = this.queueItems.reviewHolderCandidates(ACTIVE_STATES).map(reviewAttentionRow);
-    const bySession = new Map<string, { rows: QitemRow[]; slices: Set<string> }>();
+    const rows = this.queueItems.reviewHolderCandidates(ACTIVE_STATES).map(reviewAttentionCandidate);
+    const bySession = new Map<string, { rows: ReviewQueueCandidate[]; slices: Set<string> }>();
     for (const r of rows) {
-      if (isHumanSeatSession(r.destination_session)) continue;
+      if (isHumanSeatSession(r.destinationSession)) continue;
       const scopes = parseScopeTags(r.tags);
       const activeMission = opts.sliceMission ?? missionName;
       if (activeMission !== null && activeMission !== undefined && !inMissionView(scopes, activeMission)) continue;
@@ -573,28 +585,28 @@ export class ReviewGatherer {
         !(missionName !== null && scopes.missions.has(missionName))
       )
         continue;
-      const entry = bySession.get(r.destination_session) ?? { rows: [], slices: new Set<string>() };
+      const entry = bySession.get(r.destinationSession) ?? { rows: [], slices: new Set<string>() };
       entry.rows.push(r);
       for (const s of rowSlices) entry.slices.add(s);
-      bySession.set(r.destination_session, entry);
+      bySession.set(r.destinationSession, entry);
     }
     return [...bySession.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([session, e]) => {
-        const latest = e.rows.reduce((acc, r) => (storedLater(r.ts_updated, acc.ts_updated) ? r : acc), e.rows[0]!);
+        const latest = e.rows.reduce((acc, r) => (storedLater(r.updatedAt, acc.updatedAt) ? r : acc), e.rows[0]!);
         const parked = e.rows
-          .filter((r) => !!r.blocked_on)
-          .reduce<QitemRow | null>((acc, r) => (!acc || storedLater(r.ts_updated, acc.ts_updated) ? r : acc), null);
+          .filter((r) => !!r.blockedOn)
+          .reduce<ReviewQueueCandidate | null>((acc, r) => (!acc || storedLater(r.updatedAt, acc.updatedAt) ? r : acc), null);
         return {
           agentName: sessionMemberLabel(session), // OPR.0.4.6.MH1 FR-8: shared contract
           sessionName: session,
           runtime: "unknown" as const,
-          parkedOn: parked?.blocked_on ?? null,
+          parkedOn: parked?.blockedOn ?? null,
           idle: null, // honest-unknown: queue rows alone cannot prove liveness
           idleSinceIso: null,
           doing: parked?.summary ?? latest.summary,
           holdsCount: e.rows.length,
-          lastTransitionIso: (parked ?? latest).ts_updated,
+          lastTransitionIso: (parked ?? latest).updatedAt,
           slices: [...e.slices].sort(),
         };
       });
@@ -610,15 +622,15 @@ export class ReviewGatherer {
     const holders = this.agentsForSlices(null);
     if (!this.queueItems.reviewQueuePresent()) return holders;
     // Recently-holding: destination of a slice-tagged qitem whose latest update landed today but is no longer active.
-    const rows = this.queueItems.reviewRecentHolderCandidates(storedDayFloor(instantOf(new Date(todayStartIso))), ACTIVE_STATES).map(reviewAttentionRow);
+    const rows = this.queueItems.reviewRecentHolderCandidates(storedDayFloor(instantOf(new Date(todayStartIso))), ACTIVE_STATES).map(reviewAttentionCandidate);
     // workspaces-hxz2 S18: "today" is decided on the update's Instant; SQL only narrows to the day (a superset, storedDayFloor). An update the mint cannot read is not today.
     const todayStartMs = Date.parse(todayStartIso);
-    const todays = rows.filter((r) => { const at = storedInstantMs(r.ts_updated); return at !== null && at >= todayStartMs; });
+    const todays = rows.filter((r) => { const at = storedInstantMs(r.updatedAt); return at !== null && at >= todayStartMs; });
     const known = new Set(holders.map((h) => h.sessionName));
-    const recent = new Map<string, { latest: QitemRow; slices: Set<string> }>();
+    const recent = new Map<string, { latest: ReviewQueueCandidate; slices: Set<string> }>();
     for (const r of todays) {
-      if (isHumanSeatSession(r.destination_session)) continue;
-      if (known.has(r.destination_session)) continue;
+      if (isHumanSeatSession(r.destinationSession)) continue;
+      if (known.has(r.destinationSession)) continue;
       let tags: string[];
       try {
         tags = (JSON.parse(r.tags ?? "[]") as string[]) ?? [];
@@ -627,11 +639,11 @@ export class ReviewGatherer {
       }
       const rowSlices = tags.filter((t) => t.startsWith("slice:")).map((t) => t.slice("slice:".length));
       if (rowSlices.length === 0) continue;
-      const entry = recent.get(r.destination_session) ?? { latest: r, slices: new Set<string>() };
+      const entry = recent.get(r.destinationSession) ?? { latest: r, slices: new Set<string>() };
       // workspaces-hxz2 S18: the latest row is the newest update by Instant, not by text (the filter above admits only readable times).
-      if (storedLater(r.ts_updated, entry.latest.ts_updated)) entry.latest = r;
+      if (storedLater(r.updatedAt, entry.latest.updatedAt)) entry.latest = r;
       for (const s of rowSlices) entry.slices.add(s);
-      recent.set(r.destination_session, entry);
+      recent.set(r.destinationSession, entry);
     }
     const recentInputs: AgentInput[] = [...recent.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -646,7 +658,7 @@ export class ReviewGatherer {
         // itself a coordination signal; nothing is invented.
         doing: "no tracked work item",
         holdsCount: 0,
-        lastTransitionIso: e.latest.ts_updated,
+        lastTransitionIso: e.latest.updatedAt,
         slices: [...e.slices].sort(),
       }));
     return [...holders, ...recentInputs].sort((a, b) => a.sessionName.localeCompare(b.sessionName));
@@ -688,23 +700,23 @@ export class ReviewGatherer {
 
   /** Rig-scope NEEDS YOU: ALL human-routed active items (no tag filter). */
   private attentionAll(): AttentionInput[] {
-    const rows = this.queueItems.reviewAttentionCandidates(null).map(reviewAttentionRow);
+    const rows = this.queueItems.reviewAttentionCandidates(null).map(reviewAttentionCandidate);
     return rows.map((r) => {
       // OPR.0.4.6.WF4 Q6 — stamp the ● workflow pointer from the item's own
       // tags; OMITTED for non-workflow rows (byte-identity-by-omission).
       const workflow = workflowRefFromTags(r.tags);
       return {
-        qitemId: r.qitem_id,
+        qitemId: r.qitemId,
         summary: r.summary,
         leg: r.state === "blocked" ? "park-on-human" : "human-routed",
-        where: r.destination_session,
-        createdAtIso: r.ts_created,
+        where: r.destinationSession,
+        createdAtIso: r.createdAt,
         priority: r.priority,
         tier: r.tier,
-        evidenceRef: r.evidence_ref ?? null,
-        unblocks: r.state === "blocked" ? r.qitem_id : null,
-        destinationSession: r.destination_session,
-        closureRequiredAtIso: r.closure_required_at,
+        evidenceRef: r.evidenceRef ?? null,
+        unblocks: r.state === "blocked" ? r.qitemId : null,
+        destinationSession: r.destinationSession,
+        closureRequiredAtIso: r.closureRequiredAt,
         ...(workflow ? { workflow } : {}),
       };
     });
@@ -738,26 +750,26 @@ export class ReviewGatherer {
    *  Feeds both the derived NEEDS YOU exception and the health count. */
   private overdueWork(nowIso: string): AttentionInput[] {
     try {
-      const rows = this.queueItems.reviewOverdueCandidates(storedDayCeiling(instantOf(new Date(nowIso)))).map(reviewAttentionRow);
+      const rows = this.queueItems.reviewOverdueCandidates(storedDayCeiling(instantOf(new Date(nowIso)))).map(reviewAttentionCandidate);
       // workspaces-hxz2 S17: overdue is decided on the deadline's Instant; SQL only narrows to deadlines before tomorrow (storedDayCeiling). A deadline
       // the mint cannot read is never overdue (the 8vpk meaning).
       const nowMs = Date.parse(nowIso);
-      return rows.filter((r) => { const due = storedInstantMs(r.closure_required_at); return due !== null && due < nowMs; }).map((r) => {
+      return rows.filter((r) => { const due = storedInstantMs(r.closureRequiredAt); return due !== null && due < nowMs; }).map((r) => {
         // OPR.0.4.6.WF4 Q6 — stamp the ● workflow pointer from the item's own
         // tags; OMITTED for non-workflow rows (byte-identity-by-omission).
         const workflow = workflowRefFromTags(r.tags);
         return {
-          qitemId: r.qitem_id,
+          qitemId: r.qitemId,
           summary: r.summary,
           leg: "overdue",
-          where: r.destination_session,
-          createdAtIso: r.ts_created,
+          where: r.destinationSession,
+          createdAtIso: r.createdAt,
           priority: r.priority,
           tier: r.tier,
           evidenceRef: null,
           unblocks: null,
-          destinationSession: r.destination_session,
-          closureRequiredAtIso: r.closure_required_at,
+          destinationSession: r.destinationSession,
+          closureRequiredAtIso: r.closureRequiredAt,
           ...(workflow ? { workflow } : {}),
         };
       });

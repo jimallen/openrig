@@ -18,10 +18,8 @@ const NAMES = new Set([
   "decideResumeIdentity", "recordHookResumeIdentity", "isTokenHeldByAnotherRow", "recordHookSessionIdentity", "hasOtherSession", "resumeTokenOf", "clearResumeToken", "resumeTokenMatches", "resumeTokenHoldersElsewhere", "resumeTokenHeldElsewhere", "isForkClaimingHeldToken", "findResumeContextByName", "recordResumeAttempt", "markResumeUnproven", "confirmResumeProven", "markResumeProbeResult", "armedResumeLaunch", "recordResumeLaunch", "recordResumeLaunchProcess", "claudeResumeRotatedFrom", "writeResumeToken", "updateResumeToken",
 ]);
 
-/** Production callers of the registry's tenure methods, `file#method: sites`. Only falls. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "daemon/src/domain/session-registry.ts#resumeTokenHoldersElsewhere": 1,
-};
+/** Production callers of the registry's resume methods, `file#method: sites`. Zero outright (workspaces-pocg.31 R1). */
+const BASELINE: Readonly<Record<string, number>> = {};
 
 function receiverIs(checker: ts.TypeChecker, expr: ts.Expression, typeName: string): boolean {
   const type = checker.getNonNullableType(checker.getTypeAtLocation(expr));
@@ -56,10 +54,10 @@ const program = ts.createProgram({ rootNames: config.fileNames, options: { ...co
 const found = calls(program, SRC, NAMES, "SessionRegistry");
 
 describe("the registry's resume methods have no new production caller (transitional, until U12c-6)", () => {
-  it("positive control: the census read the source tree, and found the baseline's population", () => {
+  it("positive control: the census read the source tree, and production callers are zero", () => {
     expect(found.files, "files scanned").toBeGreaterThan(500);
-    expect(Object.keys(found.sites).length, "files#method rows found").toBeGreaterThan(0);
-    expect(Object.values(found.sites).reduce((a, b) => a + b, 0), "total sites").toBe(Object.values(BASELINE).reduce((a, b) => a + b, 0));
+    expect(found.sites, "files#method rows found").toEqual({});
+    expect(Object.values(found.sites).reduce((a, b) => a + b, 0), "total sites").toBe(0);
   });
 
   it("no production file calls a registry resume call more than the baseline allows (a new caller asks the port)", () => {

@@ -1,0 +1,329 @@
+// workspaces-pocg.31 (Hex T2g): Mechanical AST census + shrinking ratchet pinning that no domain
+// type/port/service carries a SQL-column (snake_case) row DTO shape.
+// Landed in Slice R1 (retiring execution-view.ts, outbox-handler.ts, review/gather.ts, whoami-service.ts;
+// 11 remaining SQL-column DTO files); shrinks to 0 and deletes DOMAIN_SQL_ROW_DTO_RATCHET in Slice R4.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
+import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
+import { testOutboxPorts } from "./helpers/outbox-ports.js";
+
+const DAEMON_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const DOMAIN_DIR = join(DAEMON_ROOT, "src", "domain");
+
+const SNAKE_CASE_PROPERTY = /^[a-z0-9]+_[a-z0-9_]+$/;
+
+/**
+ * Audited non-SQL external wire / YAML / HTTP / Slack / hook / sidecar-JSON contracts in domain/.
+ * Every entry is a verified external format (NOT a SQLite row/column shape). No new entry may be
+ * added here to bypass the SQL-row DTO census; any new snake_case property outside this exact map
+ * fails the census immediately.
+ */
+const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  // Claude statusline sidecar JSON & Codex token-count event payloads
+  "context-usage-sources.ts": { SidecarRaw: 13, CodexTokenCountEvent: 6 },
+  // Fleet rollup JSON keys (attention_required)
+  "crash/crash-cart-conductor.ts": { FleetRollup: 1 },
+  // EC-2 wave-map JSON block schema
+  "execution-view.ts": { WaveMapData: 2 },
+  // Slack Socket Mode & Web API wire payloads
+  "gateway/slack/inbound.ts": { SlackEvent: 3, SlackBlockActions: 7, SocketEnvelope: 1 },
+  "gateway/slack/manifest.ts": { SlackAppManifest: 11 },
+  "gateway/slack/slack-api.ts": { PostChatMessageInput: 1 },
+  // Selection manifest YAML/JSON document
+  "health/health-context.ts": { SelectionManifestDoc: 2 },
+  // Claude sidecar occupant JSON input
+  "model-divergence/current-generation-record.ts": { ClaudeOccupantRecordInput: 5 },
+  // Policy YAML / JSON rule configuration & evaluation contexts
+  "policies/artifact-pool-helpers.ts": { ArtifactPoolSpec: 4, ScannedArtifact: 2 },
+  "policies/artifact-pool-ready.ts": { ArtifactPoolReadyContext: 1 },
+  "policies/edge-artifact-required.ts": { EdgeArtifactRequiredContext: 2 },
+  "policies/workflow-keepalive.ts": { WorkflowKeepaliveContext: 5 },
+  // Codex hook state JSON file format
+  "provider/codex/codex-seat-home.ts": { HookStateRecord: 1 },
+  // Claude statusline JSON payload
+  "provider/provider-signals.ts": { ClaudeStatuslineReading: 2 },
+  // Queue wait-spec YAML/JSON document
+  "queue-wait-backoff.ts": { WaitSpec: 1 },
+  // Restore-check HTTP readiness class counts
+  "restore-check-service.ts": { ReadinessClassCounts: 3 },
+  // Claude sidecar JSON reader callback shapes
+  "resume-metadata-refresher.ts": { ResumeMetadataRefresherDeps: 2 },
+  "resume-token-capture.ts": { ResumeTokenCaptureDeps: 2 },
+  // Rig-mode YAML / operator contract fields
+  "rig-mode/rig-mode-defaults.ts": { RecommendedModeDefaults: 7 },
+  "rig-mode/rig-mode-types.ts": { OperatorContextModeRecord: 9 },
+  // Scope approval audit note JSON fields
+  "scope/scope-approve.ts": { ScopeApprovalAuditNotes: 6 },
+  // HTTP seat refusal & sidecar reader callback shapes
+  "seat-lifecycle-service.ts": { SeatLifecycleDeps: 2, SeatRefusal: 3 },
+  // HTTP seat-status & switch-client wire responses
+  "seat-status-service.ts": { SeatStatus: 18, SeatStatusResult: 3 },
+  "seat-switch-client-service.ts": { SeatSwitchClientSuccess: 1, SeatSwitchClientResult: 3 },
+  // Claude sidecar JSON reader callback shape
+  "session-reconciler.ts": { SessionReconcilerDeps: 2 },
+  // Workflow YAML spec schema
+  "workflow-types.ts": {
+    WorkflowGateSpec: 1,
+    WorkflowAcceptanceSpec: 1,
+    WorkflowRoleSpec: 2,
+    WorkflowStepSpec: 7,
+    WorkflowInvariants: 4,
+    WorkflowLoopGuards: 2,
+    WorkflowExceptionRoutingSpec: 1,
+    WorkflowSpec: 4,
+  },
+};
+
+/**
+ * Remaining domain/ files and exact SQL-column snake_case property counts still carrying
+ * persistence-row DTO shapes (workspaces-pocg.31).
+ * Both the file set AND each type's count may ONLY shrink as slices R2..R4 land;
+ * Slice R4 deletes this ratchet and asserts zero SQL-column DTOs outright.
+ */
+const DOMAIN_SQL_ROW_DTO_RATCHET: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  // Slice R2 (6 seat/session files)
+  "rig-directory.ts": { PodMember: 3, SeatLifecycleRow: 9, SeatReleaseRow: 5 },
+  "seat-handover-service.ts": { SessionRow: 1, BindingOwnerRow: 3 },
+  "seat-identity-reconciler.ts": { RunningSeatRow: 10 },
+  "seat-lifecycle-decisions.ts": { OlderRowPlan: 1 },
+  "seat-restart-in-place.ts": { CodexPeerRow: 3 },
+  "seat-structural-activity-service.ts": { RunningTmuxSeat: 1 },
+  // Slice R3 (4 native/session/startup files)
+  "native-endpoints.ts": { NativeEndpointRow: 10, NativeEndpointWrite: 1 },
+  "seat-startup-facts.ts": { EligibleSession: 14, SessionStartupRow: 7 },
+  "session-records.ts": { SessionNameMatch: 3, SessionOwner: 4 },
+  "session-registry.ts": { LatestNodeSession: 1 },
+  // Slice R4 (2 files waiting on pocg.30 merge)
+  "bootstrap-repository.ts": { BootstrapRunRow: 5, BootstrapActionRow: 7 },
+  "ps-projection.ts": { PsRigSummaryRow: 5 },
+};
+
+function walkDomainTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...walkDomainTsFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+      out.push(full);
+    }
+  }
+  return out.sort();
+}
+
+export function scanSourceForSnakeCaseTypes(
+  fileName: string,
+  sourceText: string,
+): Record<string, string[]> {
+  const sf = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.Latest, true);
+  const found: Record<string, string[]> = {};
+
+  function recordMembers(typeName: string, members: ts.NodeArray<ts.TypeElement>): void {
+    const snakes: string[] = [];
+    for (const m of members) {
+      if (ts.isPropertySignature(m) && m.name) {
+        const raw = m.name.getText(sf).replace(/^["']|["']$/g, "");
+        if (SNAKE_CASE_PROPERTY.test(raw)) {
+          snakes.push(raw);
+        }
+      }
+      walkNested(typeName, m);
+    }
+    if (snakes.length > 0) {
+      found[typeName] = [...(found[typeName] ?? []), ...snakes];
+    }
+  }
+
+  function walkNested(typeName: string, node: ts.Node): void {
+    ts.forEachChild(node, (child) => {
+      if (ts.isTypeLiteralNode(child)) {
+        recordMembers(typeName, child.members);
+      } else {
+        walkNested(typeName, child);
+      }
+    });
+  }
+
+  function visit(node: ts.Node): void {
+    if (ts.isInterfaceDeclaration(node)) {
+      recordMembers(node.name.text, node.members);
+    } else if (ts.isTypeAliasDeclaration(node)) {
+      walkNested(node.name.text, node);
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sf);
+  return found;
+}
+
+describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () => {
+  it("positive controls: catches planted *Row DTOs, non-*Row SQL DTOs, and snake_case fields on existing types", () => {
+    expect(
+      scanSourceForSnakeCaseTypes(
+        "planted-row.ts",
+        `export interface FooRow { rig_id: string; node_id: string; ok: boolean; }`,
+      ),
+    ).toEqual({ FooRow: ["rig_id", "node_id"] });
+
+    expect(
+      scanSourceForSnakeCaseTypes(
+        "planted-record.ts",
+        `export type BarRecord = { session_name: string; created_at: string; };`,
+      ),
+    ).toEqual({ BarRecord: ["session_name", "created_at"] });
+
+    expect(
+      scanSourceForSnakeCaseTypes(
+        "planted-nested.ts",
+        `export interface Wrapper { inner: { rig_id: string; }; }\nexport type Joined = Base & { session_name: string; };`,
+      ),
+    ).toEqual({ Wrapper: ["rig_id"], Joined: ["session_name"] });
+
+    expect(
+      scanSourceForSnakeCaseTypes(
+        "clean-domain.ts",
+        `export interface CleanSeat { rigId: string; nodeId: string; sessionName: string | null; }`,
+      ),
+    ).toEqual({});
+  });
+
+  it("scans the full domain/ population (>= 700 files) and pins SQL-column snake_case DTOs to the shrinking R1 ratchet (12 files)", () => {
+    const files = walkDomainTsFiles(DOMAIN_DIR);
+    expect(files.length).toBeGreaterThanOrEqual(700);
+
+    const observedSqlCounts: Record<string, Record<string, number>> = {};
+    const observedWireCounts: Record<string, Record<string, number>> = {};
+    for (const full of files) {
+      const rel = relative(DOMAIN_DIR, full).split("\\").join("/");
+      const found = scanSourceForSnakeCaseTypes(rel, readFileSync(full, "utf8"));
+      if (Object.keys(found).length === 0) continue;
+      const counts = Object.fromEntries(Object.entries(found).map(([typeName, props]) => [typeName, props.length]));
+      if (rel in EXTERNAL_WIRE_SNAKE_CONTRACTS) {
+        observedWireCounts[rel] = counts;
+      } else {
+        observedSqlCounts[rel] = counts;
+      }
+    }
+
+    // External wire allowlist stays tight and exact: no silent growth or drift.
+    expect(observedWireCounts).toEqual(EXTERNAL_WIRE_SNAKE_CONTRACTS);
+
+    // SQL-column DTO ratchet stays tight: no new files, no stale entries, no regressions.
+    const unexpectedFiles = Object.keys(observedSqlCounts).filter((f) => !(f in DOMAIN_SQL_ROW_DTO_RATCHET));
+    const staleFiles = Object.keys(DOMAIN_SQL_ROW_DTO_RATCHET).filter((f) => !(f in observedSqlCounts));
+    expect(unexpectedFiles, "unexpected domain files carrying SQL-column snake_case DTOs").toEqual([]);
+    expect(staleFiles, "stale ratchet entries (shrink DOMAIN_SQL_ROW_DTO_RATCHET when a slice retires them)").toEqual([]);
+    expect(observedSqlCounts).toEqual(DOMAIN_SQL_ROW_DTO_RATCHET);
+  });
+
+  it("R1 adapter mapping parity: SqliteWhoamiRecords translates SQL columns into pure camelCase domain types", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const rig = mintRigId("rig-whoami-r1");
+      const nodeA = mintNodeId("node-whoami-a");
+      const nodeB = mintNodeId("node-whoami-b");
+      const logA = mintLogicalId("lead.a");
+      const logB = mintLogicalId("worker.b");
+      const sessA = mintSessionName("lead-a@whoami-r1");
+
+      db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rig, "whoami-r1");
+      db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig, "core");
+      db.prepare(
+        `INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, pod_id, agent_ref, profile, label, resolved_spec_name, resolved_spec_version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(nodeA, rig, logA, "orchestrator", "claude-code", "/tmp/a", "pod-1", "agent/a", "default", "lead", "spec-a", "2.0.0");
+      db.prepare(
+        `INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(nodeB, rig, logB, "worker", "codex", "/tmp/b");
+      db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, ?)").run(
+        "edge-1", rig, nodeA, nodeB, "delegates_to",
+      );
+      db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, external_session_name) VALUES (?, ?, ?, ?, ?)").run(
+        "bind-1", nodeA, "tmux", sessA, null,
+      );
+      db.prepare(
+        "INSERT INTO sessions (id, node_id, session_name, status, resume_token, resume_type, resume_last_probe_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).run("sess-1", nodeA, sessA, "running", "tok-abc", "codex_id", "resumable");
+
+      const records = new SqliteWhoamiRecords(db);
+      expect(records.getNodeById(nodeA)).toEqual({
+        id: nodeA,
+        rigId: rig,
+        logicalId: logA,
+        role: "orchestrator",
+        runtime: "claude-code",
+        cwd: "/tmp/a",
+        podId: "pod-1",
+        agentRef: "agent/a",
+        profile: "default",
+        label: "lead",
+        resolvedSpecName: "spec-a",
+        resolvedSpecVersion: "2.0.0",
+      });
+      expect(records.bindingOf(nodeA)).toEqual({
+        attachmentType: "tmux",
+        tmuxSession: sessA,
+        externalSessionName: null,
+      });
+      expect(records.listEdgesForRig(rig)).toEqual([
+        { sourceId: nodeA, targetId: nodeB, kind: "delegates_to" },
+      ]);
+      expect(records.getLatestResumeRow(nodeA)).toEqual({
+        resumeToken: "tok-abc",
+        resumeType: "codex_id",
+        resumeLastProbeStatus: "resumable",
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("R1 adapter mapping parity: OutboxHandler.unsettledGroups returns pure camelCase domain fields", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const handler = new OutboxHandler(db);
+      const now = Date.now();
+      const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
+      handler.record(
+        { outboxId: "out-r1", senderSession: "s@rig", destinationSession: "a@rig", body: "hi", identityProvenance: "transport:v1" },
+        targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, "a@rig"),
+      );
+      db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(ago(30), "out-r1");
+      const groups = handler.unsettledGroups(ago(24 * 7), ago(24));
+      expect(groups).toHaveLength(1);
+      expect(groups[0]).toMatchObject({
+        prov: "transport:v1",
+        state: "pending",
+        band: "window",
+        n: 1,
+        damaged: 0,
+      });
+      expect(typeof groups[0]!.firstId).toBe("number");
+      expect(typeof groups[0]!.lastId).toBe("number");
+      expect(typeof groups[0]!.firstSeen).toBe("string");
+      expect(typeof groups[0]!.lastSeen).toBe("string");
+      expect("first_id" in groups[0]!).toBe(false);
+      expect("last_id" in groups[0]!).toBe(false);
+      expect("first_seen" in groups[0]!).toBe(false);
+      expect("last_seen" in groups[0]!).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+});

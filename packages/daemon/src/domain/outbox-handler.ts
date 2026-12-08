@@ -455,7 +455,7 @@ export interface OutboxCustody {
 export interface PumpedNudge { state: string | null; delivery: string; seat: string; at: StoredTime; reason: string | null; evidence: string | null }
 
 /** One group of the outbox-unsettled read (RSI D8): un-retired rows of one provenance, delivery state and age band. */
-export interface OutboxUnsettledGroup { prov: string; state: string; band: string; n: number; first_id: number; last_id: number; first_seen: string; last_seen: string; damaged: number }
+export interface OutboxUnsettledGroup { prov: string; state: string; band: string; n: number; firstId: number; lastId: number; firstSeen: string; lastSeen: string; damaged: number }
 
 /** What the RSI outbox-unsettled detector asks of the outbox, in the domain's words. */
 export interface OutboxUnsettledQuestions {
