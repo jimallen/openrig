@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcHost, SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { SeatLaunchRecords } from "../src/adapters/hc-seat.js";
+import { terminatePaneInPlace } from "../src/domain/terminal/pane-cutover.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
@@ -155,6 +156,44 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     expect(shell.state).toBe("live");
     expect(shell.foreground?.argv).toEqual(expect.arrayContaining(["-l"]));
     expect(shell.argv).not.toContain("-c");
+  }, 20_000 * MAX_LOAD_SCALE);
+
+  it("workspaces-yivw: respawning with an explicit blank shell path starts a direct login shell so exec'd agents own the foreground (not sh)", async () => {
+    const adapter = new HcAdapter(core.client);
+    const zdot = join(core.root, "yivw-zdot");
+    mkdirSync(zdot, { recursive: true });
+    const blankShell = (await adapter.getDefaultShell()) ?? "/bin/sh";
+    await adapter.createSession("handover-shell@rig", core.root, { ZDOTDIR: zdot });
+    const before = await get("handover-shell@rig");
+    await expect(adapter.respawnPane(before.address, blankShell, { cwd: core.root, env: { ZDOTDIR: zdot } })).resolves.toEqual({ ok: true });
+    const afterShell = await until(() => get("handover-shell@rig"), (t) => t.foreground != null, "respawned blank shell foreground");
+    expect(afterShell.argv.slice(-2)).toEqual([blankShell, "-l"]);
+    expect(afterShell.argv).not.toContain("-c");
+    await expect(adapter.sendShellCommand("handover-shell@rig", "sleep 60", undefined, { execInScript: true, asTerminalProgram: true })).resolves.toEqual({ ok: true });
+    const afterExec = await until(() => get("handover-shell@rig"), (t) => t.foreground?.name === "sleep", "exec'd program to replace the login shell as foreground");
+    expect(afterExec.foreground?.name).toBe("sleep");
+    expect(afterExec.foreground?.pid).toBe(afterExec.pid);
+    await expect(adapter.getPaneCommand("handover-shell@rig")).resolves.toBe("sleep");
+    await expect(adapter.killSession("handover-shell@rig")).resolves.toEqual({ ok: true });
+  }, 20_000 * MAX_LOAD_SCALE);
+
+  it("workspaces-yivw: terminatePaneInPlace finishes a kept terminal instead of hc replacing it with /bin/sh", async () => {
+    const adapter = new HcAdapter(core.client);
+    const zdot = join(core.root, "yivw-keep-zdot");
+    mkdirSync(zdot, { recursive: true });
+    await adapter.createSession("kept-cutover@rig", core.root, { ZDOTDIR: zdot });
+    const before = await get("kept-cutover@rig");
+    await adapter.sendShellCommand("kept-cutover@rig", "sleep 60", undefined, { execInScript: true, asTerminalProgram: true });
+    await until(() => get("kept-cutover@rig"), (t) => t.foreground?.name === "sleep", "sleep to become terminal program");
+    await core.client.call("terminal.keep", { terminal: before.address, keep: true });
+    const terminated = await terminatePaneInPlace(adapter, before.address, {
+      pollMs: 100,
+      timeoutMs: 3_000 * MAX_LOAD_SCALE,
+      sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
+    }, "Retiree");
+    expect(terminated).toEqual({ ok: true, path: "graceful" });
+    const finished = await core.client.call<HcTerminal>("terminal.get", { terminal: before.address });
+    expect(finished).toMatchObject({ state: "finished", keep: false });
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("signals the live seat's root process: TERM ends a program, and KILL ends one that ignores TERM", async () => {

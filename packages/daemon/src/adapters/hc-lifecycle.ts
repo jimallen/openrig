@@ -1,6 +1,8 @@
+import { basename } from "node:path";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcExactTerminalRef, sessionEnvFromLabels, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX } from "./hc-identity.js";
 import { SEAT_CREDENTIAL_ENV } from "../domain/seat-identity/seat-credential.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
 import { refusedLaunch } from "./hc-launch-refusal.js";
 import { SPACE_LABEL, TAB_LABEL } from "./hc-placement.js";
 import { placementNamesOf, reconcileCarriedTab, withoutAppOwnedLabels } from "./hc-placement-carry.js";
@@ -217,7 +219,7 @@ export class HcLifecycle {
       }
     }
     const shell = daemon.SHELL || "/bin/sh";
-    const argv = ["env", ...launch.unset.flatMap((key) => ["-u", key]), ...(command != null && command.length > 0 ? ["/bin/sh", "-c", command] : [shell, "-l"])];
+    const argv = ["env", ...launch.unset.flatMap((key) => ["-u", key]), ...respawnProgramArgv(command, shell)];
     const cwd = opts?.cwd ?? before.cwd;
     this.options.launches?.remember(seat, { cwd, env: seatEnv, hints });
     let started: { address: string };
@@ -316,6 +318,13 @@ export class HcLifecycle {
     }
     try {
       check();
+      // workspaces-yivw: Herdr app adoption enables core `keep` on a live pane, which makes hc replace an exited
+      // process in place with `/bin/sh` instead of letting it finish. Turn keep off before signalling so an
+      // in-place cutover (terminatePaneInPlace) observes the retiree finish.
+      if (terminal.keep === true) {
+        await this.client.call("terminal.keep", { terminal: terminal.address, keep: false });
+        check();
+      }
     } catch (err) {
       return failure(err, seat);
     }
@@ -407,4 +416,20 @@ export class HcLifecycle {
  *  them again from its own env, so none outlives the env it described. */
 function withoutLaunchEnvLabels(labels: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(labels).filter(([key]) => !key.startsWith(SESSION_ENV_LABEL_PREFIX) && !key.startsWith(SESSION_ENV_PRESENT_PREFIX)));
+}
+
+const BARE_SHELL_PATH = /^\/[A-Za-z0-9_./+-]+$/;
+
+/** Argv tail for a respawned terminal: a blank shell request (omitted, blank, or an explicit bare shell path
+ *  passed by tmux KI-14 callers like SuccessorSessionLauncher) launches that shell directly with `-l`, never
+ *  wrapped in `/bin/sh -c <shell>` (which on Linux dash leaves a non-exec parent `sh` owning the tty pgrp once
+ *  the agent runs `exec`). Arbitrary commands and compound shell scripts still run through `/bin/sh -c`. */
+function respawnProgramArgv(command: string | undefined, defaultShell: string): string[] {
+  if (command === undefined) return [defaultShell, "-l"];
+  const trimmed = command.trim();
+  if (trimmed === "") return [defaultShell, "-l"];
+  if (BARE_SHELL_PATH.test(trimmed) && isShellForeground(basename(trimmed), defaultShell)) {
+    return [trimmed, "-l"];
+  }
+  return ["/bin/sh", "-c", command];
 }

@@ -159,6 +159,26 @@ describe("HcLifecycle.respawnPane", () => {
     expect(argv).toEqual(expect.arrayContaining(["/bin/zsh", "-l"]));
     expect(argv).not.toContain("-c");
   });
+  it.each([
+    ["/usr/bin/zsh", daemonEnv],
+    ["/bin/zsh", daemonEnv],
+    ["/bin/sh", daemonEnv],
+    ["/opt/custom/mysh", { PATH: "/bin", SHELL: "/opt/custom/mysh" }],
+  ])("workspaces-yivw: starts a direct login shell without /bin/sh -c when given a bare shell path (%s)", async (shellPath, env) => {
+    const client = fresh(term());
+    await expect(new HcLifecycle(client, { daemonEnv: env }).respawnPane("qa@rig", shellPath)).resolves.toEqual({ ok: true });
+    const argv = client.calls[2]![1]!.argv as string[];
+    expect(argv.slice(-2)).toEqual([shellPath, "-l"]);
+    expect(argv).not.toContain("-c");
+  });
+  it.each([
+    "/usr/bin/zsh -c 'echo hi'",
+    "/usr/local/bin/claude",
+  ])("keeps /bin/sh -c for a non-bare-shell command (%s)", async (cmd) => {
+    const client = fresh(term());
+    await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", cmd)).resolves.toEqual({ ok: true });
+    expect(client.calls[2]![1]!.argv).toEqual(expect.arrayContaining(["/bin/sh", "-c", cmd]));
+  });
   it("takes the new cwd when one is given", async () => {
     const client = fresh(term());
     await new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", undefined, { cwd: "/elsewhere" });
@@ -301,6 +321,24 @@ describe("HcLifecycle.signalPaneProcess", () => {
     const lifecycle = new HcLifecycle(new FakeClient(() => term()), { kill: (pid, signal) => { sent.push([pid, signal]); } });
     await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toEqual({ ok: true });
     expect(sent).toEqual([[4242, "SIGTERM"]]);
+  });
+  it("workspaces-yivw: turns core keep off before signalling a kept terminal so hc does not restart /bin/sh", async () => {
+    const sent: [number, string][] = [];
+    const client = new FakeClient((method) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: false })));
+    const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
+    await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toEqual({ ok: true });
+    expect(client.calls).toEqual([
+      ["terminal.get", { terminal: hcTerminalName("qa@rig") }],
+      ["terminal.keep", { terminal: "t7", keep: false }],
+    ]);
+    expect(sent).toEqual([[4242, "SIGTERM"]]);
+  });
+  it("workspaces-yivw: refuses without signalling when turning keep off fails", async () => {
+    const sent: [number, string][] = [];
+    const client = new FakeClient((method) => (method === "terminal.get" ? term({ keep: true }) : new HcUnavailableError("down")));
+    const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
+    await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "transport_unavailable" });
+    expect(sent).toEqual([]);
   });
   it.each([
     ["a finished terminal, whose pid the OS may have reused", term({ state: "finished" })],
