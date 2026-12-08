@@ -2,12 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import {
+  NON_LSP_PLUGIN_DIR_ENTRIES,
   buildClaudeLspWrapperPlan,
   collectEnabledClaudePlugins,
   extractValidLspServers,
+  findNonLspPluginManifestComponents,
   parseMarketplacePluginId,
   resolveSafeChildPath,
   resolveSeatWorkspaceRunDir,
+  rewriteClaudePluginRoot,
+  serverUsesClaudePluginRoot,
   type ClaudeLspServerConfig,
 } from "../domain/provider/claude/claude-lsp-wrapper.js";
 
@@ -34,12 +38,13 @@ export interface ClaudeLspWrapperFsOps {
 }
 
 export type ClaudeLspWrapperResult =
-  | { readonly active: false; readonly warning?: string }
+  | { readonly active: false; readonly warning?: string; readonly warnings?: string[] }
   | {
       readonly active: true;
       readonly pluginDir: string;
       readonly disabledPluginIds: string[];
       readonly runDir: string;
+      readonly warnings?: string[];
     };
 
 export interface PrepareClaudeSeatLspWrapperOptions {
@@ -125,25 +130,38 @@ function readLspServersFromPathRef(
   return extractValidLspServers(parsed);
 }
 
+function findNonLspPluginDirComponents(
+  fsOps: ClaudeLspWrapperFsOps,
+  pluginDir: string,
+): string[] {
+  const found: string[] = [];
+  for (const entry of NON_LSP_PLUGIN_DIR_ENTRIES) {
+    if (fsOps.exists(nodePath.join(pluginDir, entry))) {
+      found.push(entry);
+    }
+  }
+  return found;
+}
+
 function readLspServersFromPluginDir(
   fsOps: ClaudeLspWrapperFsOps,
   pluginDir: string,
-): Record<string, ClaudeLspServerConfig> {
+): { servers: Record<string, ClaudeLspServerConfig>; manifest: Record<string, unknown> | null } {
   const manifestPath = nodePath.join(pluginDir, ".claude-plugin", "plugin.json");
   const manifest = parseJsonObjectFile(fsOps, manifestPath);
   if (manifest && "lspServers" in manifest) {
     const declared = manifest["lspServers"];
     if (typeof declared === "string") {
       const fromRef = readLspServersFromPathRef(fsOps, pluginDir, declared);
-      if (Object.keys(fromRef).length > 0) return fromRef;
+      if (Object.keys(fromRef).length > 0) return { servers: fromRef, manifest };
     } else {
       const inline = extractValidLspServers(declared);
-      if (Object.keys(inline).length > 0) return inline;
+      if (Object.keys(inline).length > 0) return { servers: inline, manifest };
     }
   }
   const dotLspPath = nodePath.join(pluginDir, ".lsp.json");
   const dotLsp = parseJsonObjectFile(fsOps, dotLspPath);
-  return dotLsp ? extractValidLspServers(dotLsp) : {};
+  return { servers: dotLsp ? extractValidLspServers(dotLsp) : {}, manifest };
 }
 
 function resolveInstalledPluginPath(
@@ -246,12 +264,17 @@ export function prepareClaudeSeatLspWrapper(
       return catalog;
     };
 
+    const warnings: string[] = [];
     const resolvedServersByPlugin = new Map<string, Record<string, ClaudeLspServerConfig>>();
     for (const pluginId of [...enabledMarketplaceIds].sort()) {
       const parsedId = parseMarketplacePluginId(pluginId);
       if (!parsedId) continue;
 
       let servers: Record<string, ClaudeLspServerConfig> = {};
+      let marketplaceEntry: Record<string, unknown> | null = null;
+      let pluginManifest: Record<string, unknown> | null = null;
+      let pluginRoot: string | null = null;
+
       const mktRecord = knownMarketplaces?.[parsedId.marketplaceName];
       const installLocation =
         isPlainObject(mktRecord) && typeof mktRecord["installLocation"] === "string"
@@ -267,19 +290,25 @@ export function prepareClaudeSeatLspWrapper(
               isPlainObject(item) && item["name"] === parsedId.pluginName,
           );
           if (entry) {
+            marketplaceEntry = entry;
             const sourceRel = typeof entry["source"] === "string" ? entry["source"] : null;
             const pluginDir = sourceRel ? resolveSafeChildPath(installLocation, sourceRel) : null;
             if (sourceRel && !pluginDir) {
               throw new Error(`plugin '${pluginId}' source '${sourceRel}' escapes marketplace '${installLocation}'`);
             }
+            pluginRoot = pluginDir;
             const declared = entry["lspServers"];
             if (typeof declared === "string") {
               servers = readLspServersFromPathRef(opts.fsOps, pluginDir ?? installLocation, declared);
             } else {
               servers = extractValidLspServers(declared);
             }
-            if (Object.keys(servers).length === 0 && pluginDir) {
-              servers = readLspServersFromPluginDir(opts.fsOps, pluginDir);
+            if (pluginDir) {
+              const fromDir = readLspServersFromPluginDir(opts.fsOps, pluginDir);
+              pluginManifest = fromDir.manifest;
+              if (Object.keys(servers).length === 0) {
+                servers = fromDir.servers;
+              }
             }
           }
         }
@@ -288,13 +317,50 @@ export function prepareClaudeSeatLspWrapper(
       if (Object.keys(servers).length === 0) {
         const installPath = resolveInstalledPluginPath(installedPlugins, pluginId, opts.cwd, runDir);
         if (installPath) {
-          servers = readLspServersFromPluginDir(opts.fsOps, installPath);
+          pluginRoot = installPath;
+          const fromInstalled = readLspServersFromPluginDir(opts.fsOps, installPath);
+          pluginManifest = fromInstalled.manifest;
+          servers = fromInstalled.servers;
         }
       }
 
-      if (Object.keys(servers).length > 0) {
-        resolvedServersByPlugin.set(pluginId, servers);
+      if (Object.keys(servers).length === 0) continue;
+
+      // N2a: wrap ONLY plugins whose sole component is lspServers; disabling a multi-component
+      // plugin would drop its hooks/skills/commands/agents/MCP servers in the seat.
+      const nonLspComponents = new Set<string>([
+        ...findNonLspPluginManifestComponents(marketplaceEntry),
+        ...findNonLspPluginManifestComponents(pluginManifest),
+        ...(pluginRoot ? findNonLspPluginDirComponents(opts.fsOps, pluginRoot) : []),
+      ]);
+      if (nonLspComponents.size > 0) {
+        const list = [...nonLspComponents].sort().join(", ");
+        warnings.push(
+          `claude LSP wrapper skipped plugin '${pluginId}': plugin also ships non-LSP components (${list}); left enabled and unwrapped`,
+        );
+        continue;
       }
+
+      // N2b: rewrite ${CLAUDE_PLUGIN_ROOT} in copied command/args/env to the original plugin root.
+      let unresolvableRoot = false;
+      const rewritten: Record<string, ClaudeLspServerConfig> = {};
+      for (const [serverName, cfg] of Object.entries(servers)) {
+        if (serverUsesClaudePluginRoot(cfg)) {
+          if (!pluginRoot) {
+            warnings.push(
+              `claude LSP wrapper skipped plugin '${pluginId}': server '${serverName}' uses \${CLAUDE_PLUGIN_ROOT} without a resolvable plugin root; left enabled and unwrapped`,
+            );
+            unresolvableRoot = true;
+            break;
+          }
+          rewritten[serverName] = rewriteClaudePluginRoot(cfg, pluginRoot);
+        } else {
+          rewritten[serverName] = cfg;
+        }
+      }
+      if (unresolvableRoot) continue;
+
+      resolvedServersByPlugin.set(pluginId, rewritten);
     }
 
     const plan = buildClaudeLspWrapperPlan({
@@ -302,7 +368,13 @@ export function prepareClaudeSeatLspWrapper(
       enabledPluginIds: enabledMarketplaceIds,
       resolvedServersByPlugin,
     });
-    if (!plan) return { active: false };
+    if (!plan) {
+      return {
+        active: false,
+        ...(warnings.length === 1 ? { warning: warnings[0] } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
+      };
+    }
 
     const safeName = opts.sessionName.replace(/[^A-Za-z0-9._@-]/g, "_") || "seat";
     const wrapperDir = nodePath.join(opts.lspWrapperRoot, safeName);
@@ -349,6 +421,7 @@ export function prepareClaudeSeatLspWrapper(
       pluginDir: wrapperDir,
       disabledPluginIds: [...plan.wrappedPluginIds],
       runDir: plan.runDir,
+      ...(warnings.length > 0 ? { warnings } : {}),
     };
   } catch (err) {
     return {

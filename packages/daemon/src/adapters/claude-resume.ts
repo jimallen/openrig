@@ -162,9 +162,11 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         disabledLspPlugins = lspWrapper.disabledPluginIds;
         lspArgv = ["--plugin-dir", lspWrapper.pluginDir];
         lspArg = ` --plugin-dir ${shellQuote(lspWrapper.pluginDir)}`;
-      } else if (lspWrapper.warning) {
-        lspWarnings.push(lspWrapper.warning);
-        console.error(`[openrig] ${lspWrapper.warning}`);
+      }
+      const wrapperWarnings = lspWrapper.warnings ?? (!lspWrapper.active && lspWrapper.warning ? [lspWrapper.warning] : []);
+      for (const warning of wrapperWarnings) {
+        lspWarnings.push(warning);
+        console.error(`[openrig] ${warning}`);
       }
     }
     const choice = { kernelAuthority, teamPermissionDefault, nonInterruptive, launchPosture: resolvedPosture, permissionMode: selectedPermissionMode, ...(askInModal ? { askInModal: true } : {}), ...(disabledLspPlugins ? { disabledPlugins: disabledLspPlugins } : {}), nativeInbox:this.options.nativeInboxEnabled?.() ?? false, rigBodyGuardScript: this.options.rigBodyGuardScript };

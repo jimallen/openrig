@@ -417,9 +417,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // Fails open with a warning so LSP wrapper errors never block launching a seat.
     const lspWrapper = this.prepareSeatLspWrapper(binding);
     const launchWarnings = [...codeModeWarnings];
-    if (!lspWrapper.active && lspWrapper.warning) {
-      launchWarnings.push(lspWrapper.warning);
-      console.error(`[openrig] ${lspWrapper.warning}`);
+    const lspWrapperWarnings = lspWrapper.warnings ?? (!lspWrapper.active && lspWrapper.warning ? [lspWrapper.warning] : []);
+    for (const warning of lspWrapperWarnings) {
+      launchWarnings.push(warning);
+      console.error(`[openrig] ${warning}`);
     }
     const disabledLspPlugins = lspWrapper.active ? lspWrapper.disabledPluginIds : undefined;
     const lspArgv = lspWrapper.active ? ["--plugin-dir", lspWrapper.pluginDir] : [];

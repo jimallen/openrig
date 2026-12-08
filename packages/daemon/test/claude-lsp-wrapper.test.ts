@@ -477,8 +477,16 @@ describe("workspaces-pszz: adapter edge cases (symlink safety, fallback resoluti
       string,
       { workspaceFolder?: string; command?: string }
     >;
-    expect(lspJson["rel"]).toMatchObject({ command: "rel-ls", workspaceFolder: repoDir });
-    expect(lspJson["liquid"]).toMatchObject({ command: "liquid-ls", workspaceFolder: repoDir });
+    expect(lspJson["rel"]).toEqual({
+      command: "rel-ls",
+      extensionToLanguage: { ".rel": "rel" },
+      workspaceFolder: repoDir,
+    });
+    expect(lspJson["liquid"]).toEqual({
+      command: "liquid-ls",
+      extensionToLanguage: { ".liquid": "liquid" },
+      workspaceFolder: repoDir,
+    });
   });
 
   it("refuses symlinked lspWrapperRoot and fails open with a warning without writing", () => {
@@ -566,6 +574,148 @@ describe("workspaces-pszz: adapter edge cases (symlink safety, fallback resoluti
     expect(resolveClaudeSeatConfigDir({ seatConfigDir: null, explicitConfigDir: null, env: { CLAUDE_CONFIG_DIR: "/env" }, homedir: "/h" })).toBe("/env");
     expect(resolveClaudeSeatConfigDir({ seatConfigDir: null, explicitConfigDir: null, env: {}, homedir: "/h" })).toBe("/h/.claude");
   });
+
+  it("N2a: leaves multi-component plugins (LSP + hooks/skills/MCP) enabled and unwrapped with a logged warning while still wrapping pure LSP plugins", async () => {
+    const fx = createMarketplaceFixture({
+      enabledPlugins: {
+        "swift-lsp@claude-plugins-official": true,
+        "mixed-manifest-lsp@claude-plugins-official": true,
+        "mixed-dir-lsp@claude-plugins-official": true,
+      },
+      extraPlugins: [
+        {
+          name: "mixed-manifest-lsp",
+          source: "./plugins/mixed-manifest-lsp",
+          hooks: { PreToolUse: [{ matcher: "Bash", hooks: [] }] },
+          lspServers: {
+            mixed1: { command: "mixed1-ls", extensionToLanguage: { ".m1": "m1" } },
+          },
+        },
+        {
+          name: "mixed-dir-lsp",
+          source: "./plugins/mixed-dir-lsp",
+          lspServers: {
+            mixed2: { command: "mixed2-ls", extensionToLanguage: { ".m2": "m2" } },
+          },
+        },
+      ],
+    });
+    fs.mkdirSync(nodePath.join(fx.marketplaceDir, "plugins", "mixed-dir-lsp", "skills", "extra"), { recursive: true });
+    fs.writeFileSync(nodePath.join(fx.marketplaceDir, "plugins", "mixed-dir-lsp", "skills", "extra", "SKILL.md"), "# extra\n", "utf-8");
+
+    const warnSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const written: string[] = [];
+    const { tmux, sent } = makeTmuxRecorder();
+    const adapter = new ClaudeCodeAdapter({
+      tmux,
+      fsOps: makeTrackedFsOps(fx.root, written),
+      lspWrapperRoot: fx.lspWrapperRoot,
+      claudeConfigDir: fx.claudeConfigDir,
+      sessionIdFactory: () => "66666666-6666-4666-8666-666666666666",
+    });
+
+    const result = await adapter.launchHarness(makeBinding(fx.seatCwd), {
+      name: mintSessionName("build-impl@eztrack"),
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected ok");
+
+    // Only pure swift-lsp is wrapped and disabled; both mixed plugins stay enabled and unwrapped.
+    const settingsList = extractSettingsJsonFromCommand(sent[0]!);
+    expect(settingsList).toHaveLength(1);
+    expect(settingsList[0]!["enabledPlugins"]).toEqual({
+      "swift-lsp@claude-plugins-official": false,
+    });
+    const wrapperDir = extractPluginDirsFromCommand(sent[0]!)[0]!;
+    const lspJson = JSON.parse(fs.readFileSync(nodePath.join(wrapperDir, ".lsp.json"), "utf-8")) as Record<string, unknown>;
+    expect(Object.keys(lspJson)).toEqual(["sourcekit-lsp"]);
+
+    // Warnings emitted and logged for both skipped multi-component plugins.
+    expect(result.warnings?.some((w) => w.includes("mixed-manifest-lsp@claude-plugins-official"))).toBe(true);
+    expect(result.warnings?.some((w) => w.includes("mixed-dir-lsp@claude-plugins-official"))).toBe(true);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("mixed-manifest-lsp@claude-plugins-official"));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("mixed-dir-lsp@claude-plugins-official"));
+  });
+
+  it("N2b: rewrites ${CLAUDE_PLUGIN_ROOT} in copied command, args, and env to the original plugin root", () => {
+    const fx = createMarketplaceFixture({
+      enabledPlugins: { "rooted-lsp@claude-plugins-official": true },
+      extraPlugins: [
+        {
+          name: "rooted-lsp",
+          source: "./plugins/rooted-lsp",
+          lspServers: {
+            rooted: {
+              command: "${CLAUDE_PLUGIN_ROOT}/bin/lsp-server",
+              args: ["--config", "${CLAUDE_PLUGIN_ROOT}/config.json", "--stdio"],
+              env: {
+                PLUGIN_DATA: "${CLAUDE_PLUGIN_ROOT}/data",
+                STATIC_FLAG: "1",
+              },
+              extensionToLanguage: { ".rot": "rot" },
+            },
+          },
+        },
+      ],
+    });
+    const expectedRoot = nodePath.join(fx.marketplaceDir, "plugins", "rooted-lsp");
+    const written: string[] = [];
+    const res = prepareClaudeSeatLspWrapper({
+      cwd: fx.seatCwd,
+      sessionName: "build-impl@eztrack",
+      lspWrapperRoot: fx.lspWrapperRoot,
+      claudeConfigDir: fx.claudeConfigDir,
+      fsOps: makeTrackedFsOps(fx.root, written),
+    });
+
+    expect(res.active).toBe(true);
+    if (!res.active) throw new Error("expected active wrapper");
+    const lspJson = JSON.parse(fs.readFileSync(nodePath.join(res.pluginDir, ".lsp.json"), "utf-8")) as Record<string, unknown>;
+    expect(lspJson["rooted"]).toEqual({
+      command: `${expectedRoot}/bin/lsp-server`,
+      args: ["--config", `${expectedRoot}/config.json`, "--stdio"],
+      env: {
+        PLUGIN_DATA: `${expectedRoot}/data`,
+        STATIC_FLAG: "1",
+      },
+      extensionToLanguage: { ".rot": "rot" },
+      workspaceFolder: fx.repoDir,
+    });
+  });
+
+  it("N2a/N2b: skips plugin with warning (active: false) when sole enabled LSP plugin has hooks or unresolvable ${CLAUDE_PLUGIN_ROOT}", () => {
+    const fx = createMarketplaceFixture({
+      enabledPlugins: {
+        "mixed-only@claude-plugins-official": true,
+        "unrooted-lsp@claude-plugins-official": true,
+      },
+      extraPlugins: [
+        {
+          name: "mixed-only",
+          source: "./plugins/mixed-only",
+          mcpServers: { srv: { command: "mcp" } },
+          lspServers: { s1: { command: "s1", extensionToLanguage: { ".s1": "s1" } } },
+        },
+        {
+          name: "unrooted-lsp",
+          source: { source: "git-subdir", url: "https://example.invalid" },
+          lspServers: { s2: { command: "${CLAUDE_PLUGIN_ROOT}/bin/s2", extensionToLanguage: { ".s2": "s2" } } },
+        },
+      ],
+    });
+    const written: string[] = [];
+    const res = prepareClaudeSeatLspWrapper({
+      cwd: fx.seatCwd,
+      sessionName: "build-impl@eztrack",
+      lspWrapperRoot: fx.lspWrapperRoot,
+      claudeConfigDir: fx.claudeConfigDir,
+      fsOps: makeTrackedFsOps(fx.root, written),
+    });
+    expect(res.active).toBe(false);
+    expect(written).toEqual([]);
+    expect(res.warnings?.some((w) => w.includes("mixed-only@claude-plugins-official") && w.includes("mcpServers"))).toBe(true);
+    expect(res.warnings?.some((w) => w.includes("unrooted-lsp@claude-plugins-official") && w.includes("CLAUDE_PLUGIN_ROOT"))).toBe(true);
+  });
 });
 
 describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch sites)", () => {
@@ -610,7 +760,7 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
         fs.readFileSync(nodePath.join(wrapperDir, ".lsp.json"), "utf-8"),
       ) as Record<string, Record<string, unknown>>;
       expect(Object.keys(lspConfig)).toEqual(["sourcekit-lsp"]);
-      expect(lspConfig["sourcekit-lsp"]).toMatchObject({
+      expect(lspConfig["sourcekit-lsp"]).toEqual({
         command: process.execPath,
         args: [fx.fakeLspScript],
         extensionToLanguage: { ".swift": "swift" },

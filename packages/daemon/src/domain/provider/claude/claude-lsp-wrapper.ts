@@ -36,9 +36,96 @@ export type EnabledPluginsResult =
   | { readonly ok: false; readonly error: string };
 
 export const OPENRIG_SEAT_LSP_PLUGIN_NAME = "openrig-seat-lsp";
+export const CLAUDE_PLUGIN_ROOT_TOKEN = "${CLAUDE_PLUGIN_ROOT}";
+
+export const NON_LSP_PLUGIN_MANIFEST_KEYS = [
+  "hooks",
+  "mcpServers",
+  "skills",
+  "commands",
+  "agents",
+  "outputStyles",
+] as const;
+
+export const NON_LSP_PLUGIN_DIR_ENTRIES = [
+  "hooks",
+  "skills",
+  "commands",
+  "agents",
+  "outputStyles",
+  ".mcp.json",
+  "mcp.json",
+] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyComponentValue(value: unknown): boolean {
+  if (value === null || value === undefined || value === false) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  if (isPlainObject(value)) return Object.keys(value).length > 0;
+  return true;
+}
+
+/**
+ * Detect non-LSP plugin components declared in a `marketplace.json` entry or
+ * `.claude-plugin/plugin.json` manifest (N2a). A plugin shipping hooks, MCP servers,
+ * skills, commands, agents, or outputStyles must not be disabled to swap in an LSP wrapper.
+ */
+export function findNonLspPluginManifestComponents(manifest: unknown): string[] {
+  if (!isPlainObject(manifest)) return [];
+  const found: string[] = [];
+  for (const key of NON_LSP_PLUGIN_MANIFEST_KEYS) {
+    if (isNonEmptyComponentValue(manifest[key])) {
+      found.push(key);
+    }
+  }
+  return found.sort();
+}
+
+/** True when a copied LSP server references `${CLAUDE_PLUGIN_ROOT}` in `command`, `args`, or `env`. */
+export function serverUsesClaudePluginRoot(config: ClaudeLspServerConfig): boolean {
+  if (config.command.includes(CLAUDE_PLUGIN_ROOT_TOKEN)) return true;
+  if (Array.isArray(config.args) && config.args.some((arg) => arg.includes(CLAUDE_PLUGIN_ROOT_TOKEN))) {
+    return true;
+  }
+  const env = config["env"];
+  if (isPlainObject(env)) {
+    for (const val of Object.values(env)) {
+      if (typeof val === "string" && val.includes(CLAUDE_PLUGIN_ROOT_TOKEN)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Rewrite `${CLAUDE_PLUGIN_ROOT}` references in `command`, `args`, and string `env` values
+ * to the original marketplace plugin root directory (N2b) without adding fields that were
+ * not present on the source entry.
+ */
+export function rewriteClaudePluginRoot(
+  config: ClaudeLspServerConfig,
+  pluginRoot: string,
+): ClaudeLspServerConfig {
+  const replaceToken = (s: string): string => s.split(CLAUDE_PLUGIN_ROOT_TOKEN).join(pluginRoot);
+  const next: ClaudeLspServerConfig = {
+    ...config,
+    command: replaceToken(config.command),
+  };
+  if (Array.isArray(config.args)) {
+    next.args = config.args.map(replaceToken);
+  }
+  const env = config["env"];
+  if (isPlainObject(env)) {
+    const rewrittenEnv: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(env)) {
+      rewrittenEnv[k] = typeof v === "string" ? replaceToken(v) : v;
+    }
+    next["env"] = rewrittenEnv;
+  }
+  return next;
 }
 
 /**
