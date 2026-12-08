@@ -63,12 +63,12 @@ describe("sessionByName", () => {
 
   it("a live rig answers before an archived one, even when the archived row's id is larger; the newest live row wins", () => {
     const w = world();
-    expect(w.records.sessionByName("shared")).toEqual({ id: "l2", node_id: w.liveSeat, session_name: "shared", rig_id: w.live });
+    expect(w.records.sessionByName("shared")).toEqual({ id: "l2", nodeId: w.liveSeat, sessionName: "shared", rigId: w.live });
   });
 
   it("an archived rig answers only when no live rig has the name, newest row first", () => {
     const w = world();
-    expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", node_id: w.oldSeat, session_name: "only-old", rig_id: w.old });
+    expect(w.records.sessionByName("only-old")).toEqual({ id: "z8", nodeId: w.oldSeat, sessionName: "only-old", rigId: w.old });
   });
 
   it("uses the lookup on the records connection and sees uncommitted changes", () => {
@@ -94,6 +94,11 @@ describe("sessionByName", () => {
 
   it("answers what the shared resolution function answers (the registry-side copy of the question)", () => {
     const w = world();
-    for (const name of ["shared", "only-old", "nothing"]) expect(w.records.sessionByName(name)).toEqual(findLatestSessionNameMatch(w.db, name));
+    for (const name of ["shared", "only-old", "nothing"]) {
+      const legacy = findLatestSessionNameMatch(w.db, name);
+      expect(w.records.sessionByName(name)).toEqual(
+        legacy ? { id: legacy.id, nodeId: legacy.node_id, sessionName: legacy.session_name, rigId: legacy.rig_id } : null,
+      );
+    }
   });
 });

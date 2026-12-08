@@ -1,8 +1,22 @@
 import type Database from "better-sqlite3";
-import type { NativeEndpointProbeRepair, NativeEndpointRow, NativeEndpointSnapshot, NativeEndpointWrite, NativeEndpoints } from "../domain/native-endpoints.js";
+import type { NativeEndpointProbeRepair, NativeEndpointSnapshot, NativeEndpointWrite, NativeEndpoints } from "../domain/native-endpoints.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { sessionName, type SessionName } from "../domain/session-name.js";
 import { storedTimeOf } from "../domain/time-values.js";
+
+interface NativeEndpointSqlRow {
+  node_id: string;
+  session_name: string | null;
+  generation: string | null;
+  socket_path: string | null;
+  transcript_path: string | null;
+  claude_pid: number | null;
+  exec_path: string | null;
+  claude_version: string | null;
+  probe_result: string | null;
+  name_envelope?: number | null;
+  registered_at: string;
+}
 
 export class SqliteNativeEndpoints implements NativeEndpoints {
   constructor(private readonly db: Database.Database) {}
@@ -12,20 +26,41 @@ export class SqliteNativeEndpoints implements NativeEndpoints {
   }
 
   get(nodeId: NodeId): NativeEndpointSnapshot | null {
-    const row = this.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as (Omit<NativeEndpointRow, "registered_at"> & { registered_at: string }) | undefined;
+    const row = this.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as NativeEndpointSqlRow | undefined;
     if (!row) return null;
-    const { registered_at, ...endpoint } = row;
-    return { ...endpoint, node_id: mintNodeId(endpoint.node_id), session_name: endpoint.session_name === null ? null : sessionName(endpoint.session_name),
-      registration: storedTimeOf(registered_at) };
+    return {
+      nodeId: mintNodeId(row.node_id),
+      sessionName: row.session_name === null ? null : sessionName(row.session_name),
+      generation: row.generation,
+      socketPath: row.socket_path,
+      transcriptPath: row.transcript_path,
+      claudePid: row.claude_pid,
+      execPath: row.exec_path,
+      claudeVersion: row.claude_version,
+      probeResult: row.probe_result,
+      nameEnvelope: row.name_envelope === null || row.name_envelope === undefined ? null : row.name_envelope === 1,
+      registration: storedTimeOf(row.registered_at),
+    };
   }
 
   upsert(endpoint: NativeEndpointWrite): void {
-    const { registeredAtText, ...fields } = endpoint;
     this.db.prepare(`INSERT INTO seat_native_endpoints (node_id, session_name, generation, socket_path, transcript_path, claude_pid, exec_path, claude_version, probe_result, name_envelope, registered_at)
       VALUES (@node_id, @session_name, @generation, @socket_path, @transcript_path, @claude_pid, @exec_path, @claude_version, @probe_result, @name_envelope, @registered_at)
       ON CONFLICT(node_id) DO UPDATE SET session_name=excluded.session_name, generation=excluded.generation, socket_path=excluded.socket_path,
         transcript_path=excluded.transcript_path, claude_pid=excluded.claude_pid, exec_path=excluded.exec_path, claude_version=excluded.claude_version,
-        probe_result=excluded.probe_result, name_envelope=excluded.name_envelope, registered_at=excluded.registered_at`).run({ ...fields, registered_at: registeredAtText });
+        probe_result=excluded.probe_result, name_envelope=excluded.name_envelope, registered_at=excluded.registered_at`).run({
+      node_id: endpoint.nodeId,
+      session_name: endpoint.sessionName,
+      generation: endpoint.generation,
+      socket_path: endpoint.socketPath,
+      transcript_path: endpoint.transcriptPath,
+      claude_pid: endpoint.claudePid,
+      exec_path: endpoint.execPath,
+      claude_version: endpoint.claudeVersion,
+      probe_result: endpoint.probeResult,
+      name_envelope: endpoint.nameEnvelope === null ? null : endpoint.nameEnvelope ? 1 : 0,
+      registered_at: endpoint.registeredAtText,
+    });
   }
 
   repairProbe(input: NativeEndpointProbeRepair): void {

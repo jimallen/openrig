@@ -57,7 +57,7 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
     expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapRunRow", "applied_at")).toBe("TimeText | null");
     expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapActionRow", "created_at")).toBe("TimeText");
     expect(readInterfaceProp("../src/domain/health/ceremony-evidence.ts", "CeremonyWorkflowReceipt", "at")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/native-endpoints.ts", "NativeEndpointRow", "registered_at")).toBe("TimeText");
+    expect(readInterfaceProp("../src/domain/native-endpoints.ts", "NativeEndpointRow", "registeredAt")).toBe("TimeText");
 
     expect(countIdentifierCalls("../src/adapters/sqlite-bootstrap-records.ts", "timeTextOf")).toBeGreaterThanOrEqual(3);
     expect(countIdentifierCalls("../src/adapters/sqlite-ceremony-evidence.ts", "timeTextOf")).toBeGreaterThanOrEqual(1);
@@ -151,16 +151,16 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
 
     for (const c of cases) {
       endpoints.upsert({
-        node_id: nid,
-        session_name: mintSessionName("dev-impl@rig1"),
+        nodeId: nid,
+        sessionName: mintSessionName("dev-impl@rig1"),
         generation: "gen-1",
-        socket_path: "/tmp/s.sock",
-        transcript_path: null,
-        claude_pid: 4242,
-        exec_path: "/bin/claude",
-        claude_version: "2.1.314",
-        probe_result: "pass",
-        name_envelope: 1,
+        socketPath: "/tmp/s.sock",
+        transcriptPath: null,
+        claudePid: 4242,
+        execPath: "/bin/claude",
+        claudeVersion: "2.1.314",
+        probeResult: "pass",
+        nameEnvelope: true,
         registeredAtText: timeTextOf(c.raw),
       });
       const snap = endpoints.get(nid);

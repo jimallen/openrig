@@ -14,6 +14,7 @@ import { MAX_CLAIMED_SESSION_NAME_LENGTH, validateClaimedSessionName, validateSe
 import type { ClaimedSession, FallbackSession, LatestRestoreSession, MintTenureOptions, OwnerLookup, RegisterClaimedOptions, RegisterSessionOptions, RestoreSession, SessionOwner, SessionRecords } from "../domain/session-records.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult, WatchdogRegistrationObserver } from "../domain/session-registry.js";
 import type { RigId } from "../domain/rig-id.js";
+import type { LogicalId } from "../domain/logical-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
 import { hasTerminalAddress, registeredPaneSql } from "./sqlite-binding-pane.js";
@@ -29,6 +30,33 @@ import { provenSessionOf, type ResumeProof } from "../domain/resume-proof.js";
 import type { PreviewStoredSession } from "../domain/session-records.js";
 
 const ulid = mintSessionRowId;
+
+interface SessionOwnerRow {
+  node_id: NodeId;
+  logical_id: LogicalId;
+  rig_name: string;
+  rig_id: RigId;
+}
+
+function rowToSessionOwner(row: SessionOwnerRow): SessionOwner {
+  return { nodeId: row.node_id, logicalId: row.logical_id, rigName: row.rig_name, rigId: row.rig_id };
+}
+
+interface LatestNodeSessionRow {
+  id: string;
+  session_name: SessionName;
+  status: string;
+  origin?: string | null;
+}
+
+function rowToLatestNodeSession(row: LatestNodeSessionRow): LatestNodeSession {
+  return {
+    id: row.id,
+    sessionName: row.session_name,
+    status: row.status,
+    ...(row.origin !== undefined ? { origin: row.origin } : {}),
+  };
+}
 
 /** The occupant_tenures row as SQLite holds it. */
 interface OccupantTenureRow {
@@ -238,17 +266,18 @@ export class SqliteSessionRecords implements SessionRecords {
       JOIN rigs r ON r.id = n.rig_id
       WHERE b.tmux_session = ? AND ${notExcluded}${live}
       LIMIT 1
-    `).get(sessionName, ...excluded) as SessionOwner | undefined;
-    if (bindingOwner) return bindingOwner;
+    `).get(sessionName, ...excluded) as SessionOwnerRow | undefined;
+    if (bindingOwner) return rowToSessionOwner(bindingOwner);
 
-    return this.db.prepare(`
+    const sessionOwner = this.db.prepare(`
       SELECT n.id AS node_id, n.logical_id, r.name AS rig_name, r.id AS rig_id
       FROM sessions s
       JOIN nodes n ON n.id = s.node_id
       JOIN rigs r ON r.id = n.rig_id
       WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})${released})${live}
       LIMIT 1
-    `).get(sessionName, ...excluded) as SessionOwner | undefined ?? null;
+    `).get(sessionName, ...excluded) as SessionOwnerRow | undefined;
+    return sessionOwner ? rowToSessionOwner(sessionOwner) : null;
   }
 
   markDetached(sessionId: string): StatusTransitionResult {
@@ -544,22 +573,25 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   latestSessionOf(seat: NodeId): LatestNodeSession | null {
-    return this.db.prepare(
+    const row = this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1"
-    ).get(seat) as LatestNodeSession | undefined ?? null;
+    ).get(seat) as LatestNodeSessionRow | undefined;
+    return row ? rowToLatestNodeSession(row) : null;
   }
 
   sessionsOfSeat(seat: NodeId, order: "id" | "creation"): LatestNodeSession[] {
-    return this.db.prepare(order === "id"
+    const rows = this.db.prepare(order === "id"
       ? "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id"
       : "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY created_at, id"
-    ).all(seat) as LatestNodeSession[];
+    ).all(seat) as LatestNodeSessionRow[];
+    return rows.map(rowToLatestNodeSession);
   }
 
   liveSessionsOfSeatExcept(seat: NodeId, except: string): LatestNodeSession[] {
-    return this.db.prepare(
+    const rows = this.db.prepare(
       `SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
-    ).all(seat, except) as LatestNodeSession[];
+    ).all(seat, except) as LatestNodeSessionRow[];
+    return rows.map(rowToLatestNodeSession);
   }
 
   unretiredSessionIdsOf(seat: NodeId): string[] {
@@ -704,7 +736,7 @@ export class SqliteSessionRecords implements SessionRecords {
 
   sessionByName(sessionName: string): SessionNameMatch | null {
     const row = this.sessionNameLookup.latest(sessionName);
-    return row ? { id: row.id, node_id: row.nodeId, session_name: row.sessionName, rig_id: row.rigId } : null;
+    return row ? { id: row.id, nodeId: row.nodeId, sessionName: row.sessionName, rigId: row.rigId } : null;
   }
 
   sessionCodeModeOf(session: string): boolean {

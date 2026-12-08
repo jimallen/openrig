@@ -12,7 +12,7 @@ export class SqliteForkSources implements ForkSources {
   source(sourceSession: string): ForkSourceShape | null {
     // SELECT * keeps older databases without newer optional columns readable.
     const latest = this.sessions.sessionByName(sourceSession);
-    const row = latest ? this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(latest.node_id) as Record<string, unknown> | undefined : undefined;
+    const row = latest ? this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(latest.nodeId) as Record<string, unknown> | undefined : undefined;
     if (!row) return null;
     return {
       runtime: (row["runtime"] as string | null) ?? null,

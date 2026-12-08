@@ -1101,7 +1101,7 @@ export class SeatLifecycleService {
         if (own !== recorded) return { detail: mismatch };
         return { path: this.transcripts.readCodexTranscriptPath(recorded) };
       }
-      const sidecar = this.transcripts.readSidecar(session.session_name);
+      const sidecar = this.transcripts.readSidecar(session.sessionName);
       if (!sidecar.ok) return { detail: "Claude's status sidecar for this session isn't available, so its transcript isn't known." };
       const recorded = sidecar.data.session_id ?? null;
       const own = claudeCommandSessionToken(process.command);
@@ -1124,7 +1124,7 @@ export class SeatLifecycleService {
     const session = this.latestSession(nodeId);
     if (!session) return { state: "no", detail: "no session recorded" };
     if (isInactiveSessionStatus(session.status)) return { state: "no", detail: `latest session ${session.status}` };
-    const probe = await this.probeLiveness(session.session_name, "running is reported as unknown");
+    const probe = await this.probeLiveness(session.sessionName, "running is reported as unknown");
     if ("code" in probe) return { state: "unknown", detail: probe.message };
     return probe.state === "present" ? { state: "yes" } : { state: "no", detail: "tmux session absent" };
   }
@@ -1179,7 +1179,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "claimed_session",
-        message: `Session "${session.session_name}" was adopted (origin=claimed), not launched by OpenRig — stop refuses to kill it.`,
+        message: `Session "${session.sessionName}" was adopted (origin=claimed), not launched by OpenRig — stop refuses to kill it.`,
         guidance: unclaimGuidance(),
       };
     }
@@ -1187,7 +1187,7 @@ export class SeatLifecycleService {
     // Wave-2 fix round 1 (r1 row 9baac99f): consume the CLASSIFIED probe, never the
     // collapsed hasSession view — a transport blip is INDETERMINATE, not absence
     // (KI-5.3-8 fabricated-absence class, destructive direction).
-    const probed = await this.probeLiveness(session.session_name, "stop refuses rather than kill blind");
+    const probed = await this.probeLiveness(session.sessionName, "stop refuses rather than kill blind");
     if ("code" in probed) return probed;
 
     // OF-54: the seat's OLDER live rows. Everything that can refuse is decided here, before anything is killed.
@@ -1197,7 +1197,7 @@ export class SeatLifecycleService {
         return {
           ok: false,
           code: "claimed_session",
-          message: `Session "${row.session_name}" (an older live session of this seat) was adopted (origin=claimed), not launched by OpenRig — stop refuses to end it.`,
+          message: `Session "${row.sessionName}" (an older live session of this seat) was adopted (origin=claimed), not launched by OpenRig — stop refuses to end it.`,
           guidance: unclaimGuidance(),
         };
       }
@@ -1205,22 +1205,22 @@ export class SeatLifecycleService {
     const olderPlan: OlderPlan = [];
     for (const row of older) {
       // The name is only a historical label: another live node owning it means that tmux session is not this seat's to kill.
-      const foreign = this.sessionRecords.ownerOtherThan(row.session_name, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
+      const foreign = this.sessionRecords.ownerOtherThan(row.sessionName, resolved.nodeId, { countReleased: true, ignoreArchived: true }) !== null;
       let present = false;
-      if (!foreign && row.session_name !== session.session_name) {
-        const olderProbe = await this.probeLiveness(row.session_name, "stop refuses rather than kill or end an older session blind");
+      if (!foreign && row.sessionName !== session.sessionName) {
+        const olderProbe = await this.probeLiveness(row.sessionName, "stop refuses rather than kill or end an older session blind");
         if ("code" in olderProbe) return olderProbe;
         present = olderProbe.state === "present";
       }
       // The latest session's own kill ends a row that shares its tmux name.
-      olderPlan.push({ row, kill: present, covered: probed.state === "present" && row.session_name === session.session_name });
+      olderPlan.push({ row, kill: present, covered: probed.state === "present" && row.sessionName === session.sessionName });
     }
 
     if (probed.state === "absent" && older.length === 0) {
       return {
         ok: false,
         code: "session_not_live",
-        message: `Session "${session.session_name}" is absent in tmux (checked: tmux has-session, POSITIVE absence evidence) — there is nothing to stop.`,
+        message: `Session "${session.sessionName}" is absent in tmux (checked: tmux has-session, POSITIVE absence evidence) — there is nothing to stop.`,
         guidance: "A dead seat with stale records is returned to launchable with: rig seat clean",
       };
     }
@@ -1229,12 +1229,12 @@ export class SeatLifecycleService {
       // Only older rows are live; the latest row's own record is left for `rig seat clean`.
       const ended = this.endOlderLiveSessions(resolved, olderPlan, input.reason, input.operator, await this.killOlder(olderPlan), null);
       if ("code" in ended) return ended;
-      return { ok: true, seat, sessionName: session.session_name, sessionId: session.id, latestSessionStopped: false, olderSessionsEnded: ended };
+      return { ok: true, seat, sessionName: session.sessionName, sessionId: session.id, latestSessionStopped: false, olderSessionsEnded: ended };
     }
 
     const stopped = await this.stopManagedTmuxSeat(resolved, session, input.reason, input.operator, true);
     if (!stopped.ok || older.length === 0) return stopped;
-    const ended = this.endOlderLiveSessions(resolved, olderPlan, input.reason, input.operator, await this.killOlder(olderPlan), session.session_name);
+    const ended = this.endOlderLiveSessions(resolved, olderPlan, input.reason, input.operator, await this.killOlder(olderPlan), session.sessionName);
     if ("code" in ended) return ended;
     return { ...stopped, olderSessionsEnded: ended };
   }
@@ -1246,8 +1246,8 @@ export class SeatLifecycleService {
     if (!latest) return false;
     const olderLive = this.olderLiveSessions(nodeId, latest.id);
     if (latest.origin === "claimed" || olderLive.some((row) => row.origin === "claimed")) return false;
-    return latest.session_name === name
-      || (olderLive.some((row) => row.session_name === name)
+    return latest.sessionName === name
+      || (olderLive.some((row) => row.sessionName === name)
         && this.sessionRecords.ownerOtherThan(name, nodeId, { countReleased: true, ignoreArchived: true }) === null);
   }
 
@@ -1261,7 +1261,7 @@ export class SeatLifecycleService {
     const results = new Map<string, { ok: boolean; message?: string; gone?: boolean }>();
     for (const { row, kill } of plan) {
       if (!kill) continue;
-      const result = await this.tmuxAdapter.killSession(row.session_name);
+      const result = await this.tmuxAdapter.killSession(row.sessionName);
       results.set(row.id, result && !result.ok && result.code !== "session_not_found"
         ? { ok: false, message: result.message ?? result.code }
         : { ok: true, gone: result?.ok === false });
@@ -1332,13 +1332,13 @@ export class SeatLifecycleService {
         return {
           ok: false,
           code: "claimed_session",
-          message: `Session "${row.session_name}" was adopted (origin=claimed) — clean refuses to touch adopted state.`,
+          message: `Session "${row.sessionName}" was adopted (origin=claimed) — clean refuses to touch adopted state.`,
           guidance: unclaimGuidance(),
         };
       }
     }
     const probeNames = [...new Set([
-      ...mutationTargets.map((s) => s.session_name),
+      ...mutationTargets.map((s) => s.sessionName),
       ...(binding?.tmuxSession ? [binding.tmuxSession] : []),
     ])];
     for (const name of probeNames) {
@@ -1368,12 +1368,12 @@ export class SeatLifecycleService {
       };
     }
 
-    const sessionsExited: string[] = nonTerminal.map((row) => row.session_name);
+    const sessionsExited: string[] = nonTerminal.map((row) => row.sessionName);
     const persisted: PersistedEvent = this.seatWriter.cleanStaleOccupants(seatId(seat.rigId, seat.logicalId), nonTerminal.map((row) => row.id), {
       type: "session.cleaned",
       rigId: seat.rigId,
       nodeId: seat.nodeId,
-      sessionName: session?.session_name ?? null,
+      sessionName: session?.sessionName ?? null,
       reason: input.reason.trim(),
       operator: input.operator ?? null,
       actions: { sessionsExited, bindingCleared: binding !== null },
@@ -1425,7 +1425,7 @@ export class SeatLifecycleService {
       binding: { ...binding, cwd: node.cwd ?? ".", model: node.model ?? undefined, effort: resolveSeatEffort(node).effective ?? undefined, codexConfigProfile: node.codexConfigProfile ?? undefined },
       adapter, plan: startup.context.plan, resolvedStartupFiles: startup.context.resolvedStartupFiles,
       startupActions: startup.context.startupActions, isRestore: false,
-      sessionName: session.session_name, skipHarnessLaunch: true, continueFreshStartup: true, includeDurableObligations: true, allowFreshFallback: false,
+      sessionName: session.sessionName, skipHarnessLaunch: true, continueFreshStartup: true, includeDurableObligations: true, allowFreshFallback: false,
     });
     return { ...result, message: result.ok ? "Configured context delivered to the existing fresh conversation." : result.errors.join("; ") };
   }
@@ -1517,7 +1517,7 @@ export class SeatLifecycleService {
     const currentManaged = currentSession !== null
       && !isInactiveSessionStatus(currentSession.status)
       && currentSession.origin !== "claimed"
-      && currentSession.session_name === canonicalSessionName
+      && currentSession.sessionName === canonicalSessionName
       && currentBinding?.tmuxSession === canonicalSessionName;
     if (!currentManaged) {
       return {
@@ -1568,7 +1568,7 @@ export class SeatLifecycleService {
       };
     }
     const binding = this.sessionRecords.bindingOf(nodeId);
-    const names = new Set([...rows.map(row => row.session_name), ...(binding?.tmuxSession ? [binding.tmuxSession] : [])]);
+    const names = new Set([...rows.map(row => row.sessionName), ...(binding?.tmuxSession ? [binding.tmuxSession] : [])]);
     for (const name of names) {
       if (name === canonicalSessionName) continue;
       const probe = await this.probeLiveness(name, "fresh launch refuses while historical occupant state is unknown");
@@ -1780,7 +1780,7 @@ export class SeatLifecycleService {
       const latest = this.latestSession(node.id);
       const hasCurrentBinding = this.sessionRecords.bindingOf(node.id) !== null;
       const stoppedManagedOccupant = latest !== null
-        && latest.session_name === canonicalSessionName
+        && latest.sessionName === canonicalSessionName
         && latest.status === "exited"
         && latest.origin !== "claimed"
         && !hasCurrentBinding
@@ -2037,7 +2037,7 @@ export class SeatLifecycleService {
     const launchedAt = instantOf(new Date());
     const recorded = this.seatWriter.recordFreshLaunch(seatId(seat.rigId, seat.logicalId), {
       sessionId: launch.session.id,
-      previousOccupant: retiringRows.at(-1)?.session_name ?? null,
+      previousOccupant: retiringRows.at(-1)?.sessionName ?? null,
       launchedAt,
       // seat.fresh_launched without its native session id: the adapter reads it from the new row inside the transaction
       // (freshLaunchedEvent), as the base did.
@@ -2317,17 +2317,17 @@ export class SeatLifecycleService {
       return { ok: false, code: "no_session", message: `Seat "${seatRef}" has no live managed session to restart (checked: latest sessions row).` };
     }
     if (session.origin === "claimed") {
-      return { ok: false, code: "claimed_session", message: `Session "${session.session_name}" was adopted (origin=claimed), not launched by OpenRig; in-place restart refuses it.`,
+      return { ok: false, code: "claimed_session", message: `Session "${session.sessionName}" was adopted (origin=claimed), not launched by OpenRig; in-place restart refuses it.`,
         guidance: unclaimGuidance() };
     }
-    const probed = await this.probeLiveness(session.session_name, "in-place restart refuses rather than act on an unknown session");
+    const probed = await this.probeLiveness(session.sessionName, "in-place restart refuses rather than act on an unknown session");
     if ("code" in probed) return probed;
     if (probed.state === "absent") {
-      return { ok: false, code: "session_not_live", message: `Session "${session.session_name}" is absent in tmux; there is nothing to restart in place.` };
+      return { ok: false, code: "session_not_live", message: `Session "${session.sessionName}" is absent in tmux; there is nothing to restart in place.` };
     }
     const binding = this.sessionRecords.bindingOf(node.id);
-    if (!binding?.tmuxSession || binding.tmuxSession !== session.session_name || !registeredPaneOf(binding)) {
-      return { ok: false, code: "session_not_live", message: `Seat "${seatRef}" has no bound tmux pane for session "${session.session_name}".` };
+    if (!binding?.tmuxSession || binding.tmuxSession !== session.sessionName || !registeredPaneOf(binding)) {
+      return { ok: false, code: "session_not_live", message: `Seat "${seatRef}" has no bound tmux pane for session "${session.sessionName}".` };
     }
     let permissionOverride: ReturnType<SeatReader["permissionLaunchOverride"]>;
     try {
@@ -2342,7 +2342,7 @@ export class SeatLifecycleService {
     // OPR.0.7.0.7: an in-place restart is a managed continuation, so it relaunches with the seat's saved effort.
     const savedEffort = resolveSeatEffort(node);
     return {
-      seat, sessionId: session.id, sessionName: session.session_name,
+      seat, sessionId: session.id, sessionName: session.sessionName,
       saved: { model: node.model ?? null, effort: savedEffort.effective, codexConfigProfile: node.codexConfigProfile ?? null, effortSource: savedEffort.source },
       binding: {
         ...binding, cwd: node.cwd ?? ".",
@@ -2365,12 +2365,12 @@ export class SeatLifecycleService {
     recordStopIntent: boolean,
   ): Promise<StopSeatResult> {
     const seat = this.describe(resolved);
-    const kill = await this.tmuxAdapter.killSession(session.session_name);
+    const kill = await this.tmuxAdapter.killSession(session.sessionName);
     if (kill && !kill.ok && kill.code !== "session_not_found") {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `tmux kill-session for "${session.session_name}" failed: ${kill.message ?? kill.code}`,
+        message: `tmux kill-session for "${session.sessionName}" failed: ${kill.message ?? kill.code}`,
       };
     }
     // Stopped on purpose only when the stop was asked for and the kill confirmed; an internal replacement stop or an unconfirmed kill still exits.
@@ -2378,13 +2378,13 @@ export class SeatLifecycleService {
       type: "session.stopped",
       rigId: seat.rigId,
       nodeId: seat.nodeId,
-      sessionName: session.session_name,
+      sessionName: session.sessionName,
       reason: reason.trim(),
       operator: operator ?? null,
     });
     this.tmuxAdapter.deliveryGuard?.rebindLifecycle(resolved.nodeId);
     this.eventBus.notifySubscribers(persisted);
-    return { ok: true, seat, sessionName: session.session_name, sessionId: session.id, latestSessionStopped: true, olderSessionsEnded: [] };
+    return { ok: true, seat, sessionName: session.sessionName, sessionId: session.id, latestSessionStopped: true, olderSessionsEnded: [] };
   }
 
   private nonTerminalSessions(nodeId: NodeId): LatestSessionRow[] {

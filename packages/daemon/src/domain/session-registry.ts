@@ -142,7 +142,7 @@ export interface LatestLiveSession {
 /** workspaces-fcw: a node's newest session row as seat handover reads it (latestSessionOf). */
 export interface LatestNodeSession {
   id: string;
-  session_name: SessionName;
+  sessionName: SessionName;
   status: string;
   /** `claimed` for a session OpenRig adopted rather than launched (OF-164). */
   origin?: string | null;

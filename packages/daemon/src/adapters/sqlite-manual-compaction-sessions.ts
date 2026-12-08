@@ -7,7 +7,7 @@ export class SqliteManualCompactionSessions implements ManualCompactionSessions 
   constructor(private readonly db: Database.Database, private readonly sessions: Pick<SessionRecords, "sessionByName">) {}
   find(sessionName: string): ManualCompactionSession | null {
     const latest = this.sessions.sessionByName(sessionName);
-    const row = latest ? this.db.prepare("SELECT id, runtime, cwd FROM nodes WHERE id = ?").get(latest.node_id) as
+    const row = latest ? this.db.prepare("SELECT id, runtime, cwd FROM nodes WHERE id = ?").get(latest.nodeId) as
       { id: NodeId; runtime: string | null; cwd: string | null } | undefined : undefined;
     return row ? { nodeId: row.id, runtime: row.runtime, cwd: row.cwd } : null;
   }

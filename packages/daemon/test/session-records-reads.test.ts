@@ -233,7 +233,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
   });
 
   it("latestSessionOf: the newest row BY ID (not by created_at), whatever its status; null for a seat that never ran", () => {
-    expect(w.records.latestSessionOf(w.seat("s5"))).toEqual({ id: "e9", session_name: "s5-low-time", status: "running", origin: "launched" });
+    expect(w.records.latestSessionOf(w.seat("s5"))).toEqual({ id: "e9", sessionName: "s5-low-time", status: "running", origin: "launched" });
     expect(w.records.latestSessionOf(w.seat("s1"))).toMatchObject({ id: "a2", status: "exited" });
     expect(w.records.latestSessionOf(w.seat("s4"))).toBeNull();
     for (const s of ["s1", "s2", "s3", "s4", "s5", "s6"]) expect(w.registry.latestSessionOf(w.seat(s))).toEqual(w.records.latestSessionOf(w.seat(s)));

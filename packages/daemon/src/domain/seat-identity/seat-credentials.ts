@@ -146,7 +146,7 @@ export class SeatCredentials {
     if (stored.revoked) return { kind: "revoked" };
     if (this.deps.records.currentTenureOf(stored.seat)?.generationUuid !== stored.generation) return { kind: "stale" };
     if (this.deps.store.newestId(stored.seat, stored.generation) !== stored.id) return { kind: "stale" };
-    const sessionName = this.deps.records.latestSessionOf(stored.seat)?.session_name;
+    const sessionName = this.deps.records.latestSessionOf(stored.seat)?.sessionName;
     if (!sessionName) return { kind: "stale" };
     return { kind: "seat", seat: stored.seat, generation: stored.generation, sessionName };
   }

@@ -11,7 +11,7 @@ import { claudeConfigDirLaunchRefusal } from "./provider/claude/claude-config-di
 import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
-import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
+import { resumeTokenCaptureRefusal, type LatestNodeSession, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
@@ -28,7 +28,7 @@ import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { JsonlExchange } from "./session-jsonl.js";
 import type { PersistedEvent } from "./types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
-import type { SessionRecords } from "./session-records.js";
+import type { SessionOwner, SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
 import { handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
@@ -37,7 +37,6 @@ import { PUMP_PAUSE_RECHECK_MS } from "./seat-messaging/message-pump.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
-import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -129,20 +128,6 @@ export type SeatHandoverResult =
   | { ok: false; code: "discovered_not_found"; message: string; guidance: string }
   | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing"; message: string; guidance: string }
   | Extract<SeatStatusResult, { ok: false }>;
-
-interface SessionRow {
-  id: string;
-  session_name: SessionName;
-  status: string;
-  /** `claimed` for a session OpenRig adopted rather than launched (OF-164). */
-  origin?: string | null;
-}
-
-interface BindingOwnerRow {
-  node_id: NodeId;
-  logical_id: LogicalId;
-  rig_name: string;
-}
 
 /** What a seat handover asks of the terminal: delivering the packet, reading the departing screen, probing the successor, and launching it. */
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
@@ -447,7 +432,7 @@ export class SeatHandoverService {
       // Taken before the lease: nothing queued reaches the seat ahead of its packet, and no pump pass of a queued message sits waiting for this lease
       // with the seat's pass in flight, which would keep the packet from going at all.
       const carriesPacket = parsed.source.mode === "fresh" || parsed.source.mode === "rebuild";
-      const release = carriesPacket ? this.tmuxAdapter.messageHandOff?.holdContentLane(latestSession.session_name) : undefined;
+      const release = carriesPacket ? this.tmuxAdapter.messageHandOff?.holdContentLane(latestSession.sessionName) : undefined;
       try {
         return await guard.lifecycle([node.id], () => this.handover(input, beforeTermination));
       } finally {
@@ -491,7 +476,7 @@ export class SeatHandoverService {
     if (judged?.refusal) return judged.refusal;
     const replacementWarnings = judged?.warnings ?? [];
 
-    const capturedContext = await this.captureDepartingContext(latestSession.session_name);
+    const capturedContext = await this.captureDepartingContext(latestSession.sessionName);
     const predecessorGeneration = this.sessionRecords.currentTenureOf(node.id)?.generationUuid;
 
     // 1b. B16 — resolve the predecessor's from-record recap NOW, before the successor exists: the
@@ -500,7 +485,7 @@ export class SeatHandoverService {
     // the resolver ran post-launch, read the successor's fresh sidecar, and honestly found nothing —
     // silently). Resolution is a pure read; nothing downstream of it depends on the launch.
     const rawRecapResolution = this.predecessorRecapResolver
-      ? this.predecessorRecapResolver({ nodeId: node.id, runtime: node.runtime, sessionName: latestSession.session_name })
+      ? this.predecessorRecapResolver({ nodeId: node.id, runtime: node.runtime, sessionName: latestSession.sessionName })
       : undefined;
     // Defensive against the pre-B16 resolver contract (null = silent no-recap): an injected legacy
     // resolver must not crash the handover — its null becomes a named unavailable like every other.
@@ -588,9 +573,9 @@ export class SeatHandoverService {
         // A4-profile: likewise carry the codex config profile (adapter emits -p) — the restore path
         // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
         node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: this.facts.effort(node.id)?.effective ?? undefined, ...(node.remoteControl ? { remoteControl: true } : {}), ...(node.askInModal ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claudeConfigDir ? { claudeConfigDir: node.claudeConfigDir } : {}), codexConfigProfile: node.codexConfigProfile ?? undefined },
-        departingSessionName: latestSession.session_name,
+        departingSessionName: latestSession.sessionName,
         ...(beforeTermination ? { beforeTermination } : {}),
-        beforeReplacement: () => { this.eventBus.emit({ type: "seat.handover_started", rigId: statusResult.status.rig_id, nodeId: node.id, logicalId: statusResult.status.logical_id, sessionName: latestSession.session_name }); },
+        beforeReplacement: () => { this.eventBus.emit({ type: "seat.handover_started", rigId: statusResult.status.rig_id, nodeId: node.id, logicalId: statusResult.status.logical_id, sessionName: latestSession.sessionName }); },
         occupantGeneration,
         ...(startupDelivery ? { startupDelivery } : {}),
         ...(seatCredential ? { seatCredential: seatCredential.credential.reveal() } : {}),
@@ -643,7 +628,7 @@ export class SeatHandoverService {
         const delivered = await this.deliverRestorePacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
           seatRef: input.seatRef,
           reason,
-          departingSession: latestSession.session_name,
+          departingSession: latestSession.sessionName,
           capturedContext,
           recap: resolved?.recap,
           recordPath: resolved?.recordPath,
@@ -680,8 +665,8 @@ export class SeatHandoverService {
         // A fork whose own conversation id wasn't captured at launch commits with no resume token and
         // says so: its exact resumability isn't established until the id is recorded.
         sourceOutcome = forkOwnId
-          ? { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "captured" }
-          : { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "pending",
+          ? { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.sessionName, forkId: "captured" }
+          : { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.sessionName, forkId: "pending",
               limit: "The fork's own conversation id wasn't captured at launch, so no resume token is recorded for this seat. It may stay unrecorded (for example when the process has logged more than one conversation); `rig ps --nodes --json` shows whether one has been. Until it is, exact resumption of this conversation isn't established, and a restore of the seat can't resume it; what restore does instead follows the seat's restore policy." };
       }
       if (parsed.source.mode === "rebuild") {
@@ -713,7 +698,7 @@ export class SeatHandoverService {
         const delivered = await this.deliverRebuildPrimingPacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
           seatRef: input.seatRef,
           reason,
-          departingSession: latestSession.session_name,
+          departingSession: latestSession.sessionName,
           primedArtifacts,
           gaps,
           emptyChainReason,
@@ -799,7 +784,7 @@ export class SeatHandoverService {
     seatRef: string;
     status: SeatStatus;
     node: HandoverSeat;
-    latestSession: SessionRow;
+    latestSession: LatestNodeSession;
     discoveredRef: string;
     reportedSource: SeatHandoverSource;
     reason: string;
@@ -839,7 +824,7 @@ export class SeatHandoverService {
     const ownPaneClaim = input.reportedSource.mode !== "discovered"
       && discovered.status === "claimed"
       && discovered.claimedNodeId === input.node.id
-      && discovered.tmuxSession === input.latestSession.session_name;
+      && discovered.tmuxSession === input.latestSession.sessionName;
     if (discovered.status !== "active" && !ownPaneClaim) {
       return fail({
         ok: false,
@@ -854,7 +839,7 @@ export class SeatHandoverService {
     // seat name (that is the whole point). Only a DISCOVERED-source successor must
     // be a DISTINCT session; handing a seat to its own current session is a no-op
     // there, so the guard applies to discovered only.
-    if (input.reportedSource.mode === "discovered" && discovered.tmuxSession === input.latestSession.session_name) {
+    if (input.reportedSource.mode === "discovered" && discovered.tmuxSession === input.latestSession.sessionName) {
       return fail({
         ok: false,
         code: "successor_is_current",
@@ -874,7 +859,7 @@ export class SeatHandoverService {
       return fail({
         ok: false,
         code: "successor_already_managed",
-        message: `Successor tmux session "${discovered.tmuxSession}" is already managed by ${managedOwner.logical_id}@${managedOwner.rig_name}.`,
+        message: `Successor tmux session "${discovered.tmuxSession}" is already managed by ${managedOwner.logicalId}@${managedOwner.rigName}.`,
         guidance: "Use an unclaimed discovered successor session.",
       });
     }
@@ -1157,7 +1142,7 @@ export class SeatHandoverService {
    * condition knowable up front.
    */
   private departingOccupant(seatRef: string, source: SeatHandoverSource):
-    | { ok: true; status: Extract<SeatStatusResult, { ok: true }>; node: HandoverSeat; latestSession: SessionRow; forkSource: { kind: "native_id"; value: string; pendingIdAllowed: true } | null }
+    | { ok: true; status: Extract<SeatStatusResult, { ok: true }>; node: HandoverSeat; latestSession: LatestNodeSession; forkSource: { kind: "native_id"; value: string; pendingIdAllowed: true } | null }
     | { ok: false; refusal: SeatHandoverResult } {
     const statusResult = this.statusService.getStatus(seatRef);
     if (!statusResult.ok) return { ok: false, refusal: statusResult };
@@ -1187,12 +1172,12 @@ export class SeatHandoverService {
       return { ok: false, refusal: {
         ok: false,
         code: "adopted_occupant",
-        message: `Seat "${seatRef}" is occupied by an adopted session, ${latestSession.session_name} (origin=claimed), which OpenRig did not start: a handover would replace its process, and OpenRig never ends a session the person started.`,
+        message: `Seat "${seatRef}" is occupied by an adopted session, ${latestSession.sessionName} (origin=claimed), which OpenRig did not start: a handover would replace its process, and OpenRig never ends a session the person started.`,
         guidance: `Stop it yourself; then start the seat fresh with rig seat launch, or hand over to a session you started with --source discovered:<id>.`,
       } };
     }
     if (source.mode !== "fork") return { ok: true, status: statusResult, node, latestSession, forkSource: null };
-    const forkRef = source.ref ?? latestSession.session_name;
+    const forkRef = source.ref ?? latestSession.sessionName;
     const discovery = this.facts.discoverResumeToken(forkRef);
     if (!discovery.ok) {
       return { ok: false, refusal: {
@@ -1233,7 +1218,7 @@ export class SeatHandoverService {
     if (!status.ok) return null; // the plan just resolved this seat, so this is not expected; the plan stands as before
     const node = this.facts.seat(status.status.rig_id, status.status.logical_id);
     if (!node) return this.missingSeatRefusal(seatRef);
-    const departing = this.lookupLatestSession(node.id)?.session_name ?? seatRef;
+    const departing = this.lookupLatestSession(node.id)?.sessionName ?? seatRef;
     // The successor launcher refuses a gone Claude home before the retiree is touched; the dry run says so too.
     const homeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir, this.seatCwdFault);
     const fault = node.cwd ? this.seatCwdFault(node.cwd) : null;
@@ -1256,11 +1241,11 @@ export class SeatHandoverService {
    *  monotonic ULID id and the default created_at, which nothing rewrites: a created_at tie falls to the id. They differ
    *  only if the clock steps back a second or more, while a daemon runs or across a daemon restart (the id factory is per
    *  process) (z6 review F5, unit a2). */
-  private lookupLatestSession(nodeId: NodeId): SessionRow | null {
+  private lookupLatestSession(nodeId: NodeId): LatestNodeSession | null {
     return this.sessionRecords.latestSessionOf(nodeId);
   }
 
-  private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
+  private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): SessionOwner | null {
     return this.sessionRecords.ownerOtherThan(tmuxSession, targetNodeId, { ignoreArchived });
   }
 
@@ -1268,7 +1253,7 @@ export class SeatHandoverService {
     seatRef: string;
     status: SeatStatus;
     node: HandoverSeat;
-    latestSession: SessionRow;
+    latestSession: LatestNodeSession;
     reportedSource: SeatHandoverSource;
     reason: string;
     operator: string | null;
@@ -1294,7 +1279,7 @@ export class SeatHandoverService {
 
     let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
     try {
-      committed = this.transitions.commitHandover({ ...input, decision: decided.decision, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.session_name, handoverAt });
+      committed = this.transitions.commitHandover({ ...input, decision: decided.decision, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.sessionName, handoverAt });
       // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
       // oracle sees the swap as its own event, keyed by the durable node id, identified
       // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
@@ -1327,7 +1312,7 @@ export class SeatHandoverService {
           occupantLifecycle: "active" as const,
           continuityOutcome: null,
           handoverResult: handoverResultOf(committed.successorTokenRefusal),
-          previousOccupant: input.latestSession.session_name,
+          previousOccupant: input.latestSession.sessionName,
           handoverAt,
           restoreOutcome: input.status.restore_outcome,
         };
@@ -1351,7 +1336,7 @@ export class SeatHandoverService {
         source: input.reportedSource,
         reason: input.reason,
         operator: input.operator,
-        previousOccupant: input.latestSession.session_name,
+        previousOccupant: input.latestSession.sessionName,
         currentOccupant: input.discovered.tmuxSession,
         previousSessionIdsSuperseded: committed.previousSessionIdsSuperseded,
         newSessionId: committed.newSessionId,

@@ -106,7 +106,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       const second = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       forceSessionStatus(f.reg, second.id, "exited");
       f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
-      expect(f.reg.latestSessionOf(f.node.id)).toEqual({ id: second.id, session_name: "dev-worker@port", status: "exited", origin: "launched" });
+      expect(f.reg.latestSessionOf(f.node.id)).toEqual({ id: second.id, sessionName: "dev-worker@port", status: "exited", origin: "launched" });
     } finally { f.db.close(); }
   });
 

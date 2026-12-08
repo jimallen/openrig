@@ -3,23 +3,23 @@ import type { SessionName } from "./session-name.js";
 import type { StoredTime, TimeText } from "./time-values.js";
 
 export interface NativeEndpointRow {
-  node_id: NodeId;
-  session_name: SessionName | null;
+  nodeId: NodeId;
+  sessionName: SessionName | null;
   generation: string | null;
-  socket_path: string | null;
-  transcript_path: string | null;
-  claude_pid: number | null;
-  exec_path: string | null;
-  claude_version: string | null;
-  probe_result: string | null;
-  /** 1 when the binary parses the sender-name envelope. */
-  name_envelope?: number | null;
-  registered_at: TimeText;
+  socketPath: string | null;
+  transcriptPath: string | null;
+  claudePid: number | null;
+  execPath: string | null;
+  claudeVersion: string | null;
+  probeResult: string | null;
+  /** True when the binary parses the sender-name envelope. */
+  nameEnvelope?: boolean | null;
+  registeredAt: TimeText;
 }
 
 /** The endpoint facts and the registration time needed to identify the previously proven process. */
-export type NativeEndpointSnapshot = Omit<NativeEndpointRow, "registered_at"> & { registration: StoredTime };
-export type NativeEndpointWrite = Omit<NativeEndpointRow, "registered_at" | "name_envelope"> & { name_envelope: number | null; registeredAtText: TimeText };
+export type NativeEndpointSnapshot = Omit<NativeEndpointRow, "registeredAt"> & { registration: StoredTime };
+export type NativeEndpointWrite = Omit<NativeEndpointRow, "registeredAt" | "nameEnvelope"> & { nameEnvelope: boolean | null; registeredAtText: TimeText };
 
 export interface NativeEndpointProbeRepair {
   nodeId: NodeId;

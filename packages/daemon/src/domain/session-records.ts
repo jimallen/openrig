@@ -28,17 +28,17 @@ import type { ResumeProof } from "./resume-proof.js";
 /** The session and rig identifiers returned by the existing session-by-name contract. */
 export interface SessionNameMatch {
   id: string;
-  node_id: NodeId;
-  session_name: SessionName;
-  rig_id: string;
+  nodeId: NodeId;
+  sessionName: SessionName;
+  rigId: RigId | "";
 }
 
-/** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rig_id`. */
+/** The seat that owns a tmux session name, with the rig it sits in. A rig name is not unique, so "the same rig" is decided on `rigId`. */
 export interface SessionOwner {
-  node_id: NodeId;
-  logical_id: LogicalId;
-  rig_name: string;
-  rig_id: RigId;
+  nodeId: NodeId;
+  logicalId: LogicalId;
+  rigName: string;
+  rigId: RigId;
 }
 
 /** An adopted session and the seat and binding it belongs to. */

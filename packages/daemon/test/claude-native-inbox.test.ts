@@ -47,7 +47,7 @@ describe("native endpoint storage boundary", () => {
     const endpoints = new FakeNativeEndpoints();
     const f = make({ endpoints, enabled: () => true });
     const registered = await register(f);
-    expect(registered?.probe_result).toBe("pass");
+    expect(registered?.probeResult).toBe("pass");
     expect(endpoints.rowFor(mintNodeId("node-a"))).toEqual(registered);
     expect(f.db.prepare("SELECT count(*) AS n FROM seat_native_endpoints").get()).toEqual({ n: 0 });
   });
@@ -68,11 +68,11 @@ describe("native endpoint storage boundary", () => {
 
   it("heals a failed endpoint in the supplied store after a successful re-probe", async () => {
     const endpoints = new FakeNativeEndpoints();
-    endpoints.put({ ...sampleEndpoint(), probe_result: "fail:exec_path_unresolved" });
+    endpoints.put({ ...sampleEndpoint(), probeResult: "fail:exec_path_unresolved" });
     const f = make({ endpoints, enabled: () => true });
     expect(await f.inbox.eligibility(SEAT)).toMatchObject({ ok: false, reason: "probe_fail:exec_path_unresolved" });
     await f.inbox.idle();
-    expect(endpoints.rowFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.314" });
+    expect(endpoints.rowFor(mintNodeId("node-a"))).toMatchObject({ probeResult: "pass", claudeVersion: "2.1.314" });
   });
 });
 
@@ -86,9 +86,9 @@ const TRANSCRIPT = "/fake/transcript.jsonl";
 const ACCEPT_ARGS = `claude --dangerously-skip-permissions --settings {"skipDangerousModePermissionPrompt":true,${ACCEPT_SETTING_ARGV_FRAGMENT}}`;
 
 function sampleEndpoint(): NativeEndpointRow {
-  return { node_id: mintNodeId("node-a"), session_name: mintSessionName(SEAT), generation: "gen-1", socket_path: SOCK,
-    transcript_path: TRANSCRIPT, claude_pid: 4242, exec_path: "/bin/claude", claude_version: "2.1.314", probe_result: "pass",
-    name_envelope: 0, registered_at: timeTextOf("2026-10-30T12:00:00.000Z") };
+  return { nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: "gen-1", socketPath: SOCK,
+    transcriptPath: TRANSCRIPT, claudePid: 4242, execPath: "/bin/claude", claudeVersion: "2.1.314", probeResult: "pass",
+    nameEnvelope: false, registeredAt: timeTextOf("2026-10-30T12:00:00.000Z") };
 }
 
 
@@ -184,7 +184,7 @@ describe("registerEndpoint: the launch probe of the seat's claude binary (criter
     const f = make();
     f.probe = { ...probe };
     const r = await register(f);
-    expect([r?.probe_result, r?.claude_version]).toEqual([expected, probe.version]);
+    expect([r?.probeResult, r?.claudeVersion]).toEqual([expected, probe.version]);
   });
 
   // ncomms-3c: a hook's environment has CLAUDE_PID but not CLAUDE_CODE_EXECPATH (measured, 2.1.314 Linux and macOS), so
@@ -194,13 +194,13 @@ describe("registerEndpoint: the launch probe of the seat's claude binary (criter
     const f = make({ resolveExecPath: (pid) => Promise.resolve((pid === 4242 ? "/opt/claude/versions/2.1.314" : null)),
       probeBinary: (p) => { probed.push(p); return Promise.resolve({ version: "2.1.314", literal: true, replacedSinceStart: false }); } });
     const r = await register(f, { execPath: null });
-    expect([r?.probe_result, r?.exec_path, probed]).toEqual(["pass", "/opt/claude/versions/2.1.314", ["/opt/claude/versions/2.1.314"]]);
+    expect([r?.probeResult, r?.execPath, probed]).toEqual(["pass", "/opt/claude/versions/2.1.314", ["/opt/claude/versions/2.1.314"]]);
   });
 
   it("an unresolvable binary (none from the pid, none from the relay) → fail:exec_path_unresolved; no pid → fail:no_claude_pid", async () => {
     const f = make({ resolveExecPath: () => Promise.resolve(null) });
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
-    expect((await register(f, { claudePid: null }))?.probe_result).toBe("fail:no_claude_pid");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
+    expect((await register(f, { claudePid: null }))?.probeResult).toBe("fail:no_claude_pid");
   });
 });
 
@@ -224,7 +224,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     });
     startedAt = new Date(f.clock.t - HOUR);
     const first = await register(f, { execPath: null });
-    expect(first?.probe_result).toBe("pass");
+    expect(first?.probeResult).toBe("pass");
     f.clock.t += 2 * HOUR;
     return {
       f, first,
@@ -238,9 +238,9 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     const s = await passedThen();
     s.unreadable();
     const r = await register(s.f, { execPath: null });
-    expect([r?.probe_result, r?.claude_version, r?.exec_path, r?.name_envelope, r?.registered_at])
-      .toEqual(["pass", "2.1.316", "/opt/claude/bin/claude.exe", 1, new Date(s.f.clock.t).toISOString()]);
-    expect(s.f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.316" });
+    expect([r?.probeResult, r?.claudeVersion, r?.execPath, r?.nameEnvelope, r?.registeredAt])
+      .toEqual(["pass", "2.1.316", "/opt/claude/bin/claude.exe", true, new Date(s.f.clock.t).toISOString()]);
+    expect(s.f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probeResult: "pass", claudeVersion: "2.1.316" });
     const e = await s.f.inbox.eligibility(SEAT);
     expect(e.ok).toBe(true);
   });
@@ -250,7 +250,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     s.unreadable();
     const r = await s.f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: "gen-1", socketPath: SOCK,
       transcriptPath: "/fake/after-clear.jsonl", claudePid: 4242, execPath: null });
-    expect([r?.probe_result, r?.transcript_path, s.f.inbox.endpointFor(mintNodeId("node-a"))?.transcript_path]).toEqual(["pass", "/fake/after-clear.jsonl", "/fake/after-clear.jsonl"]);
+    expect([r?.probeResult, r?.transcriptPath, s.f.inbox.endpointFor(mintNodeId("node-a"))?.transcriptPath]).toEqual(["pass", "/fake/after-clear.jsonl", "/fake/after-clear.jsonl"]);
   });
 
   it.each<readonly [string, Awaited<ReturnType<NativeInboxDeps["probeBinary"]>> | "throw"]>([
@@ -261,36 +261,36 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     const s = await passedThen();
     s.probeIs(probe);
     const r = await register(s.f, { execPath: null });
-    expect([r?.probe_result, r?.claude_version]).toEqual(["pass", "2.1.316"]);
+    expect([r?.probeResult, r?.claudeVersion]).toEqual(["pass", "2.1.316"]);
   });
 
   it("a genuine inject-format failure still fails closed, even for the same process", async () => {
     const s = await passedThen();
     s.probeIs({ version: "2.1.316", literal: false, replacedSinceStart: false });
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:inject_format_absent");
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe("fail:inject_format_absent");
   });
 
   it("a readable binary is re-probed: the recorded version follows the probe, nothing is carried over", async () => {
     const s = await passedThen();
     s.probeIs({ version: "2.1.317", literal: true, replacedSinceStart: false, nameEnvelope: false });
     const r = await register(s.f, { execPath: null });
-    expect([r?.probe_result, r?.claude_version, r?.name_envelope]).toEqual(["pass", "2.1.317", 0]);
+    expect([r?.probeResult, r?.claudeVersion, r?.nameEnvelope]).toEqual(["pass", "2.1.317", false]);
   });
 
   it("a new process (new pid) is probed afresh: unreadable binary → fail; readable → its own version", async () => {
     const s = await passedThen();
     s.unreadable();
-    expect((await register(s.f, { execPath: null, claudePid: 4343 }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(s.f, { execPath: null, claudePid: 4343 }))?.probeResult).toBe("fail:exec_path_unresolved");
     const t = await passedThen();
     t.probeIs({ version: "2.1.400", literal: true, replacedSinceStart: false });
-    expect(await register(t.f, { execPath: null, claudePid: 4343 })).toMatchObject({ probe_result: "pass", claude_version: "2.1.400" });
+    expect(await register(t.f, { execPath: null, claudePid: 4343 })).toMatchObject({ probeResult: "pass", claudeVersion: "2.1.400" });
   });
 
   it("a recycled pid (the process started after the earlier registration) is not the process that passed", async () => {
     const s = await passedThen();
     s.unreadable();
     s.startedIs(new Date(s.f.clock.t - 60_000));
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it.each([
@@ -301,7 +301,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     const s = await passedThen();
     s.f.db.prepare("UPDATE seat_native_endpoints SET registered_at = ? WHERE node_id = ?").run(stored, "node-a");
     s.unreadable();
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe(expected);
   });
 
   it.each([
@@ -312,7 +312,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     const s = await passedThen();
     s.f.db.prepare("UPDATE seat_native_endpoints SET registered_at = ? WHERE node_id = ?").run(stored, "node-a");
     s.unreadable();
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe(expected);
   });
 
   // OF-191 nit: the rule is "start time NOT AFTER the earlier registration". A process that started in the very
@@ -321,21 +321,21 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     "a process started %s → %s", async (_label, afterMs, expected) => {
       const s = await passedThen();
       s.unreadable();
-      s.startedIs(new Date(Date.parse(s.first!.registered_at) + afterMs));
-      expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
+      s.startedIs(new Date(Date.parse(s.first!.registeredAt) + afterMs));
+      expect((await register(s.f, { execPath: null }))?.probeResult).toBe(expected);
     });
 
   it.each<readonly [string, Date | null | "throw"]>([["unknown start time", null], ["start time lookup failed", "throw"]])("%s → nothing is kept", async (_label, started) => {
     const s = await passedThen();
     s.unreadable();
     s.startedIs(started);
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it("without a start-time lookup wired, nothing is kept", async () => {
     const s = await passedThen({ processStartedAt: undefined });
     s.unreadable();
-    expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(s.f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it.each([
@@ -344,7 +344,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   ] as const)("%s → a different launch, nothing is kept", async (_label, over) => {
     const s = await passedThen();
     s.unreadable();
-    expect((await register(s.f, { execPath: null, ...over }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(s.f, { execPath: null, ...over }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it("another socket → nothing is kept", async () => {
@@ -352,7 +352,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     s.unreadable();
     const r = await s.f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: "gen-1", socketPath: "/tmp/cc-socks/9999.sock",
       transcriptPath: TRANSCRIPT, claudePid: 4242, execPath: null });
-    expect(r?.probe_result).toBe("fail:exec_path_unresolved");
+    expect(r?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it.each([
@@ -361,17 +361,17 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   ] as const)("an earlier %s (version and path known) is never turned into a pass by a later unreadable binary", async (_label, probe, earlier) => {
     let resolves: string | null = "/opt/claude/bin/claude.exe";
     const f = make({ resolveExecPath: () => Promise.resolve(resolves), probeBinary: () => Promise.resolve(probe), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
-    expect((await register(f, { execPath: null }))?.probe_result).toBe(earlier);
+    expect((await register(f, { execPath: null }))?.probeResult).toBe(earlier);
     f.clock.t += HOUR;
     resolves = null;
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 
   it("an earlier failure is never turned into a pass by a later failure", async () => {
     const f = make({ resolveExecPath: () => Promise.resolve(null), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
     f.clock.t += HOUR;
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
   });
 });
 
@@ -393,7 +393,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
       ...over,
     });
     const first = await register(f, { execPath: null });
-    expect(first?.probe_result).toBe("fail:exec_path_unresolved");
+    expect(first?.probeResult).toBe("fail:exec_path_unresolved");
     return { f, st, first: first! };
   }
 
@@ -409,7 +409,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason: "probe_fail:exec_path_unresolved" }); // the asking send does not wait for the probe
     await f.inbox.idle();
     expect((await f.inbox.eligibility(SEAT)).ok).toBe(true);
-    expect(f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.317", exec_path: PATH_A, name_envelope: 1, registered_at: first.registered_at });
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probeResult: "pass", claudeVersion: "2.1.317", execPath: PATH_A, nameEnvelope: true, registeredAt: first.registeredAt });
   });
 
   it("at most one probe per interval per seat: a pump retrying every 15 s does not run --version each time", async () => {
@@ -435,7 +435,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
   ] as const)("a failure about the binary itself (%s) is never probed again", async (_label, bad) => {
     const st = { probes: 0 };
     const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => { st.probes += 1; return Promise.resolve(bad); } });
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:inject_format_absent");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:inject_format_absent");
     st.probes = 0;
     f.clock.t += HOUR;
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason: "probe_fail:inject_format_absent" });
@@ -450,16 +450,16 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
       probeBinary: async () => { const mine = { ...st.probe }; if (++st.calls === 1) await new Promise<void>((r) => { st.release = r; }); return mine; },
       processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)),
     });
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:exec_path_unresolved");
     st.resolves = PATH_A;
     f.clock.t += 31_000;
     await f.inbox.eligibility(SEAT);                       // the re-probe starts and waits inside --version
     await vi.waitFor(() => expect(st.release).not.toBeNull());
     st.probe = { ...good, literal: false };                // meanwhile the seat re-registers on a binary without the inject format
-    expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:inject_format_absent");
+    expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:inject_format_absent");
     st.release!();                                         // the old re-probe now finishes with a pass
     await f.inbox.idle();
-    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.probe_result).toBe("fail:inject_format_absent");
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.probeResult).toBe("fail:inject_format_absent");
   });
 
   it("the throttle remembers only seats looked at within the interval (review F5)", async () => {
@@ -497,7 +497,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
 
     it("the process's own transcript names the version the file now has → pass (the file is the running version)", async () => {
       const { f, seen, r } = await replaced(() => "2.1.317");
-      expect(r?.probe_result).toBe("pass");
+      expect(r?.probeResult).toBe("pass");
       expect(seen).toEqual([[TRANSCRIPT, f.clock.t - HOUR]]); // asked for this seat's transcript, since this process's start
     });
 
@@ -505,21 +505,21 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
       ["a different version", (): string | null => "2.1.316"],
       ["no record since the start", (): string | null => null],
     ] as const)("%s → fail:binary_replaced_since_start", async (_label, rv) => {
-      expect((await replaced(rv)).r?.probe_result).toBe("fail:binary_replaced_since_start");
+      expect((await replaced(rv)).r?.probeResult).toBe("fail:binary_replaced_since_start");
     });
 
     it("without the transcript reader wired, nothing is vouched for", async () => {
       const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => Promise.resolve({ ...good, replacedSinceStart: true }), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
-      expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:binary_replaced_since_start");
+      expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:binary_replaced_since_start");
     });
 
     it("a vouched version does not excuse a binary without the inject format", async () => {
-      expect((await replaced(() => "2.1.317", { ...good, literal: false, replacedSinceStart: true })).r?.probe_result).toBe("fail:inject_format_absent");
+      expect((await replaced(() => "2.1.317", { ...good, literal: false, replacedSinceStart: true })).r?.probeResult).toBe("fail:inject_format_absent");
     });
 
     it("an unknown process start vouches for nothing", async () => {
       const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => Promise.resolve({ ...good, replacedSinceStart: true }), processStartedAt: () => Promise.resolve(null), runningVersion: () => "2.1.317" });
-      expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:binary_replaced_since_start");
+      expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:binary_replaced_since_start");
     });
   });
 
@@ -537,38 +537,38 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
 
     it("the process's own transcript names that file's version → pass, with the fallback path recorded", async () => {
       const { probed, r } = await viaPath(() => "2.1.317");
-      expect([r?.probe_result, r?.exec_path, probed]).toEqual(["pass", FALLBACK, [FALLBACK]]);
+      expect([r?.probeResult, r?.execPath, probed]).toEqual(["pass", FALLBACK, [FALLBACK]]);
     });
 
     it.each([["a different version", (): string | null => "2.1.316"], ["no record since the start", (): string | null => null]] as const)(
       "%s → fail:exec_path_unresolved: a file found only by name is not taken on its age", async (_label, rv) => {
-        expect((await viaPath(rv)).r?.probe_result).toBe("fail:exec_path_unresolved");
+        expect((await viaPath(rv)).r?.probeResult).toBe("fail:exec_path_unresolved");
       });
 
     it("no claude on PATH → fail:exec_path_unresolved, nothing probed", async () => {
       const { probed, r } = await viaPath(() => "2.1.317", () => null);
-      expect([r?.probe_result, probed]).toEqual(["fail:exec_path_unresolved", []]);
+      expect([r?.probeResult, probed]).toEqual(["fail:exec_path_unresolved", []]);
     });
 
     it("the pid's own path and the relay's are preferred to the PATH", async () => {
       const probed: string[] = [];
       const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), fallbackExecPath: () => FALLBACK, probeBinary: (p) => { probed.push(p); return Promise.resolve(good); } });
-      expect([(await register(f, { execPath: null }))?.probe_result, probed]).toEqual(["pass", [PATH_A]]);
+      expect([(await register(f, { execPath: null }))?.probeResult, probed]).toEqual(["pass", [PATH_A]]);
     });
   });
 });
 
 describe("ncomms-3d: the sender-name envelope", () => {
   it.each([
-    ["the probe passes and finds the parser", { version: "2.1.314", literal: true, replacedSinceStart: false, nameEnvelope: true }, 1],
-    ["the parser literal is absent", { version: "2.1.314", literal: true, replacedSinceStart: false, nameEnvelope: false }, 0],
-    ["an older probe result without the field", { version: "2.1.314", literal: true, replacedSinceStart: false }, 0],
-    ["the parser is present but the probe fails", { version: "2.1.314", literal: false, replacedSinceStart: false, nameEnvelope: true }, 0],
-  ] as const)("register: %s → name_envelope %s", async (_label, probe, expected) => {
+    ["the probe passes and finds the parser", { version: "2.1.314", literal: true, replacedSinceStart: false, nameEnvelope: true }, true],
+    ["the parser literal is absent", { version: "2.1.314", literal: true, replacedSinceStart: false, nameEnvelope: false }, false],
+    ["an older probe result without the field", { version: "2.1.314", literal: true, replacedSinceStart: false }, false],
+    ["the parser is present but the probe fails", { version: "2.1.314", literal: false, replacedSinceStart: false, nameEnvelope: true }, false],
+  ] as const)("register: %s → nameEnvelope %s", async (_label, probe, expected) => {
     const f = make();
     f.probe = { ...probe };
-    expect((await register(f))?.name_envelope).toBe(expected);
-    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.name_envelope).toBe(expected);
+    expect((await register(f))?.nameEnvelope).toBe(expected);
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.nameEnvelope).toBe(expected);
   });
 
   it("a re-registration takes the new probe's answer (a seat relaunched on a binary without the parser)", async () => {
@@ -577,7 +577,7 @@ describe("ncomms-3d: the sender-name envelope", () => {
     await register(f);
     f.probe = { version: "2.1.320", literal: true, replacedSinceStart: false, nameEnvelope: false };
     await register(f, { generation: "gen-2" });
-    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.name_envelope).toBe(0);
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.nameEnvelope).toBe(false);
   });
 
   async function deliverWith(probe: Fake["probe"], text: string) {
@@ -655,7 +655,7 @@ describe("the seat's gate", () => {
 
   it("a gate that throws does not stop the seat registering", async () => {
     const { f } = gated({ gate: { reconcile: () => { throw new Error("disk"); }, seenBy: () => null, markReceived: () => undefined } });
-    expect(await register(f)).toMatchObject({ probe_result: "pass" });
+    expect(await register(f)).toMatchObject({ probeResult: "pass" });
   });
 
   it("the sweep settles a row from the seen record of the running process, with no ack and no boundary (the daemon was down)", async () => {
@@ -1252,19 +1252,19 @@ describe("OF-181 N2: the pid-derived binary beats the relay's", () => {
     const probed: string[] = [];
     const f = make({ resolveExecPath: () => Promise.resolve("/from-pid/claude"), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
-    expect([r?.exec_path, probed]).toEqual(["/from-pid/claude", ["/from-pid/claude"]]);
+    expect([r?.execPath, probed]).toEqual(["/from-pid/claude", ["/from-pid/claude"]]);
   });
   it("the pid gives none (null) → the relay's path is the fallback", async () => {
     const probed: string[] = [];
     const f = make({ resolveExecPath: () => Promise.resolve(null), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
-    expect([r?.exec_path, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
+    expect([r?.execPath, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
   });
   it("the pid lookup throws → the relay's path is the fallback", async () => {
     const probed: string[] = [];
     const f = make({ resolveExecPath: () => Promise.reject(new Error("lsof failed")), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
-    expect([r?.exec_path, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
+    expect([r?.execPath, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
   });
 });
 

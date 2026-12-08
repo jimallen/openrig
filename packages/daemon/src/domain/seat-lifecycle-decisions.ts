@@ -37,7 +37,7 @@ export function permissionSelectionEvent(input: {
 
 /** One older live row of a seat, as endOlderLiveSessions planned it. */
 export interface OlderRowPlan {
-  readonly row: { readonly id: string; readonly session_name: SessionName };
+  readonly row: { readonly id: string; readonly sessionName: SessionName };
   readonly kill: boolean;
   readonly covered: boolean;
 }
@@ -63,20 +63,20 @@ export function planOlderSessionEnds(input: {
   for (const { row, kill, covered } of input.plan) {
     const outcome = input.kills.get(row.id);
     if (kill && outcome && !outcome.ok) {
-      failed.push({ name: row.session_name, message: outcome.message });
+      failed.push({ name: row.sessionName, message: outcome.message });
       continue;
     }
     const killed = kill && outcome?.gone !== true;
     if (killed || covered) {
       ends.push({ sessionId: row.id, outcome: "stopped", event: {
         type: "session.stopped", rigId: input.rigId, nodeId: input.nodeId,
-        sessionName: row.session_name, reason: input.reason, operator: input.operator,
+        sessionName: row.sessionName, reason: input.reason, operator: input.operator,
       } });
-      ended.push({ sessionId: row.id, sessionName: row.session_name, killed, staleCleanup: false });
+      ended.push({ sessionId: row.id, sessionName: row.sessionName, killed, staleCleanup: false });
     } else {
       ends.push({ sessionId: row.id, outcome: "stale" });
-      ended.push({ sessionId: row.id, sessionName: row.session_name, killed: false, staleCleanup: true });
-      stale.push(row.session_name);
+      ended.push({ sessionId: row.id, sessionName: row.sessionName, killed: false, staleCleanup: true });
+      stale.push(row.sessionName);
     }
   }
   const cleaned: RigEvent | null = stale.length > 0 ? {

@@ -372,7 +372,7 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
  const usage={availability:'known' as const,fresh:true,usedPercentage:90};
  const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{}});
- const candidate: EligibleSession={node_id:mintNodeId('node-one'),session_id:'session-one',session_name:mintSessionName(seat),runtime:'claude-code',resume_token:null,cwd,startup_status:'ready',status:'running',startup_completed_at:null,binding_id:null,binding_attachment_type:'tmux',binding_session:null,binding_pane:null,binding_window:null,binding_updated_at:null,generation_uuid:null,startup_event_seq:null};
+ const candidate: EligibleSession={nodeId:mintNodeId('node-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
  const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;

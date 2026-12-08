@@ -17,10 +17,14 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { createSqliteInPlaceRestartStore } from "../src/adapters/node-in-place-restart-io.js";
 import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
+import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
+import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
@@ -98,13 +102,6 @@ const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<str
  * Slice R4 deletes this ratchet and asserts zero SQL-column DTOs outright.
  */
 const DOMAIN_SQL_ROW_DTO_RATCHET: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  // Slice R3 (6 tightly coupled session/handover/startup/native files)
-  "native-endpoints.ts": { NativeEndpointRow: 10, NativeEndpointWrite: 1 },
-  "seat-handover-service.ts": { SessionRow: 1, BindingOwnerRow: 3 },
-  "seat-lifecycle-decisions.ts": { OlderRowPlan: 1 },
-  "seat-startup-facts.ts": { EligibleSession: 14, SessionStartupRow: 7 },
-  "session-records.ts": { SessionNameMatch: 3, SessionOwner: 4 },
-  "session-registry.ts": { LatestNodeSession: 1 },
   // Slice R4 (2 files waiting on pocg.30 merge)
   "bootstrap-repository.ts": { BootstrapRunRow: 5, BootstrapActionRow: 7 },
   "ps-projection.ts": { PsRigSummaryRow: 5 },
@@ -200,7 +197,7 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
     ).toEqual({});
   });
 
-  it("scans the full domain/ population (>= 700 files) and pins SQL-column snake_case DTOs to the shrinking R2 ratchet (8 files)", () => {
+  it("scans the full domain/ population (>= 700 files) and pins SQL-column snake_case DTOs to the shrinking R3 ratchet (2 files)", () => {
     const files = walkDomainTsFiles(DOMAIN_DIR);
     expect(files.length).toBeGreaterThanOrEqual(700);
 
@@ -407,6 +404,151 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         { sessionName: sessB, runtime: "codex" },
       ]);
       expect("session_name" in tmuxSeats[0]!).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("R3 adapter mapping parity: SqliteSessionRecords, SqliteSeatStartupFacts, and SqliteNativeEndpoints return pure camelCase domain types", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const rig = mintRigId("rig-r3");
+      const nodeA = mintNodeId("node-r3-a");
+      const nodeB = mintNodeId("node-r3-b");
+      const logA = mintLogicalId("dev.alpha");
+      const logB = mintLogicalId("dev.beta");
+      const sessA = mintSessionName("dev-alpha@rig-r3");
+      const sessOld = mintSessionName("dev-alpha-old@rig-r3");
+      const sessB = mintSessionName("dev-beta@rig-r3");
+
+      db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rig, "rig-r3");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)").run(
+        nodeA, rig, logA, "worker", "claude-code", "/tmp/r3-a",
+      );
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)").run(
+        nodeB, rig, logB, "worker", "codex", "/tmp/r3-b",
+      );
+      db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        "bind-r3-a", nodeA, "tmux", sessA, "@1", "%11", "2026-12-08T00:00:00Z",
+      );
+      db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_window, tmux_pane, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+        "bind-r3-b", nodeB, "tmux", sessB, "@2", "%22", "2026-12-08T00:00:01Z",
+      );
+      db.prepare(
+        `INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status, resume_token, startup_completed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("sess-r3-a1", nodeA, sessOld, "running", "launched", "ready", "tok-old", "2026-12-08T00:00:00Z", "2026-12-08 00:00:00");
+      db.prepare(
+        `INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status, resume_token, startup_completed_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("sess-r3-a2", nodeA, sessA, "running", "launched", "failed", "tok-a", "2026-12-08T00:00:02Z", "2026-12-08 00:00:02");
+      db.prepare(
+        `INSERT INTO sessions (id, node_id, session_name, status, origin, startup_status, resume_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("sess-r3-b1", nodeB, sessB, "running", "claimed", "ready", "tok-b", "2026-12-08 00:00:03");
+      db.prepare(
+        `INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind) VALUES (?, ?, ?, ?, ?)`,
+      ).run("ten-r3-a", nodeA, 1, "gen-r3-a", "initial");
+      db.prepare(
+        `INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)`,
+      ).run(rig, nodeA, '{"error":"boom"}');
+
+      const records = new SqliteSessionRecords(db);
+      const byName = records.sessionByName(sessA);
+      expect(byName).toEqual({ id: "sess-r3-a2", nodeId: nodeA, sessionName: sessA, rigId: rig });
+      expect("node_id" in byName!).toBe(false);
+      expect("session_name" in byName!).toBe(false);
+      expect("rig_id" in byName!).toBe(false);
+
+      const owner = records.ownerOtherThan(sessA, nodeB);
+      expect(owner).toEqual({ nodeId: nodeA, logicalId: logA, rigName: "rig-r3", rigId: rig });
+      expect("node_id" in owner!).toBe(false);
+      expect("logical_id" in owner!).toBe(false);
+
+      const latest = records.latestSessionOf(nodeA);
+      expect(latest).toEqual({ id: "sess-r3-a2", sessionName: sessA, status: "running", origin: "launched" });
+      expect("session_name" in latest!).toBe(false);
+
+      expect(records.sessionsOfSeat(nodeA, "id")).toEqual([
+        { id: "sess-r3-a1", sessionName: sessOld, status: "running", origin: "launched" },
+        { id: "sess-r3-a2", sessionName: sessA, status: "running", origin: "launched" },
+      ]);
+      expect(records.liveSessionsOfSeatExcept(nodeA, "sess-r3-a2")).toEqual([
+        { id: "sess-r3-a1", sessionName: sessOld, status: "running", origin: "launched" },
+      ]);
+
+      const startupFacts = new SqliteSeatStartupFacts(db);
+      const candidates = startupFacts.contextPollingCandidates(nodeA);
+      expect(candidates).toHaveLength(1);
+      expect(candidates[0]).toMatchObject({
+        nodeId: nodeA,
+        sessionId: "sess-r3-a2",
+        sessionName: sessA,
+        runtime: "claude-code",
+        resumeToken: "tok-a",
+        cwd: "/tmp/r3-a",
+        startupStatus: "failed",
+        status: "running",
+        startupCompletedAt: "2026-12-08T00:00:02Z",
+        bindingId: "bind-r3-a",
+        bindingAttachmentType: "tmux",
+        bindingSession: sessA,
+        bindingPane: "%11",
+        bindingWindow: "@1",
+        bindingUpdatedAt: "2026-12-08T00:00:00Z",
+        generationUuid: "gen-r3-a",
+      });
+      expect("node_id" in candidates[0]!).toBe(false);
+      expect("session_name" in candidates[0]!).toBe(false);
+
+      const startupRow = startupFacts.latestSessionNamed(sessA);
+      expect(startupRow).toEqual({
+        id: "sess-r3-a2",
+        nodeId: nodeA,
+        rigId: rig,
+        logicalId: logA,
+        runtime: "claude-code",
+        resumeToken: "tok-a",
+        tmuxPane: "%11",
+        startupStatus: "failed",
+        status: "running",
+        latestErrorPayload: '{"error":"boom"}',
+      });
+      expect("node_id" in startupRow!).toBe(false);
+      expect("latest_error_payload" in startupRow!).toBe(false);
+
+      const endpoints = new SqliteNativeEndpoints(db);
+      endpoints.upsert({
+        nodeId: nodeA,
+        sessionName: sessA,
+        generation: "gen-r3-a",
+        socketPath: "/tmp/4242.sock",
+        transcriptPath: "/tmp/t.jsonl",
+        claudePid: 4242,
+        execPath: "/bin/claude",
+        claudeVersion: "2.1.400",
+        probeResult: "pass",
+        nameEnvelope: true,
+        registeredAtText: timeTextOf("2026-12-08T00:00:05.000Z"),
+      });
+      const snap = endpoints.get(nodeA);
+      expect(snap).toEqual({
+        nodeId: nodeA,
+        sessionName: sessA,
+        generation: "gen-r3-a",
+        socketPath: "/tmp/4242.sock",
+        transcriptPath: "/tmp/t.jsonl",
+        claudePid: 4242,
+        execPath: "/bin/claude",
+        claudeVersion: "2.1.400",
+        probeResult: "pass",
+        nameEnvelope: true,
+        registration: { text: "2026-12-08T00:00:05.000Z", at: "2026-12-08T00:00:05.000Z" },
+      });
+      expect("node_id" in snap!).toBe(false);
+      expect("socket_path" in snap!).toBe(false);
+      expect("name_envelope" in snap!).toBe(false);
     } finally {
       db.close();
     }

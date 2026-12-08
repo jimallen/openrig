@@ -88,7 +88,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
       },
       guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
       inbox: () => ({
-        eligibility: () => Promise.resolve({ ok: true as const, nodeId, endpoint: { socket_path: "/s" } as NativeEndpointRow }),
+        eligibility: () => Promise.resolve({ ok: true as const, nodeId, endpoint: { socketPath: "/s" } as NativeEndpointRow }),
         writeToSeat: (_e, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
         transcriptOf: () => null,
       }),

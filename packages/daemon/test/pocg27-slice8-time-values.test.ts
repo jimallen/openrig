@@ -67,8 +67,8 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
   it("pins all 5 Slice 8 port/projection fields (plus ArbitratedSeatState.lastSwap.at) to StoredTime / TimeText / Instant", () => {
     expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummaryRow", ["archived_at"])).toBe("StoredTime | null");
     expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummaryRow", ["latest_snapshot_at"])).toBe("StoredTime | null");
-    expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["binding_updated_at"])).toBe("TimeText | null");
-    expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["startup_completed_at"])).toBe("TimeText | null");
+    expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["bindingUpdatedAt"])).toBe("TimeText | null");
+    expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["startupCompletedAt"])).toBe("TimeText | null");
     expect(readPropertyType("../src/domain/types.ts", "NodeInventoryEntry", ["activityState", "lastSwap", "at"])).toBe("Instant");
     expect(readPropertyType("../src/domain/activity-taxonomy.ts", "ArbitratedSeatState", ["lastSwap", "at"])).toBe("Instant");
   });
@@ -139,8 +139,8 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     const facts = new SqliteSeatStartupFacts(db);
     const candidates = facts.contextPollingCandidates(node.id);
     expect(candidates).toHaveLength(1);
-    expect(candidates[0]?.startup_completed_at).toBe("damaged-startup-ts");
-    expect(candidates[0]?.binding_updated_at).toBe("2026-10-14 04:30:00");
+    expect(candidates[0]?.startupCompletedAt).toBe("damaged-startup-ts");
+    expect(candidates[0]?.bindingUpdatedAt).toBe("2026-10-14 04:30:00");
   });
 
   it("SeatActivityService.declareOccupantSwap mints lastSwap.at as canonical Instant, projects onto NodeInventoryEntry.activityState.lastSwap, and rejects Invalid Date", () => {

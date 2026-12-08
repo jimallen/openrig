@@ -350,7 +350,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     const hop = new ClaudeSeatHop({
       rows: store, guard, input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },
       client: { call: <T,>(): Promise<T> => Promise.resolve({ state: "live", status: { state: "idle" } } as T) },
-      eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint: { socket_path: "/s" } as NativeEndpointRow }),
+      eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint: { socketPath: "/s" } as NativeEndpointRow }),
       writeToSeat: (_endpoint, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
     });
 
@@ -410,8 +410,8 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   }
 
   const eligible: NativeEligibility = { ok: true, nodeId: mintNodeId(NODE), endpoint: {
-    node_id: mintNodeId(NODE), session_name: mintSessionName(SEAT), generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
-    probe_result: null, registered_at: timeTextOf("2026-11-15T23:00:00.000Z") } };
+    nodeId: mintNodeId(NODE), sessionName: mintSessionName(SEAT), generation: null, socketPath: "/s", transcriptPath: null, claudePid: 1, execPath: null, claudeVersion: null,
+    probeResult: null, registeredAt: timeTextOf("2026-11-15T23:00:00.000Z") } };
 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {
     const store = new MessageStore(db);

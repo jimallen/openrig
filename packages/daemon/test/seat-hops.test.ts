@@ -154,7 +154,7 @@ describe("the hops", () => {
   let written: "none" | "all" | "partial";
   let now: number;
   let held: boolean;
-  const endpoint = { socket_path: "/s" } as NativeEndpointRow;
+  const endpoint = { socketPath: "/s" } as NativeEndpointRow;
   const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()), outsideLifecycle: (_name, fn) => fn(() => true) };
   let foreground: { pid: number; name: string; argv: string[]; cwd: string } | null;
   // The fake answers only for the seat's own terminal, and says which it was asked for: a hop that reads another name finds out here (OF-285 review F3).

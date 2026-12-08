@@ -157,9 +157,9 @@ export function createRestoreCheckService(
           const owner = (opts?.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS).ownerOtherThan(s.sessionName, s.nodeId, { countReleased: true, ignoreArchived: true });
           return owner ? [[s.id, owner] as const] : [];
         });
-        const sessionOwners = Object.fromEntries(owners.map(([id, owner]) => [id, `${owner.logical_id}@${owner.rig_name}`]));
+        const sessionOwners = Object.fromEntries(owners.map(([id, owner]) => [id, `${owner.logicalId}@${owner.rigName}`]));
         // Rig names are not unique: the advice decides "a seat of this same rig" on the owner's rig id.
-        const sessionOwnerRigIds = Object.fromEntries(owners.map(([id, owner]) => [id, owner.rig_id]));
+        const sessionOwnerRigIds = Object.fromEntries(owners.map(([id, owner]) => [id, owner.rigId]));
         return { ...classification, sessionNames, sessionOwners, sessionOwnerRigIds };
       }
       : undefined,

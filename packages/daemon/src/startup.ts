@@ -595,7 +595,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (!current || current.nodeId !== node) return null;
       const endpoint = claudeNativeInbox.endpointFor(current.nodeId);
       const generation = sessionRecords.currentTenureOf(current.nodeId)?.generationUuid;
-      return generation && endpoint?.generation === generation && endpoint.session_name === name ? endpoint.transcript_path : null;
+      return generation && endpoint?.generation === generation && endpoint.sessionName === name ? endpoint.transcriptPath : null;
     },
     pi: (name, node) => {
       const current = sessionNameLookup.latest(name);
@@ -1979,7 +1979,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         for (const node of detail.nodes) {
           if (!nodeIds.has(String(node.id))) continue;
           const names = enumerateSeatNameCandidates({ logicalId: node.logicalId, rigName: rig.name,
-            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.session_name)) });
+            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.sessionName)) });
           for (const name of names.protecting) sessions.add(name);
         }
       }
@@ -1994,7 +1994,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         for (const node of detail.nodes) {
           nodeIds.add(String(node.id));
           const names = enumerateSeatNameCandidates({ logicalId: node.logicalId, rigName: rig.name,
-            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.session_name)) });
+            bound: node.binding?.tmuxSession ?? null, recordedNames: sessionRecords.sessionsOfSeat(node.id, "creation").map((session) => String(session.sessionName)) });
           for (const name of names.protecting) sessions.add(name);
         }
       }

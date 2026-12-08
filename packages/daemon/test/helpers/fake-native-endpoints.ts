@@ -21,28 +21,28 @@ export class FakeNativeEndpoints implements NativeEndpoints {
   upsert(row: NativeEndpointWrite): void {
     this.checkTable();
     const { registeredAtText, ...endpoint } = row;
-    this.rows.set(row.node_id, { ...endpoint, registration: storedTimeOf(registeredAtText) });
+    this.rows.set(row.nodeId, { ...endpoint, registration: storedTimeOf(registeredAtText) });
   }
   repairProbe(input: NativeEndpointProbeRepair): void {
     this.checkTable();
     const row = this.rows.get(input.nodeId);
     // SQLite's equality comparison cannot match NULL for either predicate.
-    if (row && input.claudePid !== null && input.was !== null && row.claude_pid === input.claudePid && row.probe_result === input.was) {
-      this.rows.set(input.nodeId, { ...row, exec_path: input.execPath, claude_version: input.version, probe_result: "pass", name_envelope: input.nameEnvelope ? 1 : 0 });
+    if (row && input.claudePid !== null && input.was !== null && row.claudePid === input.claudePid && row.probeResult === input.was) {
+      this.rows.set(input.nodeId, { ...row, execPath: input.execPath, claudeVersion: input.version, probeResult: "pass", nameEnvelope: input.nameEnvelope });
     }
   }
   sessions(): Array<{ seat: SessionName; transcript: string | null }> {
     this.checkTable();
-    return [...this.rows.values()].flatMap((row) => row.session_name === null ? [] : [{ seat: row.session_name, transcript: row.transcript_path }]);
+    return [...this.rows.values()].flatMap((row) => row.sessionName === null ? [] : [{ seat: row.sessionName, transcript: row.transcriptPath }]);
   }
   put(row: NativeEndpointRow): void {
-    const { registered_at, ...endpoint } = row;
-    this.upsert({ ...endpoint, name_envelope: row.name_envelope ?? null, registeredAtText: registered_at });
+    const { registeredAt, ...endpoint } = row;
+    this.upsert({ ...endpoint, nameEnvelope: row.nameEnvelope ?? null, registeredAtText: registeredAt });
   }
   rowFor(nodeId: NodeId): NativeEndpointRow | null {
     const row = this.get(nodeId);
     if (!row) return null;
     const { registration, ...endpoint } = row;
-    return { ...endpoint, registered_at: timeTextOf(registration.text) };
+    return { ...endpoint, registeredAt: timeTextOf(registration.text) };
   }
 }

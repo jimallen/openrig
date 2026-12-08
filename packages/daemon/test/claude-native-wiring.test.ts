@@ -185,7 +185,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     const d = db(); const { inbox } = inboxFor(d);
     const res = await post(app(d, inbox), "native-endpoint", { sessionName: SEAT, socketPath: "/tmp/cc-socks/4242.sock", transcriptPath: "/t", claudePid: 4242, execPath: "/bin/claude" });
     expect(await res.json()).toEqual({ ok: true, probe: "pass", version: "2.1.314" });
-    expect(inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ socket_path: "/tmp/cc-socks/4242.sock", claude_pid: 4242, probe_result: "pass" });
+    expect(inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ socketPath: "/tmp/cc-socks/4242.sock", claudePid: 4242, probeResult: "pass" });
   });
 
   it("native-ack acks a pending row and answers block for a duplicate", async () => {

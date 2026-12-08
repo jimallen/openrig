@@ -90,10 +90,10 @@ describe("seat startup facts", () => {
     const facts = new SqliteSeatStartupFacts(db);
     const candidates = facts.contextPollingCandidates(node.id);
     expect(candidates).toHaveLength(1);
-    expect(candidates[0]).toMatchObject({ node_id: node.id, session_id: latest.id, binding_attachment_type: "hc", binding_pane: "terminal-7" });
+    expect(candidates[0]).toMatchObject({ nodeId: node.id, sessionId: latest.id, bindingAttachmentType: "hc", bindingPane: "terminal-7" });
     const latestEvent = db.prepare<[string], { seq: number }>("SELECT MAX(seq) AS seq FROM events WHERE node_id = ?").get(node.id);
-    expect(candidates[0]?.startup_event_seq).toBe(latestEvent?.seq);
-    expect(facts.latestSessionNamed("dev-impl@facts")).toMatchObject({ id: latest.id, tmux_pane: "terminal-7", latest_error_payload: "{damaged" });
+    expect(candidates[0]?.startupEventSeq).toBe(latestEvent?.seq);
+    expect(facts.latestSessionNamed("dev-impl@facts")).toMatchObject({ id: latest.id, tmuxPane: "terminal-7", latestErrorPayload: "{damaged" });
     expect(facts.latestSessionNamed("absent")).toBeUndefined();
   });
   it("matches complete base rows and ordering for a fleet, including hc and damaged error", () => {
@@ -110,20 +110,51 @@ describe("seat startup facts", () => {
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, i === 1 ? "{damaged" : JSON.stringify({ error: `error-${label}` }));
       return { node, name };
     });
+    const toCandidateDomain = (r: Record<string, unknown>) => ({
+      nodeId: r["node_id"],
+      sessionId: r["session_id"],
+      sessionName: r["session_name"],
+      runtime: r["runtime"],
+      resumeToken: r["resume_token"],
+      cwd: r["cwd"],
+      startupStatus: r["startup_status"],
+      status: r["status"],
+      startupCompletedAt: r["startup_completed_at"],
+      bindingId: r["binding_id"],
+      bindingAttachmentType: r["binding_attachment_type"],
+      bindingSession: r["binding_session"],
+      bindingPane: r["binding_pane"],
+      bindingWindow: r["binding_window"],
+      bindingUpdatedAt: r["binding_updated_at"],
+      generationUuid: r["generation_uuid"],
+      startupEventSeq: r["startup_event_seq"],
+    });
+    const toLatestDomain = (r: Record<string, unknown> | undefined) => r ? ({
+      id: r["id"],
+      nodeId: r["node_id"],
+      rigId: r["rig_id"],
+      logicalId: r["logical_id"],
+      runtime: r["runtime"],
+      resumeToken: r["resume_token"],
+      tmuxPane: r["tmux_pane"],
+      startupStatus: r["startup_status"],
+      status: r["status"],
+      latestErrorPayload: r["latest_error_payload"],
+    }) : undefined;
     const facts = new SqliteSeatStartupFacts(db);
-    const expected = baseCandidates(db);
+    const expected = baseCandidates(db).map((row) => toCandidateDomain(row as Record<string, unknown>));
     expect(expected).toHaveLength(3);
-    expect(expected.every(row => Object.values(row as Record<string, unknown>).every(value => value !== null))).toBe(true);
+    expect(expected.every(row => Object.values(row).every(value => value !== null))).toBe(true);
     expect(facts.contextPollingCandidates()).toEqual(expected);
     expect(JSON.stringify(facts.contextPollingCandidates())).toBe(JSON.stringify(expected));
-    const expectedNamed = nodes.map(({ name }) => baseLatestNamed(db, name));
+    const expectedNamed = nodes.map(({ name }) => toLatestDomain(baseLatestNamed(db, name)));
     const actualNamed = nodes.map(({ name }) => facts.latestSessionNamed(name));
     expect(actualNamed).toEqual(expectedNamed);
     expect(JSON.stringify(actualNamed)).toBe(JSON.stringify(expectedNamed));
-    expect(expectedNamed[1]?.latest_error_payload).toBe("{damaged");
+    expect(expectedNamed[1]?.latestErrorPayload).toBe("{damaged");
     for (const { node, name } of nodes) {
-      expect(facts.contextPollingCandidates(node.id)).toEqual(baseCandidates(db, node.id));
-      const expectedLatest = baseLatestNamed(db, name);
+      expect(facts.contextPollingCandidates(node.id)).toEqual(baseCandidates(db, node.id).map((row) => toCandidateDomain(row as Record<string, unknown>)));
+      const expectedLatest = toLatestDomain(baseLatestNamed(db, name));
       expect(expectedLatest).toBeDefined();
       expect(Object.values(expectedLatest!).every(value => value !== null)).toBe(true);
       expect(facts.latestSessionNamed(name)).toEqual(expectedLatest);

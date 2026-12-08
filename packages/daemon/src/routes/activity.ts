@@ -207,7 +207,7 @@ activityRoutes.post("/native-endpoint", async (c) => {
     nodeId: seat.nodeId, sessionName: seat.sessionName, generation: stringOrNull(body.generation), socketPath,
     transcriptPath: stringOrNull(body.transcriptPath), claudePid, execPath: stringOrNull(body.execPath),
   });
-  return c.json({ ok: !!row, probe: row?.probe_result ?? null, version: row?.claude_version ?? null });
+  return c.json({ ok: !!row, probe: row?.probeResult ?? null, version: row?.claudeVersion ?? null });
 });
 
 activityRoutes.post("/native-ack", async (c) => {

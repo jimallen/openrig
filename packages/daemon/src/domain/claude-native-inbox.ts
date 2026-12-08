@@ -214,16 +214,16 @@ export class ClaudeNativeInbox {
     const { execPath: probedPath, version: probedVersion, probe: probed, envelope: probedEnvelope } = await this.probeProcess(input);
     let execPath = probedPath, version = probedVersion, probe = probed, envelope = probedEnvelope;
     const kept = REINSPECTION_FAILURES.has(probe) ? await this.provenSameProcess(input) : null;
-    if (kept) { execPath = kept.exec_path; version = kept.claude_version; probe = "pass"; envelope = kept.name_envelope === 1; }
+    if (kept) { execPath = kept.execPath; version = kept.claudeVersion; probe = "pass"; envelope = kept.nameEnvelope === true; }
     const registeredAt = timeTextOf(this.now().toISOString());
     const row = {
-      node_id: input.nodeId, session_name: input.sessionName, generation: input.generation, socket_path: input.socketPath,
-      transcript_path: input.transcriptPath, claude_pid: input.claudePid, exec_path: execPath, claude_version: version,
-      probe_result: probe, name_envelope: envelope ? 1 : 0, registered_at: registeredAt,
+      nodeId: input.nodeId, sessionName: input.sessionName, generation: input.generation, socketPath: input.socketPath,
+      transcriptPath: input.transcriptPath, claudePid: input.claudePid, execPath, claudeVersion: version,
+      probeResult: probe, nameEnvelope: envelope, registeredAt,
     } satisfies NativeEndpointRow;
-    const { registered_at, ...endpoint } = row;
-    this.deps.endpoints.upsert({ ...endpoint, registeredAtText: registered_at });
-    if (input.claudePid !== null && prior?.claude_pid !== input.claudePid) this.reconcileGate(input.sessionName, [prior?.transcript_path ?? null, input.transcriptPath]);
+    const { registeredAt: registeredAtText, ...endpoint } = row;
+    this.deps.endpoints.upsert({ ...endpoint, registeredAtText });
+    if (input.claudePid !== null && prior?.claudePid !== input.claudePid) this.reconcileGate(input.sessionName, [prior?.transcriptPath ?? null, input.transcriptPath]);
     return row;
   }
 
@@ -282,14 +282,14 @@ export class ClaudeNativeInbox {
    *  before, and the next one finds the row healed. Only a pass changes the row; `registered_at` stays, so OF-191's
    *  start-time rule still reads the first registration. */
   private reprobeSoon(endpoint: NativeEndpointRow): void {
-    if (!endpoint.claude_pid || !REINSPECTION_FAILURES.has(endpoint.probe_result ?? "")) return;
+    if (!endpoint.claudePid || !REINSPECTION_FAILURES.has(endpoint.probeResult ?? "")) return;
     const nowMs = this.now().getTime();
-    const last = this.lastReprobeMs.get(endpoint.node_id);
+    const last = this.lastReprobeMs.get(endpoint.nodeId);
     if (last !== undefined && nowMs - last < (this.deps.reprobeIntervalMs ?? 30_000)) return;
     // An entry older than the interval no longer throttles anything, so it is dropped: the map holds only seats looked at lately.
     for (const [node, at] of this.lastReprobeMs) if (nowMs - at >= (this.deps.reprobeIntervalMs ?? 30_000)) this.lastReprobeMs.delete(node);
-    this.lastReprobeMs.set(endpoint.node_id, nowMs);
-    const run = this.reprobe(endpoint).catch((err) => console.warn(`[native-inbox] re-probe of ${endpoint.session_name} failed: ${err instanceof Error ? err.message : String(err)}`))
+    this.lastReprobeMs.set(endpoint.nodeId, nowMs);
+    const run = this.reprobe(endpoint).catch((err) => console.warn(`[native-inbox] re-probe of ${endpoint.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`))
       .finally(() => this.reprobing.delete(run));
     this.reprobing.add(run);
   }
@@ -301,10 +301,10 @@ export class ClaudeNativeInbox {
   async idle(): Promise<void> { while (this.reprobing.size > 0) await Promise.all([...this.reprobing]); }
 
   private async reprobe(endpoint: NativeEndpointRow): Promise<void> {
-    const found = await this.probeProcess({ claudePid: endpoint.claude_pid, execPath: endpoint.exec_path, transcriptPath: endpoint.transcript_path });
+    const found = await this.probeProcess({ claudePid: endpoint.claudePid, execPath: endpoint.execPath, transcriptPath: endpoint.transcriptPath });
     if (found.probe !== "pass") return;
     this.deps.endpoints.repairProbe({ execPath: found.execPath, version: found.version, nameEnvelope: found.envelope,
-      nodeId: endpoint.node_id, claudePid: endpoint.claude_pid, was: endpoint.probe_result });
+      nodeId: endpoint.nodeId, claudePid: endpoint.claudePid, was: endpoint.probeResult });
   }
 
   /** S2, a new agent process on the seat: the crash window (M5) and a hook that crashed both leave the seen store and the transcript
@@ -351,9 +351,9 @@ export class ClaudeNativeInbox {
     if (!input.claudePid || !this.deps.processStartedAt) return null;
     const snapshot = this.endpointSnapshotFor(input.nodeId);
     const prior = snapshot ? this.endpointRow(snapshot) : null;
-    if (!prior || prior.probe_result !== "pass" || !prior.claude_version || !prior.exec_path) return null;
-    if (prior.claude_pid !== input.claudePid || prior.socket_path !== input.socketPath
-      || prior.session_name !== input.sessionName || prior.generation !== input.generation) return null;
+    if (!prior || prior.probeResult !== "pass" || !prior.claudeVersion || !prior.execPath) return null;
+    if (prior.claudePid !== input.claudePid || prior.socketPath !== input.socketPath
+      || prior.sessionName !== input.sessionName || prior.generation !== input.generation) return null;
     let started: Date | null;
     try { started = await this.deps.processStartedAt(input.claudePid); } catch { started = null; }
     const registered = snapshot?.registration.at;
@@ -371,7 +371,7 @@ export class ClaudeNativeInbox {
 
   private endpointRow(snapshot: NativeEndpointSnapshot): NativeEndpointRow {
     const { registration, ...endpoint } = snapshot;
-    return { ...endpoint, registered_at: timeTextOf(registration.text) };
+    return { ...endpoint, registeredAt: timeTextOf(registration.text) };
   }
 
   /** The current node and runtime a running session name answers to, or null. */
@@ -398,21 +398,21 @@ export class ClaudeNativeInbox {
     if (expectedNodeId !== undefined && this.seatOf(sessionName)?.nodeId !== expectedNodeId) return { ok: false, reason: "guard_target_changed" };
     if (seat.runtime !== "claude-code") return { ok: false, reason: "runtime_not_claude" };
     const endpoint = this.endpointFor(seat.nodeId);
-    if (!endpoint || !endpoint.socket_path || !endpoint.claude_pid) return { ok: false, reason: "no_endpoint" };
-    if (endpoint.session_name !== sessionName) return { ok: false, reason: "endpoint_session_mismatch" };
+    if (!endpoint || !endpoint.socketPath || !endpoint.claudePid) return { ok: false, reason: "no_endpoint" };
+    if (endpoint.sessionName !== sessionName) return { ok: false, reason: "endpoint_session_mismatch" };
     this.reprobeSoon(endpoint);
-    if (endpoint.probe_result !== "pass") return { ok: false, reason: `probe_${endpoint.probe_result ?? "missing"}` };
+    if (endpoint.probeResult !== "pass") return { ok: false, reason: `probe_${endpoint.probeResult ?? "missing"}` };
     const live = this.deps.liveGeneration(seat.nodeId);
     if (live !== null && endpoint.generation !== null && live !== endpoint.generation) return { ok: false, reason: "endpoint_generation_stale" };
-    if (!this.deps.socketExists(endpoint.socket_path)) return { ok: false, reason: "socket_missing" };
+    if (!this.deps.socketExists(endpoint.socketPath)) return { ok: false, reason: "socket_missing" };
     // Review N5: Claude names its inbox `<pid>.sock` (measured: /tmp/cc-socks/<pid>.sock, /run/user/<uid>/cc-socks/<pid>.sock).
-    const socketPid = /(?:^|\/)(\d+)\.sock$/.exec(endpoint.socket_path)?.[1];
-    if (socketPid !== undefined && Number(socketPid) !== endpoint.claude_pid) return { ok: false, reason: "socket_pid_mismatch" };
+    const socketPid = /(?:^|\/)(\d+)\.sock$/.exec(endpoint.socketPath)?.[1];
+    if (socketPid !== undefined && Number(socketPid) !== endpoint.claudePid) return { ok: false, reason: "socket_pid_mismatch" };
     const panePid = await this.deps.panePid(sessionName);
     if (!panePid) return { ok: false, reason: "pane_pid_unknown" };
     const procs = await this.deps.listProcesses();
     const byPid = new Map(procs.map((p) => [p.pid, p]));
-    const claude = byPid.get(endpoint.claude_pid);
+    const claude = byPid.get(endpoint.claudePid);
     if (!claude) return { ok: false, reason: "claude_pid_dead" };
     let cursor: ProcessRow | undefined = claude;
     let descends = false;
@@ -436,7 +436,7 @@ export class ClaudeNativeInbox {
       throw new Error("native: committed wake group has no delivery custody");
     }
     const writtenAt = this.now().toISOString();
-    const transcript = input.endpoint.transcript_path ?? null;
+    const transcript = input.endpoint.transcriptPath ?? null;
     // Review F2: a caller's fixed id (a queue nudge, a watchdog occurrence) repeated while its native write still awaits
     // its ack coalesces onto it: nothing is written again and nothing goes through tmux.
     if (!input.committedOutboxIds && input.deliveryId && this.deps.outbox.isNativePending(input.deliveryId)) {
@@ -445,7 +445,7 @@ export class ClaudeNativeInbox {
     const claimed = this.deps.outbox.claimNativeGroup({
       rows: (input.committedOutboxIds ?? [input.deliveryId ?? null]).map(id => ({ id, nonce: newNonce() })),
       writtenAt: parseInstant(writtenAt), transcriptPath: transcript, deliveryCustody: input.deliveryCustody,
-      committed: input.committedOutboxIds !== undefined, nodeId: input.endpoint.node_id,
+      committed: input.committedOutboxIds !== undefined, nodeId: input.endpoint.nodeId,
       senderSession: input.senderSession, destinationSession: input.sessionName, body: input.text,
       auditPointer: input.auditPointer ?? undefined, identityProvenance: input.identityProvenance ?? null,
     });
@@ -453,14 +453,14 @@ export class ClaudeNativeInbox {
     const plain = `${input.text}\n\n${markers}`;
     // ncomms-3d + workspaces-utzs: the sender's seat or non-seat display name, never bare "unknown".
     const fromName = resolveNativeFromName(input.senderSession, input.text);
-    const content = (input.endpoint.name_envelope === 1 ? nameEnvelope(fromName, plain) : null) ?? plain;
+    const content = (input.endpoint.nameEnvelope === true ? nameEnvelope(fromName, plain) : null) ?? plain;
     const acks = claimed.map((c) => new Promise<void>((resolve) => this.waiters.set(c.id, resolve)));
     try {
       input.beforeWrite?.();
       let written: "none" | "all" | "partial";
       let partialDetail = "write_partial";
       try {
-        written = await this.deps.write(input.endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
+        written = await this.deps.write(input.endpoint.socketPath!, [{ type: "user", message: { role: "user", content } }]);
       } catch {
         written = "partial";
         partialDetail = "write_unknown";
@@ -497,14 +497,14 @@ export class ClaudeNativeInbox {
    *  proves nothing (M1). */
   async writeToSeat(endpoint: NativeEndpointRow, sender: string, text: string): Promise<"none" | "all" | "partial"> {
     const fromName = resolveNativeFromName(sender, text);
-    const content = (endpoint.name_envelope === 1 ? nameEnvelope(fromName, text) : null) ?? text;
-    return this.deps.write(endpoint.socket_path!, [{ type: "user", message: { role: "user", content } }]);
+    const content = (endpoint.nameEnvelope === true ? nameEnvelope(fromName, text) : null) ?? text;
+    return this.deps.write(endpoint.socketPath!, [{ type: "user", message: { role: "user", content } }]);
   }
 
   /** The file a seat's prompts land in, when its endpoint is known. */
   transcriptOf(sessionName: string): string | null {
     const seat = this.seatOf(sessionName);
-    return seat ? this.endpointFor(seat.nodeId)?.transcript_path ?? null : null;
+    return seat ? this.endpointFor(seat.nodeId)?.transcriptPath ?? null : null;
   }
 
   /** UserPromptSubmit with markers (R2, R4): each marker whose id and nonce match a native row in `sending`, addressed
@@ -572,7 +572,7 @@ export class ClaudeNativeInbox {
       // S2: the seat's own record, which needs no daemon, so it outlives an ack and a boundary event the daemon was down for. A record
       // made by a process that has since died proves nothing until reconcile has looked for the prompt.
       const seen = row.nativeNonce ? this.deps.gate?.seenBy(row.destinationSession, { id: row.outboxId, nonce: row.nativeNonce }) : null;
-      if (seen && (seen.durable || (seen.agentPid !== null && seen.agentPid === endpoint?.claude_pid))) {
+      if (seen && (seen.durable || (seen.agentPid !== null && seen.agentPid === endpoint?.claudePid))) {
         if (this.deps.outbox.settleNative(row.outboxId, "delivered", { path: "native", evidence: "native_hook_delivered", detail: "seen_record" })) {
           this.notify(row.outboxId, { kind: "delivered", evidence: "native_hook_delivered", detail: "seen_record" });
         }
@@ -583,7 +583,7 @@ export class ClaudeNativeInbox {
       if (boundary) {
         const marker = row.nativeNonce ? nativeMarker(row.outboxId, row.nativeNonce) : null;
         // Review N3: the transcript at write time, and the current one (a /clear moves the seat to a new file).
-        const transcripts = [...new Set([row.nativeTranscriptPath, endpoint?.transcript_path].filter((p): p is string => !!p))];
+        const transcripts = [...new Set([row.nativeTranscriptPath, endpoint?.transcriptPath].filter((p): p is string => !!p))];
         if (marker && transcripts.some((p) => this.deps.fileIncludes(p, marker))) {
           // A live seat whose hook crashed: the prompt ran with no record, so a repeat must be refused from now on.
           try { this.deps.gate?.markReceived(row.destinationSession, { id: row.outboxId, nonce: row.nativeNonce! }); } catch { /* the row still settles */ }

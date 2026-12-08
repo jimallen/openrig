@@ -9,7 +9,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const RIG = mintRigId("rig-1");
 const NODE = mintNodeId("node-1");
-const row = (id: string) => ({ id, session_name: mintSessionName(`${id}@rig`) });
+const row = (id: string) => ({ id, sessionName: mintSessionName(`${id}@rig`) });
 
 describe("planOlderSessionEnds", () => {
   it("a failed kill is reported and left running; a gone kill is stale; a kill or a covered row is stopped; stale rows share one cleaned event", () => {

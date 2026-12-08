@@ -473,7 +473,7 @@ export class RigLifecycleService {
         ...adoptedOlderNames.map((n) => `Older session '${n}' was adopted (origin=claimed), not launched by OpenRig: the node was removed and its tmux session was left running.`),
         ...seatTreeWarnings,
       ] } : {}),
-      ...(sessionOwner ? { sessionKeptFor: `${sessionOwner.logical_id}@${sessionOwner.rig_name}` } : {}),
+      ...(sessionOwner ? { sessionKeptFor: `${sessionOwner.logicalId}@${sessionOwner.rigName}` } : {}),
       ...(fallbackDestination !== undefined ? { fallbackDestination } : {}),
       reroutedQitemIds: activeQitemIds,
       pendingMessageIds,
@@ -709,12 +709,12 @@ export class RigLifecycleService {
     const rows = this.sessionRecords.liveSessionsOfSeatExcept(node.nodeId, node.latestSessionId);
     // OF-116 N3: a launched row that carries the name of one of the node's adopted rows is not a second session: the name
     // is the person's, so it is not killed through the launched row either.
-    const adoptedNames = new Set(rows.filter((row) => row.origin === "claimed").map((row) => row.session_name));
+    const adoptedNames = new Set(rows.filter((row) => row.origin === "claimed").map((row) => row.sessionName));
     const names: string[] = [];
     for (const row of rows) {
-      if (row.origin === "claimed" || adoptedNames.has(row.session_name) || row.session_name === node.latestSessionName || names.includes(row.session_name)) continue;
-      if (this.sessionRecords.ownerOtherThan(row.session_name, node.nodeId, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
-      names.push(row.session_name);
+      if (row.origin === "claimed" || adoptedNames.has(row.sessionName) || row.sessionName === node.latestSessionName || names.includes(row.sessionName)) continue;
+      if (this.sessionRecords.ownerOtherThan(row.sessionName, node.nodeId, { countReleased: true, ignoreArchived: true, excludeNodeIds }) !== null) continue;
+      names.push(row.sessionName);
     }
     return names;
   }

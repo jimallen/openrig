@@ -45,7 +45,7 @@ describe("SessionRecords", () => {
     ] as const)("%s", (_name, status, origin, archived, owned) => {
       const holderNode = holder(status, origin, archived);
       const owner = records.ownerOtherThan("dev-shared@team", asker(), { ignoreArchived: true, countReleased: true });
-      expect(owner?.node_id ?? null).toBe(owned ? holderNode : null);
+      expect(owner?.nodeId ?? null).toBe(owned ? holderNode : null);
     });
 
     it("without countReleased (seat handover's question, 'is it managed?') a released session owns nothing", () => {
@@ -59,7 +59,7 @@ describe("SessionRecords", () => {
       const bound = rigRepo.addNode(rig.id, mintLogicalId("bound"));
       registry.updateBinding(bound.id, { tmuxSession: "bound@rig", attachmentType: "tmux" });
       const owner = records.ownerOtherThan("bound@rig", asker());
-      expect(owner).toEqual({ node_id: bound.id, logical_id: "bound", rig_name: "bound-rig", rig_id: rig.id });
+      expect(owner).toEqual({ nodeId: bound.id, logicalId: "bound", rigName: "bound-rig", rigId: rig.id });
     });
 
     it("the asking seat never owns the name against itself, and excludeNodeIds skips further seats before the first match is taken", () => {
@@ -68,7 +68,7 @@ describe("SessionRecords", () => {
       const b = rigRepo.addNode(rig.id, mintLogicalId("b"));
       registry.updateBinding(a.id, { tmuxSession: "shared@x", attachmentType: "tmux" });
       expect(records.ownerOtherThan("shared@x", a.id)).toBeNull();
-      expect(records.ownerOtherThan("shared@x", b.id)?.node_id).toBe(a.id);
+      expect(records.ownerOtherThan("shared@x", b.id)?.nodeId).toBe(a.id);
       expect(records.ownerOtherThan("shared@x", b.id, { excludeNodeIds: [a.id] })).toBeNull();
     });
 
@@ -78,7 +78,7 @@ describe("SessionRecords", () => {
       registry.updateBinding(bound.id, { tmuxSession: "arch@rig", attachmentType: "tmux" });
       db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01T00:00:00Z", rig.id);
       expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: true })).toBeNull();
-      expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: false })?.node_id).toBe(bound.id);
+      expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: false })?.nodeId).toBe(bound.id);
     });
   });
 

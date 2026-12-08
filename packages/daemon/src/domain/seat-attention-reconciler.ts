@@ -606,25 +606,25 @@ export class SeatAttentionReconciler {
     if (!row) return null;
 
     let latestError: string | null = null;
-    if (row.latest_error_payload) {
+    if (row.latestErrorPayload) {
       try {
-        const parsed = JSON.parse(row.latest_error_payload) as { error?: unknown; message?: unknown };
-        latestError = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : row.latest_error_payload;
+        const parsed = JSON.parse(row.latestErrorPayload) as { error?: unknown; message?: unknown };
+        latestError = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : row.latestErrorPayload;
       } catch {
-        latestError = row.latest_error_payload;
+        latestError = row.latestErrorPayload;
       }
     }
 
     return {
       id: row.id,
-      nodeId: row.node_id,
-      rigId: row.rig_id,
-      logicalId: row.logical_id,
-      startupStatus: row.startup_status ?? "pending",
+      nodeId: row.nodeId,
+      rigId: row.rigId,
+      logicalId: row.logicalId,
+      startupStatus: row.startupStatus ?? "pending",
       sessionStatus: row.status ?? "unknown",
       runtime: row.runtime,
-      resumeToken: row.resume_token,
-      bindingPane: row.tmux_pane,
+      resumeToken: row.resumeToken,
+      bindingPane: row.tmuxPane,
       latestError,
     };
   }

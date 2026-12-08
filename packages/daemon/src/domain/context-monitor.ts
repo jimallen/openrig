@@ -99,11 +99,11 @@ export class ContextMonitor {
     const sessions = this.getEligibleSessions();
     for (const session of sessions) {
       let observed: ContextUsage | null = null;
-      const canReadContextUsage = session.runtime !== "codex" || !!session.resume_token;
+      const canReadContextUsage = session.runtime !== "codex" || !!session.resumeToken;
       if (canReadContextUsage) {
         try {
           observed = this.readContextUsage(session);
-          this.store.persist(session.node_id, observed);
+          this.store.persist(session.nodeId, observed);
           // 51-08 A1: the over-time twin — advance-only append on the SAME tick
           // (PM decision 1: piggyback, no parallel sampler). Known samples only:
           // unknown is a query-side judgment, never a stored zero (Option-A bar
@@ -112,8 +112,8 @@ export class ContextMonitor {
             try {
               this.usageSamples.appendContextSample(
                 {
-                  nodeId: session.node_id,
-                  seatSession: session.session_name,
+                  nodeId: session.nodeId,
+                  seatSession: session.sessionName,
                   source: observed.source,
                   sampledAt: observed.sampledAt === null ? null : timeTextOf(observed.sampledAt),
                   totalInputTokens: observed.totalInputTokens,
@@ -130,7 +130,7 @@ export class ContextMonitor {
           observed = null;
           // One bad session must not crash polling for others
           try {
-            this.store.persist(session.node_id, this.store.unknownUsage("parse_error"));
+            this.store.persist(session.nodeId, this.store.unknownUsage("parse_error"));
           } catch { /* give up on this session */ }
         }
       }
@@ -172,7 +172,7 @@ export class ContextMonitor {
     try {
       if (usage && usage.availability === "known" && usage.fresh && usage.usedPercentage != null) {
         await this.compactionEnforcer.maybeAutoCompact({
-          sessionName: session.session_name,
+          sessionName: session.sessionName,
           cwd: session.cwd,
           runtime: session.runtime,
           usedPercentage: usage.usedPercentage,
@@ -181,9 +181,9 @@ export class ContextMonitor {
         });
         return;
       }
-      if (!this.compactionEnforcer.hasPendingPostCompactStage?.(session.session_name)) return;
+      if (!this.compactionEnforcer.hasPendingPostCompactStage?.(session.sessionName)) return;
       await this.compactionEnforcer.drainPendingPostCompactStage({
-        sessionName: session.session_name,
+        sessionName: session.sessionName,
         cwd: session.cwd,
         runtime: session.runtime,
         transcriptPath: usage?.transcriptPath ?? null,
@@ -223,8 +223,8 @@ export class ContextMonitor {
   private readContextUsage(session: EligibleSession) {
     if (session.runtime === "codex") {
       return this.store.readCodexAndNormalize({
-        threadId: session.resume_token,
-        sessionName: session.session_name,
+        threadId: session.resumeToken,
+        sessionName: session.sessionName,
       });
     }
 
@@ -235,27 +235,27 @@ export class ContextMonitor {
     if (session.runtime === "claude-code") {
       this.claudeContextProvisioner?.ensureContextCollector({
         cwd: session.cwd ?? undefined,
-        tmuxSession: session.session_name,
+        tmuxSession: session.sessionName,
       });
     }
-    return this.store.readAndNormalize(session.session_name);
+    return this.store.readAndNormalize(session.sessionName);
   }
 
   private async normalizeStartupStatus(session: EligibleSession): Promise<void> {
     const checker = session.runtime ? this.readinessCheckers[session.runtime] : undefined;
     if (!checker?.checkReady) return;
-    if (session.startup_status !== "failed" && session.startup_status !== "attention_required") return;
+    if (session.startupStatus !== "failed" && session.startupStatus !== "attention_required") return;
 
     // A poll snapshot is not a lease: lifecycle work can run before or during
     // the probe. The event sequence also distinguishes same-status retries.
-    const isCurrent = () => JSON.stringify(this.getEligibleSessions(session.node_id)[0]) === JSON.stringify(session);
+    const isCurrent = () => JSON.stringify(this.getEligibleSessions(session.nodeId)[0]) === JSON.stringify(session);
     try {
       if (!isCurrent()) return;
       const readiness = await checker.checkReady({
-        id: `context-monitor:${session.session_id}`,
-        nodeId: session.node_id,
-        attachmentType: session.binding_attachment_type,
-        tmuxSession: session.session_name,
+        id: `context-monitor:${session.sessionId}`,
+        nodeId: session.nodeId,
+        attachmentType: session.bindingAttachmentType,
+        tmuxSession: session.sessionName,
         tmuxWindow: null,
         tmuxPane: null,
         updatedAt: timeTextOf(""),
@@ -271,15 +271,15 @@ export class ContextMonitor {
           // startup may have reached an attention gate while we were observing.
           // An unreadable newest startup event cannot show the saved context was delivered: the seat stays as it is
           // (OF-51, review B3), as it did when the parse threw here at base.
-          if (readFreshStartupPending(this.events, session.node_id, session.session_id) !== "not_pending") return;
+          if (readFreshStartupPending(this.events, session.nodeId, session.sessionId) !== "not_pending") return;
           // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
-          this.sessionRecords.transitionStartup(session.session_id, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
+          this.sessionRecords.transitionStartup(session.sessionId, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 
         if (isAttentionRequiredReadinessCode(readiness.code)) {
-          this.sessionRecords.transitionStartup(session.session_id, "attention_required");
+          this.sessionRecords.transitionStartup(session.sessionId, "attention_required");
         }
       });
     } catch {
