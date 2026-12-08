@@ -144,6 +144,7 @@ const APPLY_SPEC_REFUSAL_CODE: Record<TrustedSeatSpecFailureKind, SeatRefusal["c
   unrecorded: "apply_spec_source_unrecorded", unavailable: "apply_spec_source_unavailable", file_unavailable: "apply_spec_file_unavailable",
   untrusted: "apply_spec_source_untrusted", file_untrusted: "apply_spec_file_untrusted", rig_mismatch: "apply_spec_rig_mismatch",
   host_ambiguous: "apply_spec_host_ambiguous", host_identity_unavailable: "apply_spec_host_identity_unavailable",
+  invalid_skill_sources: "apply_spec_source_unavailable", file_invalid_skill_sources: "apply_spec_file_unavailable",
 };
 
 /** The raw (snake_case) member of a parsed spec, for the validator that checks the spec's own spelling. */

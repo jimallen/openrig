@@ -11,7 +11,8 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { agySeatPaths } from "../src/adapters/agy-protocol.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
-import { isRigSkillSourcesError, resolveRigSkillSourceDirs, rigSkillSourcesErrors } from "../src/domain/rig-skill-sources.js";
+import { isRigSkillSourcesError, resolveRigSkillSourceDirs, resolveSeatRigSkillSources, rigSkillSourcesErrors } from "../src/domain/rig-skill-sources.js";
+import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -550,6 +551,116 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
       if (resolved.ok) {
         expect(resolved.sources).toEqual([]);
         expect(resolved.warning).toContain("Rig skill_sources could not be read");
+      }
+    } finally {
+      f.db.close();
+    }
+  });
+
+  it("workspaces-hbsa: readTrustedSeatSpec emits typed invalid_skill_sources kind and resolveSeatRigSkillSources fails closed even when error message wording changes", () => {
+    const f = buildReleaseFixture();
+    try {
+      const ambientSkillsDir = path.join(f.daemonHome, ".gemini", "config", "skills");
+      const rigYaml = fs.readFileSync(f.rigYamlPath, "utf8").replace('"../../skills"', JSON.stringify(ambientSkillsDir));
+      fs.writeFileSync(f.rigYamlPath, rigYaml, "utf8");
+
+      const exactDepthRoot = () => path.join(f.root, "shared-docs", "rigs");
+      const seatNode = { logicalId: logicalId("build.impl"), cwd: f.seatCwd };
+
+      // 1. Real readTrustedSeatSpec returns typed kind "invalid_skill_sources" (not generic "unavailable").
+      const read = readTrustedSeatSpec({
+        specSource: f.rigYamlPath,
+        rigName: "jims-team",
+        node: seatNode,
+        purpose: "rig skill_sources",
+        surgeMembers: true,
+        trustedSpecRoots: [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: exactDepthRoot,
+      });
+      expect(read.ok).toBe(false);
+      if (!read.ok) {
+        expect(read.kind).toBe("invalid_skill_sources");
+        expect(read.validationErrors).toEqual(expect.arrayContaining([expect.stringMatching(/^skill_sources/)]));
+      }
+
+      // 2. Operator-named --spec file with invalid skill_sources returns typed kind "file_invalid_skill_sources".
+      const operatorRead = readTrustedSeatSpec({
+        specSource: null,
+        operatorSpecFile: f.rigYamlPath,
+        rigName: "jims-team",
+        node: seatNode,
+        purpose: "rig skill_sources",
+        surgeMembers: true,
+        trustedSpecRoots: [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: exactDepthRoot,
+      });
+      expect(operatorRead.ok).toBe(false);
+      if (!operatorRead.ok) {
+        expect(operatorRead.kind).toBe("file_invalid_skill_sources");
+        expect(operatorRead.validationErrors).toEqual(read.ok ? undefined : read.validationErrors);
+      }
+
+      // 3. Wording-change test: wrap the REAL readTrustedSeatSpec result and completely replace
+      //    read.message so it contains neither "it no longer validates" nor "skill_sources".
+      //    resolveSeatRigSkillSources MUST still fail closed (ok: false), never degrade to warning + envSources.
+      const rewordedMessage = "trusted rig spec rejected by policy";
+      const envFallback = [{ sourceRoot: path.join(f.root, "skills") }];
+      const resolved = resolveSeatRigSkillSources({
+        specSource: f.rigYamlPath,
+        rigName: "jims-team",
+        node: seatNode,
+        trustedSpecRoots: [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: exactDepthRoot,
+        envSources: envFallback,
+        readSpec: (args) => {
+          const actual = readTrustedSeatSpec(args);
+          return actual.ok ? actual : { ...actual, message: rewordedMessage };
+        },
+      });
+      expect(resolved.ok).toBe(false);
+      if (!resolved.ok) {
+        expect(resolved.error).toBe(`Refused: ${rewordedMessage}`);
+      }
+
+      // 4. Negative control: an unrelated schema error (missing version, valid skill_sources) stays kind "unavailable"
+      //    and keeps the warning + envSources path in resolveSeatRigSkillSources.
+      const otherErrorYaml = fs
+        .readFileSync(f.rigYamlPath, "utf8")
+        .replace(JSON.stringify(ambientSkillsDir), '"../../skills"')
+        .replace(/^version:.*$/m, "version: \"\"");
+      fs.writeFileSync(f.rigYamlPath, otherErrorYaml, "utf8");
+
+      const otherRead = readTrustedSeatSpec({
+        specSource: f.rigYamlPath,
+        rigName: "jims-team",
+        node: seatNode,
+        purpose: "rig skill_sources",
+        surgeMembers: true,
+        trustedSpecRoots: [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: exactDepthRoot,
+      });
+      expect(otherRead.ok).toBe(false);
+      if (!otherRead.ok) {
+        expect(otherRead.kind).toBe("unavailable");
+        expect(otherRead.validationErrors).toEqual(expect.arrayContaining([expect.stringContaining("version")]));
+      }
+      const otherResolved = resolveSeatRigSkillSources({
+        specSource: f.rigYamlPath,
+        rigName: "jims-team",
+        node: seatNode,
+        trustedSpecRoots: [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: exactDepthRoot,
+        envSources: envFallback,
+      });
+      expect(otherResolved.ok).toBe(true);
+      if (otherResolved.ok) {
+        expect(otherResolved.sources).toEqual(envFallback);
+        expect(otherResolved.warning).toContain("Rig skill_sources could not be read");
       }
     } finally {
       f.db.close();

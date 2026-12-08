@@ -189,12 +189,13 @@ export function resolveSeatRigSkillSources(input: {
   runningInstall?: () => string | null;
   hostSelector?: SpecHostSelector;
   envSources?: readonly AgyExplicitSkillSource[];
+  readSpec?: typeof readTrustedSeatSpec;
 }): RigSkillSourcesResolution {
   const envSources = input.envSources ?? [];
   if (!input.specSource) {
     return { ok: true, sources: mergeSkillSources([], envSources) };
   }
-  const read = readTrustedSeatSpec({
+  const read = (input.readSpec ?? readTrustedSeatSpec)({
     specSource: input.specSource,
     rigName: input.rigName,
     node: input.node,
@@ -210,7 +211,7 @@ export function resolveSeatRigSkillSources(input: {
     if (read.kind === "unrecorded") {
       return { ok: true, sources: mergeSkillSources([], envSources) };
     }
-    if (read.kind === "unavailable" && read.validationErrors?.some(isRigSkillSourcesError) === true) {
+    if (read.kind === "invalid_skill_sources" || read.kind === "file_invalid_skill_sources") {
       return { ok: false, error: `Refused: ${read.message}` };
     }
     return {

@@ -123,7 +123,17 @@ export type DeclaredServerRead =
       | "mcp_spec_file_unavailable" | "mcp_spec_rig_mismatch" | "mcp_spec_file_untrusted" | "mcp_spec_source_untrusted" | "mcp_spec_host_ambiguous" | "mcp_spec_host_identity_unavailable"; message: string };
 
 /** Why a spec could not be read for a seat; each caller maps a kind to its own refusal code. */
-export type TrustedSeatSpecFailureKind = "unrecorded" | "unavailable" | "file_unavailable" | "untrusted" | "file_untrusted" | "rig_mismatch" | "host_ambiguous" | "host_identity_unavailable";
+export type TrustedSeatSpecFailureKind =
+  | "unrecorded"
+  | "unavailable"
+  | "file_unavailable"
+  | "untrusted"
+  | "file_untrusted"
+  | "rig_mismatch"
+  | "host_ambiguous"
+  | "host_identity_unavailable"
+  | "invalid_skill_sources"
+  | "file_invalid_skill_sources";
 export type TrustedSeatSpecRead =
   | { ok: true; specPath: string; specSha256: string; operator: boolean; raw: Record<string, unknown>; spec: RigSpec; matchedHost: string | null; pod?: RigSpecPod; member?: RigSpecPodMember;
       /** True when `member` is the base member of a surge seat (`<member><N>`, see surge-seat.ts), not the seat's own declaration. */
@@ -235,7 +245,15 @@ export function readTrustedSeatSpec(input: {
   let raw: unknown;
   try { raw = RigSpecCodec.parse(yaml); } catch (err) { return unavailable(`it no longer parses (${(err as Error).message}).`); }
   const validation = RigSpecSchema.validate(raw);
-  if (!validation.valid) return unavailable(`it no longer validates (${validation.errors.join("; ")}).`, validation.errors);
+  if (!validation.valid) {
+    const detail = `it no longer validates (${validation.errors.join("; ")}).`;
+    if (validation.invalidSections?.includes("skill_sources")) {
+      return operator
+        ? { ok: false, kind: "file_invalid_skill_sources", message: `The spec file ${specSource} cannot be used for ${input.purpose}: ${detail}`, validationErrors: validation.errors }
+        : { ok: false, kind: "invalid_skill_sources", message: `This rig's spec source ${specSource} cannot be read for ${input.purpose}: ${detail}`, validationErrors: validation.errors };
+    }
+    return unavailable(detail, validation.errors);
+  }
   const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, input.hostSelector ?? {});
   if (!resolved.ok) {
     return {
@@ -264,6 +282,7 @@ const MCP_REFUSAL_CODE = {
   unrecorded: "mcp_spec_source_unrecorded", unavailable: "mcp_spec_source_unavailable", file_unavailable: "mcp_spec_file_unavailable",
   untrusted: "mcp_spec_source_untrusted", file_untrusted: "mcp_spec_file_untrusted", rig_mismatch: "mcp_spec_rig_mismatch",
   host_ambiguous: "mcp_spec_host_ambiguous", host_identity_unavailable: "mcp_spec_host_identity_unavailable",
+  invalid_skill_sources: "mcp_spec_source_unavailable", file_invalid_skill_sources: "mcp_spec_file_unavailable",
 } as const;
 
 /**

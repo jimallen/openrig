@@ -230,9 +230,13 @@ export interface SeatActivity {
 
 
 
+export type RigSpecInvalidSection = "skill_sources";
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
+  /** Typed spec sections whose validation failed, so callers match on structured kind rather than error wording. */
+  invalidSections?: readonly RigSpecInvalidSection[];
   /** OPR.0.5.3.3 — non-blocking advisories (e.g. alias-form model pins). Fail-open: advisories
    *  never affect `valid`. Absent/empty when there is nothing to advise. */
   advisories?: string[];

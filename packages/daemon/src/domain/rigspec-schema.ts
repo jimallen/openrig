@@ -16,7 +16,7 @@ import type {
   LegacyRigSpecEdge,
 } from "./legacy-rigspec-types.js";
 import type { RigSpec, RigSpecPod } from "./rigspec-types.js";
-import type { ValidationResult } from "./types.js";
+import type { RigSpecInvalidSection, ValidationResult } from "./types.js";
 import {
   workspaceKindValidation,
   type WorkspaceSpec,
@@ -207,6 +207,7 @@ export const RigSpecSchema = {
    */
   validate(raw: unknown, opts?: { externalQualifiedIds?: Iterable<string> | undefined }): ValidationResult {
     const errors: string[] = [];
+    const invalidSections: RigSpecInvalidSection[] = [];
     // OPR.0.5.3.3 — fail-open advisories (never affect `valid`); e.g. alias-form model pins.
     const advisories: string[] = [];
 
@@ -236,7 +237,11 @@ export const RigSpecSchema = {
 
     // skill_sources: optional rig-owned skill source directories (resolved against rig.yaml realpath at launch/resume)
     if (obj["skill_sources"] !== undefined) {
-      errors.push(...rigSkillSourcesErrors(obj["skill_sources"]));
+      const skillSourceErrors = rigSkillSourcesErrors(obj["skill_sources"]);
+      if (skillSourceErrors.length > 0) {
+        invalidSections.push("skill_sources");
+        errors.push(...skillSourceErrors);
+      }
     }
 
     // docs: optional array of documentation file paths
@@ -358,7 +363,12 @@ export const RigSpecSchema = {
       errors.push(...validateHostsBlock(obj, null, advisories));
     }
 
-    return { valid: errors.length === 0, errors, ...(advisories.length ? { advisories } : {}) };
+    return {
+      valid: errors.length === 0,
+      errors,
+      ...(invalidSections.length ? { invalidSections } : {}),
+      ...(advisories.length ? { advisories } : {}),
+    };
   },
 
   /**
