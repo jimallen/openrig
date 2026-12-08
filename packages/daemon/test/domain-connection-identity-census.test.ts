@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -135,6 +135,9 @@ import type { DiscoveryRepository } from "../src/domain/discovery-repository.js"
 import type { ResumeTokenFacts } from "../src/domain/agent-images/resume-token-facts.js";
 import type { ShadowCapture } from "../src/domain/shadow-capture.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { seatId } from "../src/domain/seat/seat.js";
 import type { OutboxCustody } from "../src/domain/outbox-handler.js";
 import type { SeatMessages } from "../src/domain/seat-messaging/message-store.js";
 import type { QueuedMessageReader } from "../src/domain/seat-messaging/queued-messages.js";
@@ -702,9 +705,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => composeReadWakeLadderBackstop(db, validTransitions, validItems, unknownRecovery, sessionNames, mintQitemId("q"))).toThrow(
         "Queue recovery owner must share the wake ladder database connection",
       );
+      const settleStubSpy = vi.fn();
       const tickResult = await composeRunWakeLadderTick(stubOf<Parameters<typeof composeRunWakeLadderTick>[0]>({
         db,
-        queueRepo: stubOf<Parameters<typeof composeRunWakeLadderTick>[0]["queueRepo"]>({ itemReads: unknownItems }),
+        queueRepo: stubOf<Parameters<typeof composeRunWakeLadderTick>[0]["queueRepo"]>({
+          itemReads: unknownItems,
+          settlePumpedWakes: settleStubSpy,
+        }),
         log: () => undefined,
       }));
       expect(tickResult).toEqual({
@@ -712,6 +719,29 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         actions: [],
         error: "Wake ladder: Queue items must share the ladder database connection",
       });
+      expect(settleStubSpy).not.toHaveBeenCalled();
+
+      // Before-write pin (same try/catch blind spot as rebindAndVerifyPaneIdentityOverSqlite):
+      // a live split-DB QueueRepository must be refused BEFORE runWakeLadderTick executes settlePumpedWakes().
+      const splitWakeDb = createDb();
+      migrate(splitWakeDb, ALL_MIGRATIONS);
+      try {
+        const splitQueueRepo = composeQueueRepository(splitWakeDb, new EventBus(new SqliteRigEventLog(splitWakeDb)));
+        const splitSettleSpy = vi.spyOn(splitQueueRepo, "settlePumpedWakes");
+        const splitTickResult = await composeRunWakeLadderTick({
+          db,
+          queueRepo: splitQueueRepo,
+          log: () => undefined,
+        });
+        expect(splitTickResult).toEqual({
+          outcome: "failed",
+          actions: [],
+          error: "Wake ladder: Queue items must share the ladder database connection",
+        });
+        expect(splitSettleSpy).not.toHaveBeenCalled();
+      } finally {
+        splitWakeDb.close();
+      }
       expect(() => composeEnsureStuckExceptionItem(stubOf<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({
         db,
         queueRepo: stubOf<Parameters<typeof composeEnsureStuckExceptionItem>[0]["queueRepo"]>({ itemReads: unknownItems }),
@@ -1329,6 +1359,58 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         rotationStore: unknownRotationStore,
         personaLaunch: { writer: unknownPersonaLaunchWriter, sessionId: "s" },
       }))).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+
+      // Before-write pin (P4a F1): live tmux.listPanes spy + seeded rig/node + real SqliteSeatWriter on db A
+      // + split SqlitePersonaLaunchWriter on db B (and unknown writer) must refuse BEFORE calling listPanes
+      // or inserting into seat_identity_verdicts. Kills M4_REORDER_GUARD_AFTER_CALL.
+      const splitPersonaDb = createDb();
+      migrate(splitPersonaDb, ALL_MIGRATIONS);
+      try {
+        const seededRigId = mintRigId("rig-pane-guard");
+        const seededLogicalId = mintLogicalId("worker.pane");
+        const seededNodeId = mintNodeId("node-pane-guard");
+        db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seededRigId, "pane-guard");
+        db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, ?, ?)").run(
+          seededNodeId,
+          seededRigId,
+          seededLogicalId,
+        );
+        const listPanes = vi.fn(() => Promise.resolve([]));
+        const liveTmux = {
+          listPanes,
+          getPanePid: vi.fn(() => Promise.resolve(null)),
+          getPaneCommand: vi.fn(() => Promise.resolve(null)),
+        };
+        const baseLivePaneInput = {
+          rotationStore: new SqliteSeatRotationStore(db),
+          sessionRecords,
+          seatWriter: validSeatWriter,
+          tmux: liveTmux,
+          seat: seatId(seededRigId, seededLogicalId),
+          nodeId: seededNodeId,
+          sessionName: "worker-pane@pane-guard",
+          runtime: "claude-code",
+        };
+        const verdictRowCount = (): number =>
+          db.prepare<[], { count: number }>("SELECT COUNT(*) AS count FROM seat_identity_verdicts").get()?.count ?? 0;
+        expect(verdictRowCount()).toBe(0);
+
+        await expect(rebindAndVerifyPaneIdentityOverSqlite({
+          ...baseLivePaneInput,
+          personaLaunch: { writer: new SqlitePersonaLaunchWriter(splitPersonaDb), sessionId: "s" },
+        })).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+        expect(listPanes).not.toHaveBeenCalled();
+        expect(verdictRowCount()).toBe(0);
+
+        await expect(rebindAndVerifyPaneIdentityOverSqlite({
+          ...baseLivePaneInput,
+          personaLaunch: { writer: unknownPersonaLaunchWriter, sessionId: "s" },
+        })).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+        expect(listPanes).not.toHaveBeenCalled();
+        expect(verdictRowCount()).toBe(0);
+      } finally {
+        splitPersonaDb.close();
+      }
 
       expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
         rotationStore: new SqliteSeatRotationStore(db),
