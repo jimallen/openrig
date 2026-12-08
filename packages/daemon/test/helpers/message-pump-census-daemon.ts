@@ -10,6 +10,12 @@ import { sessionName as mintSessionName, type SessionName } from "../../src/doma
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
+// message-pump-census-daemon is spawned in PrivateCore's scrubbed env without VITEST=true or hermetic-env.setup.ts;
+// disable kernel auto-boot (CLI auth probes), GitHub plugin auto-fetch (5 s timeout), and host memory kill authority
+// during boot (matching test/helpers/delivery-daemon.ts, workspaces-l871).
+process.env.OPENRIG_NO_KERNEL ??= "1";
+process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1";
+process.env.OPENRIG_HOST_MEMORY_WATCH_KILL ??= "0";
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 
@@ -28,11 +34,15 @@ const noted = (hop: LastHop): LastHop => ({
 
 let reconcileSeat: ((sessionName: SessionName, threadId: string | null) => void) | undefined;
 let inbox: ClaudeNativeInbox | undefined;
+// Record entry into daemon boot once static ESM/tsx imports finish so hopSaw's waitBound.observe() sees genuine
+// boot progress without masking a child that stalls before its first hop line (workspaces-l871).
+note("starting");
 const daemon = await createDaemon({
   dbPath: db,
   onClaudeInboxReady: (ready) => { inbox = ready; },
   onCodexReconcileReady: (reconcile) => { reconcileSeat = reconcile; },
   wrapSeatMessagingPorts: (ports) => ({ gateFor: (seat, target) => ports.gateFor(seat, target), hopFor: (seat, target) => { const hop = ports.hopFor(seat, target); return hop ? noted(hop) : null; } }),
+  pluginReleaseClient: null,
   messagePumpTiming: { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
 });
 note("booted");

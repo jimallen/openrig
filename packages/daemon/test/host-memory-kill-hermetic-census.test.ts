@@ -109,6 +109,7 @@ const REQUIRED_DAEMON_HELPERS: readonly string[] = [
   "packages/daemon/test/helpers/daemon-entrypoint.ts",
   "packages/daemon/test/helpers/hermetic-env.ts",
   "packages/daemon/test/helpers/delivery-daemon.ts",
+  "packages/daemon/test/helpers/message-pump-census-daemon.ts",
   "packages/daemon/test/instance-home-spelling-startup.test.ts",
 ];
 

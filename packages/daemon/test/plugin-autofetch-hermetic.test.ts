@@ -5,9 +5,9 @@
 // so theirs was a real request. Test runs now turn the auto-fetch off with OPENRIG_NO_PLUGIN_FETCH=1 (the setup sets it for
 // in-process daemons, the two env builders for spawned ones), and a test that wants the fetch path injects its own client.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createDaemon } from "../src/startup.js";
 import { PluginVendorService, type HttpClient, type PluginVendorFs } from "../src/domain/plugin-vendor-service.js";
 import { testDaemonEnv } from "./helpers/daemon-entrypoint.js";
@@ -110,5 +110,12 @@ describe("workspaces-xuy: a test daemon never asks GitHub for the plugin release
     } finally {
       scaffold.cleanup();
     }
+  });
+
+  it("workspaces-l871: message-pump-census-daemon disables GitHub plugin auto-fetch and kernel auto-boot in its scrubbed PrivateCore env", () => {
+    const source = readFileSync(resolve(import.meta.dirname, "helpers/message-pump-census-daemon.ts"), "utf8");
+    expect(source).toContain('process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1"');
+    expect(source).toContain('process.env.OPENRIG_NO_KERNEL ??= "1"');
+    expect(source).toContain("pluginReleaseClient: null");
   });
 });
