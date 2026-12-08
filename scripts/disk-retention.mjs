@@ -506,7 +506,7 @@ export function classifyDeployEntries(entries, {
 }
 
 /**
- * Pure classifier for runtime-specific seat state dirs (`codex-seats`, `state/pi`).
+ * Pure classifier for runtime-specific seat state dirs (`codex-seats`, `state/pi`, `state/agy`).
  * Never selects state belonging to ANY seat name present in `rig ps`, whatever its current runtime
  * (matching both raw names and `sanitizeSessionForPath` names for Codex), nor any path
  * referenced by a running process, nor anything newer than `minAgeMs`.
@@ -786,6 +786,15 @@ export function buildRetentionPlan({
   merge(classifyRuntimeSeatDirs(snapshot.piState, {
     category: "pi-state",
     runtimeName: "pi",
+    liveSeats,
+    minAgeMs: options.minAgeDays * DAY_MS,
+    nowMs,
+    activePaths,
+  }));
+
+  merge(classifyRuntimeSeatDirs(snapshot.agyState ?? [], {
+    category: "agy-state",
+    runtimeName: "agy",
     liveSeats,
     minAgeMs: options.minAgeDays * DAY_MS,
     nowMs,
@@ -1524,6 +1533,9 @@ export function main(argv, {
       refusals: scanRefusals,
     }),
     piState: scanFlatDir(options.openrigHome, join(options.openrigHome, "state", "pi"), {
+      refusals: scanRefusals,
+    }),
+    agyState: scanFlatDir(options.openrigHome, join(options.openrigHome, "state", "agy"), {
       refusals: scanRefusals,
     }),
     workspaceSeats: options.workspacesDir

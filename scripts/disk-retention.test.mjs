@@ -1844,3 +1844,157 @@ test("xdez F1: every other scan using measureNoFollow (handover, codex-seats, st
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes, retired-by-absence section, unreadable fail-closed, age/process/symlink guards (dry-run only)", () => {
+  const base = mkdtempSync(join(tmpdir(), "ngbp-agy-state-"));
+  const lockedPaths = [];
+  try {
+    const orHome = join(base, "openrig");
+    const agyRoot = join(orHome, "state", "agy");
+
+    // 1. Live agy seat -> MUST be kept (live-agy-seat)
+    const liveAgy = join(agyRoot, "build-impl3@openrig");
+    mkdirSync(join(liveAgy, "workspace"), { recursive: true });
+    touchWithAge(join(liveAgy, "workspace", "conversation.jsonl"), "live-agy", OLD_10D);
+    setDirMtime(liveAgy, OLD_10D);
+
+    // 2. Seat present in rig ps under a DIFFERENT runtime (claude-code / codex) -> MUST be kept (live-seat-other-runtime)
+    const liveOtherRuntime = join(agyRoot, "verify-sec@openrig");
+    mkdirSync(join(liveOtherRuntime, "daemon"), { recursive: true });
+    touchWithAge(join(liveOtherRuntime, "daemon", "status.json"), "{}", OLD_10D);
+    setDirMtime(liveOtherRuntime, OLD_10D);
+
+    // 3. Retired seat referenced by an active process -> MUST be kept (in-use-by-process)
+    const activeProcSeat = join(agyRoot, "retired-in-use@openrig");
+    mkdirSync(activeProcSeat, { recursive: true });
+    touchWithAge(join(activeProcSeat, "conv.db"), "in-use", OLD_10D);
+    setDirMtime(activeProcSeat, OLD_10D);
+
+    // 4. Retired seat younger than min-age-days -> MUST be kept (within-age-window)
+    const recentSeat = join(agyRoot, "retired-recent@openrig");
+    mkdirSync(recentSeat, { recursive: true });
+    touchWithAge(join(recentSeat, "conv.db"), "recent", RECENT_2D);
+    setDirMtime(recentSeat, RECENT_2D);
+
+    // 5. Symlink inside state/agy -> MUST be kept (symlink-never-touched)
+    const outsideDir = join(base, "outside-agy");
+    mkdirSync(outsideDir, { recursive: true });
+    touchWithAge(join(outsideDir, "secret.txt"), "keep", OLD_10D);
+    symlinkSync(outsideDir, join(agyRoot, "retired-link@openrig"));
+
+    // 6. Unreadable mode-000 subtree under retired agy seat -> MUST be kept fail-closed + reported in Unreadable paths
+    const unreadable000Seat = join(agyRoot, "retired-locked-000@openrig");
+    const locked000 = join(unreadable000Seat, "locked-dir");
+    mkdirSync(locked000, { recursive: true });
+    touchWithAge(join(locked000, "conv.json"), "secret", OLD_10D);
+    touchWithAge(join(unreadable000Seat, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(locked000, OLD_10D);
+    setDirMtime(unreadable000Seat, OLD_10D);
+
+    // 7. Unreadable mode-0400 subdir (lstatSync EACCES on child) -> MUST be kept fail-closed + reported
+    const unreadable0400Seat = join(agyRoot, "retired-locked-0400@openrig");
+    const locked0400 = join(unreadable0400Seat, "no-exec");
+    mkdirSync(locked0400, { recursive: true });
+    touchWithAge(join(locked0400, "conv.json"), "secret", OLD_10D);
+    touchWithAge(join(unreadable0400Seat, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(locked0400, OLD_10D);
+    setDirMtime(unreadable0400Seat, OLD_10D);
+
+    // 8. Old retired absent agy seat (healthy/readable) -> MUST be selected as dry-run candidate in retired-by-absence section
+    const retiredCandidate = join(agyRoot, "retired-surge9@openrig");
+    mkdirSync(join(retiredCandidate, "home"), { recursive: true });
+    touchWithAge(join(retiredCandidate, "home", "transcript.jsonl"), "x".repeat(2048), OLD_10D);
+    setDirMtime(join(retiredCandidate, "home"), OLD_10D);
+    setDirMtime(retiredCandidate, OLD_10D);
+
+    chmodSync(locked000, 0o000);
+    lockedPaths.push(locked000);
+    chmodSync(locked0400, 0o400);
+    lockedPaths.push(locked0400);
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [
+        { session: "build-impl3@openrig", runtime: "agy" },
+        { session: "verify-sec@openrig", runtime: "claude-code" },
+      ],
+      readActivePaths: () => [join(activeProcSeat, "conv.db")],
+      readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    const jsonLogs = [];
+    const jsonRc = main(["--openrig-home", orHome, "--json"], {
+      ...commonDeps,
+      log: (s) => jsonLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(jsonRc, EXIT_OK);
+    const payload = JSON.parse(jsonLogs.join("\n"));
+    assert.equal(payload.apply, false);
+    assert.equal(payload.refused, false);
+    assert.deepEqual(
+      payload.candidates.map((c) => ({ category: c.category, path: c.path })),
+      [{ category: "agy-state", path: retiredCandidate }],
+    );
+    assert.equal(payload.byCategory["agy-state"]?.count, 1);
+    assert.equal(payload.retiredByAbsence.length, 1);
+    assert.equal(payload.retiredByAbsence[0].category, "agy-state");
+    assert.equal(payload.retiredByAbsence[0].folderName, "retired-surge9@openrig");
+    assert.equal(payload.retiredByAbsence[0].folderPath, retiredCandidate);
+    assert.match(payload.retiredByAbsence[0].reason, /absent from rig ps/i);
+
+    const unreadablePaths = new Map(payload.unreadable.map((u) => [u.path, u]));
+    assert.equal(unreadablePaths.size, 2, `expected 2 unreadable agy paths, got ${JSON.stringify(payload.unreadable)}`);
+    assert.equal(unreadablePaths.get(locked000)?.category, "agy-state");
+    assert.equal(unreadablePaths.get(locked000)?.candidatePath, unreadable000Seat);
+    assert.equal(unreadablePaths.get(join(locked0400, "conv.json"))?.category, "agy-state");
+    assert.equal(unreadablePaths.get(join(locked0400, "conv.json"))?.candidatePath, unreadable0400Seat);
+    for (const u of payload.unreadable) {
+      assert.match(u.error, /EACCES|permission denied/i);
+    }
+
+    const humanLogs = [];
+    const humanRc = main(["--openrig-home", orHome], {
+      ...commonDeps,
+      log: (s) => humanLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(humanRc, EXIT_OK);
+    const humanOut = humanLogs.join("\n");
+    assert.match(humanOut, /DRY-RUN/);
+    assert.match(humanOut, /Retired-by-absence folders/i);
+    assert.match(humanOut, /\[agy-state\].*retired-surge9@openrig/);
+    assert.match(humanOut, /Unreadable paths/i);
+    assert.ok(humanOut.includes(locked000), `human output missing ${locked000}:\n${humanOut}`);
+    assert.ok(humanOut.includes(join(locked0400, "conv.json")), `human output missing ${join(locked0400, "conv.json")}:\n${humanOut}`);
+
+    // Dry-run never mutates disk: candidate still exists untouched.
+    assert.equal(existsSync(join(retiredCandidate, "home", "transcript.jsonl")), true);
+
+    // Symlinked state/agy directory itself must refuse fail-closed (EXIT_REFUSED).
+    const symHome = join(base, "sym-home");
+    const realAgyTarget = join(base, "real-agy-target");
+    mkdirSync(join(symHome, "state"), { recursive: true });
+    mkdirSync(join(realAgyTarget, "old@openrig"), { recursive: true });
+    touchWithAge(join(realAgyTarget, "old@openrig", "x.log"), "x", OLD_10D);
+    setDirMtime(join(realAgyTarget, "old@openrig"), OLD_10D);
+    symlinkSync(realAgyTarget, join(symHome, "state", "agy"));
+
+    const symLogs = [];
+    const symRc = main(["--openrig-home", symHome, "--json"], {
+      ...commonDeps,
+      log: (s) => symLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(symRc, EXIT_REFUSED);
+    const symPayload = JSON.parse(symLogs.join("\n"));
+    assert.equal(symPayload.refused, true);
+    assert.equal(symPayload.candidates.length, 0);
+    assert.ok(symPayload.refusals.some((r) => r.includes("agy")));
+  } finally {
+    for (const p of lockedPaths) {
+      try { chmodSync(p, 0o700); } catch { /* ignore */ }
+    }
+    rmSync(base, { recursive: true, force: true });
+  }
+});
