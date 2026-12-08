@@ -1,9 +1,15 @@
 import type Database from "better-sqlite3";
+import type { SessionName } from "../domain/session-name.js";
 import type { RunningTmuxSeat, RunningTmuxSeatLister } from "../domain/seat-structural-activity-service.js";
 
+interface SqlRunningTmuxSeatRow {
+  session_name: SessionName;
+  runtime: string | null;
+}
+
 export function sqliteRunningTmuxSeats(db: Database.Database): RunningTmuxSeatLister {
-  return () =>
-    db.prepare(`
+  return (): RunningTmuxSeat[] => {
+    const rows = db.prepare(`
       SELECT s.session_name as session_name, n.runtime as runtime
       FROM nodes n
       JOIN sessions s ON s.node_id = n.id
@@ -12,5 +18,10 @@ export function sqliteRunningTmuxSeats(db: Database.Database): RunningTmuxSeatLi
       WHERE s.status = 'running'
         AND s.session_name IS NOT NULL
         AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-    `).all() as RunningTmuxSeat[];
+    `).all() as SqlRunningTmuxSeatRow[];
+    return rows.map((row) => ({
+      sessionName: row.session_name,
+      runtime: row.runtime,
+    }));
+  };
 }

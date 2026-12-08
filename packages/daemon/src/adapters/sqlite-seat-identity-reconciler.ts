@@ -1,12 +1,29 @@
 import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./sqlite-binding-pane.js";
-import type { RunningSeatRow, SeatIdentityRunningSeats } from "../domain/seat-identity-reconciler.js";
+import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
+import { claudeResumeRotation } from "../domain/session-registry.js";
+import type { RunningSeat, SeatIdentityRunningSeats } from "../domain/seat-identity-reconciler.js";
+
+interface SqlRunningSeatRow {
+  node_id: NodeId;
+  rig_id: string;
+  logical_id: string;
+  runtime: string | null;
+  session_name: SessionName;
+  tmux_pane: string | null;
+  resume_token: string | null;
+  resume_provenance: string | null;
+  resume_rotated_from: string | null;
+  resume_rotated_process: string | null;
+  resume_launch_process: string | null;
+}
 
 export class SqliteSeatIdentityRunningSeats implements SeatIdentityRunningSeats {
   constructor(private readonly db: Database.Database) {}
 
-  listRunningSeats(): RunningSeatRow[] {
-    return this.db.prepare(`
+  listRunningSeats(): RunningSeat[] {
+    const rows = this.db.prepare(`
       SELECT n.id as node_id, n.rig_id as rig_id, n.logical_id as logical_id, n.runtime as runtime,
              s.session_name as session_name, ${registeredPaneSql(this.db)} as tmux_pane, s.resume_token as resume_token,
              s.resume_provenance as resume_provenance,
@@ -20,6 +37,16 @@ export class SqliteSeatIdentityRunningSeats implements SeatIdentityRunningSeats 
       WHERE s.status = 'running'
         AND s.session_name IS NOT NULL
         AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-    `).all() as RunningSeatRow[];
+    `).all() as SqlRunningSeatRow[];
+    return rows.map((row) => ({
+      nodeId: row.node_id,
+      rigId: row.rig_id,
+      logicalId: row.logical_id,
+      runtime: row.runtime,
+      sessionName: row.session_name,
+      tmuxPane: row.tmux_pane,
+      resumeToken: row.resume_token,
+      resumeRotation: claudeResumeRotation(row),
+    }));
   }
 }

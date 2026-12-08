@@ -12,7 +12,7 @@ import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import { CODEX_APP_SERVER_THREAD_SOURCES } from "../domain/provider/codex/codex-seat-socket-launch.js";
 import { SqliteSeatRotationStore, rebindAndVerifyPaneIdentityOverSqlite } from "./sqlite-seat-attention-reconciler.js";
-import type { CodexPeerRow, InPlaceRestartIo, InPlaceRestartStore, ProcessFacts } from "../domain/seat-restart-in-place.js";
+import type { CodexPeer, InPlaceRestartIo, InPlaceRestartStore, ProcessFacts } from "../domain/seat-restart-in-place.js";
 import type { SessionName } from "../domain/session-name.js";
 import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
 import type { PersistedEvent, RigEvent } from "../domain/types.js";
@@ -33,13 +33,19 @@ export function createSqliteInPlaceRestartStore(
       const token = row?.resume_token?.trim();
       return token && (row?.resume_type == null || row.resume_type === "codex_id") ? token : null;
     },
-    listCodexPeers(excludeNodeId: NodeId): CodexPeerRow[] {
-      return db
+    listCodexPeers(excludeNodeId: NodeId): CodexPeer[] {
+      const rows = db
         .prepare<[NodeId], { id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>(`
           SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(db)} AS tmux_pane FROM nodes n
           LEFT JOIN bindings b ON b.node_id = n.id
           WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`)
         .all(excludeNodeId);
+      return rows.map((row) => ({
+        id: row.id,
+        logicalId: row.logical_id,
+        tmuxSession: row.tmux_session,
+        tmuxPane: row.tmux_pane,
+      }));
     },
     persistEvent(event: RigEvent): PersistedEvent | null {
       return db.transaction(() => appendEventInTransaction(db, event))();

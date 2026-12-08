@@ -61,7 +61,7 @@ describe("S20 P5 current-occupant observer contract", () => {
 
       const tmuxRow = db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?").get(node.id);
       expect(tmuxRow).toEqual({ attachment_type: "tmux", tmux_pane: "%9", terminal_address: null });
-      expect(runningSeats.listRunningSeats().map((r) => r.tmux_pane)).toEqual(["%9"]);
+      expect(runningSeats.listRunningSeats().map((r) => r.tmuxPane)).toEqual(["%9"]);
 
       const probedPanes: string[] = [];
       const tmuxReconciler = new SeatIdentityReconciler({
@@ -92,7 +92,7 @@ describe("S20 P5 current-occupant observer contract", () => {
       expect(hcWritten).toEqual({ kind: "done" });
       const hcRow = db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?").get(node.id);
       expect(hcRow).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t12" });
-      expect(runningSeats.listRunningSeats().map((r) => r.tmux_pane)).toEqual(["t12"]);
+      expect(runningSeats.listRunningSeats().map((r) => r.tmuxPane)).toEqual(["t12"]);
 
       probedPanes.length = 0;
       const hcReconciler = new SeatIdentityReconciler({

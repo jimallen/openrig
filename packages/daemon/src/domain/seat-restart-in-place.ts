@@ -104,16 +104,16 @@ export interface InPlaceRestartIo {
   readRestartCause(seatHome: string, attempt: string): CodexSocketRestartCause | null;
 }
 
-export interface CodexPeerRow {
+export interface CodexPeer {
   id: NodeId;
-  logical_id: LogicalId;
-  tmux_session: SessionName | null;
-  tmux_pane: string | null;
+  logicalId: LogicalId;
+  tmuxSession: SessionName | null;
+  tmuxPane: string | null;
 }
 
 export interface InPlaceRestartStore {
   readResumeToken(sessionId: string): string | null;
-  listCodexPeers(excludeNodeId: NodeId): CodexPeerRow[];
+  listCodexPeers(excludeNodeId: NodeId): CodexPeer[];
   persistEvent(event: RigEvent): PersistedEvent | null;
   rebindAndVerifyPaneIdentity(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
 }
@@ -913,14 +913,14 @@ export class CodexInPlaceRestart {
     const reports: PeerReport[] = [];
     for (const row of rows) {
       let home: PeerReport["home"] = "unknown";
-      if (row.tmux_pane && row.tmux_session) {
-        const found = await this.observeCodex(row.tmux_pane, null).catch(() => null);
+      if (row.tmuxPane && row.tmuxSession) {
+        const found = await this.observeCodex(row.tmuxPane, null).catch(() => null);
         const observed = found === "unavailable" ? null : found;
         const facts = observed ? await this.io.readProcess(observed.process.pid) : null;
         const peerHome = facts?.env.CODEX_HOME ?? (facts?.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : null);
         if (peerHome) home = peerHome === codexHome ? "same" : "different";
       }
-      reports.push({ logicalId: row.logical_id, sessionName: row.tmux_session, home,
+      reports.push({ logicalId: row.logicalId, sessionName: row.tmuxSession, home,
         effect: home === "same"
           ? `Not restarted; account unverified. Shares home ${codexHome}, so it may take the new account at its next start or token refresh.`
           : home === "different" ? "Not restarted; uses a different Codex home." : "Not restarted; account unverified; its Codex home could not be observed." });

@@ -32,8 +32,8 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     const { rigRepo, directory } = fresh();
     const rig = rigRepo.createRig("d1-rig");
     const a = seat(rigRepo, rig.id, "dev.alpha");
-    expect(directory.resolveSeat(rig.id, a.id)).toMatchObject({ node_id: a.id, rig_id: rig.id, logical_id: "dev.alpha", pod_id: null, latest_session_id: null, tmux_session: null });
-    expect(directory.resolveSeat(rig.id, "dev.alpha")?.node_id).toBe(a.id);
+    expect(directory.resolveSeat(rig.id, a.id)).toMatchObject({ nodeId: a.id, rigId: rig.id, logicalId: "dev.alpha", podId: null, latestSessionId: null, tmuxSession: null });
+    expect(directory.resolveSeat(rig.id, "dev.alpha")?.nodeId).toBe(a.id);
     expect(directory.resolveSeat(rig.id, "dev.nobody")).toBeNull();
   });
 
@@ -44,9 +44,9 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     // A second seat whose LOGICAL id is the first seat's NODE id: the reference below matches both columns.
     const lookalike = seat(rigRepo, rig.id, holder.id);
     expect(lookalike.id).not.toBe(holder.id);
-    expect(directory.resolveSeat(rig.id, holder.id)?.node_id).toBe(holder.id);
-    expect(directory.resolveSeat(rig.id, holder.id)?.logical_id).toBe("dev.alpha");
-    expect(directory.resolveSeat(rig.id, lookalike.id)?.node_id).toBe(lookalike.id);
+    expect(directory.resolveSeat(rig.id, holder.id)?.nodeId).toBe(holder.id);
+    expect(directory.resolveSeat(rig.id, holder.id)?.logicalId).toBe("dev.alpha");
+    expect(directory.resolveSeat(rig.id, lookalike.id)?.nodeId).toBe(lookalike.id);
   });
 
   it("never reaches another rig's seat, by id or by logical id", () => {
@@ -56,7 +56,7 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     const inTwo = seat(rigRepo, two.id, "dev.alpha");
     expect(directory.resolveSeat(one.id, inTwo.id)).toBeNull();
     expect(directory.resolveSeat(one.id, "dev.alpha")).toBeNull();
-    expect(directory.resolveSeat(two.id, "dev.alpha")?.node_id).toBe(inTwo.id);
+    expect(directory.resolveSeat(two.id, "dev.alpha")?.nodeId).toBe(inTwo.id);
   });
 
   it("carries the seat's NEWEST session (name, id, status, origin), not an older row", () => {
@@ -66,7 +66,7 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     registry.registerSession(a.id, mintSessionName("old@d3-rig"));
     const newer = registry.registerSession(a.id, mintSessionName("new@d3-rig"));
     const row = directory.resolveSeat(rig.id, "dev.alpha")!;
-    expect(row).toMatchObject({ latest_session_id: newer.id, latest_session_name: "new@d3-rig", latest_session_status: newer.status, latest_session_origin: newer.origin });
+    expect(row).toMatchObject({ latestSessionId: newer.id, latestSessionName: "new@d3-rig", latestSessionStatus: newer.status, latestSessionOrigin: newer.origin });
   });
 
   it("carries the pod the seat belongs to", () => {
@@ -74,7 +74,7 @@ describe("RigDirectory over SQLite: resolveSeat", () => {
     const rig = rigRepo.createRig("d4-rig");
     const pod = pods.createPod(rig.id, "dev", "Dev");
     const a = seat(rigRepo, rig.id, "dev.alpha", pod.id);
-    expect(directory.resolveSeat(rig.id, a.id)?.pod_id).toBe(pod.id);
+    expect(directory.resolveSeat(rig.id, a.id)?.podId).toBe(pod.id);
   });
 });
 
@@ -106,9 +106,9 @@ describe("RigDirectory over SQLite: podMembers", () => {
     registry.registerSession(a.id, mintSessionName("alpha-old@m1-rig"));
     const alphaNew = registry.registerSession(a.id, mintSessionName("alpha-new@m1-rig"));
     const members = directory.podMembers(rig.id, dev.id);
-    expect(members.map((m) => m.logical_id)).toEqual(["dev.alpha", "dev.beta"]);
-    expect(members[0]).toEqual({ id: a.id, logical_id: "dev.alpha", latest_session_name: "alpha-new@m1-rig", latest_session_id: alphaNew.id });
-    expect(members[1]).toEqual({ id: b.id, logical_id: "dev.beta", latest_session_name: null, latest_session_id: null });
+    expect(members.map((m) => m.logicalId)).toEqual(["dev.alpha", "dev.beta"]);
+    expect(members[0]).toEqual({ id: a.id, logicalId: "dev.alpha", latestSessionName: "alpha-new@m1-rig", latestSessionId: alphaNew.id });
+    expect(members[1]).toEqual({ id: b.id, logicalId: "dev.beta", latestSessionName: null, latestSessionId: null });
     const elsewhere = rigRepo.createRig("m1-other");
     expect(directory.podMembers(elsewhere.id, dev.id)).toEqual([]);
   });
@@ -125,9 +125,9 @@ describe("RigDirectory over SQLite: releaseRows", () => {
     registry.registerSession(a.id, mintSessionName("alpha-old@r1-rig"));
     const claimed = registry.registerClaimedSession(a.id, mintSessionName("alpha-claimed@r1-rig"));
     const rows = directory.releaseRows(rig.id);
-    expect(rows.map((r) => r.logical_id)).toEqual(["dev.alpha", "dev.beta"]);
-    expect(rows[0]).toEqual({ node_id: a.id, logical_id: "dev.alpha", session_id: claimed.id, session_name: "alpha-claimed@r1-rig", session_origin: "claimed" });
-    expect(rows[1]).toEqual({ node_id: b.id, logical_id: "dev.beta", session_id: null, session_name: null, session_origin: null });
+    expect(rows.map((r) => r.logicalId)).toEqual(["dev.alpha", "dev.beta"]);
+    expect(rows[0]).toEqual({ nodeId: a.id, logicalId: "dev.alpha", sessionId: claimed.id, sessionName: "alpha-claimed@r1-rig", sessionOrigin: "claimed" });
+    expect(rows[1]).toEqual({ nodeId: b.id, logicalId: "dev.beta", sessionId: null, sessionName: null, sessionOrigin: null });
   });
 });
 

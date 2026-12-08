@@ -9,26 +9,26 @@ import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { SessionName } from "./session-name.js";
 
-/** A seat with its latest session row, as the lifecycle operations (remove, shrink) need it. */
-export interface SeatLifecycleRow {
-  node_id: NodeId;
-  rig_id: RigId;
-  logical_id: LogicalId;
-  pod_id: string | null;
-  tmux_session: SessionName | null;
-  latest_session_id: string | null;
-  latest_session_name: SessionName | null;
-  latest_session_status: string | null;
-  latest_session_origin: string | null;
+/** A seat with its latest session summary, as the lifecycle operations (remove, shrink) need it. */
+export interface SeatLifecycleRecord {
+  nodeId: NodeId;
+  rigId: RigId;
+  logicalId: LogicalId;
+  podId: string | null;
+  tmuxSession: SessionName | null;
+  latestSessionId: string | null;
+  latestSessionName: SessionName | null;
+  latestSessionStatus: string | null;
+  latestSessionOrigin: string | null;
 }
 
 /** A seat of a rig with its newest session, as releasing the rig reads it (a launched session refuses the release). */
-export interface SeatReleaseRow {
-  node_id: NodeId;
-  logical_id: LogicalId;
-  session_id: string | null;
-  session_name: SessionName | null;
-  session_origin: string | null;
+export interface SeatReleaseRecord {
+  nodeId: NodeId;
+  logicalId: LogicalId;
+  sessionId: string | null;
+  sessionName: SessionName | null;
+  sessionOrigin: string | null;
 }
 
 export interface PodRef { id: string; namespace: string }
@@ -36,18 +36,18 @@ export interface PodRef { id: string; namespace: string }
 /** A member of a pod: the seat and the name and id of its newest session. */
 export interface PodMember {
   id: NodeId;
-  logical_id: LogicalId;
-  latest_session_name: SessionName | null;
-  latest_session_id: string | null;
+  logicalId: LogicalId;
+  latestSessionName: SessionName | null;
+  latestSessionId: string | null;
 }
 
 export interface RigDirectory {
   /** The seat of this rig that `ref` names: by node id first, then by logical id. Null when neither matches. */
-  resolveSeat(rigId: RigId, ref: string): SeatLifecycleRow | null;
+  resolveSeat(rigId: RigId, ref: string): SeatLifecycleRecord | null;
   /** The pod of this rig that `ref` names: by pod id first, then by namespace. Null when neither matches. */
   resolvePod(rigId: RigId, ref: string): PodRef | null;
   /** The seats of one pod, ordered by logical id. */
   podMembers(rigId: RigId, podId: string): PodMember[];
   /** Every seat of the rig with its newest session, ordered by logical id. */
-  releaseRows(rigId: RigId): SeatReleaseRow[];
+  releaseRows(rigId: RigId): SeatReleaseRecord[];
 }

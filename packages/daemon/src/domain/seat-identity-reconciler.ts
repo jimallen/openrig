@@ -1,6 +1,5 @@
-import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, UNAVAILABLE_NATIVE_LISTER, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
+import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, UNAVAILABLE_NATIVE_LISTER, type ClaudeResumeRotation, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { claudeResumeRotation } from "./session-registry.js";
 import { STARTUP_TEXT_WAIT_MS } from "./startup-orchestrator.js";
 import { DEFAULT_READINESS_TIMEOUT_MS } from "./readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "./resume-settle.js";
@@ -114,26 +113,23 @@ export function classifyPaneRuntimeMatch(
   return "match";
 }
 
-export interface RunningSeatRow {
-  node_id: NodeId;
-  rig_id: string;
-  logical_id: string;
+export interface RunningSeat {
+  nodeId: NodeId;
+  rigId: string;
+  logicalId: string;
   runtime: string | null;
-  session_name: SessionName;
-  tmux_pane: string | null;
-  resume_token?: string | null;
-  resume_provenance?: string | null;
-  resume_rotated_from?: string | null;
-  resume_rotated_process?: string | null;
-  resume_launch_process?: string | null;
+  sessionName: SessionName;
+  tmuxPane: string | null;
+  resumeToken?: string | null;
+  resumeRotation?: ClaudeResumeRotation | null;
 }
 
 export interface SeatIdentityRunningSeats {
-  listRunningSeats(): RunningSeatRow[];
+  listRunningSeats(): RunningSeat[];
 }
 
-function seatOfRow(row: RunningSeatRow): SeatId {
-  return seatId(rigId(row.rig_id), logicalId(row.logical_id));
+function seatOfRow(row: RunningSeat): SeatId {
+  return seatId(rigId(row.rigId), logicalId(row.logicalId));
 }
 
 type PaneObservation = { pid: number | null; command: string | null };
@@ -232,7 +228,7 @@ export class SeatIdentityReconciler {
     return observedMs - since < this.excuseCeilingForSweep(this.lifecycleHeldCount?.() ?? 1);
   }
 
-  private runningSeats(): RunningSeatRow[] {
+  private runningSeats(): RunningSeat[] {
     return this.runningSeatsPort.listRunningSeats();
   }
 
@@ -254,7 +250,7 @@ export class SeatIdentityReconciler {
     const seats = this.runningSeats();
     // Prune verdicts for nodes no longer running (keep the table bounded).
     this.seatWriter.keepIdentityVerdictsOnly(seats.map(seatOfRow));
-    const running = new Set(seats.map((s) => s.node_id));
+    const running = new Set(seats.map((s) => s.nodeId));
     for (const nodeId of [...this.missingSeen.keys()]) if (!running.has(nodeId)) this.missingSeen.delete(nodeId);
     for (const nodeId of [...this.heldSince.keys()]) if (!running.has(nodeId)) this.heldSince.delete(nodeId);
     if (seats.length === 0) return;
@@ -273,7 +269,7 @@ export class SeatIdentityReconciler {
     // OF-235: the leases are read before the listing as well as after it. A lease that held the seat when the core was asked excuses what the listing
     // shows even if the operation finished before the verdict is written (the listing may be from the middle of it).
     const observedMs = Date.parse(observedAt);
-    const excusedAtListing = new Set(seats.filter((s) => this.excusedByLifecycle(s.node_id, observedMs)).map((s) => s.node_id));
+    const excusedAtListing = new Set(seats.filter((s) => this.excusedByLifecycle(s.nodeId, observedMs)).map((s) => s.nodeId));
     let liveSessions: Set<string> | null;
     try {
       const sessions = await this.tmux.listSessions();
@@ -310,21 +306,21 @@ export class SeatIdentityReconciler {
 
     // Only wrapped Claude seats need native proof. Tokenless proof also needs
     // the sole-pane recheck below; do not sample when that capability is absent.
-    const nativeSeats: RunningSeatRow[] = [];
+    const nativeSeats: RunningSeat[] = [];
     for (const seat of seats) {
-      if (!seat.tmux_pane || !liveSessions.has(seat.session_name)) continue;
+      if (!seat.tmuxPane || !liveSessions.has(seat.sessionName)) continue;
       if (seat.runtime === "codex") nativeSeats.push(seat);
-      else if (seat.runtime === "claude-code" && (seat.resume_token != null || this.tmux.listPanes)) {
+      else if (seat.runtime === "claude-code" && (seat.resumeToken != null || this.tmux.listPanes)) {
         try {
           let command: string | null;
           if (this.tmux.readAllPaneProcesses) {
-            const observed = await readPane(seat.tmux_pane);
+            const observed = await readPane(seat.tmuxPane);
             if (observed.pid === null) continue;
             command = observed.command;
           } else {
             // Legacy adapters have no batch. Preserve their independent early
             // selection and final observation rather than caching an early label.
-            command = await this.tmux.getPaneCommand(seat.tmux_pane);
+            command = await this.tmux.getPaneCommand(seat.tmuxPane);
           }
           if (classifyPaneRuntimeMatch(command, seat.runtime) === "mismatch"
             && isShellForeground(command?.trim().toLowerCase() ?? "")) nativeSeats.push(seat);
@@ -347,8 +343,8 @@ export class SeatIdentityReconciler {
         },
       });
       return Promise.all(nativeSeats.map((seat) => (seat.runtime === "codex" ? observeCodexPaneProcess
-        : seat.resume_token !== null && seat.resume_token !== undefined ? observeClaudePaneProcess : observeClaudePaneRuntime)({
-        target: seat.tmux_pane!, tmux, expectedToken: seat.resume_token, rotation: claudeResumeRotation(seat),
+        : seat.resumeToken !== null && seat.resumeToken !== undefined ? observeClaudePaneProcess : observeClaudePaneRuntime)({
+        target: seat.tmuxPane!, tmux, expectedToken: seat.resumeToken, rotation: seat.resumeRotation ?? null,
         listProcesses: listOnce,
       })));
     };
@@ -356,7 +352,7 @@ export class SeatIdentityReconciler {
     if (generation !== this.generation) return;
     const second = nativeSeats.length > 0 ? await sample(await readPanes()) : [];
     if (generation !== this.generation) return;
-    const nativeProofs = new Map(nativeSeats.map((seat, index) => [seat.node_id,
+    const nativeProofs = new Map(nativeSeats.map((seat, index) => [seat.nodeId,
       first[index] && first[index]?.fingerprint === second[index]?.fingerprint ? (second[index] ?? null) : null]));
     if (nativeSeats.length > 0) {
       // Native proof crossed awaits: final verdicts must not reuse the initial
@@ -366,31 +362,31 @@ export class SeatIdentityReconciler {
     }
     for (const seat of seats) {
       try {
-        const verdict = await this.computeVerdict(seat, liveSessions, observedAt, nativeProofs.get(seat.node_id) ?? null, panes,
+        const verdict = await this.computeVerdict(seat, liveSessions, observedAt, nativeProofs.get(seat.nodeId) ?? null, panes,
           processTableUnavailable && nativeSeats.includes(seat));
         if (generation !== this.generation) return;
         // OF-235: while a lifecycle lease holds the seat, a missing terminal is the operation's (a respawn, `rig down`, restart, handover or restore can
         // leave it absent for far longer than two polls). Nothing is recorded and no count is kept: the lease's end restarts the two-poll rule.
-        const excused = this.excusedByLifecycle(seat.node_id, observedMs) || excusedAtListing.has(seat.node_id);
+        const excused = this.excusedByLifecycle(seat.nodeId, observedMs) || excusedAtListing.has(seat.nodeId);
         if (excused && verdict.reason === "session_missing") {
-          this.missingSeen.delete(seat.node_id);
+          this.missingSeen.delete(seat.nodeId);
           continue;
         }
         // OF-205 (b): a supported stop, restart, handover or restore ends the terminal a moment before the session row is written, and a poll inside that
         // moment reads `session_missing`, which rig health reports as `seat.lost` until the next poll replaces it. The first such read is not recorded
         // (the previous verdict stands); a second consecutive one is. A crashed seat is reported one poll later, never missed.
         if (verdict.reason === "session_missing") {
-          if (this.missingSeen.get(seat.node_id) !== seat.session_name) {
-            this.missingSeen.set(seat.node_id, seat.session_name);
+          if (this.missingSeen.get(seat.nodeId) !== seat.sessionName) {
+            this.missingSeen.set(seat.nodeId, seat.sessionName);
             continue;
           }
         } else {
-          this.missingSeen.delete(seat.node_id);
+          this.missingSeen.delete(seat.nodeId);
         }
         this.record(seat, verdict);
       } catch {
         if (generation !== this.generation) return;
-        this.missingSeen.delete(seat.node_id);
+        this.missingSeen.delete(seat.nodeId);
         // A single seat's tmux failure must not crash the loop; record it as
         // unavailable observation (non-green for Codex).
         this.record(seat, this.tmuxUnavailableVerdict(seat, observedAt));
@@ -398,24 +394,24 @@ export class SeatIdentityReconciler {
     }
   }
 
-  private record(seat: RunningSeatRow, verdict: SeatIdentityVerdict): void {
+  private record(seat: RunningSeat, verdict: SeatIdentityVerdict): void {
     this.seatWriter.recordIdentityVerdict(seatOfRow(seat), identityOfVerdict(verdict));
   }
 
-  private tmuxUnavailableVerdict(seat: RunningSeatRow, observedAt: Instant): SeatIdentityVerdict {
+  private tmuxUnavailableVerdict(seat: RunningSeat, observedAt: Instant): SeatIdentityVerdict {
     return {
-      nodeId: seat.node_id,
+      nodeId: seat.nodeId,
       verdict: seat.runtime === "codex" ? "mismatch" : "tmux_unavailable",
       evidenceSource: null,
       reason: "tmux_unavailable",
-      evidence: { registeredPane: seat.tmux_pane, observedPid: null, observedCommand: null, matchedLayer: null },
-      sessionName: seat.session_name,
+      evidence: { registeredPane: seat.tmuxPane, observedPid: null, observedCommand: null, matchedLayer: null },
+      sessionName: seat.sessionName,
       observedAt,
     };
   }
 
   private async computeVerdict(
-    seat: RunningSeatRow,
+    seat: RunningSeat,
     liveSessions: Set<string>,
     observedAt: Instant,
     native: NativeProcessObservation | null,
@@ -423,16 +419,16 @@ export class SeatIdentityReconciler {
     processTableUnavailable = false,
   ): Promise<SeatIdentityVerdict> {
     const base = {
-      nodeId: seat.node_id,
-      sessionName: seat.session_name,
+      nodeId: seat.nodeId,
+      sessionName: seat.sessionName,
       observedAt,
     };
 
     // A null binding pane has two distinct causes. When the target session is
     // absent, that is a down-ranking missing-session fact. When it is live,
     // only the binding is absent: named, and non-green for Codex.
-    if (!seat.tmux_pane) {
-      if (!liveSessions.has(seat.session_name)) {
+    if (!seat.tmuxPane) {
+      if (!liveSessions.has(seat.sessionName)) {
         return {
           ...base,
           verdict: "pane_missing",
@@ -453,46 +449,46 @@ export class SeatIdentityReconciler {
     // From the sweep's one batched list-panes when the pane is in it; otherwise read per pane as before.
     // OF-176: a seat whose session the sweep's listing lacks gets no per-pane read: it can only fail, and the verdict
     // below (session_missing) is the one that failure gives.
-    const batched = panes?.get(seat.tmux_pane) ?? null;
-    const pid = batched ? batched.pid : liveSessions.has(seat.session_name) ? await this.tmux.getPanePid(seat.tmux_pane) : null;
+    const batched = panes?.get(seat.tmuxPane) ?? null;
+    const pid = batched ? batched.pid : liveSessions.has(seat.sessionName) ? await this.tmux.getPanePid(seat.tmuxPane) : null;
     if (pid === null) {
       // The registered pane no longer resolves. Distinguish "the whole tmux
       // session is gone" from "the pane within a live session is gone".
-      const sessionAlive = liveSessions.has(seat.session_name);
+      const sessionAlive = liveSessions.has(seat.sessionName);
       return {
         ...base,
         verdict: "pane_missing",
         evidenceSource: sessionAlive ? "pane_process" : "tmux_session",
         reason: sessionAlive ? "pane_pid_gone" : "session_missing",
-        evidence: { registeredPane: seat.tmux_pane, observedPid: null, observedCommand: null, matchedLayer: null },
+        evidence: { registeredPane: seat.tmuxPane, observedPid: null, observedCommand: null, matchedLayer: null },
       };
     }
 
-    const command = batched ? batched.command : await this.tmux.getPaneCommand(seat.tmux_pane);
+    const command = batched ? batched.command : await this.tmux.getPaneCommand(seat.tmuxPane);
     if (command === null && seat.runtime === "claude-code") {
       return this.tmuxUnavailableVerdict(seat, observedAt);
     }
-    if (seat.runtime === "codex" || (seat.runtime === "claude-code" && (seat.resume_token != null || native !== null)
+    if (seat.runtime === "codex" || (seat.runtime === "claude-code" && (seat.resumeToken != null || native !== null)
       && classifyPaneRuntimeMatch(command, seat.runtime) === "mismatch" && isShellForeground(command?.trim().toLowerCase() ?? ""))) {
       let verified = native?.panePid === pid;
-      if (verified && seat.runtime === "claude-code" && seat.resume_token == null) {
+      if (verified && seat.runtime === "claude-code" && seat.resumeToken == null) {
         // Runtime-only proof must still refer to the sole bound pane after the
         // two shared process snapshots. It does not clear startup/restore state.
-        const currentPanes = await this.tmux.listPanes?.(seat.session_name).catch(() => []);
-        const currentPid = await this.tmux.getPanePid(seat.tmux_pane).catch(() => null);
-        verified = currentPanes?.length === 1 && currentPanes[0]?.id === seat.tmux_pane && currentPid === pid;
+        const currentPanes = await this.tmux.listPanes?.(seat.sessionName).catch(() => []);
+        const currentPid = await this.tmux.getPanePid(seat.tmuxPane).catch(() => null);
+        verified = currentPanes?.length === 1 && currentPanes[0]?.id === seat.tmuxPane && currentPid === pid;
       }
       if (!verified && processTableUnavailable) {
         // workspaces-o9o.67: the proof is unknown, not absent. Never a durable mismatch on an unread table.
         return {
           ...base, verdict: "process_table_unavailable", evidenceSource: "pane_process", reason: "process_table_unavailable",
-          evidence: { registeredPane: seat.tmux_pane, observedPid: pid, observedCommand: command, matchedLayer: null },
+          evidence: { registeredPane: seat.tmuxPane, observedPid: pid, observedCommand: command, matchedLayer: null },
         };
       }
       return {
         ...base, verdict: verified ? "verified" : "mismatch",
         evidenceSource: "pane_process", reason: verified ? null : "process_identity_ambiguous",
-        evidence: { registeredPane: seat.tmux_pane, observedPid: native?.process.pid ?? pid,
+        evidence: { registeredPane: seat.tmuxPane, observedPid: native?.process.pid ?? pid,
           observedCommand: native?.process.command ?? command, matchedLayer: verified ? 1 : null },
       };
     }
@@ -503,7 +499,7 @@ export class SeatIdentityReconciler {
         verdict: "mismatch",
         evidenceSource: "pane_process",
         reason: "process_identity_mismatch",
-        evidence: { registeredPane: seat.tmux_pane, observedPid: pid, observedCommand: command, matchedLayer: 1 },
+        evidence: { registeredPane: seat.tmuxPane, observedPid: pid, observedCommand: command, matchedLayer: 1 },
       };
     }
 
@@ -512,7 +508,7 @@ export class SeatIdentityReconciler {
       verdict: "verified",
       evidenceSource: "pane_process",
       reason: null,
-      evidence: { registeredPane: seat.tmux_pane, observedPid: pid, observedCommand: command, matchedLayer: 1 },
+      evidence: { registeredPane: seat.tmuxPane, observedPid: pid, observedCommand: command, matchedLayer: 1 },
     };
   }
 

@@ -6,7 +6,7 @@ import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
 
 export interface RunningTmuxSeat {
-  session_name: SessionName;
+  sessionName: SessionName;
   runtime: string | null;
 }
 
@@ -168,8 +168,8 @@ export class SeatStructuralActivityService {
     this.sweeping = true;
     try {
       const rows = listSeats();
-      const live = new Set<string>(rows.map((r) => r.session_name));
-      const runtimeBySession = new Map(rows.map((r) => [r.session_name, r.runtime] as const));
+      const live = new Set<string>(rows.map((r) => r.sessionName));
+      const runtimeBySession = new Map(rows.map((r) => [r.sessionName, r.runtime] as const));
       for (const s of Array.from(this.latestBySession.keys())) {
         if (!live.has(s)) this.latestBySession.delete(s); // release memory + never serve a stale read
       }
@@ -187,19 +187,19 @@ export class SeatStructuralActivityService {
       const due = rows.filter((r) => {
         // A session the snapshot does not name does not exist on the server: no signal, and no capture that can only
         // fail (its chunk's chain with it, then a retry without it).
-        if (snapshotLacks(snapshot, r.session_name)) {
-          this.latestBySession.delete(r.session_name);
+        if (snapshotLacks(snapshot, r.sessionName)) {
+          this.latestBySession.delete(r.sessionName);
           return false;
         }
-        const previous = this.latestBySession.get(r.session_name);
-        const captured = this.capturedAtBySession.get(r.session_name);
-        const activity = snapshot?.activity.get(r.session_name);
-        const target = snapshot?.targets.get(r.session_name);
+        const previous = this.latestBySession.get(r.sessionName);
+        const captured = this.capturedAtBySession.get(r.sessionName);
+        const activity = snapshot?.activity.get(r.sessionName);
+        const target = snapshot?.targets.get(r.sessionName);
         if (!previous || captured === undefined || activity === undefined) return true;
         // Another window or pane is what the capture would read now (a select-window or select-pane writes no output).
         if (target === undefined || captured.target !== target) return true;
         if (activity >= Math.floor(captured.issuedAt / 1000)) return true;
-        this.latestBySession.set(r.session_name, { ...previous, observedAt: reobservedAt });
+        this.latestBySession.set(r.sessionName, { ...previous, observedAt: reobservedAt });
         return false;
       });
       // #308: one batched capture for the whole fleet (a few tmux calls) instead of a fork per seat; anything the batch
@@ -208,12 +208,12 @@ export class SeatStructuralActivityService {
       // second later than the pane read, and output in between would then be skipped for good (OF-176 review F1).
       const issuedAt = this.now();
       const prefetched = this.tmuxAdapter.capturePanesContent && due.length > 0
-        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.session_name), this.captureLines, this.now).catch(() => null)
+        ? await this.tmuxAdapter.capturePanesContent(due.map((r) => r.sessionName), this.captureLines, this.now).catch(() => null)
         : null;
       await Promise.all(due.map(async (r) => {
         try {
-          await this.pollSeat(r.session_name, prefetched, runtimeBySession.get(r.session_name) ?? null,
-            { at: issuedAt, target: snapshot?.targets.get(r.session_name) });
+          await this.pollSeat(r.sessionName, prefetched, runtimeBySession.get(r.sessionName) ?? null,
+            { at: issuedAt, target: snapshot?.targets.get(r.sessionName) });
         } catch { /* isolate: one seat's failure never crashes the sweep */ }
       }));
     } finally {
