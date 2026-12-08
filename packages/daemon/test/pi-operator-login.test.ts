@@ -452,6 +452,12 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     piCredentialLaunchGate({ kind: "none", provider: "anthropic", envVar: undefined }, "none", "/a", { ANTHROPIC_API_KEY: "x" }, () => { calls.push(1); return "1.4.0"; });
     expect(calls, "no other verdict spawns anything").toEqual([]);
   });
+  it("review N1: a pure caller (no version reader) is judged against the newest measured table, 1.8.0", () => {
+    // qwen-token-plan-individual-cn exists only on 1.8.0: the 1.4.0 table would let it proceed.
+    expect(piCredentialLaunchGate({ kind: "none", provider: "qwen-token-plan-individual-cn", envVar: undefined }, "none", "/a", {}).action).toBe("refuse");
+    // QWEN_TOKEN_PLAN_TEAM_API_KEY is read only by 1.8.0: the 1.4.0 table would refuse this seat.
+    expect(piCredentialLaunchGate({ kind: "none", provider: "qwen-token-plan", envVar: undefined }, "none", "/a", { QWEN_TOKEN_PLAN_TEAM_API_KEY: "dummy" }).action).toBe("exempt");
+  });
   it("piVersionNumber reads the shapes `pi --version` prints, and nothing else", () => {
     expect(piVersionNumber("1.4.0")).toBe("1.4.0");
     expect(piVersionNumber("pi 1.4.0\n")).toBe("1.4.0");
@@ -459,6 +465,10 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     expect(piVersionNumber("v1.4.0-beta.1")).toBe("1.4.0-beta.1");
     expect(piVersionNumber("pi v1.8.0+build.7")).toBe("1.8.0+build.7");
     for (const bad of ["", "pi", "1.4", "banana", "1.4.0 and more"]) expect(piVersionNumber(bad), bad).toBeUndefined();
+    // review N4: the prefixes are case-insensitive (real Pi prints lower case; an upper-case one reads the same version)
+    expect(piVersionNumber("V1.8.0")).toBe("1.8.0");
+    expect(piVersionNumber("PI 1.4.0")).toBe("1.4.0");
+    expect(piVersionNumber("Pi V1.8.0-RC.1")).toBe("1.8.0-RC.1");
   });
   it.each([
     ["anthropic", "1.8.0-rc.1", "1.8.0-rc.1"], ["anthropic", "pi v1.4.0-beta.2\n", "1.4.0-beta.2"], ["anthropic", "1.8.0+build.7", "1.8.0+build.7"],
@@ -468,7 +478,7 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     expect(g.action).toBe("exempt");
     expect((g as { message: string }).message).toContain(`this seat's Pi is ${shown}, so the launch is not refused. The table needs measuring`);
   });
-  it.each(["1.8.0", "pi v1.4.0"])("review F1 control: the exact measured release %s still refuses", (output) => {
+  it.each(["1.8.0", "pi v1.4.0", "V1.8.0", "PI V1.4.0"])("review F1 control: the exact measured release %s still refuses", (output) => {
     expect(piCredentialLaunchGate({ kind: "none", provider: "anthropic", envVar: undefined }, "none", "/a", {}, () => piVersionNumber(output)).action).toBe("refuse");
   });
   it("review F1 census: the table agrees with OpenRig's own forwarded keys, and leaves out the ambient-credential providers", () => {

@@ -541,7 +541,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     expect(sidecar?.exited?.code).toBe(78);
   }, 60_000);
 
-  it("workspaces-3pjo: an unmeasured Pi version (here a pre-release of measured 1.8.0: review F1) is exempt from the credential refusal and the TUI runner says so before spawning pi (parity with pi-runner)", async () => {
+  it.each(["1.8.0-rc.1", "9.9.9"])("workspaces-3pjo: an unmeasured Pi version %s (a pre-release of measured 1.8.0: review F1; a plainly unmeasured release: review N3) is exempt from the credential refusal and the TUI runner says so before spawning pi (parity with pi-runner)", async (version) => {
     const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-3pjo-exempt-"));
     dirs.push(tmp);
     const stateRoot = nodePath.join(tmp, "state", "pi");
@@ -550,7 +550,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     fs.mkdirSync(fakeBin, { recursive: true });
     fs.writeFileSync(
       nodePath.join(fakeBin, "pi"),
-      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log("1.8.0-rc.1"); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
+      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log(${JSON.stringify(version)}); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
       { mode: 0o755 },
     );
     const sName = "credexempt@demo";
@@ -572,7 +572,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     child.kill("SIGKILL");
     const text = out.join("");
     expect(text).not.toContain("[pi-runner] ERROR launch:");
-    expect(text).toMatch(new RegExp(`\\[pi-tui-runner\\] seat ${sName}: .*this seat's Pi is 1\\.8\\.0-rc\\.1, so the launch is not refused`));
+    expect(text).toMatch(new RegExp(`\\[pi-tui-runner\\] seat ${sName}: .*this seat's Pi is ${version.replaceAll(".", "\\.")}, so the launch is not refused`));
     expect(fs.existsSync(spawnMarker), "the launch continued to pi").toBe(true);
   }, 120_000);
 
