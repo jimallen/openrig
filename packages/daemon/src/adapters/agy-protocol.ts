@@ -406,15 +406,21 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Strict allowlist validator for `~/.gemini/config/config.json` (fail-closed):
+/** Strict allowlist validator for ambient agy global JSON files (`~/.gemini/config/config.json` and
+ *  `~/.gemini/antigravity-cli/settings.json`, fail-closed):
  *  - `$schema`: string only
  *  - `version`: string or number
  *  - `plugins`: map of plugin name -> boolean | `{ enabled?: boolean, disabled?: boolean }`
  *    (covers agy onboarding's default `{"plugins":{"swarm":{"enabled":true}}}` without allowing nested rules)
  *  - named benign UI keys (`theme`, `colorScheme`, `vimInsertFirst`, `pickerGrouping`, `queuedMessages`,
- *    `onboardingComplete`, `notifications`, `appearance`) with strictly typed scalar/UI shapes.
+ *    `onboardingComplete`, `notifications`, `appearance`) with strictly typed scalar/UI shapes
+ *  - `trustedWorkspaces`: string[] only when `allowTrustedWorkspaces` is true (for `antigravity-cli/settings.json`,
+ *    where agy writes operator workspace trust and OpenRig overrides `trustedWorkspaces` via `--settings`).
  *  Every other key (top-level or nested) is refused and named in the returned list. */
-function findDisallowedAmbientConfigKeys(obj: Record<string, unknown>): string[] {
+function findDisallowedAmbientConfigKeys(
+  obj: Record<string, unknown>,
+  opts?: { allowTrustedWorkspaces?: boolean },
+): string[] {
   const disallowed: string[] = [];
   for (const [key, value] of Object.entries(obj)) {
     if (value === undefined) continue;
@@ -436,6 +442,15 @@ function findDisallowedAmbientConfigKeys(obj: Record<string, unknown>): string[]
         break;
       case "queuedMessages":
         if (typeof value !== "string" && typeof value !== "boolean") disallowed.push(key);
+        break;
+      case "trustedWorkspaces":
+        if (
+          !opts?.allowTrustedWorkspaces
+          || !Array.isArray(value)
+          || !value.every((entry) => typeof entry === "string")
+        ) {
+          disallowed.push(key);
+        }
         break;
       case "notifications":
         if (typeof value === "boolean") break;
@@ -487,14 +502,12 @@ function findDisallowedAmbientConfigKeys(obj: Record<string, unknown>): string[]
   return disallowed;
 }
 
-/** Fail closed via strict allowlist when `~/.gemini/config/config.json` is malformed or contains any
- *  key outside `plugins` toggles and named benign UI preferences (so unrecognised or nested global
- *  permission rules/policies can never silently reach an isolated agy seat). Strips a leading UTF-8 BOM. */
-export function checkAmbientAgyGlobalConfig(
-  ambientConfigJson: string | null,
-  filePath = "~/.gemini/config/config.json",
+function checkAmbientAgyJsonAllowlist(
+  rawJson: string | null,
+  filePath: string,
+  opts?: { allowTrustedWorkspaces?: boolean },
 ): AgyAmbientFenceCheck {
-  const cleaned = ambientConfigJson === null ? "" : stripUtf8Bom(ambientConfigJson);
+  const cleaned = rawJson === null ? "" : stripUtf8Bom(rawJson);
   if (cleaned.trim().length === 0) {
     return { ok: true };
   }
@@ -510,7 +523,7 @@ export function checkAmbientAgyGlobalConfig(
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { ok: false, error: `${filePath} must be a JSON object` };
   }
-  const disallowed = findDisallowedAmbientConfigKeys(parsed as Record<string, unknown>);
+  const disallowed = findDisallowedAmbientConfigKeys(parsed as Record<string, unknown>, opts);
   if (disallowed.length > 0) {
     return {
       ok: false,
@@ -518,6 +531,26 @@ export function checkAmbientAgyGlobalConfig(
     };
   }
   return { ok: true };
+}
+
+/** Fail closed via strict allowlist when `~/.gemini/config/config.json` is malformed or contains any
+ *  key outside `plugins` toggles and named benign UI preferences (so unrecognised or nested global
+ *  permission rules/policies can never silently reach an isolated agy seat). Strips a leading UTF-8 BOM. */
+export function checkAmbientAgyGlobalConfig(
+  ambientConfigJson: string | null,
+  filePath = "~/.gemini/config/config.json",
+): AgyAmbientFenceCheck {
+  return checkAmbientAgyJsonAllowlist(ambientConfigJson, filePath);
+}
+
+/** Fail closed via strict allowlist when `~/.gemini/antigravity-cli/settings.json` is malformed or
+ *  contains `permissions` or any key outside benign UI preferences and `trustedWorkspaces: string[]`
+ *  (which OpenRig explicitly overrides via `--settings`). Strips a leading UTF-8 BOM. */
+export function checkAmbientAgyCliSettings(
+  ambientSettingsJson: string | null,
+  filePath = "~/.gemini/antigravity-cli/settings.json",
+): AgyAmbientFenceCheck {
+  return checkAmbientAgyJsonAllowlist(ambientSettingsJson, filePath, { allowTrustedWorkspaces: true });
 }
 
 export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
@@ -636,8 +669,9 @@ function readDirNamesSafe(fsOps: AgyAmbientReadFsOps, dirPath: string): string[]
 }
 
 /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
- *  ambient isolation fences (`hooks.json`, `config.json` permission rules, `global_workflows/`, and
- *  `mcp_config.json`) consistently for both launch and resume. */
+ *  ambient isolation fences (`hooks.json` across `~/.gemini/config/`, `~/.gemini/`, and
+ *  `~/.gemini/antigravity-cli/`, `config.json` and `antigravity-cli/settings.json` permission rules,
+ *  `global_workflows/`, and `mcp_config.json`) consistently for both launch and resume. */
 export function prepareAgyLeanSeatManifests(
   fsOps: AgyAmbientReadFsOps,
   stateRoot: string,
@@ -670,9 +704,14 @@ export function prepareAgyLeanSeatManifests(
 
   const geminiHome = nodePath.dirname(cfgDir);
 
-  // 1. Ambient hooks.json (fail-closed)
-  const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
-  if (fsOps.exists(ambientHooksPath)) {
+  // 1. Ambient hooks.json across all 3 paths agy 1.5.25 probes (fail-closed)
+  const hookPaths = [...new Set([
+    nodePath.join(cfgDir, "hooks.json"),
+    nodePath.join(geminiHome, "hooks.json"),
+    nodePath.join(geminiHome, "antigravity-cli", "hooks.json"),
+  ])];
+  for (const ambientHooksPath of hookPaths) {
+    if (!fsOps.exists(ambientHooksPath)) continue;
     let ambientHooksRaw: string;
     try {
       ambientHooksRaw = fsOps.readFile(ambientHooksPath);
@@ -688,7 +727,7 @@ export function prepareAgyLeanSeatManifests(
     }
   }
 
-  // 2. Ambient config.json global permission rules (fail-closed)
+  // 2a. Ambient config.json global permission rules (fail-closed)
   const ambientConfigPath = nodePath.join(cfgDir, "config.json");
   if (fsOps.exists(ambientConfigPath)) {
     let ambientConfigRaw: string;
@@ -703,6 +742,24 @@ export function prepareAgyLeanSeatManifests(
     const configCheck = checkAmbientAgyGlobalConfig(ambientConfigRaw, ambientConfigPath);
     if (!configCheck.ok) {
       return { ok: false, error: `${errorPrefix}: ${configCheck.error}` };
+    }
+  }
+
+  // 2b. Ambient antigravity-cli/settings.json global permission rules (fail-closed)
+  const ambientCliSettingsPath = nodePath.join(geminiHome, "antigravity-cli", "settings.json");
+  if (fsOps.exists(ambientCliSettingsPath)) {
+    let ambientCliSettingsRaw: string;
+    try {
+      ambientCliSettingsRaw = fsOps.readFile(ambientCliSettingsPath);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to read ${ambientCliSettingsPath} (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
+    const settingsCheck = checkAmbientAgyCliSettings(ambientCliSettingsRaw, ambientCliSettingsPath);
+    if (!settingsCheck.ok) {
+      return { ok: false, error: `${errorPrefix}: ${settingsCheck.error}` };
     }
   }
 
