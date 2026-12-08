@@ -102,7 +102,7 @@ describe("Rigspec export routes", () => {
       profile: "default",
       cwd: "/workspace/app",
     });
-    const workspace: import("../src/domain/types.js").WorkspaceSpec = {
+    const workspace: import("../src/domain/workspace/workspace-spec-types.js").WorkspaceSpec = {
       workspaceRoot: "/workspace",
       repos: [
         { name: "app", path: "/workspace/app", kind: "project" },

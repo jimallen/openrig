@@ -26,7 +26,7 @@ import {
   validateWorkspaceFrontmatter,
   type ValidateOpts,
 } from "../domain/workspace/frontmatter-validator.js";
-import { WORKSPACE_KINDS, type WorkspaceKind } from "../domain/types.js";
+import { WORKSPACE_KINDS, type WorkspaceKind } from "../domain/workspace/workspace-spec-types.js";
 import { fileIoOf } from "./file-io-of.js";
 import {
   runWorkspaceDoctor,

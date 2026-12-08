@@ -25,7 +25,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
-import type { ContextUsage } from "../src/domain/types.js";
+import type { ContextUsage } from "../src/domain/context-usage-types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { compactionRoutes } from "../src/routes/compaction.js";

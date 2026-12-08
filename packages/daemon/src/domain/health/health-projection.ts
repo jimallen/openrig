@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { QueueTransition } from "../queue-transition-log.js";
 import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
-import type { ContextUsage, NodeInventoryEntry } from "../types.js";
+import type { NodeInventoryEntry } from "../types.js";
+import type { ContextUsage } from "../context-usage-types.js";
 import type { OperatingPosture } from "../rig-mode/operating-posture.js";
 import type { QitemId } from "../qitem-id.js";
 import { RigId, rigId as mintRigId } from "../rig-id.js";

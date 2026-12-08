@@ -6,7 +6,7 @@ import {
   type ReadinessResult,
 } from "./runtime-adapter.js";
 import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js";
-import type { ContextUsage } from "./types.js";
+import type { ContextUsage } from "./context-usage-types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SeatWriter } from "./seat/seat-writer.js";

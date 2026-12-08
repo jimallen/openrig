@@ -13,13 +13,17 @@ import type {
   LegacyRigSpec,
   LegacyRigSpecNode,
   LegacyRigSpecEdge,
+} from "./legacy-rigspec-types.js";
+import type {
   RigSpec,
   RigSpecPod,
   ValidationResult,
-  WorkspaceSpec,
-  WorkspaceRepoSpec,
 } from "./types.js";
-import { WORKSPACE_KINDS } from "./types.js";
+import {
+  WORKSPACE_KINDS,
+  type WorkspaceSpec,
+  type WorkspaceRepoSpec,
+} from "./workspace/workspace-spec-types.js";
 import { validateSafePath } from "./path-safety.js";
 import { parseAgentRef } from "./agent-ref-grammar.js";
 import { AGENTS_MANAGED_BLOCK_DESTINATIONS, CLAUDE_MANAGED_BLOCK_FILES } from "./managed-blocks.js";

@@ -7,10 +7,8 @@ import type {
   RigServicesSurface,
   RigServicesCheckpointHook,
 } from "./rig-services-types.js";
-import type {
-  RigSpec,
-  LegacyRigSpec,
-} from "./types.js";
+import type { RigSpec } from "./types.js";
+import type { LegacyRigSpec } from "./legacy-rigspec-types.js";
 import type { SessionSourceSpec } from "./session-source-types.js";
 
 // OPR.0.5.6.23 — the presence-invariant serialization seam for the

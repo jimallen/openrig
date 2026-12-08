@@ -15,7 +15,7 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
-import type { LegacyRigSpec as RigSpec } from "../src/domain/types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { LegacyRigSpec as RigSpec } from "../src/domain/legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";

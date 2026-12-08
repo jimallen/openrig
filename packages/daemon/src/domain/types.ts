@@ -13,6 +13,8 @@ import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreExcludedNode, RestoreResult, RestoreSnapshotSelection } from "./restore-result.js";
 import type { NodeLifecycleState, NodeOriented, NodeRecoveryGuidance, NodeRestoreOutcome } from "./lifecycle-state-types.js";
 import type { SessionSourceSpec, StarterRefSpec } from "./session-source-types.js";
+import type { NodeWorkspaceInfo, WorkspaceSpec } from "./workspace/workspace-spec-types.js";
+import type { ContextUsage } from "./context-usage-types.js";
 
 export interface Rig {
   id: RigId;
@@ -694,42 +696,6 @@ export interface SeatActivity {
   lastActivityAt: string;
 }
 
-export interface NodeWorkspaceInfo {
-  workspaceRoot: string;
-  activeRepo: string | null;
-  kind: WorkspaceKind | null;
-}
-
-// -- Legacy RigSpec types (Phase 3, pre-reboot flat contract) --
-// TODO: Remove when AS-T08b/AS-T12 migrate all consumers to pod-aware RigSpec
-
-export interface LegacyRigSpec {
-  schemaVersion: number;
-  name: string;
-  version: string;
-  nodes: LegacyRigSpecNode[];
-  edges: LegacyRigSpecEdge[];
-}
-
-export interface LegacyRigSpecNode {
-  id: string;
-  runtime: string;
-  role?: string;
-  model?: string;
-  effort?: string;
-  cwd?: string;
-  surfaceHint?: string;
-  workspace?: string;
-  restorePolicy?: string;
-  packageRefs?: string[];
-}
-
-export interface LegacyRigSpecEdge {
-  from: string;
-  to: string;
-  kind: string;
-}
-
 // -- RigSpec types (pod-aware, AgentSpec reboot) --
 
 interface ContinuityPolicySpec {
@@ -845,36 +811,6 @@ interface RigSpecDoc {
   path: string;
 }
 
-/**
- * PL-007 Workspace Primitive — typed workspace kinds enum. Reserved set
- * at v0; adding a sixth kind is a v1+ amendment per the PL-007 product
- * spec. Each kind has folder shape + frontmatter contract + ownership
- * rules (see `frontmatter-validator.ts` for the per-kind required-field
- * map).
- */
-export const WORKSPACE_KINDS = ["user", "project", "knowledge", "lab", "delivery"] as const;
-export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
-
-/** PL-007 — RigSpec.workspace.repos[] entry (typed). */
-export interface WorkspaceRepoSpec {
-  name: string;
-  /** Absolute path after normalization. Authors may declare a path relative to
-   *  `workspaceRoot` in YAML; the codec resolves to absolute at parse time. */
-  path: string;
-  kind: WorkspaceKind;
-}
-
-/** PL-007 — Optional RigSpec.workspace block. Rigs without it stay valid;
- *  whoami / node-inventory return a null workspace block in that case. */
-export interface WorkspaceSpec {
-  workspaceRoot: string;
-  repos: WorkspaceRepoSpec[];
-  defaultRepo?: string;
-  /** Optional knowledge-canon root (e.g., a shared docs repo path).
-   *  Treated as kind=knowledge when surfaced through whoami / UI. */
-  knowledgeRoot?: string;
-}
-
 export interface RigSpec {
   /** Authored launch-warning choice; an explicit launch option takes precedence. */
   nonInterruptive?: boolean;
@@ -914,37 +850,4 @@ export interface PreflightResult {
   errors: string[];
   /** Additive per-seat prefix token estimates when requested (`includeFootprints: true`). */
   seatFootprints?: import("./seat-prefix-footprint.js").SeatPrefixFootprint[];
-}
-
-// -- Context usage types --
-
-type ContextAvailability = "known" | "unknown";
-
-export type ContextUnknownReason =
-  | "unsupported_runtime"
-  | "not_managed"
-  | "missing_sidecar"
-  | "parse_error"
-  | "stale"
-  | "session_mismatch"
-  | "stale_generation"
-  | "no_data";
-
-export interface ContextUsage {
-  availability: ContextAvailability;
-  reason: ContextUnknownReason | null;
-  source: "claude_statusline_json" | "codex_token_count_jsonl" | null;
-  usedPercentage: number | null;
-  remainingPercentage: number | null;
-  contextWindowSize: number | null;
-  totalInputTokens: number | null;
-  totalOutputTokens: number | null;
-  currentUsage: string | null;
-  transcriptPath: string | null;
-  sessionId: string | null;
-  sessionName: string | null;
-  sampledAt: string | null;
-  fresh: boolean;
-  /** Claude only: the statusline's cumulative client-side cost estimate for `sessionId` (USD); null when not reported. */
-  clientCostEstimateUsd?: number | null;
 }

@@ -4,7 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 
 import { setDaemonTmuxServer } from "../src/adapters/tmux-server.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
-import type { ContextUsage } from "../src/domain/types.js";
+import type { ContextUsage } from "../src/domain/context-usage-types.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

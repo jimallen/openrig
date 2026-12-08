@@ -7,7 +7,7 @@ import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, f
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { nonInterruptiveSummary } from "./non-interruptive.js";
 import nodePath from "node:path";
-import type { LegacyRigSpec as RigSpec } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { BootstrapRepository } from "./bootstrap-repository.js";

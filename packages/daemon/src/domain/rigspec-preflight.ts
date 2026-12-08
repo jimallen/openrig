@@ -5,7 +5,8 @@ import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "./runtime-probe-failure.js";
 import { piVersionNotice } from "./provider/pi/pi-version-notice.js";
-import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js";
+import type { PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import { RUNTIME_BINARIES } from "./host-readiness.js";

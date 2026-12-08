@@ -117,9 +117,9 @@ export interface RigRepositoryRecords {
    * caller's contract is "best-effort persistence"). Whoami / node-inventory
    * read this column to surface the rig's workspace block alongside cwd.
    */
-  setRigWorkspace(rigId: RigId, workspace: import("./types.js").WorkspaceSpec | null): void;
+  setRigWorkspace(rigId: RigId, workspace: import("./workspace/workspace-spec-types.js").WorkspaceSpec | null): void;
   /** PL-007 — read the persisted workspace block for a rig. */
-  getRigWorkspace(rigId: RigId): import("./types.js").WorkspaceSpec | null;
+  getRigWorkspace(rigId: RigId): import("./workspace/workspace-spec-types.js").WorkspaceSpec | null;
   /** OF-278: the rig's `question_policy.auto_answer_after`, in minutes (0 = off). null clears it back to the default wait. */
   setRigQuestionAutoAnswerMinutes(rigId: RigId, minutes: number | null): void;
   /** The stored wait in minutes, or null for the default. */

@@ -12,7 +12,7 @@
 
 import { describe, it, expect } from "vitest";
 import { resolveWorkspaceContext, resolveNodeWorkspace } from "../src/domain/workspace/workspace-resolver.js";
-import type { WorkspaceSpec } from "../src/domain/types.js";
+import type { WorkspaceSpec } from "../src/domain/workspace/workspace-spec-types.js";
 
 const spec: WorkspaceSpec = {
   workspaceRoot: "/Users/op/hub",

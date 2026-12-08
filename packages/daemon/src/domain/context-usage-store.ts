@@ -3,7 +3,7 @@ import type { ContextUsageSamples } from "./context-usage-samples.js";
 import type { ContextUsageRecord, ContextUsageRecords } from "./context-usage-records.js";
 import { timeTextOf } from "./time-values.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { ContextUsage, ContextUnknownReason } from "./types.js";
+import type { ContextUsage, ContextUnknownReason } from "./context-usage-types.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

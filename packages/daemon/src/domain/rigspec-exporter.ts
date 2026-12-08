@@ -2,8 +2,8 @@ import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { SessionRecords } from "./session-records.js";
 import type { PodRepository } from "./pod-repository.js";
+import type { LegacyRigSpec, LegacyRigSpecNode, LegacyRigSpecEdge } from "./legacy-rigspec-types.js";
 import type {
-  LegacyRigSpec, LegacyRigSpecNode, LegacyRigSpecEdge,
   RigSpec, RigSpecPod, RigSpecPodMember, RigSpecPodEdge, RigSpecCrossPodEdge,
 } from "./types.js";
 import { RigNotFoundError, UnreadableNodeRowError } from "./errors.js";

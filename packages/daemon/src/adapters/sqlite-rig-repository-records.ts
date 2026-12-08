@@ -410,7 +410,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
    * caller's contract is "best-effort persistence"). Whoami / node-inventory
    * read this column to surface the rig's workspace block alongside cwd.
    */
-  setRigWorkspace(rigId: RigId, workspace: import("../domain/types.js").WorkspaceSpec | null): void {
+  setRigWorkspace(rigId: RigId, workspace: import("../domain/workspace/workspace-spec-types.js").WorkspaceSpec | null): void {
     if (!this.hasRigColumn("workspace_json")) return;
     const json = workspace ? JSON.stringify(workspace) : null;
     this.db.prepare("UPDATE rigs SET workspace_json = ?, updated_at = ? WHERE id = ?")
@@ -418,13 +418,13 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   }
 
   /** PL-007 — read the persisted workspace block for a rig. */
-  getRigWorkspace(rigId: RigId): import("../domain/types.js").WorkspaceSpec | null {
+  getRigWorkspace(rigId: RigId): import("../domain/workspace/workspace-spec-types.js").WorkspaceSpec | null {
     if (!this.hasRigColumn("workspace_json")) return null;
     const row = this.db.prepare("SELECT workspace_json FROM rigs WHERE id = ?")
       .get(rigId) as { workspace_json: string | null } | undefined;
     if (!row || !row.workspace_json) return null;
     try {
-      return JSON.parse(row.workspace_json) as import("../domain/types.js").WorkspaceSpec;
+      return JSON.parse(row.workspace_json) as import("../domain/workspace/workspace-spec-types.js").WorkspaceSpec;
     } catch {
       return null;
     }

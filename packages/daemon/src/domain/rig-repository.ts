@@ -166,12 +166,12 @@ export class RigRepository {
    * caller's contract is "best-effort persistence"). Whoami / node-inventory
    * read this column to surface the rig's workspace block alongside cwd.
    */
-  setRigWorkspace(rigId: RigId, workspace: import("./types.js").WorkspaceSpec | null): void {
+  setRigWorkspace(rigId: RigId, workspace: import("./workspace/workspace-spec-types.js").WorkspaceSpec | null): void {
     return this.records.setRigWorkspace(rigId, workspace);
   }
 
   /** PL-007 — read the persisted workspace block for a rig. */
-  getRigWorkspace(rigId: RigId): import("./types.js").WorkspaceSpec | null {
+  getRigWorkspace(rigId: RigId): import("./workspace/workspace-spec-types.js").WorkspaceSpec | null {
     return this.records.getRigWorkspace(rigId);
   }
 

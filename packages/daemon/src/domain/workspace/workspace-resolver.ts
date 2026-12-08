@@ -13,7 +13,7 @@
 // to "knowledge" when cwd is under knowledgeRoot, else null.
 
 import * as path from "node:path";
-import type { WorkspaceSpec, WorkspaceKind, NodeWorkspaceInfo } from "../types.js";
+import type { WorkspaceSpec, WorkspaceKind, NodeWorkspaceInfo } from "./workspace-spec-types.js";
 
 export interface WhoamiWorkspaceBlock {
   workspaceRoot: string;

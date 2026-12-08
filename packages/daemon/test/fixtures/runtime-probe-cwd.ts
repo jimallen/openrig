@@ -21,7 +21,7 @@ import { NODE_PATH_JUDGE_IO } from "../helpers/node-path-judge-io.js";
 import { refusingSeatInventory } from "../helpers/seat-inventory.js";
 import { setContextValue } from "../helpers/context.js";
 import { stubOf } from "../helpers/tmux-stub.js";
-import type { LegacyRigSpec } from "../../src/domain/types.js";
+import type { LegacyRigSpec } from "../../src/domain/legacy-rigspec-types.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");

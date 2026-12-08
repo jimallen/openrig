@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { ContextUsageRecord, ContextUsageRecords, ContextUsageWrite } from "../domain/context-usage-records.js";
 import { nodeId, type NodeId } from "../domain/node-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
-import type { ContextUsage } from "../domain/types.js";
+import type { ContextUsage } from "../domain/context-usage-types.js";
 
 interface ContextUsageRow {
   node_id: string; session_id: string | null; session_name: string | null; availability: string; reason: string | null;

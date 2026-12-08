@@ -28,7 +28,7 @@ import type { AdmittedSeatTasks, SeatAdmissionRefusalCode, SeatAdmissionVerdict,
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
-import type { LegacyRigSpec as RigSpec } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice, type CwdFs } from "./cwd-resolution.js";
 
 export interface RigSpecInstantiatorFiles {

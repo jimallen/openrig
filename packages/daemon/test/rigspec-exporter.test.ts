@@ -15,7 +15,7 @@ import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { RigNotFoundError } from "../src/domain/errors.js";
 import { createFullTestDb } from "./helpers/test-app.js";
-import type { LegacyRigSpec } from "../src/domain/types.js";
+import type { LegacyRigSpec } from "../src/domain/legacy-rigspec-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -303,7 +303,7 @@ describe("RigSpecExporter (pod-aware)", () => {
 
   it("exports the persisted workspace declaration", () => {
     const { rig } = seedPodRig();
-    const workspace: import("../src/domain/types.js").WorkspaceSpec = {
+    const workspace: import("../src/domain/workspace/workspace-spec-types.js").WorkspaceSpec = {
       workspaceRoot: "/workspace",
       repos: [
         { name: "app", path: "/workspace/app", kind: "project" },

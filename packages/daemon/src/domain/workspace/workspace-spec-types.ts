@@ -1,0 +1,35 @@
+/**
+ * PL-007 Workspace Primitive — typed workspace kinds enum. Reserved set
+ * at v0; adding a sixth kind is a v1+ amendment per the PL-007 product
+ * spec. Each kind has folder shape + frontmatter contract + ownership
+ * rules (see `frontmatter-validator.ts` for the per-kind required-field
+ * map).
+ */
+export const WORKSPACE_KINDS = ["user", "project", "knowledge", "lab", "delivery"] as const;
+export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
+
+/** PL-007 — RigSpec.workspace.repos[] entry (typed). */
+export interface WorkspaceRepoSpec {
+  name: string;
+  /** Absolute path after normalization. Authors may declare a path relative to
+   *  `workspaceRoot` in YAML; the codec resolves to absolute at parse time. */
+  path: string;
+  kind: WorkspaceKind;
+}
+
+/** PL-007 — Optional RigSpec.workspace block. Rigs without it stay valid;
+ *  whoami / node-inventory return a null workspace block in that case. */
+export interface WorkspaceSpec {
+  workspaceRoot: string;
+  repos: WorkspaceRepoSpec[];
+  defaultRepo?: string;
+  /** Optional knowledge-canon root (e.g., a shared docs repo path).
+   *  Treated as kind=knowledge when surfaced through whoami / UI. */
+  knowledgeRoot?: string;
+}
+
+export interface NodeWorkspaceInfo {
+  workspaceRoot: string;
+  activeRepo: string | null;
+  kind: WorkspaceKind | null;
+}

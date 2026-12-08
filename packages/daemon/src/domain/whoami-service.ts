@@ -80,7 +80,7 @@ export interface WhoamiResult {
     sendExamples: string[];
     captureExamples: string[];
   };
-  contextUsage?: import("./types.js").ContextUsage;
+  contextUsage?: import("./context-usage-types.js").ContextUsage;
   /** PL-012 Token / Context Usage Surface v0 — runtime-specific context
    *  detail surfaced alongside the cross-runtime contextUsage primitive.
    *  Codex: threadId from the stored resume token. Claude Code: resumeToken
@@ -410,7 +410,7 @@ export class WhoamiService {
   private computeRuntimeContext(
     nodeId: NodeId,
     runtime: string,
-    contextUsage: import("./types.js").ContextUsage | undefined,
+    contextUsage: import("./context-usage-types.js").ContextUsage | undefined,
   ): RuntimeContext | null {
     if (runtime === "terminal") return null;
 

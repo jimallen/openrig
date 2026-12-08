@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { RigSpecCodec, LegacyRigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema, LegacyRigSpecSchema } from "../src/domain/rigspec-schema.js";
-import type { RigSpec, LegacyRigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/types.js";
+import type { LegacyRigSpec } from "../src/domain/legacy-rigspec-types.js";
 
 const VALID_RIG: RigSpec = {
   version: "0.2",

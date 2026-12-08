@@ -17,8 +17,7 @@
 import { decodeUtf8, type FileReader } from "../files/files-ports.js";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { WorkspaceKind } from "../types.js";
-import { WORKSPACE_KINDS } from "../types.js";
+import { WORKSPACE_KINDS, type WorkspaceKind } from "./workspace-spec-types.js";
 
 export type FrontmatterGapKind =
   | "missing-required-field"
