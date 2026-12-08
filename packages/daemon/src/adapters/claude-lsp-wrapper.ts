@@ -8,6 +8,7 @@ import {
   extractValidLspServers,
   findNonLspPluginManifestComponents,
   parseMarketplacePluginId,
+  resolveClaudeLspWrapperDir,
   resolveSafeChildPath,
   resolveSeatWorkspaceRunDir,
   rewriteClaudePluginRoot,
@@ -376,8 +377,16 @@ export function prepareClaudeSeatLspWrapper(
       };
     }
 
-    const safeName = opts.sessionName.replace(/[^A-Za-z0-9._@-]/g, "_") || "seat";
-    const wrapperDir = nodePath.join(opts.lspWrapperRoot, safeName);
+    const resolvedDir = resolveClaudeLspWrapperDir(opts.lspWrapperRoot, opts.sessionName);
+    if (!resolvedDir.ok) {
+      warnings.push(resolvedDir.warning);
+      return {
+        active: false,
+        ...(warnings.length === 1 ? { warning: warnings[0] } : {}),
+        warnings,
+      };
+    }
+    const wrapperDir = resolvedDir.wrapperDir;
     const manifestDir = nodePath.join(wrapperDir, ".claude-plugin");
     const manifestPath = nodePath.join(manifestDir, "plugin.json");
     const lspConfigPath = nodePath.join(wrapperDir, ".lsp.json");

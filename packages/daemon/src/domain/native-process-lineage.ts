@@ -37,6 +37,14 @@ export interface NativeProcessRow {
 
 export type { NativeRuntime };
 
+/** `ps` flattens argv on whitespace without quoting, so any unquoted non-JSON flag value
+ *  (`--plugin-dir`, `--mcp-config`, `--allowedTools`) must remain a single whitespace-free token:
+ *  consuming across spaces would allow a positional argument to be swallowed as part of the value
+ *  (workspaces-t2u2 / v5o1 U1). */
+export function psArgvTokenHasWhitespace(value: string): boolean {
+  return /\s/.test(value);
+}
+
 function tokens(command: string): string[] {
   // ps flattens argv: inline settings JSON retains its string delimiters.
   // A quote inside a name or filename is literal, not a shell span delimiter.

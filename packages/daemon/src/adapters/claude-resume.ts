@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
-import { renderClaudeSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
+import { renderClaudeSeatMcpConfig, resolveClaudeSeatMcpConfigPath } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";
@@ -183,12 +183,10 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       });
       if (!rendered.ok) return { ok: false, code: "resume_failed", message: rendered.error };
       if (rendered.active) {
-        if (!this.options.mcpConfigRoot) {
-          return { ok: false, code: "resume_failed", message: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files" };
-        }
-        const safeName = tmuxSessionName.replace(/[^A-Za-z0-9._@-]/g, "_");
-        const configPath = nodePath.join(this.options.mcpConfigRoot, `${safeName}.mcp.json`);
-        fs.mkdirSync(this.options.mcpConfigRoot, { recursive: true });
+        const resolvedConfig = resolveClaudeSeatMcpConfigPath(this.options.mcpConfigRoot, tmuxSessionName);
+        if (!resolvedConfig.ok) return { ok: false, code: "resume_failed", message: resolvedConfig.error };
+        const { configPath } = resolvedConfig;
+        fs.mkdirSync(nodePath.dirname(configPath), { recursive: true });
         fs.writeFileSync(configPath, rendered.configJson, { encoding: "utf-8", mode: 0o600 });
         const allowed = rendered.allowedTools.join(",");
         mcpArgv = ["--mcp-config", configPath, "--strict-mcp-config", ...(allowed ? ["--allowedTools", allowed] : [])];

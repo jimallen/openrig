@@ -1,7 +1,7 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
-import { renderClaudeSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
+import { renderClaudeSeatMcpConfig, resolveClaudeSeatMcpConfigPath } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { claudeForkHomeRefusal } from "../domain/provider/claude/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
@@ -486,12 +486,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       });
       if (!rendered.ok) return { ok: false, error: rendered.error };
       if (rendered.active) {
-        if (!this.mcpConfigRoot) {
-          return { ok: false, error: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files" };
-        }
-        const safeName = binding.tmuxSession.replace(/[^A-Za-z0-9._@-]/g, "_");
-        const configPath = nodePath.join(this.mcpConfigRoot, `${safeName}.mcp.json`);
-        this.fs.mkdirp(this.mcpConfigRoot);
+        const resolvedConfig = resolveClaudeSeatMcpConfigPath(this.mcpConfigRoot, binding.tmuxSession);
+        if (!resolvedConfig.ok) return { ok: false, error: resolvedConfig.error };
+        const { configPath } = resolvedConfig;
+        this.fs.mkdirp(nodePath.dirname(configPath));
         this.fs.writeFile(configPath, rendered.configJson);
         if (this.fs.chmod) try { this.fs.chmod(configPath, 0o600); } catch { /* best-effort */ }
         const allowed = rendered.allowedTools.join(",");

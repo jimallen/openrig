@@ -3,7 +3,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
-import type { ClaudeLspLstatKind } from "../src/adapters/claude-lsp-wrapper.js";
+import { prepareClaudeSeatLspWrapper, type ClaudeLspLstatKind } from "../src/adapters/claude-lsp-wrapper.js";
 import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -12,11 +12,14 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
-import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
+import { validateMcpServersBlock, type SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
+import { resolveClaudeLspWrapperDir } from "../src/domain/provider/claude/claude-lsp-wrapper.js";
+import { resolveClaudeSeatMcpConfigPath } from "../src/domain/seat/seat-mcp-render.js";
 import {
   claudeCommandSessionToken,
   findExactNativeResumeProcess,
   observeClaudeDelivery,
+  psArgvTokenHasWhitespace,
   verifyClaudePaneProcess,
   type NativeProcessRow,
 } from "../src/domain/native-process-lineage.js";
@@ -531,5 +534,319 @@ describe("workspaces-v5o1: flag-form allowlist and fail-closed negative controls
     expect(delivery.detail).toContain("differs from the stored conversation");
     const verdict = await reconcileCommand(cmd, TOKEN);
     expect(verdict?.verdict).toBe("mismatch");
+  });
+});
+
+describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () => {
+  it("binds cleanly when the repo and seat cwd contain spaces while OPENRIG_HOME state roots have no whitespace", async () => {
+    const f = makeLaunchFixture(false);
+    const sessionName = mintSessionName("build-arch@openrig");
+    const spacedRepo = nodePath.join(f.root, "My Projects", "space repo");
+    const spacedSeatCwd = nodePath.join(spacedRepo, ".workspaces", "build-arch");
+    fs.mkdirSync(spacedSeatCwd, { recursive: true, mode: 0o700 });
+    const binding: NodeBinding = { ...f.binding, cwd: spacedSeatCwd };
+
+    const { tmux, sent } = makeTmuxRecorder();
+    const adapter = new ClaudeCodeAdapter({
+      tmux,
+      fsOps: f.fsOps,
+      lspWrapperRoot: f.lspWrapperRoot,
+      mcpConfigRoot: f.mcpConfigRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+      sessionIdFactory: () => TOKEN,
+      sleep: () => Promise.resolve(),
+      listProcesses: () => Promise.resolve([]),
+    });
+    const res = await adapter.launchHarness(binding, {
+      name: sessionName,
+    });
+    expect(res.ok).toBe(true);
+    const psCmd = shellCommandToPsClaudeLine(sent[0]!);
+    expect(psCmd).not.toContain("My Projects");
+    await assertFullIdentityChain(psCmd, TOKEN);
+
+    const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
+    const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
+      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(resumeSent[0]!))),
+      pollMs: 1,
+      maxWaitMs: 50,
+      settleMs: 0,
+      sleep: () => Promise.resolve(),
+      lspWrapperRoot: f.lspWrapperRoot,
+      mcpConfigRoot: f.mcpConfigRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+    });
+    const resumeRes = await resumeAdapter.resume(
+      sessionName,
+      "claude_id",
+      TOKEN,
+      spacedSeatCwd,
+      "full_bypass",
+      "claude-opus-4-6",
+      undefined,
+      binding.nodeId,
+      "high",
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(resumeRes.ok, JSON.stringify(resumeRes)).toBe(true);
+    await assertFullIdentityChain(shellCommandToPsClaudeLine(resumeSent[0]!), TOKEN);
+  });
+
+  it("skips the optional --plugin-dir LSP wrapper fail-open (with warning and zero writes) when lspWrapperRoot contains whitespace", async () => {
+    const f = makeLaunchFixture(false);
+    const sessionName = mintSessionName("build-arch@openrig");
+    const spacedLspRoot = nodePath.join(f.root, "openrig home", "state", "claude-lsp");
+    fs.mkdirSync(spacedLspRoot, { recursive: true, mode: 0o700 });
+
+    const direct = prepareClaudeSeatLspWrapper({
+      cwd: f.seatCwd,
+      sessionName,
+      lspWrapperRoot: spacedLspRoot,
+      claudeConfigDir: f.claudeConfigDir,
+      fsOps: f.fsOps,
+    });
+    expect(direct.active).toBe(false);
+    if (direct.active) throw new Error("expected inactive LSP wrapper");
+    expect(direct.warning).toMatch(/whitespace/i);
+    expect(fs.readdirSync(spacedLspRoot)).toEqual([]);
+
+    // Launch still succeeds without --plugin-dir and verifies identity cleanly through SeatIdentityReconciler.
+    const { tmux, sent } = makeTmuxRecorder();
+    const adapter = new ClaudeCodeAdapter({
+      tmux,
+      fsOps: f.fsOps,
+      lspWrapperRoot: spacedLspRoot,
+      mcpConfigRoot: f.mcpConfigRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+      sessionIdFactory: () => TOKEN,
+      sleep: () => Promise.resolve(),
+      listProcesses: () => Promise.resolve([]),
+    });
+    const res = await adapter.launchHarness(f.binding, {
+      name: sessionName,
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error(res.error);
+    expect(res.warnings?.some((w) => /whitespace/i.test(w))).toBe(true);
+    const psCmd = shellCommandToPsClaudeLine(sent[0]!);
+    expect(psCmd).not.toContain("--plugin-dir");
+    expect(psCmd).toContain("--mcp-config");
+    expect(claudeCommandSessionToken(psCmd)).toBe(TOKEN);
+    const verdict = await reconcileCommand(psCmd, TOKEN);
+    expect(verdict?.verdict).toBe("verified");
+    expect(fs.readdirSync(spacedLspRoot)).toEqual([]);
+
+    // Resume path matches: skips --plugin-dir with warning, verifies identity cleanly.
+    const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
+    const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
+      listProcesses: () => Promise.resolve(paneRows(shellCommandToPsClaudeLine(resumeSent[0]!))),
+      pollMs: 1,
+      maxWaitMs: 50,
+      settleMs: 0,
+      sleep: () => Promise.resolve(),
+      lspWrapperRoot: spacedLspRoot,
+      mcpConfigRoot: f.mcpConfigRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+    });
+    const resumeRes = await resumeAdapter.resume(
+      sessionName,
+      "claude_id",
+      TOKEN,
+      f.seatCwd,
+      "full_bypass",
+      "claude-opus-4-6",
+      undefined,
+      f.binding.nodeId,
+      "high",
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(resumeRes.ok, JSON.stringify(resumeRes)).toBe(true);
+    if (!resumeRes.ok) throw new Error(resumeRes.message);
+    expect(resumeRes.warnings?.some((w) => /whitespace/i.test(w))).toBe(true);
+    expect(shellCommandToPsClaudeLine(resumeSent[0]!)).not.toContain("--plugin-dir");
+    expect(fs.readdirSync(spacedLspRoot)).toEqual([]);
+  });
+
+  it("refuses fail-closed (no launch, no file written) when activated MCP servers resolve a --mcp-config path containing whitespace", async () => {
+    const f = makeLaunchFixture(false);
+    const sessionName = mintSessionName("build-arch@openrig");
+    const spacedMcpRoot = nodePath.join(f.root, "openrig home", "state", "claude-mcp");
+
+    // Fresh launch refuses fail-closed and creates nothing on disk.
+    const { tmux, sent } = makeTmuxRecorder();
+    const adapter = new ClaudeCodeAdapter({
+      tmux,
+      fsOps: f.fsOps,
+      lspWrapperRoot: f.lspWrapperRoot,
+      mcpConfigRoot: spacedMcpRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+      sessionIdFactory: () => TOKEN,
+      sleep: () => Promise.resolve(),
+      listProcesses: () => Promise.resolve([]),
+    });
+    const launchRes = await adapter.launchHarness(f.binding, {
+      name: sessionName,
+    });
+    expect(launchRes.ok).toBe(false);
+    if (launchRes.ok) throw new Error("expected fail-closed launch refusal");
+    expect(launchRes.error).toMatch(/--mcp-config/);
+    expect(launchRes.error).toMatch(/whitespace/i);
+    expect(launchRes.error).toMatch(/OPENRIG_HOME/);
+    expect(sent).toEqual([]);
+    expect(fs.existsSync(spacedMcpRoot)).toBe(false);
+
+    // Resume path also refuses fail-closed and creates nothing on disk.
+    const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
+    const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
+      listProcesses: () => Promise.resolve([]),
+      pollMs: 1,
+      maxWaitMs: 50,
+      settleMs: 0,
+      sleep: () => Promise.resolve(),
+      lspWrapperRoot: f.lspWrapperRoot,
+      mcpConfigRoot: spacedMcpRoot,
+      readSeatMcpServers: () => f.mcpSelection,
+      mcpTrustIo: f.mcpTrustIo,
+      mcpFilterProxyPath: DIST_PROXY_PATH,
+      claudeConfigDir: f.claudeConfigDir,
+    });
+    const resumeRes = await resumeAdapter.resume(
+      sessionName,
+      "claude_id",
+      TOKEN,
+      f.seatCwd,
+      "full_bypass",
+      "claude-opus-4-6",
+      undefined,
+      f.binding.nodeId,
+      "high",
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(resumeRes.ok).toBe(false);
+    if (resumeRes.ok) throw new Error("expected fail-closed resume refusal");
+    expect(resumeRes.code).toBe("resume_failed");
+    expect(resumeRes.message).toMatch(/--mcp-config/);
+    expect(resumeRes.message).toMatch(/whitespace/i);
+    expect(resumeRes.message).toMatch(/OPENRIG_HOME/);
+    expect(resumeSent).toEqual([]);
+    expect(fs.existsSync(spacedMcpRoot)).toBe(false);
+  });
+
+  it("pins that --allowedTools cannot contain whitespace because validateMcpServersBlock rejects whitespace in server and tool names", () => {
+    const badServer = validateMcpServersBlock(
+      { "my server": { command: "/usr/bin/true", enabled_tools: ["hover"] } },
+      "claude-code",
+      "member",
+    );
+    expect(badServer.some((e) => /server name/.test(e))).toBe(true);
+
+    const badTool = validateMcpServersBlock(
+      { lsp: { command: "/usr/bin/true", enabled_tools: ["hover tool"] } },
+      "claude-code",
+      "member",
+    );
+    expect(badTool.some((e) => /enabled_tools\[0\]/.test(e))).toBe(true);
+
+    const badTabTool = validateMcpServersBlock(
+      { lsp: { command: "/usr/bin/true", enabled_tools: ["hover\ttool"] } },
+      "claude-code",
+      "member",
+    );
+    expect(badTabTool.some((e) => /enabled_tools\[0\]/.test(e))).toBe(true);
+  });
+
+  it.each([
+    ["spaced --plugin-dir path (indistinguishable from injected positional arg)", `claude --dangerously-skip-permissions --plugin-dir /Users/Jim Allen/.openrig/state/claude-lsp/build-arch@openrig --session-id ${TOKEN}`],
+    ["spaced --plugin-dir= path", `claude --dangerously-skip-permissions --plugin-dir=/Users/Jim Allen/.openrig/state/claude-lsp/build-arch@openrig --session-id ${TOKEN}`],
+    ["spaced --mcp-config path", `claude --dangerously-skip-permissions --mcp-config /Users/Jim Allen/.openrig/state/claude-mcp/build-arch@openrig.mcp.json --strict-mcp-config --session-id ${TOKEN}`],
+    ["spaced --mcp-config= path", `claude --dangerously-skip-permissions --mcp-config=/Users/Jim Allen/.openrig/state/claude-mcp/build-arch@openrig.mcp.json --strict-mcp-config --session-id ${TOKEN}`],
+    ["spaced --allowedTools value", `claude --dangerously-skip-permissions --allowedTools mcp__lsp__hover extra-positional --session-id ${TOKEN}`],
+  ])("negative security control: flattened ps argv keeps %s fail-closed", async (_label, cmd) => {
+    expect(claudeCommandSessionToken(cmd)).toBeNull();
+    const verified = await verifyClaudePaneProcess({
+      target: "%1",
+      tmux: { getPanePid: () => Promise.resolve(100) },
+      listProcesses: () => paneRows(cmd),
+      expectedToken: TOKEN,
+    });
+    expect(verified).toBeNull();
+    const delivery = await observeClaudeDelivery({
+      target: "%1",
+      tmux: { getPanePid: () => Promise.resolve(100) },
+      listProcesses: () => paneRows(cmd),
+      expectedToken: TOKEN,
+    });
+    expect(delivery.state).toBe("unknown");
+  });
+
+  it("keeps spaces inside inline --settings JSON parseable as a single token", async () => {
+    const settingsJson = JSON.stringify({
+      hooks: {
+        PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "'/usr/bin/node' '/Users/Jim Allen/.openrig/rig-body-guard.cjs' 3" }] }],
+      },
+    });
+    const cmd = `claude --dangerously-skip-permissions --settings ${settingsJson} --session-id ${TOKEN} --name=build-arch@openrig`;
+    expect(claudeCommandSessionToken(cmd)).toBe(TOKEN);
+    const verdict = await reconcileCommand(cmd, TOKEN);
+    expect(verdict?.verdict).toBe("verified");
+  });
+
+  it("domain helpers enforce the single-token whitespace invariant for space, tab, newline and missing root", () => {
+    expect(psArgvTokenHasWhitespace("/state/claude-lsp/build-arch@openrig")).toBe(false);
+    expect(psArgvTokenHasWhitespace("/openrig home/state")).toBe(true);
+    expect(psArgvTokenHasWhitespace("/openrig\thome/state")).toBe(true);
+    expect(psArgvTokenHasWhitespace("/openrig\nhome/state")).toBe(true);
+
+    expect(resolveClaudeLspWrapperDir("/state/claude-lsp", "build-arch@openrig")).toEqual({
+      ok: true,
+      wrapperDir: "/state/claude-lsp/build-arch@openrig",
+    });
+    expect(resolveClaudeLspWrapperDir("/state/claude-lsp", "")).toEqual({
+      ok: true,
+      wrapperDir: "/state/claude-lsp/seat",
+    });
+    for (const badRoot of ["/openrig home/claude-lsp", "/openrig\thome/claude-lsp", "/openrig\nhome/claude-lsp"]) {
+      const res = resolveClaudeLspWrapperDir(badRoot, "build-arch@openrig");
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.warning).toMatch(/--plugin-dir.*whitespace/i);
+    }
+
+    expect(resolveClaudeSeatMcpConfigPath(null, "build-arch@openrig")).toEqual({
+      ok: false,
+      error: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files",
+    });
+    expect(resolveClaudeSeatMcpConfigPath("/state/claude-mcp", "build-arch@openrig")).toEqual({
+      ok: true,
+      configPath: "/state/claude-mcp/build-arch@openrig.mcp.json",
+    });
+    for (const badRoot of ["/openrig home/claude-mcp", "/openrig\thome/claude-mcp", "/openrig\nhome/claude-mcp"]) {
+      const res = resolveClaudeSeatMcpConfigPath(badRoot, "build-arch@openrig");
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toMatch(/--mcp-config.*whitespace/i);
+    }
   });
 });

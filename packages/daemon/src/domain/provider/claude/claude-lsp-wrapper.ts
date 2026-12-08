@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+import { psArgvTokenHasWhitespace } from "../../native-process-lineage.js";
 
 /**
  * Pure domain model for OpenRig's per-seat Claude LSP wrapper plugin (workspaces-pszz).
@@ -326,4 +327,29 @@ export function buildClaudeLspWrapperPlan(opts: {
     pluginManifestJson: `${JSON.stringify(pluginManifest, null, 2)}\n`,
     lspConfigJson: `${JSON.stringify(lspServers, null, 2)}\n`,
   };
+}
+
+export type ResolvedClaudeLspWrapperDir =
+  | { readonly ok: true; readonly wrapperDir: string }
+  | { readonly ok: false; readonly warning: string };
+
+/**
+ * Resolve `<lspWrapperRoot>/<safeName>` for Claude's `--plugin-dir` flag and enforce the
+ * ps-argv single-token invariant (workspaces-t2u2). Because LSP wrapping is optional and fails
+ * open with a warning, a wrapper path containing whitespace is skipped rather than emitted into
+ * a flattened `ps` line where strict Claude identity verification would fail closed.
+ */
+export function resolveClaudeLspWrapperDir(
+  lspWrapperRoot: string,
+  sessionName: string,
+): ResolvedClaudeLspWrapperDir {
+  const safeName = sessionName.replace(/[^A-Za-z0-9._@-]/g, "_") || "seat";
+  const wrapperDir = nodePath.join(lspWrapperRoot, safeName);
+  if (psArgvTokenHasWhitespace(wrapperDir)) {
+    return {
+      ok: false,
+      warning: `claude LSP wrapper skipped: --plugin-dir path ${JSON.stringify(wrapperDir)} contains whitespace (ps flattens argv on whitespace and strict Claude identity verification would fail closed; set OPENRIG_HOME to a path without whitespace)`,
+    };
+  }
+  return { ok: true, wrapperDir };
 }

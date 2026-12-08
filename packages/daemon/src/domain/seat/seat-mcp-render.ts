@@ -8,6 +8,7 @@
 
 import nodePath from "node:path";
 import { setOff, shellWord } from "../active-occupant.js";
+import { psArgvTokenHasWhitespace } from "../native-process-lineage.js";
 import {
   commandBinarySha256,
   mcpArgFileProblem,
@@ -132,6 +133,37 @@ export interface ClaudeMcpProxyOptions {
   proxyEntryPath: string;
   /** Node executable used to run the proxy (passed in from the adapter; domain never reads `process`). */
   nodeExecPath: string;
+}
+
+export type ResolvedClaudeMcpConfigPath =
+  | { readonly ok: true; readonly configPath: string }
+  | { readonly ok: false; readonly error: string };
+
+/**
+ * Resolve `<mcpConfigRoot>/<safeName>.mcp.json` for Claude's `--mcp-config` flag and enforce
+ * the ps-argv single-token invariant (workspaces-t2u2). Fails closed when `mcpConfigRoot` is
+ * missing or when the resolved path contains whitespace (which would split in flattened `ps`
+ * output and break strict Claude identity verification).
+ */
+export function resolveClaudeSeatMcpConfigPath(
+  mcpConfigRoot: string | null | undefined,
+  sessionName: string,
+): ResolvedClaudeMcpConfigPath {
+  if (!mcpConfigRoot) {
+    return {
+      ok: false,
+      error: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files",
+    };
+  }
+  const safeName = sessionName.replace(/[^A-Za-z0-9._@-]/g, "_");
+  const configPath = nodePath.join(mcpConfigRoot, `${safeName}.mcp.json`);
+  if (psArgvTokenHasWhitespace(configPath)) {
+    return {
+      ok: false,
+      error: `Claude Code MCP servers for this seat cannot start: --mcp-config path ${JSON.stringify(configPath)} contains whitespace (ps flattens argv on whitespace and strict Claude identity verification would fail closed; set OPENRIG_HOME to a path without whitespace)`,
+    };
+  }
+  return { ok: true, configPath };
 }
 
 /**
