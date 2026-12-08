@@ -9,7 +9,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { validateMcpServersBlock, type SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
-import { normalizePiMcpServerName, renderClaudeSeatMcpConfig, renderPiSeatMcpConfig } from "../src/domain/seat-mcp-render.js";
+import { normalizePiMcpServerName, renderClaudeSeatMcpConfig, renderPiSeatMcpConfig } from "../src/domain/seat/seat-mcp-render.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";

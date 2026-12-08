@@ -7,10 +7,10 @@
 // part, for both runtimes: what the spec says, what the node retains, and the per-field difference between them. It reads no
 // file and no database (the service does), and it prints no environment VALUE: an env_passthrough entry is a variable NAME,
 // and nothing here ever holds a value.
-import type { Runtime } from "./runtime.js";
-import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
-import type { RigSpecPodMember } from "./types.js";
-import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "./runner-vocabulary.js";
+import type { Runtime } from "../runtime.js";
+import type { PiSkillOverride } from "../provider/pi/pi-skills.js";
+import type { RigSpecPodMember } from "../types.js";
+import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "../runner-vocabulary.js";
 
 /** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */
 export const APPLY_SPEC_IDENTITY_RUNTIMES = ["pi", "claude-code", "codex", "agy"] as const satisfies readonly Runtime[];

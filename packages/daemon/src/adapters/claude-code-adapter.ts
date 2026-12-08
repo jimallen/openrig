@@ -1,7 +1,7 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
-import { renderClaudeSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import { renderClaudeSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { claudeForkHomeRefusal } from "../domain/provider/claude/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";

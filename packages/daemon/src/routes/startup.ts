@@ -23,7 +23,7 @@ import { seatLifecycleService } from "./seat.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
-  type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
+  type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const startupRoutes = createRouteApp();
@@ -227,7 +227,7 @@ function fieldOf(body: unknown, key: string): unknown {
   return typeof body === "object" && body !== null && key in body ? (body as Record<string, unknown>)[key] : undefined;
 }
 
-// The route is one driving adapter of the seat-start rules (domain/seat-start-consent.ts): it checks the request is well formed,
+// The route is one driving adapter of the seat-start rules (domain/seat/seat-start-consent.ts): it checks the request is well formed,
 // serializes by seat, and maps the answer to a status. The rules themselves are not here.
 startupRoutes.post("/:rigId/:logicalId", async (c) => {
   const rig = repo(c).getRig(mintRigId(c.req.param("rigId")));

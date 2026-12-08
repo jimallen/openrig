@@ -32,8 +32,8 @@ import type { RigId } from "./rig-id.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
-import { seatBeadsActor } from "./seat-beads-actor.js";
-import { seatGitEditorEnv } from "./seat-git-editor.js";
+import { seatBeadsActor } from "./seat/seat-beads-actor.js";
+import { seatGitEditorEnv } from "./seat/seat-git-editor.js";
 
 export interface NodeLaunchCommit {
   readonly rigId: RigId;

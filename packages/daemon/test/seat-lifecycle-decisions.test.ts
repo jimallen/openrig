@@ -1,7 +1,7 @@
 // workspaces-pocg.9.25b2: the seat lifecycle's decisions, driven with values only (no database): how each older row ends, whether a
 // permission selection changes, and the fresh-launch event's native id and key order.
 import { describe, expect, it } from "vitest";
-import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent, planOlderSessionEnds } from "../src/domain/seat-lifecycle-decisions.js";
+import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent, planOlderSessionEnds } from "../src/domain/seat/seat-lifecycle-decisions.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

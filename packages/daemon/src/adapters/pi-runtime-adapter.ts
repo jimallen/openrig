@@ -43,7 +43,7 @@ import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs 
 import type { PiLaunchMode } from "../domain/provider/pi/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { shellQuote } from "./shell-quote.js";
-import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import { renderPiSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";

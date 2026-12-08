@@ -12,7 +12,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedPiEnvPassthrough, validateSeatEnvPassthroughNames } from "../src/domain/seat-spec-apply.js";
+import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedPiEnvPassthrough, validateSeatEnvPassthroughNames } from "../src/domain/seat/seat-spec-apply.js";
 import { PI_ENV_PASSTHROUGH_MAX } from "../src/domain/runner-vocabulary.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {

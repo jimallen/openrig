@@ -12,7 +12,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
-import { APPLY_SPEC_IDENTITY_RUNTIMES, hasRetainedSpecFields, isApplySpecIdentityRuntime } from "../src/domain/seat-spec-apply.js";
+import { APPLY_SPEC_IDENTITY_RUNTIMES, hasRetainedSpecFields, isApplySpecIdentityRuntime } from "../src/domain/seat/seat-spec-apply.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

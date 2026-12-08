@@ -19,10 +19,10 @@
 // Reads go through ports; nothing here touches a database, a terminal, a file or a clock. The answer is a typed decision (no HTTP
 // status, no body, no operator-facing text): the driving adapter maps each case to its own status and words.
 import { createHash } from "node:crypto";
-import { assessNativeResumeProbe } from "./native-resume-probe.js";
-import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
-import type { LogicalId } from "./logical-id.js";
-import type { NodeId } from "./node-id.js";
+import { assessNativeResumeProbe } from "../native-resume-probe.js";
+import { deriveCanonicalSessionName, deriveSessionName } from "../session-name.js";
+import type { LogicalId } from "../logical-id.js";
+import type { NodeId } from "../node-id.js";
 
 export type SeatStartAction = "resume" | "start" | "fresh" | "continue";
 export const SEAT_START_ACTIONS: readonly SeatStartAction[] = ["resume", "start", "fresh", "continue"];

@@ -7,7 +7,7 @@ import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thr
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./provider/claude/claude-code-mode.js";
 import { validatePiEnvPassthroughMemberField, validatePiRetainedMemberFields } from "./rigspec-schema.js";
-import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
+import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedClaudeFields, diffRetainedPiEnvPassthrough, diffRetainedPiFields, diffSeatIdentity, envNameChanges, hasRetainedSpecFields, isApplySpecIdentityRuntime, specClaudeFields, specRetainedFields, validateSeatEnvPassthroughNames, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat/seat-spec-apply.js";
 import { isMcpSupportedRuntime, isPrototypeName, MCP_SUPPORTED_RUNTIMES, MCP_SERVER_NAME, unsandboxedServerWarning } from "./provider/codex/codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
 import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
@@ -20,7 +20,7 @@ import type { LatestNodeSession } from "./session-registry.js";
 import type { SeatInPlaceRestart, SeatLifecycleStore, SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { SeatReader } from "./seat/seat-reader.js";
 import { instantOf } from "./time-values.js";
-import { planOlderSessionEnds } from "./seat-lifecycle-decisions.js";
+import { planOlderSessionEnds } from "./seat/seat-lifecycle-decisions.js";
 import type { DeclaredRetainedFields } from "./seat/seat-writer.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, type SeatInventory } from "./node-inventory.js";

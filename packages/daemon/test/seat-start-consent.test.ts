@@ -6,7 +6,7 @@ import {
   consentRevision, decideSeatStart, isSeatStartAction, observeSeat, runtimeAvailable, seatSessionName,
   type ConsentState, type KernelSeatLaunch, type ResumePreparation, type SeatObservation, type SeatStartAction, type SeatStartPorts,
   type SeatStartSeat, type StartEffects,
-} from "../src/domain/seat-start-consent.js";
+} from "../src/domain/seat/seat-start-consent.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 

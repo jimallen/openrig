@@ -251,7 +251,7 @@ export {
   piModelOverridesErrors,
   normalizePiModelOverrides,
 } from "../domain/runner-vocabulary.js";
-import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "../domain/seat-git-editor.js";
+import { SEAT_GIT_EDITOR_KEYS, seatGitEditorEnv } from "../domain/seat/seat-git-editor.js";
 import type { SessionName } from "../domain/session-name.js";
 
 /** Model declaration: Pi accepts `--model provider/id`. The provider segment

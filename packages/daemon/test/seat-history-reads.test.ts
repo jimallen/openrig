@@ -1,7 +1,7 @@
 // workspaces-7mwx: the two reads of "this seat's conversations" are the same set. SessionRegistry.getSessionsForRig(rig) filtered to the node (what the
 // seat-start history_present rule counted) and the consent state's `history` (SELECT ... FROM sessions WHERE node_id = ?, which the consent revision
 // digests) name the same session rows for every node, in every shape the registry can hold. Proof before the fold that makes the consent read the
-// rule's only source (domain/seat-start-consent.ts no longer has a separate SeatHistory port).
+// rule's only source (domain/seat/seat-start-consent.ts no longer has a separate SeatHistory port).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { sqliteConsentStateReader } from "../src/adapters/sqlite-seat-consent-reader.js";

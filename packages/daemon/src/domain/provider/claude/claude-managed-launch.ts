@@ -2,7 +2,7 @@ import type { CliProbe } from "../../cli-probe.js";
 import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
 import path from "node:path";
 import { publicSeatEnvironment } from "../../seat-launch-environment.js";
-import { NON_INTERACTIVE_GIT_EDITOR, SEAT_GIT_EDITOR_KEYS } from "../../seat-git-editor.js";
+import { NON_INTERACTIVE_GIT_EDITOR, SEAT_GIT_EDITOR_KEYS } from "../../seat/seat-git-editor.js";
 import { shellQuote } from "../../shell-quote.js";
 import { claudeClassicRendererEnvPrefix } from "../../yolo-mode.js";
 import { parseClaudePermissionModes } from "../../permission-drift.js";

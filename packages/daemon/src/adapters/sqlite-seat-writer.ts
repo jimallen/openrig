@@ -25,7 +25,7 @@ import { writeSeatMcpServer } from "./sqlite-seat-mcp-servers.js";
 import { RigRepository } from "../domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
-import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat-lifecycle-decisions.js";
+import { freshLaunchedEvent, permissionSelectionChanged, permissionSelectionEvent } from "../domain/seat/seat-lifecycle-decisions.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateSessionName } from "../domain/session-name.js";

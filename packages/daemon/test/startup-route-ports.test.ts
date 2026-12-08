@@ -3,7 +3,7 @@
 // database handle. Each row drives the real app and replaces one bundle member, so a route that went back to the handle fails it.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { consentRevision, type ConsentState } from "../src/domain/seat-start-consent.js";
+import { consentRevision, type ConsentState } from "../src/domain/seat/seat-start-consent.js";
 import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 

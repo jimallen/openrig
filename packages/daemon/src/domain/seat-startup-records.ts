@@ -5,7 +5,7 @@ import type { StoredTime } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeStartupSnapshot } from "./snapshot-repository.js";
-import type { ConsentStateReader } from "./seat-start-consent.js";
+import type { ConsentStateReader } from "./seat/seat-start-consent.js";
 import type { StartupOperations } from "./startup-operations.js";
 
 /** A stored context's decoded fields and the exact source text used by launch's hash. */

@@ -10,7 +10,7 @@
 
 import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import { renderPiSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";

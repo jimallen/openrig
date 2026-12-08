@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
-import { renderClaudeSeatMcpConfig } from "../domain/seat-mcp-render.js";
+import { renderClaudeSeatMcpConfig } from "../domain/seat/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";

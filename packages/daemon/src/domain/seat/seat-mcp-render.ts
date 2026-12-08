@@ -7,7 +7,7 @@
 // the narrow core-owned `PathJudgeIo` port.
 
 import nodePath from "node:path";
-import { setOff, shellWord } from "./active-occupant.js";
+import { setOff, shellWord } from "../active-occupant.js";
 import {
   commandBinarySha256,
   mcpArgFileProblem,
@@ -17,7 +17,7 @@ import {
   type PathJudgeIo,
   type SeatMcpSelection,
   type SeatMcpServer,
-} from "./provider/codex/codex-mcp-servers.js";
+} from "../provider/codex/codex-mcp-servers.js";
 
 export type VerifiedSeatMcpResult =
   | { readonly ok: true; readonly servers: readonly SeatMcpServer[] }
