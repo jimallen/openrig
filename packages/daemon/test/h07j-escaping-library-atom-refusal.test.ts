@@ -29,15 +29,19 @@ type RoutesEnv = {
   };
 };
 
-function spyShelf(inner: ContextPackShelf): { shelf: ContextPackShelf; readFileCalls: string[] } {
+function spyShelf(inner: ContextPackShelf): { shelf: ContextPackShelf; readFileCalls: string[]; readManifestCalls: string[] } {
   const readFileCalls: string[] = [];
+  const readManifestCalls: string[] = [];
   const shelf: ContextPackShelf = {
     rootPlace: (p) => inner.rootPlace(p),
     rootExists: (p) => inner.rootExists(p),
     subdirectoryNames: (d) => inner.subdirectoryNames(d),
     hasManifest: (d) => inner.hasManifest(d),
     physicalLocation: (d) => inner.physicalLocation(d),
-    readManifestText: (d) => inner.readManifestText(d),
+    readManifestText: (d) => {
+      readManifestCalls.push(d);
+      return inner.readManifestText(d);
+    },
     readFileText: (p) => {
       readFileCalls.push(p);
       return inner.readFileText(p);
@@ -51,7 +55,7 @@ function spyShelf(inner: ContextPackShelf): { shelf: ContextPackShelf; readFileC
     namespaceSegment: (p) => inner.namespaceSegment(p),
     placePack: (d, plan) => inner.placePack(d, plan),
   };
-  return { shelf, readFileCalls };
+  return { shelf, readFileCalls, readManifestCalls };
 }
 
 function caught(fn: () => unknown): unknown {
@@ -441,6 +445,52 @@ describe("workspaces-h07j: shelf refuses escaping library atoms before reading b
       { packRef: "packs/leaky", relativePath: "sub/secret.md", resolvedTarget: realOutside },
     ]);
     // Dry count NEVER reads any atom or member file content!
+    expect(readFileCalls).toEqual([]);
+  });
+
+  it("N1 pin (H6): a pack whose manifest.yaml is a symlink outside the pack is not listed, its manifest is never read, and dry count reports it", () => {
+    const outsideManifest = join(outsideDir, "outside-manifest.yaml");
+    writeFileSync(outsideManifest, [
+      "name: evil",
+      "version: 1",
+      "taxonomy: mission",
+      "files:",
+      "  - path: note.md",
+      "    role: notes",
+      "",
+    ].join("\n"), "utf-8");
+
+    const evilPack = join(libRoot, "packs", "evil");
+    mkdirSync(evilPack, { recursive: true });
+    writeFileSync(join(evilPack, "note.md"), "ok\n", "utf-8");
+    symlinkSync(outsideManifest, join(evilPack, "manifest.yaml"));
+
+    const { shelf, readFileCalls, readManifestCalls } = spyShelf(createNodeContextPackShelf());
+    const lib = new ContextPackLibraryService({
+      roots: [{ path: libRoot, sourceType: "user_file" }],
+      shelf,
+    });
+
+    const scanResult = lib.scan();
+    const realOutsideManifest = realpathSync(outsideManifest);
+    expect(scanResult.count).toBe(0);
+    expect(lib.list()).toEqual([]);
+    expect(lib.getByRef("packs/evil")).toBeNull();
+    expect(scanResult.errors).toHaveLength(1);
+    expect(scanResult.errors[0]?.error).toContain("file_outside_pack");
+    expect(scanResult.errors[0]?.error).toContain(realOutsideManifest);
+    expect(readManifestCalls).toEqual([]);
+    expect(readFileCalls).toEqual([]);
+
+    const audit = lib.auditEscapingAtoms();
+    expect(audit.scannedPacks).toBe(1);
+    expect(audit.escapingFileCount).toBe(1);
+    expect(audit.escapingFiles).toMatchObject([{
+      packRef: "packs/evil",
+      relativePath: "manifest.yaml",
+      resolvedTarget: realOutsideManifest,
+    }]);
+    expect(readManifestCalls).toEqual([]);
     expect(readFileCalls).toEqual([]);
   });
 });
