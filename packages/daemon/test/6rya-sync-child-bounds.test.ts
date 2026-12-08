@@ -12,10 +12,13 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { fireCompaction } from "../src/adapters/stub-compaction.js";
 import { fireRestore } from "../src/adapters/stub-restore.js";
+import { prepareProjectRigWorkspaces, recreateProjectRigWorkspace, type ProjectRigFiles } from "../src/domain/project-rig.js";
 import { judgeLeases } from "../src/domain/relaunch-checks.js";
 import { SyncChildTimeoutError } from "../src/domain/sync-child-timeout-error.js";
 import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { WorkspaceRepository } from "../src/domain/workspace-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -185,5 +188,44 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
         }),
       "restore-bridge",
     );
+  });
+
+  it("project-rig (F1 regression): prepareProjectRigWorkspaces rethrows SyncChildTimeoutError from metadataPaths and recreateProjectRigWorkspace returns false", () => {
+    const binDir = path.join(scratch, "bin");
+    fs.mkdirSync(binDir);
+    writeHangingExecutable(binDir, "git");
+    vi.stubEnv("PATH", `${binDir}:/usr/bin:/bin`);
+
+    const projectRoot = path.join(scratch, "demo-proj");
+    const seatWorkspace = path.join(projectRoot, ".workspaces", "build-impl");
+    fs.mkdirSync(projectRoot, { recursive: true });
+
+    const realRepo = createNodeWorkspaceRepository({ defaultSyncBoundMs: SHORT_BOUND_MS });
+    // topLevel succeeds (identifies this as a git worktree), then metadataPaths hits the hanging git child.
+    const repo: WorkspaceRepository = {
+      ...realRepo,
+      topLevel: () => ({ kind: "root", path: projectRoot }),
+    };
+    const files: ProjectRigFiles = {
+      mkdirRecursive: (dir) => fs.mkdirSync(dir, { recursive: true }),
+      realpath: (p) => fs.realpathSync(p),
+      readText: (p) => fs.readFileSync(p, "utf8"),
+      appendText: (p, text) => fs.appendFileSync(p, text, "utf8"),
+      stat: (p) => fs.statSync(p),
+      lstat: (p) => fs.lstatSync(p),
+    };
+
+    expectBoundedTimeout(
+      () => prepareProjectRigWorkspaces(repo, projectRoot, [seatWorkspace], files),
+      "git",
+    );
+
+    // Clean the created seat workspace so recreateProjectRigWorkspace treats it as recreatable,
+    // then confirm a metadataPaths timeout causes recreateProjectRigWorkspace to return false (not true).
+    fs.rmSync(seatWorkspace, { recursive: true, force: true });
+    const started = Date.now();
+    const recreated = recreateProjectRigWorkspace(repo, "demo-proj", mintLogicalId("build.impl"), seatWorkspace, files);
+    expect(Date.now() - started).toBeLessThan(MAX_WALL_MS);
+    expect(recreated).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import nodePath from "node:path";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
+import { SyncChildTimeoutError } from "./sync-child-timeout-error.js";
 
 export interface ProjectRigProbeFiles {
   stat(path: string): { isDirectory(): boolean };
@@ -142,7 +143,8 @@ export function prepareProjectRigWorkspaces(repository: WorkspaceRepository, pro
   let excludePath: string;
   try {
     excludePath = repository.metadataPaths(projectRoot).excludePath;
-  } catch {
+  } catch (err) {
+    if (err instanceof SyncChildTimeoutError) throw err;
     return; // git could not say where the exclude file is
   }
   const relRoot = nodePath.relative(files.realpath(top), files.realpath(projectRoot));

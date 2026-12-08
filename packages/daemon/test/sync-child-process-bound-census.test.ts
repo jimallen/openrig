@@ -6,8 +6,8 @@
 //   in scope: a hung or slow child (git, a CLI probe) that blocks the daemon event loop on a
 //             request or tick path;
 //   out of scope: a child that is killed by the OS or a same-uid adversary.
-import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -120,78 +120,188 @@ function collectChildProcessBindings(sf: ts.SourceFile): {
   return { directApiBindings, namespaceBindings };
 }
 
-/** Collect same-file const initializers AND optional/nullable parameter names so we reject `{ timeout }` where `timeout?: number`. */
-function collectConstAndOptionalParams(sf: ts.SourceFile): {
-  consts: Map<string, ts.Expression>;
-  optionalParams: Set<string>;
-} {
-  const consts = new Map<string, ts.Expression>();
-  const optionalParams = new Set<string>();
-  const hasUndefinedType = (typeNode: ts.TypeNode | undefined): boolean => {
-    if (!typeNode) return false;
-    if (typeNode.kind === ts.SyntaxKind.UndefinedKeyword || typeNode.kind === ts.SyntaxKind.NullKeyword) return true;
-    if (ts.isUnionTypeNode(typeNode)) return typeNode.types.some((t) => hasUndefinedType(t));
-    return false;
-  };
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0
-    ) {
-      if (!consts.has(node.name.text)) consts.set(node.name.text, node.initializer);
-    } else if (ts.isParameter(node) && ts.isIdentifier(node.name)) {
-      if ((node.questionToken !== undefined || hasUndefinedType(node.type)) && node.initializer === undefined) {
-        optionalParams.add(node.name.text);
+type LocalBinding =
+  | { kind: "const"; init: ts.Expression }
+  | { kind: "param"; param: ts.ParameterDeclaration }
+  | { kind: "import"; specifier: string; importedName: string }
+  | { kind: "non_const" }
+  | { kind: "unknown" };
+
+/** Resolve an identifier lexically from `fromNode` upward to enclosing params, consts, non-consts, or file imports. */
+function resolveLocalBinding(name: string, fromNode: ts.Node, sf: ts.SourceFile): LocalBinding {
+  let cur: ts.Node | undefined = fromNode.parent;
+  while (cur) {
+    if (ts.isFunctionLike(cur)) {
+      for (const param of cur.parameters) {
+        if (ts.isIdentifier(param.name) && param.name.text === name) {
+          return { kind: "param", param };
+        }
       }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return { consts, optionalParams };
+    if (ts.isBlock(cur) || ts.isSourceFile(cur) || ts.isModuleBlock(cur)) {
+      for (const stmt of cur.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        const isConst = (ts.getCombinedNodeFlags(stmt.declarationList) & ts.NodeFlags.Const) !== 0;
+        for (const decl of stmt.declarationList.declarations) {
+          if (ts.isIdentifier(decl.name) && decl.name.text === name) {
+            return isConst && decl.initializer ? { kind: "const", init: decl.initializer } : { kind: "non_const" };
+          }
+        }
+      }
+    }
+    cur = cur.parent;
+  }
+
+  for (const stmt of sf.statements) {
+    if (
+      ts.isImportDeclaration(stmt) &&
+      ts.isStringLiteralLike(stmt.moduleSpecifier) &&
+      stmt.importClause?.namedBindings &&
+      ts.isNamedImports(stmt.importClause.namedBindings)
+    ) {
+      for (const spec of stmt.importClause.namedBindings.elements) {
+        if (spec.name.text === name) {
+          const importedName = spec.propertyName ? spec.propertyName.text : spec.name.text;
+          return { kind: "import", specifier: stmt.moduleSpecifier.text, importedName };
+        }
+      }
+    }
+  }
+  return { kind: "unknown" };
 }
 
+function resolveImportedConst(
+  fromFilePath: string,
+  specifier: string,
+  importedName: string,
+  fileCache: Map<string, ts.SourceFile>,
+): { sf: ts.SourceFile; filePath: string; init: ts.Expression } | null {
+  if (!specifier.startsWith(".")) return null;
+  const base = resolve(dirname(fromFilePath), specifier.replace(/\.(?:[cm]?js)$/, ""));
+  const candidates = [`${base}.ts`, `${base}.mts`, `${base}.cts`, join(base, "index.ts")];
+  const targetPath = candidates.find((p) => existsSync(p));
+  if (!targetPath) return null;
+  let targetSf = fileCache.get(targetPath);
+  if (!targetSf) {
+    targetSf = ts.createSourceFile(targetPath, readFileSync(targetPath, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    fileCache.set(targetPath, targetSf);
+  }
+  for (const stmt of targetSf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    const isExported = stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
+    const isConst = (ts.getCombinedNodeFlags(stmt.declarationList) & ts.NodeFlags.Const) !== 0;
+    if (!isExported || !isConst) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.name.text === importedName && decl.initializer) {
+        return { sf: targetSf, filePath: targetPath, init: decl.initializer };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Strict fail-closed allowlist (workspaces-6rya F2): accepts ONLY statically proven positive bounded expressions:
+ *  - positive finite numeric literal (`5_000`)
+ *  - `const` identifier (local or relative-imported) whose initializer is allowlisted
+ *  - non-optional `number`-typed parameter (or parameter with an allowlisted default)
+ *  - `Math.max(<allowlisted-positive>, ...)` with no statically known undefined/null/NaN arguments
+ *  - `<expr> ?? <allowlisted-positive>`
+ *  - `cond ? <allowlisted-positive> : <allowlisted-positive>`
+ * Rejects everything else (e.g. `opts.boundMs`, `opts?.timeoutMs`, arbitrary calls, mutable `let`s).
+ */
 function classifyTimeoutValue(
   expr: ts.Expression,
-  consts: Map<string, ts.Expression>,
-  optionalParams: Set<string>,
+  sf: ts.SourceFile,
+  filePath: string | null,
+  fileCache: Map<string, ts.SourceFile>,
   depth = 0,
+  seen: ReadonlySet<string> = new Set(),
 ): string | null {
-  if (depth > 5) return null;
+  if (depth > 6) return "timeout expression exceeds static allowlist resolution depth";
   const inner = unwrapExpr(expr);
 
   if (inner.kind === ts.SyntaxKind.UndefinedKeyword || inner.kind === ts.SyntaxKind.NullKeyword) {
     return "timeout is null/undefined";
   }
-  if (ts.isIdentifier(inner)) {
-    if (inner.text === "undefined" || inner.text === "Infinity" || inner.text === "NaN") {
-      return `timeout is ${inner.text}`;
-    }
-    const init = consts.get(inner.text);
-    if (init) return classifyTimeoutValue(init, consts, optionalParams, depth + 1);
-    if (optionalParams.has(inner.text)) {
-      return `timeout identifier '${inner.text}' comes from an optional/nullable parameter`;
-    }
-    return null;
+  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken) {
+    return "timeout is negative";
   }
   if (ts.isNumericLiteral(inner)) {
     const val = Number(inner.text);
     if (!Number.isFinite(val) || val <= 0) return `timeout must be > 0 (got ${inner.text})`;
     return null;
   }
-  if (ts.isPrefixUnaryExpression(inner) && inner.operator === ts.SyntaxKind.MinusToken) {
-    return "timeout is negative";
-  }
-  if (ts.isConditionalExpression(inner)) {
-    const left = classifyTimeoutValue(inner.whenTrue, consts, optionalParams, depth + 1);
-    if (left) return left;
-    return classifyTimeoutValue(inner.whenFalse, consts, optionalParams, depth + 1);
+  if (
+    ts.isCallExpression(inner) &&
+    ts.isPropertyAccessExpression(inner.expression) &&
+    ts.isIdentifier(inner.expression.expression) &&
+    inner.expression.expression.text === "Math" &&
+    inner.expression.name.text === "max" &&
+    inner.arguments.length >= 1
+  ) {
+    for (const arg of inner.arguments) {
+      if (ts.isSpreadElement(arg)) return "Math.max(...) timeout uses spread argument";
+      const unwrappedArg = unwrapExpr(arg);
+      if (
+        unwrappedArg.kind === ts.SyntaxKind.UndefinedKeyword ||
+        unwrappedArg.kind === ts.SyntaxKind.NullKeyword ||
+        (ts.isIdentifier(unwrappedArg) && (unwrappedArg.text === "undefined" || unwrappedArg.text === "NaN"))
+      ) {
+        return "Math.max(...) timeout contains undefined/null/NaN argument";
+      }
+    }
+    const hasPositive = inner.arguments.some(
+      (arg) => classifyTimeoutValue(arg, sf, filePath, fileCache, depth + 1, seen) === null,
+    );
+    return hasPositive ? null : "Math.max(...) timeout has no statically proven positive bound argument";
   }
   if (ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
-    return classifyTimeoutValue(inner.right, consts, optionalParams, depth + 1);
+    return classifyTimeoutValue(inner.right, sf, filePath, fileCache, depth + 1, seen);
   }
-  return null;
+  if (ts.isConditionalExpression(inner)) {
+    const left = classifyTimeoutValue(inner.whenTrue, sf, filePath, fileCache, depth + 1, seen);
+    if (left) return left;
+    return classifyTimeoutValue(inner.whenFalse, sf, filePath, fileCache, depth + 1, seen);
+  }
+  if (ts.isIdentifier(inner)) {
+    if (inner.text === "undefined" || inner.text === "Infinity" || inner.text === "NaN") {
+      return `timeout is ${inner.text}`;
+    }
+    const cycleKey = `${filePath ?? "<synthetic>"}:${inner.text}`;
+    if (seen.has(cycleKey)) return `timeout identifier '${inner.text}' has cyclic definition`;
+    const nextSeen = new Set(seen);
+    nextSeen.add(cycleKey);
+
+    const binding = resolveLocalBinding(inner.text, inner, sf);
+    if (binding.kind === "const") {
+      return classifyTimeoutValue(binding.init, sf, filePath, fileCache, depth + 1, nextSeen);
+    }
+    if (binding.kind === "param") {
+      if (binding.param.initializer) {
+        return classifyTimeoutValue(binding.param.initializer, sf, filePath, fileCache, depth + 1, nextSeen);
+      }
+      if (binding.param.questionToken === undefined && binding.param.type?.kind === ts.SyntaxKind.NumberKeyword) {
+        return null;
+      }
+      return `timeout identifier '${inner.text}' comes from an optional, nullable, or non-number parameter`;
+    }
+    if (binding.kind === "import") {
+      if (filePath) {
+        const imported = resolveImportedConst(filePath, binding.specifier, binding.importedName, fileCache);
+        if (imported) {
+          return classifyTimeoutValue(imported.init, imported.sf, imported.filePath, fileCache, depth + 1, nextSeen);
+        }
+      }
+      return `imported timeout identifier '${inner.text}' is not a statically proven positive const`;
+    }
+    if (binding.kind === "non_const") {
+      return `timeout identifier '${inner.text}' is not a const binding`;
+    }
+    return `timeout identifier '${inner.text}' is not statically proven positive/bounded`;
+  }
+
+  return `timeout expression (${ts.SyntaxKind[inner.kind]}) is not in the statically bounded positive allowlist`;
 }
 
 function resolveOptionsArgument(api: string, call: ts.CallExpression): ts.Expression | null {
@@ -210,26 +320,30 @@ function resolveOptionsArgument(api: string, call: ts.CallExpression): ts.Expres
   return null;
 }
 
-function resolveOptionsObject(expr: ts.Expression, consts: Map<string, ts.Expression>): ts.ObjectLiteralExpression | null {
+function resolveOptionsObject(expr: ts.Expression, sf: ts.SourceFile): ts.ObjectLiteralExpression | null {
   const inner = unwrapExpr(expr);
   if (ts.isObjectLiteralExpression(inner)) return inner;
   if (ts.isIdentifier(inner)) {
-    const init = consts.get(inner.text);
-    if (init) {
-      const unwrapped = unwrapExpr(init);
+    const binding = resolveLocalBinding(inner.text, inner, sf);
+    if (binding.kind === "const") {
+      const unwrapped = unwrapExpr(binding.init);
       if (ts.isObjectLiteralExpression(unwrapped)) return unwrapped;
     }
   }
   return null;
 }
 
-function inspectSourceText(fileLabel: string, sourceText: string): {
+function inspectSourceText(
+  fileLabel: string,
+  sourceText: string,
+  filePath: string | null = null,
+  fileCache: Map<string, ts.SourceFile> = new Map(),
+): {
   totalSyncCalls: number;
   findings: UnboundedSyncChildFinding[];
 } {
   const sf = ts.createSourceFile(fileLabel, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const { directApiBindings, namespaceBindings } = collectChildProcessBindings(sf);
-  const { consts, optionalParams } = collectConstAndOptionalParams(sf);
   const findings: UnboundedSyncChildFinding[] = [];
   let totalSyncCalls = 0;
 
@@ -277,7 +391,7 @@ function inspectSourceText(fileLabel: string, sourceText: string): {
         if (!optsExpr) {
           findings.push({ file: fileLabel, line, api, reason: "missing options object with bounded timeout" });
         } else {
-          const obj = resolveOptionsObject(optsExpr, consts);
+          const obj = resolveOptionsObject(optsExpr, sf);
           if (!obj) {
             findings.push({ file: fileLabel, line, api, reason: "options argument is not a statically inspectable object literal with timeout" });
           } else {
@@ -295,7 +409,7 @@ function inspectSourceText(fileLabel: string, sourceText: string): {
               findings.push({ file: fileLabel, line, api, reason: "options object lacks an unconditional timeout property" });
             } else {
               const valueExpr = ts.isPropertyAssignment(timeoutProp) ? timeoutProp.initializer : timeoutProp.name;
-              const badReason = classifyTimeoutValue(valueExpr, consts, optionalParams);
+              const badReason = classifyTimeoutValue(valueExpr, sf, filePath, fileCache);
               if (badReason) {
                 findings.push({ file: fileLabel, line, api, reason: badReason });
               }
@@ -323,6 +437,11 @@ describe("workspaces-6rya census: every synchronous child-process call in packag
       ["aliased import", `import { execFileSync as run } from "child_process"; run("git", ["status"]);`],
       ["namespace import", `import * as cp from "node:child_process"; cp.spawnSync("ps", ["-p", "1"]);`],
       ["dynamic import", `async function f() { const { execSync } = await import("node:child_process"); execSync("git status"); }`],
+      ["optional property access (F2)", `import { execFileSync } from "node:child_process"; function f(opts: { boundMs?: number }) { execFileSync("git", ["status"], { timeout: opts.boundMs }); }`],
+      ["optional chaining timeout (F2)", `import { execFileSync } from "node:child_process"; function f(opts?: { timeoutMs?: number }) { execFileSync("git", ["status"], { timeout: opts?.timeoutMs }); }`],
+      ["const alias of optional property (F2)", `import { execFileSync } from "node:child_process"; function f(opts: { boundMs?: number }) { const t = opts.boundMs; execFileSync("git", ["status"], { timeout: t }); }`],
+      ["arbitrary call expression timeout (F2)", `import { execFileSync } from "node:child_process"; declare function getTimeout(): number | undefined; execFileSync("git", ["status"], { timeout: getTimeout() });`],
+      ["mutable let timeout (F2)", `import { execFileSync } from "node:child_process"; let t: number | undefined = 5000; execFileSync("git", ["status"], { timeout: t });`],
     ];
     for (const [label, src] of badCases) {
       const res = inspectSourceText(`<synthetic:${label}>`, src);
@@ -335,9 +454,18 @@ describe("workspaces-6rya census: every synchronous child-process call in packag
       const BOUND_MS = 5_000;
       execFileSync("git", ["status"], { timeout: BOUND_MS, killSignal: "SIGKILL" });
       spawnSync("ps", ["-p", "1"], { timeout: 3_000, killSignal: "SIGKILL" });
+      function withOptional(opts: { boundMs?: number }) {
+        const clamped = Math.max(1, Math.trunc(opts.boundMs ?? BOUND_MS));
+        execFileSync("git", ["status"], { timeout: clamped, killSignal: "SIGKILL" });
+        execFileSync("git", ["status"], { timeout: opts.boundMs ?? 2_000, killSignal: "SIGKILL" });
+      }
+      function withRequired(timeout: number, fast: boolean) {
+        execFileSync("git", ["status"], { timeout, killSignal: "SIGKILL" });
+        execFileSync("git", ["status"], { timeout: fast ? 1_000 : BOUND_MS, killSignal: "SIGKILL" });
+      }
     `;
     const goodRes = inspectSourceText("<synthetic:good>", goodSrc);
-    expect(goodRes.totalSyncCalls).toBe(2);
+    expect(goodRes.totalSyncCalls).toBe(6);
     expect(goodRes.findings).toEqual([]);
   });
 
@@ -348,11 +476,12 @@ describe("workspaces-6rya census: every synchronous child-process call in packag
 
     let totalSyncCalls = 0;
     const allFindings: UnboundedSyncChildFinding[] = [];
+    const fileCache = new Map<string, ts.SourceFile>();
     for (const file of files) {
       const text = readFileSync(file, "utf8");
       if (!text.includes("child_process")) continue;
       const rel = relative(DAEMON_SRC_DIR, file);
-      const { totalSyncCalls: count, findings } = inspectSourceText(rel, text);
+      const { totalSyncCalls: count, findings } = inspectSourceText(rel, text, file, fileCache);
       totalSyncCalls += count;
       allFindings.push(...findings);
     }
