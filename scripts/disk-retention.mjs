@@ -30,6 +30,9 @@
 // - NoSymlinkEscape: lstat-checks every path component from the NAMED root (`--openrig-home` or
 //   `--workspaces-dir`) down to each scanned folder and candidate before scanning or trashing;
 //   refuses fail-closed if a named root or intermediate category folder is a symlink.
+// - UnreadableFailClosed: any path under a candidate that cannot be read (`readdirSync` or
+//   `lstatSync` error) marks that candidate unknown — it is kept, never selected, and reported
+//   in its own section with the unreadable path and error.
 // - TrashFirst: `--apply` moves targets via `gio trash` or `--trash-dir` (atomic rename
 //   preserving relative path from the named root), never calling recursive `rmSync`.
 import { spawnSync } from "node:child_process";
@@ -340,8 +343,23 @@ function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
   return refusals;
 }
 
+function formatFsError(err) {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function dedupeUnreadable(items) {
+  const seen = new Map();
+  for (const item of items) {
+    if (!seen.has(item.path)) {
+      seen.set(item.path, item);
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
 function hasPrunableNonVerdictContent(node) {
   if (node.isSymlink) return false;
+  if ((node.unreadable?.length ?? 0) > 0) return false;
   if (!node.isDir) return !isProtectedVerdictFile(node.name);
   if (!node.containsProtectedVerdicts) return true;
   if (!Array.isArray(node.children) || node.children.length === 0) return false;
@@ -350,14 +368,21 @@ function hasPrunableNonVerdictContent(node) {
 
 /**
  * Pure verdict-preserving node classifier:
- * - Never selects symlinks, `.md`/`.json` files, or active-process paths.
+ * - Never selects symlinks, unreadable paths/subtrees, `.md`/`.json` files, or active-process paths.
  * - If a directory contains `.md`/`.json` verdicts, descends into its scanned children
  *   (or keeps the directory fail-closed if children were not scanned / max depth reached).
  * - Otherwise selects the file/directory if older than `minAgeMs`.
  */
-function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence = null }) {
+function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable = [], retiredByAbsence = null }) {
   if (node.isSymlink) {
     kept.push({ ...node, category, reason: "symlink-never-touched" });
+    return;
+  }
+  if ((node.unreadable?.length ?? 0) > 0) {
+    kept.push({ ...node, category, reason: "unreadable-path" });
+    for (const u of node.unreadable) {
+      unreadable.push({ category, candidatePath: node.path, path: u.path, error: u.error });
+    }
     return;
   }
   if (isProtectedVerdictFile(node.name)) {
@@ -371,7 +396,7 @@ function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePath
   if (node.isDir && node.containsProtectedVerdicts) {
     if (Array.isArray(node.children) && node.children.length > 0) {
       for (const child of [...node.children].sort((a, b) => a.name.localeCompare(b.name))) {
-        collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence });
+        collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable, retiredByAbsence });
       }
     } else {
       kept.push({ ...node, category, reason: "contains-protected-verdicts" });
@@ -410,6 +435,7 @@ export function classifyDeployEntries(entries, {
 }) {
   const candidates = [];
   const kept = [];
+  const unreadable = [];
   const eligible = [];
 
   const nameSet = new Set(protectedDeployNames);
@@ -448,8 +474,15 @@ export function classifyDeployEntries(entries, {
       kept.push({ ...e, category, reason: "in-use-by-process" });
       continue;
     }
+    if ((e.unreadable?.length ?? 0) > 0) {
+      kept.push({ ...e, category, reason: "unreadable-path" });
+      for (const u of e.unreadable) {
+        unreadable.push({ category, candidatePath: e.path, path: u.path, error: u.error });
+      }
+      continue;
+    }
     if (e.isDir && e.containsProtectedVerdicts && !hasPrunableNonVerdictContent(e)) {
-      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept });
+      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable });
       continue;
     }
     eligible.push(e);
@@ -466,10 +499,10 @@ export function classifyDeployEntries(entries, {
     } else if (ageMs < minAgeMs) {
       kept.push({ ...e, category, reason: "within-age-window" });
     } else {
-      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept });
+      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable });
     }
   }
-  return { candidates, kept };
+  return { candidates, kept, unreadable };
 }
 
 /**
@@ -481,6 +514,7 @@ export function classifyDeployEntries(entries, {
 export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSeats, minAgeMs, nowMs, activePaths }) {
   const candidates = [];
   const kept = [];
+  const unreadable = [];
   const liveSameRuntime = new Set();
   const liveAnyRuntime = new Set();
   for (const s of liveSeats) {
@@ -512,6 +546,13 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
       kept.push({ ...e, category, reason: "in-use-by-process" });
       continue;
     }
+    if ((e.unreadable?.length ?? 0) > 0) {
+      kept.push({ ...e, category, reason: "unreadable-path" });
+      for (const u of e.unreadable) {
+        unreadable.push({ category, candidatePath: e.path, path: u.path, error: u.error });
+      }
+      continue;
+    }
     const ageMs = nowMs - e.mtimeMs;
     if (ageMs < minAgeMs) {
       kept.push({ ...e, category, reason: "within-age-window" });
@@ -528,7 +569,7 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
       },
     });
   }
-  return { candidates, kept };
+  return { candidates, kept, unreadable };
 }
 
 /**
@@ -540,6 +581,7 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
 export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAgeMs, nowMs, activePaths }) {
   const candidates = [];
   const kept = [];
+  const unreadable = [];
   const liveSet = new Set(liveSeatBareNames);
 
   for (const seat of [...seatEntries].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -551,13 +593,20 @@ export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAg
       kept.push({ ...seat, category: "retired-seat-workspaces", reason: "protected-workspace-infra" });
       continue;
     }
+    const isLive = liveSet.has(seat.name);
+    const category = isLive ? "live-seat-bulk-evidence" : "retired-seat-workspaces";
+    if ((seat.unreadable?.length ?? 0) > 0) {
+      kept.push({ ...seat, category, reason: "unreadable-path" });
+      for (const u of seat.unreadable) {
+        unreadable.push({ category, candidatePath: seat.path, path: u.path, error: u.error });
+      }
+      continue;
+    }
     if (!seat.isDir) {
       kept.push({ ...seat, category: "retired-seat-workspaces", reason: "top-level-file-protected" });
       continue;
     }
 
-    const isLive = liveSet.has(seat.name);
-    const category = isLive ? "live-seat-bulk-evidence" : "retired-seat-workspaces";
     const retiredByAbsence = isLive
       ? null
       : { folderName: seat.name, folderPath: seat.path, reason: RETIRED_BY_ABSENCE_REASON };
@@ -567,20 +616,21 @@ export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAg
         kept.push({ ...child, category, reason: "live-seat-non-bulk" });
         continue;
       }
-      collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence });
+      collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, unreadable, retiredByAbsence });
     }
   }
-  return { candidates, kept };
+  return { candidates, kept, unreadable };
 }
 
 /**
  * Pure classifier for `.workspaces/exec-cos/gates/*`:
  * keeps newest `keepGates`, anything newer than `minAgeMs`, every `.md`/`.json` verdict/receipt
- * (descending if a gate dir contains `.md`/`.json`), symlinks, and anything in use by a running process.
+ * (descending if a gate dir contains `.md`/`.json`), symlinks, unreadable paths, and anything in use by a running process.
  */
 export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activePaths }) {
   const candidates = [];
   const kept = [];
+  const unreadable = [];
   const eligible = [];
 
   for (const e of entries) {
@@ -594,6 +644,13 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
     }
     if (isReferencedByActiveProcess(e.path, activePaths)) {
       kept.push({ ...e, category: "cos-gates", reason: "in-use-by-process" });
+      continue;
+    }
+    if ((e.unreadable?.length ?? 0) > 0) {
+      kept.push({ ...e, category: "cos-gates", reason: "unreadable-path" });
+      for (const u of e.unreadable) {
+        unreadable.push({ category: "cos-gates", candidatePath: e.path, path: u.path, error: u.error });
+      }
       continue;
     }
     eligible.push(e);
@@ -614,9 +671,10 @@ export function classifyGateEntries(entries, { keepGates, minAgeMs, nowMs, activ
       activePaths,
       candidates,
       kept,
+      unreadable,
     });
   }
-  return { candidates, kept };
+  return { candidates, kept, unreadable };
 }
 
 /** Build the complete retention plan purely from scanned snapshots (zero I/O). */
@@ -631,6 +689,7 @@ export function buildRetentionPlan({
 }) {
   const allCandidates = [];
   const allKept = [];
+  const allUnreadable = [];
   const refusals = [...scanRefusals];
 
   if (liveSeats === null) {
@@ -659,12 +718,13 @@ export function buildRetentionPlan({
     );
   }
   if (refusals.length > 0) {
-    return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {}, retiredByAbsence: [] };
+    return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {}, retiredByAbsence: [], unreadable: [] };
   }
 
-  const merge = ({ candidates, kept }) => {
+  const merge = ({ candidates, kept, unreadable = [] }) => {
     allCandidates.push(...candidates);
     allKept.push(...kept);
+    allUnreadable.push(...unreadable);
   };
 
   const rsiDeploysResult = classifyDeployEntries(snapshot.rsiDeploys, {
@@ -697,6 +757,7 @@ export function buildRetentionPlan({
       totalBytes: 0,
       byCategory: {},
       retiredByAbsence: [],
+      unreadable: [],
     };
   }
 
@@ -777,6 +838,9 @@ export function buildRetentionPlan({
   const retiredByAbsence = [...absenceMap.values()].sort(
     (a, b) => (b.sizeBytes - a.sizeBytes) || a.folderPath.localeCompare(b.folderPath),
   );
+  const unreadableSorted = [...allUnreadable].sort(
+    (a, b) => a.category.localeCompare(b.category) || a.path.localeCompare(b.path) || a.candidatePath.localeCompare(b.candidatePath),
+  );
 
   return {
     refused: false,
@@ -786,6 +850,7 @@ export function buildRetentionPlan({
     totalBytes,
     byCategory,
     retiredByAbsence,
+    unreadable: unreadableSorted,
   };
 }
 
@@ -819,6 +884,13 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
       lines.push(
         `  [${r.category}] ${formatBytes(r.sizeBytes).padStart(10)}  ${String(r.candidateCount).padStart(4)} item(s)  ${r.folderPath}  — ${r.reason}`,
       );
+    }
+  }
+  const unreadableEntries = plan.unreadable ?? [];
+  if (unreadableEntries.length > 0) {
+    lines.push("Unreadable paths (kept fail-closed; could not inspect subtree):");
+    for (const u of unreadableEntries) {
+      lines.push(`  [${u.category}]  ${u.path}  (kept: ${u.candidatePath})  — ${u.error}`);
     }
   }
   const listPool = retiredFolders.length > 0 && !verbose
@@ -930,11 +1002,26 @@ function verifyScanDirUnderNamedRoot(namedRoot, scanDir) {
   return { exists: true };
 }
 
-/** Measure size and newest mtime of a path without following symlinks, and detect any `.md`/`.json` inside. */
+/**
+ * Measure size and newest mtime of a path without following symlinks, detect any `.md`/`.json` inside,
+ * and record every unreadable path (`readdirSync` or `lstatSync` error) so callers fail closed.
+ */
 function measureNoFollow(targetPath) {
-  const st = lstatSync(targetPath);
+  let st;
+  try {
+    st = lstatSync(targetPath);
+  } catch (err) {
+    return {
+      sizeBytes: 0,
+      mtimeMs: 0,
+      isDir: false,
+      isSymlink: false,
+      containsProtectedVerdicts: false,
+      unreadable: [{ path: targetPath, error: formatFsError(err) }],
+    };
+  }
   if (st.isSymbolicLink()) {
-    return { sizeBytes: st.size, mtimeMs: st.mtimeMs, isDir: false, isSymlink: true, containsProtectedVerdicts: false };
+    return { sizeBytes: st.size, mtimeMs: st.mtimeMs, isDir: false, isSymlink: true, containsProtectedVerdicts: false, unreadable: [] };
   }
   if (!st.isDirectory()) {
     return {
@@ -943,18 +1030,21 @@ function measureNoFollow(targetPath) {
       isDir: false,
       isSymlink: false,
       containsProtectedVerdicts: isProtectedVerdictFile(basename(targetPath)),
+      unreadable: [],
     };
   }
   let totalBytes = 0;
   let newestMtime = st.mtimeMs;
   let hasVerdicts = false;
+  const unreadable = [];
   const stack = [targetPath];
   while (stack.length > 0) {
     const dir = stack.pop();
     let entries;
     try {
       entries = readdirSync(dir);
-    } catch {
+    } catch (err) {
+      unreadable.push({ path: dir, error: formatFsError(err) });
       continue;
     }
     for (const name of entries) {
@@ -962,7 +1052,8 @@ function measureNoFollow(targetPath) {
       let cst;
       try {
         cst = lstatSync(full);
-      } catch {
+      } catch (err) {
+        unreadable.push({ path: full, error: formatFsError(err) });
         continue;
       }
       if (cst.mtimeMs > newestMtime) newestMtime = cst.mtimeMs;
@@ -975,28 +1066,40 @@ function measureNoFollow(targetPath) {
       }
     }
   }
-  return { sizeBytes: totalBytes, mtimeMs: newestMtime, isDir: true, isSymlink: false, containsProtectedVerdicts: hasVerdicts };
+  return {
+    sizeBytes: totalBytes,
+    mtimeMs: newestMtime,
+    isDir: true,
+    isSymlink: false,
+    containsProtectedVerdicts: hasVerdicts,
+    unreadable: dedupeUnreadable(unreadable),
+  };
 }
 
 /**
  * Scan a path into a tree node anchored at `namedRoot`; only expands `children` when
- * `containsProtectedVerdicts` is true and `depth < MAX_VERDICT_DESCEND_DEPTH`.
+ * `containsProtectedVerdicts` is true, `unreadable` is empty, and `depth < MAX_VERDICT_DESCEND_DEPTH`.
  */
 function scanVerdictSafeNode(targetPath, namedRoot, depth = 0) {
   const name = basename(targetPath);
   const relPath = relative(namedRoot, targetPath);
   const m = measureNoFollow(targetPath);
   const node = { name, path: targetPath, rootDir: namedRoot, relPath, ...m };
-  if (m.isDir && m.containsProtectedVerdicts && depth < MAX_VERDICT_DESCEND_DEPTH) {
+  if (m.isDir && m.containsProtectedVerdicts && m.unreadable.length === 0 && depth < MAX_VERDICT_DESCEND_DEPTH) {
     let entries;
     try {
       entries = readdirSync(targetPath);
-    } catch {
-      entries = [];
+    } catch (err) {
+      node.unreadable = dedupeUnreadable([...(node.unreadable ?? []), { path: targetPath, error: formatFsError(err) }]);
+      return node;
     }
     node.children = entries.map((childName) =>
       scanVerdictSafeNode(join(targetPath, childName), namedRoot, depth + 1),
     );
+    const childUnreadable = node.children.flatMap((c) => c.unreadable ?? []);
+    if (childUnreadable.length > 0) {
+      node.unreadable = dedupeUnreadable([...(node.unreadable ?? []), ...childUnreadable]);
+    }
   }
   return node;
 }
@@ -1052,8 +1155,15 @@ function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMe
     refusals.push(error instanceof Error ? error.message : String(error));
     return [];
   }
+  let names;
+  try {
+    names = readdirSync(dirPath);
+  } catch (err) {
+    refusals.push(`category directory unreadable (${dirPath}): ${formatFsError(err)}`);
+    return [];
+  }
   const results = [];
-  for (const name of readdirSync(dirPath)) {
+  for (const name of names) {
     const full = join(dirPath, name);
     const baseNode = descendVerdicts
       ? scanVerdictSafeNode(full, namedRoot, 0)
@@ -1073,10 +1183,34 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
     refusals.push(error instanceof Error ? error.message : String(error));
     return [];
   }
+  let names;
+  try {
+    names = readdirSync(workspacesDir);
+  } catch (err) {
+    refusals.push(`workspaces directory unreadable (${workspacesDir}): ${formatFsError(err)}`);
+    return [];
+  }
   const seats = [];
-  for (const name of readdirSync(workspacesDir)) {
+  for (const name of names) {
     const full = join(workspacesDir, name);
-    const st = lstatSync(full);
+    let st;
+    try {
+      st = lstatSync(full);
+    } catch (err) {
+      seats.push({
+        name,
+        path: full,
+        rootDir: workspacesDir,
+        relPath: name,
+        sizeBytes: 0,
+        mtimeMs: 0,
+        isDir: false,
+        isSymlink: false,
+        children: [],
+        unreadable: [{ path: full, error: formatFsError(err) }],
+      });
+      continue;
+    }
     if (st.isSymbolicLink() || !st.isDirectory() || PROTECTED_WORKSPACE_TOP_NAMES.has(name) || name.startsWith("heavy")) {
       seats.push({
         name,
@@ -1088,11 +1222,30 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
         isDir: st.isDirectory(),
         isSymlink: st.isSymbolicLink(),
         children: [],
+        unreadable: [],
+      });
+      continue;
+    }
+    let childNames;
+    try {
+      childNames = readdirSync(full);
+    } catch (err) {
+      seats.push({
+        name,
+        path: full,
+        rootDir: workspacesDir,
+        relPath: name,
+        sizeBytes: 0,
+        mtimeMs: st.mtimeMs,
+        isDir: true,
+        isSymlink: false,
+        children: [],
+        unreadable: [{ path: full, error: formatFsError(err) }],
       });
       continue;
     }
     const children = [];
-    for (const childName of readdirSync(full)) {
+    for (const childName of childNames) {
       const childPath = join(full, childName);
       children.push(scanVerdictSafeNode(childPath, workspacesDir, 0));
     }
@@ -1106,6 +1259,7 @@ function scanWorkspacesDir(workspacesDir, { refusals = [] } = {}) {
       isDir: true,
       isSymlink: false,
       children,
+      unreadable: [],
     });
   }
   return seats;
@@ -1411,6 +1565,7 @@ export function main(argv, {
       totalBytes: plan.totalBytes,
       byCategory: plan.byCategory,
       retiredByAbsence: plan.retiredByAbsence,
+      unreadable: plan.unreadable,
       candidates: plan.candidates.map((c) => ({ category: c.category, path: c.path, sizeBytes: c.sizeBytes, ageDays: c.ageDays })),
       keptCount: plan.kept.length,
       ...(options.apply ? { results } : {}),

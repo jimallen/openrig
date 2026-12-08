@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -1586,6 +1586,261 @@ test("xdez 12-07 Fix 3: prints retired-by-absence folders in their own section w
       assert.match(entry.reason, /retirement record/i);
     }
   } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("xdez F1 (V2): unreadable subtree under rsi/deploys keeps candidate fail-closed, reports path+error in own section, and readable control selects only bulk.tgz", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-f1-v2-deploy-"));
+  const lockedPaths = [];
+  try {
+    const orHome = join(base, "openrig");
+    const relLive = join(orHome, "rsi", "deploys", "rel-live");
+    const relNew = join(orHome, "rsi", "deploys", "rel-new");
+    const relOld = join(orHome, "rsi", "deploys", "rel-old");
+    const locked = join(relOld, "locked");
+
+    mkdirSync(relLive, { recursive: true });
+    touchWithAge(join(relLive, "release-record.json"), JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }), OLD_10D);
+    setDirMtime(relLive, OLD_10D);
+
+    mkdirSync(relNew, { recursive: true });
+    touchWithAge(join(relNew, "bulk.tgz"), "new-pkg", OLD_10D);
+    setDirMtime(relNew, OLD_10D);
+
+    mkdirSync(locked, { recursive: true });
+    touchWithAge(join(locked, "report.md"), "# receipt\n", OLD_10D - 5000);
+    touchWithAge(join(relOld, "bulk.tgz"), "old-pkg", OLD_10D - 5000);
+    setDirMtime(locked, OLD_10D - 5000);
+    setDirMtime(relOld, OLD_10D - 5000);
+
+    chmodSync(locked, 0o000);
+    lockedPaths.push(locked);
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    const jsonLogs = [];
+    const jsonRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
+      ...commonDeps,
+      log: (s) => jsonLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(jsonRc, EXIT_OK);
+    const payload = JSON.parse(jsonLogs.join("\n"));
+    assert.deepEqual(payload.candidates, [], "unreadable rel-old must be kept fail-closed and never selected");
+    assert.ok(Array.isArray(payload.unreadable) && payload.unreadable.length === 1);
+    assert.equal(payload.unreadable[0].category, "rsi-deploys");
+    assert.equal(payload.unreadable[0].candidatePath, relOld);
+    assert.equal(payload.unreadable[0].path, locked);
+    assert.match(payload.unreadable[0].error, /EACCES|permission denied/i);
+
+    const humanLogs = [];
+    const humanRc = main(["--openrig-home", orHome, "--keep-deploys", "1"], {
+      ...commonDeps,
+      log: (s) => humanLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(humanRc, EXIT_OK);
+    const humanOut = humanLogs.join("\n");
+    assert.match(humanOut, /Unreadable paths/i);
+    assert.ok(humanOut.includes(locked), `human output must include unreadable path ${locked}:\n${humanOut}`);
+    assert.match(humanOut, /EACCES|permission denied/i);
+
+    // Readable control: once locked/ is readable, report.md is kept and ONLY bulk.tgz is selected.
+    chmodSync(locked, 0o700);
+    setDirMtime(locked, OLD_10D - 5000);
+    setDirMtime(relOld, OLD_10D - 5000);
+    const controlLogs = [];
+    const controlRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
+      ...commonDeps,
+      log: (s) => controlLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(controlRc, EXIT_OK);
+    const controlPayload = JSON.parse(controlLogs.join("\n"));
+    assert.deepEqual(controlPayload.candidates.map((c) => c.path), [join(relOld, "bulk.tgz")]);
+    assert.deepEqual(controlPayload.unreadable, []);
+
+    // Mode 0400 (read without search/execute): readdirSync succeeds, lstatSync(child) fails with EACCES -> still fails closed!
+    chmodSync(locked, 0o400);
+    const noExecLogs = [];
+    const noExecRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
+      ...commonDeps,
+      log: (s) => noExecLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(noExecRc, EXIT_OK);
+    const noExecPayload = JSON.parse(noExecLogs.join("\n"));
+    assert.deepEqual(noExecPayload.candidates, [], "lstatSync EACCES on mode-0400 dir child must fail closed");
+    assert.equal(noExecPayload.unreadable.length, 1);
+    assert.equal(noExecPayload.unreadable[0].path, join(locked, "report.md"));
+    assert.match(noExecPayload.unreadable[0].error, /EACCES|permission denied/i);
+
+    // Unreadable deploy with newer mtime must NOT steal the keep-deploys=1 slot from rel-new and MUST still report unreadable.
+    chmodSync(locked, 0o000);
+    setDirMtime(relOld, OLD_10D + 5000);
+    const slotLogs = [];
+    const slotRc = main(["--openrig-home", orHome, "--keep-deploys", "1", "--json"], {
+      ...commonDeps,
+      log: (s) => slotLogs.push(s),
+      logErr: () => {},
+    });
+    assert.equal(slotRc, EXIT_OK);
+    const slotPayload = JSON.parse(slotLogs.join("\n"));
+    assert.deepEqual(slotPayload.candidates, [], "unreadable deploy must not steal keep-deploys slot from rel-new");
+    assert.equal(slotPayload.unreadable.length, 1);
+    assert.equal(slotPayload.unreadable[0].path, locked);
+  } finally {
+    for (const p of lockedPaths) {
+      try { chmodSync(p, 0o700); } catch { /* ignore */ }
+    }
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("xdez F1: every other scan using measureNoFollow (handover, codex-seats, state/pi, .workspaces live+retired, exec-cos/gates) fails closed on unreadable subtrees", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-f1-all-scans-"));
+  const lockedPaths = [];
+  try {
+    const orHome = join(base, "openrig");
+    const wsDir = join(base, "workspaces");
+
+    // 1. handover: ho-new (kept by keep-deploys 1) + ho-old (locked/report.md + bulk.tgz)
+    const hoNew = join(orHome, "handover", "ho-new");
+    const hoOld = join(orHome, "handover", "ho-old");
+    const hoLocked = join(hoOld, "locked");
+    mkdirSync(hoNew, { recursive: true });
+    touchWithAge(join(hoNew, "pkg.tgz"), "new", OLD_10D);
+    setDirMtime(hoNew, OLD_10D);
+    mkdirSync(hoLocked, { recursive: true });
+    touchWithAge(join(hoLocked, "report.md"), "# ho receipt\n", OLD_10D - 5000);
+    touchWithAge(join(hoOld, "bulk.tgz"), "old-ho", OLD_10D - 5000);
+    setDirMtime(hoLocked, OLD_10D - 5000);
+    setDirMtime(hoOld, OLD_10D - 5000);
+
+    // 2. codex-seats: retired-locked@openrig (unreadable subtree) + retired-ok@openrig (readable control)
+    const cxLockedSeat = join(orHome, "codex-seats", "retired-locked@openrig");
+    const cxLocked = join(cxLockedSeat, "locked");
+    mkdirSync(cxLocked, { recursive: true });
+    touchWithAge(join(cxLocked, "state.db"), "db", OLD_10D);
+    touchWithAge(join(cxLockedSeat, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(cxLocked, OLD_10D);
+    setDirMtime(cxLockedSeat, OLD_10D);
+    const cxOkSeat = join(orHome, "codex-seats", "retired-ok@openrig");
+    mkdirSync(cxOkSeat, { recursive: true });
+    touchWithAge(join(cxOkSeat, "bulk.bin"), "ok", OLD_10D);
+    setDirMtime(cxOkSeat, OLD_10D);
+
+    // 3. state/pi: retired-pi-locked@openrig (unreadable subtree)
+    const piLockedSeat = join(orHome, "state", "pi", "retired-pi-locked@openrig");
+    const piLocked = join(piLockedSeat, "locked");
+    mkdirSync(piLocked, { recursive: true });
+    touchWithAge(join(piLocked, "session.jsonl"), "s", OLD_10D);
+    touchWithAge(join(piLockedSeat, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(piLocked, OLD_10D);
+    setDirMtime(piLockedSeat, OLD_10D);
+
+    // 4. .workspaces live seat bulk subdir: build-impl/tmp-evidence/locked/receipt.json + bulk.bin
+    const liveBulk = join(wsDir, "build-impl", "tmp-evidence");
+    const liveBulkLocked = join(liveBulk, "locked");
+    mkdirSync(liveBulkLocked, { recursive: true });
+    touchWithAge(join(liveBulkLocked, "receipt.json"), "{\"ok\":true}", OLD_10D);
+    touchWithAge(join(liveBulk, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(liveBulkLocked, OLD_10D);
+    setDirMtime(liveBulk, OLD_10D);
+
+    // 5. .workspaces retired seat subdir: retired-seat/artifacts/locked/summary.md + bulk.bin
+    const retiredSub = join(wsDir, "retired-seat", "artifacts");
+    const retiredSubLocked = join(retiredSub, "locked");
+    mkdirSync(retiredSubLocked, { recursive: true });
+    touchWithAge(join(retiredSubLocked, "summary.md"), "# summary\n", OLD_10D);
+    touchWithAge(join(retiredSub, "bulk.bin"), "bulk", OLD_10D);
+    setDirMtime(retiredSubLocked, OLD_10D);
+    setDirMtime(retiredSub, OLD_10D);
+
+    // 6. .workspaces retired seat top-level unreadable dir: retired-seat-locked/
+    const retiredSeatLocked = join(wsDir, "retired-seat-locked");
+    mkdirSync(retiredSeatLocked, { recursive: true });
+    touchWithAge(join(retiredSeatLocked, "verdict.md"), "# v\n", OLD_10D);
+    setDirMtime(retiredSeatLocked, OLD_10D);
+
+    // 7. exec-cos/gates: gate-locked (newer mtime, locked/verdict.md + bulk.tgz) + gate-keep (kept by keep-gates 1) + gate-ok (older readable candidate)
+    const gateLockedDir = join(wsDir, "exec-cos", "gates", "gate-locked");
+    const gateLocked = join(gateLockedDir, "locked");
+    mkdirSync(gateLocked, { recursive: true });
+    touchWithAge(join(gateLocked, "verdict.md"), "# gate\n", OLD_10D + 5000);
+    touchWithAge(join(gateLockedDir, "bulk.tgz"), "gate-bulk", OLD_10D + 5000);
+    setDirMtime(gateLocked, OLD_10D + 5000);
+    setDirMtime(gateLockedDir, OLD_10D + 5000);
+    const gateKeepDir = join(wsDir, "exec-cos", "gates", "gate-keep");
+    mkdirSync(gateKeepDir, { recursive: true });
+    touchWithAge(join(gateKeepDir, "bulk.tgz"), "keep", OLD_10D);
+    setDirMtime(gateKeepDir, OLD_10D);
+    const gateOkDir = join(wsDir, "exec-cos", "gates", "gate-ok");
+    mkdirSync(gateOkDir, { recursive: true });
+    touchWithAge(join(gateOkDir, "bulk.tgz"), "ok", OLD_10D - 5000);
+    setDirMtime(gateOkDir, OLD_10D - 5000);
+
+    for (const p of [hoLocked, cxLocked, piLocked, liveBulkLocked, retiredSubLocked, retiredSeatLocked, gateLocked]) {
+      chmodSync(p, 0o000);
+      lockedPaths.push(p);
+    }
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [
+        { session: "exec-cos@openrig", runtime: "claude-code" },
+        { session: "build-impl@openrig", runtime: "codex" },
+      ],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    const jsonLogs = [];
+    const jsonRc = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "1", "--json"],
+      { ...commonDeps, log: (s) => jsonLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(jsonRc, EXIT_OK);
+    const payload = JSON.parse(jsonLogs.join("\n"));
+
+    // Only the two readable controls (retired-ok@openrig and gate-ok) are selected; gate-keep retains the keep-gates=1 slot (gate-locked does not steal it), and NONE of the 7 unreadable candidates is selected!
+    assert.deepEqual(payload.candidates.map((c) => c.path).sort(), [cxOkSeat, gateOkDir].sort());
+
+    assert.ok(Array.isArray(payload.unreadable));
+    const unreadableByPath = new Map(payload.unreadable.map((u) => [u.path, u]));
+    assert.equal(unreadableByPath.size, 7, `expected 7 unreadable entries, got ${JSON.stringify(payload.unreadable)}`);
+    assert.equal(unreadableByPath.get(hoLocked)?.category, "handover");
+    assert.equal(unreadableByPath.get(cxLocked)?.category, "codex-seats");
+    assert.equal(unreadableByPath.get(piLocked)?.category, "pi-state");
+    assert.equal(unreadableByPath.get(liveBulkLocked)?.category, "live-seat-bulk-evidence");
+    assert.equal(unreadableByPath.get(retiredSubLocked)?.category, "retired-seat-workspaces");
+    assert.equal(unreadableByPath.get(retiredSeatLocked)?.category, "retired-seat-workspaces");
+    assert.equal(unreadableByPath.get(gateLocked)?.category, "cos-gates");
+    for (const u of payload.unreadable) {
+      assert.match(u.error, /EACCES|permission denied/i);
+    }
+
+    const humanLogs = [];
+    const humanRc = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "1"],
+      { ...commonDeps, log: (s) => humanLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(humanRc, EXIT_OK);
+    const humanOut = humanLogs.join("\n");
+    assert.match(humanOut, /Unreadable paths/i);
+    for (const p of lockedPaths) {
+      assert.ok(humanOut.includes(p), `human output missing unreadable path ${p}:\n${humanOut}`);
+    }
+  } finally {
+    for (const p of lockedPaths) {
+      try { chmodSync(p, 0o700); } catch { /* ignore */ }
+    }
     rmSync(base, { recursive: true, force: true });
   }
 });
