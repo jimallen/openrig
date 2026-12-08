@@ -6,27 +6,43 @@
  * refusal that carries one gets it.
  */
 
-/** The `what to do:` line for a daemon body that carries a non-empty string `what_to_do`; otherwise null. */
-export function refusalHintLine(body: unknown): string | null {
-  if (typeof body !== "object" || body === null) return null;
-  const todo = (body as Record<string, unknown>)["what_to_do"];
-  return typeof todo === "string" && todo.trim() !== "" ? `what to do: ${todo.trim()}` : null;
+/** Human explanation for a seat credential withheld across an origin-changing redirect (workspaces-clkz). */
+export const WITHHELD_CROSS_ORIGIN_SENTENCE = "The credential was not sent after a redirect to a different origin.";
+
+/** All shared refusal explanation lines (`what to do:` and transport credential withholding), each at most once. */
+export function refusalHintLines(body: unknown): string[] {
+  const payload = decodeRefusalPayload(body);
+  if (typeof payload !== "object" || payload === null) return [];
+  const lines: string[] = [];
+  const todo: unknown = Reflect.get(payload, "what_to_do");
+  if (typeof todo === "string" && todo.trim() !== "") {
+    lines.push(`what to do: ${todo.trim()}`);
+  }
+  if (Reflect.get(payload, "withheld_reason") === "cross-origin-redirect") {
+    lines.push(WITHHELD_CROSS_ORIGIN_SENTENCE);
+  }
+  return lines;
 }
 
-/** Prints the body's `what to do:` line to stderr, under the refusal the caller already printed; nothing when it has none. */
-export function printRefusalHint(body: unknown): void {
-  const line = refusalHintLine(body);
-  if (line !== null) console.error(line);
-  if (typeof body === "object" && body !== null && (body as Record<string, unknown>)["withheld_reason"] === "cross-origin-redirect") {
-    console.error("The credential was not sent after a redirect to a different origin.");
-  }
+/** The first refusal guidance line (`what to do:` or credential-withholding explanation); otherwise null. */
+export function refusalHintLine(body: unknown): string | null {
+  return refusalHintLines(body)[0] ?? null;
+}
+
+/** Prints the body's refusal guidance lines to stderr once, under the refusal the caller already printed; nothing when it has none. */
+export function printRefusalHint(
+  body: unknown,
+  writeErr: (line: string) => void = (line) => { console.error(line); },
+): void {
+  for (const line of refusalHintLines(body)) writeErr(line);
 }
 
 /** The shared JSON-mode refusal contract; other response fields may accompany it. */
 export interface JsonRefusalDocument {
   ok: false;
   error: string;
-  what_to_do: string;
+  what_to_do?: string;
+  withheld_reason?: string;
   [key: string]: unknown;
 }
 
@@ -166,6 +182,10 @@ export function parseSubprocessGuidedRefusal(stdout: string, stderr: string): Re
     const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("what to do:"));
     return { error: firstLine || "daemon_refusal", what_to_do: match[1].trim() };
   }
+  if (stderr.includes(WITHHELD_CROSS_ORIGIN_SENTENCE)) {
+    const firstLine = stderr.split("\n").map((l) => l.trim()).find((l) => l && l !== WITHHELD_CROSS_ORIGIN_SENTENCE && !l.startsWith("what to do:"));
+    return { error: firstLine || "daemon_refusal", withheld_reason: "cross-origin-redirect" };
+  }
   return undefined;
 }
 
@@ -174,16 +194,25 @@ export function printJsonRefusal(
   body: unknown,
   partial: Record<string, unknown> = {},
   write: (line: string) => void = (line) => { console.log(line); },
+  writeErr: (line: string) => void = (line) => { console.error(line); },
 ): boolean {
   const payload = decodeRefusalPayload(body);
   if (!isRecord(payload)) return false;
-  const whatToDo = payload["what_to_do"];
-  if (typeof whatToDo !== "string" || whatToDo.trim() === "") return false;
+  const hints = refusalHintLines(payload);
+  if (hints.length === 0) return false;
   const error = typeof payload["error"] === "string" && payload["error"].trim() !== ""
     ? payload["error"] : "daemon_refusal";
-  const document: JsonRefusalDocument = { ...partial, ...payload, ok: false, error, what_to_do: whatToDo };
+  const whatToDo = typeof payload["what_to_do"] === "string" && payload["what_to_do"].trim() !== ""
+    ? payload["what_to_do"] : undefined;
+  const document: JsonRefusalDocument = {
+    ...partial,
+    ...payload,
+    ok: false,
+    error,
+    ...(whatToDo !== undefined ? { what_to_do: whatToDo } : {}),
+  };
   write(JSON.stringify(document));
-  printRefusalHint(payload);
+  printRefusalHint(payload, writeErr);
   process.exitCode = 1;
   return true;
 }

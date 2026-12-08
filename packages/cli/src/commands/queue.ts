@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Command, InvalidArgumentError } from "commander";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, DaemonResponseError, transportErrorMayHaveArrived } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { sessionRigOf, isHumanSeatSessionRef } from "../session-name.js";
@@ -49,7 +49,9 @@ interface DeliveryResultBase {
   /** Human destinations only. No receipt can prove that a person read the message. */
   humanReadership?: "unknown";
   detail?: string;
+  error?: string;
   what_to_do?: string;
+  withheld_reason?: string;
   nextAction: string | null;
 }
 
@@ -237,18 +239,27 @@ export async function waitForDeliveryOutcome(
   for (;;) {
     try {
       const response = await client.get<QueueRow>(`/api/queue/${encodeURIComponent(qitemId)}`);
-      const hintLine = refusalHintLine(response.data);
+      const payload = decodeRefusalPayload(response.data);
+      const hintLine = refusalHintLine(payload);
       if (response.status !== 200 || hintLine !== null) {
         const result = unreadableDeliveryResult(
           qitemId,
           target.destinationSession ?? stringField(row, "destinationSession"),
           row,
           hintLine !== null
-            ? `delivery receipt could not be read: ${formatHumanRefusal(response.data, response.status)}`
+            ? `delivery receipt could not be read: ${formatHumanRefusal(payload, response.status)}`
             : `delivery receipt could not be read: receipt lookup returned HTTP ${response.status}`,
         );
-        const rawHint = typeof response.data?.["what_to_do"] === "string" ? response.data["what_to_do"] : undefined;
-        return hintLine !== null && rawHint !== undefined ? { ...result, what_to_do: rawHint } : result;
+        const rec = asPlainRecord(payload);
+        const rawError = rec && typeof rec["error"] === "string" && rec["error"].trim() !== "" ? rec["error"] : undefined;
+        const rawHint = rec && typeof rec["what_to_do"] === "string" && rec["what_to_do"].trim() !== "" ? rec["what_to_do"] : undefined;
+        const rawWithheld = rec && typeof rec["withheld_reason"] === "string" && rec["withheld_reason"].trim() !== "" ? rec["withheld_reason"] : undefined;
+        return {
+          ...result,
+          ...(rawError !== undefined ? { error: rawError } : {}),
+          ...(rawHint !== undefined ? { what_to_do: rawHint } : {}),
+          ...(rawWithheld !== undefined ? { withheld_reason: rawWithheld } : {}),
+        };
       }
       row = response.data ?? {};
     } catch (error) {
@@ -1034,7 +1045,25 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           const delivery = qitemId
             ? await waitForDeliveryOutcome(client, qitemId, deps.deliveryVerify, { destinationSession: hostResolved.destination, nudge: opts.nudge })
             : unreadableDeliveryResult(null, hostResolved.destination, {}, "create response did not include a qitem id; delivery cannot be correlated");
-          await printWriteResult(client, opts.json ?? false, { ...created, qitemId, persisted: true, delivery }, res.status, receipt);
+          const combined = { ...created, qitemId, persisted: true, delivery };
+          const guidedDeliveryRefusal = refusalHintLine(delivery) !== null;
+          if (guidedDeliveryRefusal && opts.json) {
+            const refusalPayload = {
+              ...(delivery.error !== undefined ? { error: delivery.error } : {}),
+              ...(delivery.what_to_do !== undefined ? { what_to_do: delivery.what_to_do } : {}),
+              ...(delivery.withheld_reason !== undefined ? { withheld_reason: delivery.withheld_reason } : {}),
+            };
+            printJsonRefusal(refusalPayload, combined);
+            return;
+          }
+          await printWriteResult(client, opts.json ?? false, combined, res.status, receipt);
+          if (guidedDeliveryRefusal) {
+            console.error(delivery.detail ?? "delivery receipt refused");
+            printRefusalHint(delivery);
+            process.exitCode = 1;
+          } else if (delivery.outcome === "indeterminate" && delivery.detail?.includes("receipt lookup returned HTTP ")) {
+            process.exitCode = 1;
+          }
           return;
         }
         await printWriteResult(client, opts.json ?? false, res.data, res.status, receipt);

@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -158,10 +158,10 @@ Exit codes:
         const res = await client.post<WakeResolution>("/api/wake-resolve", { seat, generation });
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
-        if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        if (!opts.json && refusalHintLine(res.data) !== null) {
           console.error(formatHumanRefusal(res.data, res.status));
           printRefusalHint(res.data);
-          process.exitCode = 1;
+          process.exitCode = isDaemonServerError(res) ? 2 : 1;
           return;
         }
         if (isDaemonResponseError(res)) {
@@ -232,8 +232,13 @@ Exit codes:
       return;
     }
     if (isDaemonResponseError(res)) {
-      console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
-      printRefusalHint(res.data);
+      const payload = decodeRefusalPayload(res.data);
+      const record = asPlainRecord(payload);
+      const errorToken = typeof record?.["error"] === "string" ? record["error"].trim() : "";
+      console.error(errorToken && refusalHintLine(payload) !== null
+        ? `Failed to query rig (HTTP ${res.status}): ${errorToken}`
+        : `Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
+      printRefusalHint(payload);
       process.exitCode = 2;
       return;
     }

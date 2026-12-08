@@ -362,7 +362,7 @@ describe("queue write receipt (output.compact)", () => {
       expect(json).not.toHaveProperty("body");
     });
 
-    it.each([403, 200].flatMap((status) => [false, true].map((json) => ({ status, json }))))("--verify preserves a refused receipt's guidance (status=$status json=$json)", async ({ status, json }) => {
+    it.each([403, 200].flatMap((status) => [false, true].map((json) => ({ status, json }))))("--verify preserves a refused receipt's guidance and exits nonzero (status=$status json=$json)", async ({ status, json }) => {
       const id = "qitem-20261010180000-aaaa";
       const hint = "Ask the receipt owner for access.";
       const program = createProgram({ queueDeps: {
@@ -374,8 +374,24 @@ describe("queue write receipt (output.compact)", () => {
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
-      expect(logs.join("\n")).toContain(hint);
-      if (json) expect(JSON.parse(logs.at(-1)!) as Row).toMatchObject({ persisted: true, delivery: { outcome: "indeterminate", what_to_do: hint } });
+      expect(process.exitCode).toBe(1);
+      expect([...logs, ...errors].join("\n")).toContain("outside_tailnet");
+      expect(errors.join("\n")).toContain(`what to do: ${hint}`);
+      if (json) expect(JSON.parse(logs.at(-1)!) as Row).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint, persisted: true, delivery: { outcome: "indeterminate", what_to_do: hint } });
+    });
+
+    it.each([false, true])("--verify exits nonzero on an unguided HTTP 403 receipt refusal (json=%s)", async (json) => {
+      const id = "qitem-20261010180000-aaaa";
+      const program = createProgram({ queueDeps: {
+        ...makeDeps({
+          "POST /api/queue/create": { status: 201, data: row() },
+          [`GET /api/queue/${id}`]: { status: 403, data: { error: "forbidden" } },
+        }),
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+      } });
+      program.exitOverride();
+      await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
+      expect(process.exitCode).toBe(1);
     });
 
     it("--verify to an agent (terminal receipt and claim): off and --full print today's body, the receipt keeps delivery whole", async () => {

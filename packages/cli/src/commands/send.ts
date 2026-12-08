@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -688,6 +688,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
             ? { ...res.data, ok: false, verified: false, outcome: unresolvedOutcome(effect), effectCheck: effect }
             : { ...res.data, effectCheck: effect };
         console.log(JSON.stringify(envelope));
+        emitEffectWithheldHint(effect);
         const exitCode = daemonResponseExitCode(res);
         if (exitCode !== 0) process.exitCode = exitCode;
         if (effectUnresolved(effect)) process.exitCode = 1;
@@ -746,9 +747,11 @@ type EffectCheck =
     detail?: string;
     /** workspaces-b36y: a refused recheck's own next step (the daemon body's what_to_do), shown with the unconfirmed verdict */
     whatToDo?: string;
+    /** workspaces-clkz/hwzc: transport credential withholding reason when a redirect stripped the seat credential */
+    withheldReason?: string;
   }
   | { checked: true; state: "no-staged-residual" }
-  | { checked: false; why: string; whatToDo?: string; stoppedAfterRefusal?: boolean };
+  | { checked: false; why: string; whatToDo?: string; withheldReason?: string; stoppedAfterRefusal?: boolean };
 
 /**
  * Round-2 F2 — ONE identity source for staged evidence AND submit safety: the
@@ -790,7 +793,7 @@ interface PaneCapture { readable: boolean; body: Record<string, unknown>; detail
 /** The one guarded Enter. `unanswered`: no answer came back, so the Enter may have been pressed. */
 type GuardedEnter =
   | { kind: "accepted" }
-  | { kind: "refused"; detail: string; whatToDo?: string }
+  | { kind: "refused"; detail: string; whatToDo?: string; withheldReason?: string }
   | { kind: "unanswered"; detail: string };
 
 function guardedEnterBody(session: string, identity: StagedIdentity): Record<string, unknown> {
@@ -799,6 +802,34 @@ function guardedEnterBody(session: string, identity: StagedIdentity): Record<str
 
 function bodyOf(data: unknown): Record<string, unknown> {
   return typeof data === "object" && data !== null && !Array.isArray(data) ? data as Record<string, unknown> : {};
+}
+
+function refusalFieldsOf(body: Record<string, unknown>): { whatToDo?: string; withheldReason?: string } {
+  const whatToDo = typeof body["what_to_do"] === "string" && body["what_to_do"].trim() !== "" ? body["what_to_do"] : undefined;
+  const withheldReason = typeof body["withheld_reason"] === "string" && body["withheld_reason"].trim() !== "" ? body["withheld_reason"] : undefined;
+  return {
+    ...(whatToDo !== undefined ? { whatToDo } : {}),
+    ...(withheldReason !== undefined ? { withheldReason } : {}),
+  };
+}
+
+function effectHintLines(effect: EffectCheck | undefined): string[] {
+  if (!effect || (effect.checked && effect.state !== "staged")) return [];
+  const body: Record<string, unknown> = {};
+  if (effect.whatToDo !== undefined) body["what_to_do"] = effect.whatToDo;
+  if (effect.withheldReason !== undefined) body["withheld_reason"] = effect.withheldReason;
+  return Object.keys(body).length > 0 ? refusalHintLines(body) : [];
+}
+
+function hasEffectGuidance(effect: EffectCheck | undefined): boolean {
+  return effectHintLines(effect).length > 0;
+}
+
+function emitEffectWithheldHint(effect: EffectCheck | undefined): void {
+  if (!effect || (effect.checked && effect.state !== "staged")) return;
+  if (effect.withheldReason !== undefined) {
+    printRefusalHint({ withheld_reason: effect.withheldReason });
+  }
 }
 
 /** This host's daemon, as before pna8. A guarded Enter whose request throws still throws to the caller. */
@@ -820,7 +851,7 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
         return {
           kind: "refused",
           detail: (body["error"] as string | undefined) ?? `HTTP ${enter.status}`,
-          ...(hint !== null && typeof body["what_to_do"] === "string" ? { whatToDo: body["what_to_do"] } : {}),
+          ...(hint !== null ? refusalFieldsOf(body) : {}),
         };
       }
       return { kind: "accepted" };
@@ -846,7 +877,7 @@ function httpHostPaneEffectTransport(hostId: string, deps: RemoteHostDeps): Pane
       return {
         kind: "refused",
         detail,
-        ...(hint !== null && typeof body["what_to_do"] === "string" ? { whatToDo: body["what_to_do"] } : {}),
+        ...(hint !== null ? refusalFieldsOf(body) : {}),
       };
     },
   };
@@ -870,7 +901,14 @@ async function classifyDeliveryEffect(
     return { checked: false, why: `explicit interaction (${disposition}); consumption unverified; no automatic submit retry` };
   }
   const probe = await detectStagedAtPrompt(transport, session, identity);
-  if (probe.state === "unchecked") return { checked: false, why: probe.why, ...(probe.whatToDo ? { whatToDo: probe.whatToDo } : {}) };
+  if (probe.state === "unchecked") {
+    return {
+      checked: false,
+      why: probe.why,
+      ...(probe.whatToDo ? { whatToDo: probe.whatToDo } : {}),
+      ...(probe.withheldReason ? { withheldReason: probe.withheldReason } : {}),
+    };
+  }
   if (probe.state === "not-staged") return { checked: true, state: "no-staged-residual" };
   const enter = await transport.submitStaged(session, identity, waitForIdleMs);
   if (enter.kind === "refused") {
@@ -880,6 +918,7 @@ async function classifyDeliveryEffect(
       remedy: "submit-refused",
       detail: enter.detail,
       ...(enter.whatToDo ? { whatToDo: enter.whatToDo } : {}),
+      ...(enter.withheldReason ? { withheldReason: enter.withheldReason } : {}),
     };
   }
   if (enter.kind === "unanswered") return { checked: true, state: "staged", remedy: "submit-unanswered", detail: enter.detail };
@@ -888,7 +927,14 @@ async function classifyDeliveryEffect(
   // workspaces-b36y: a recheck that could not read the pane (refused, or no readable pane) proves nothing about
   // whether the Enter consumed the text, so the delivery is unconfirmed, never cleared.
   if (recheck.state === "unchecked") {
-    return { checked: true, state: "staged", remedy: "submitted-unconfirmed", detail: recheck.why, ...(recheck.whatToDo ? { whatToDo: recheck.whatToDo } : {}) };
+    return {
+      checked: true,
+      state: "staged",
+      remedy: "submitted-unconfirmed",
+      detail: recheck.why,
+      ...(recheck.whatToDo ? { whatToDo: recheck.whatToDo } : {}),
+      ...(recheck.withheldReason ? { withheldReason: recheck.withheldReason } : {}),
+    };
   }
   return { checked: true, state: "staged", remedy: "submitted-cleared" };
 }
@@ -903,10 +949,10 @@ function paneCaptureCommand(session: string, hostId?: string): string {
  *  single-send and fan-out paths so the report is identical everywhere. `hostId` names the http host the send went to. */
 function effectHumanLines(effect: EffectCheck, session: string, hostId?: string): string[] {
   if (!effect.checked) {
-    if (effect.whatToDo || effect.stoppedAfterRefusal) {
-      const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+    const hints = effectHintLines(effect);
+    if (hints.length > 0 || effect.stoppedAfterRefusal) {
       const reason = effect.stoppedAfterRefusal ? "pane verification not attempted after a prior refusal" : `pane capture refused (${effect.why})`;
-      return [`Delivery UNCONFIRMED — ${reason}; inspect ${paneCaptureCommand(session, hostId)} before any resend.`, ...(hint ? [hint] : [])];
+      return [`Delivery UNCONFIRMED — ${reason}; inspect ${paneCaptureCommand(session, hostId)} before any resend.`, ...hints];
     }
     return [`Note: the pane-effect check could not run (${effect.why}); the verdict above is transport-level only.`];
   }
@@ -923,10 +969,7 @@ function effectHumanLines(effect: EffectCheck, session: string, hostId?: string)
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${paneCaptureCommand(session, hostId)}.`);
   } else {
     out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
-    if (effect.whatToDo) {
-      const hint = refusalHintLine({ what_to_do: effect.whatToDo });
-      if (hint) out.push(hint);
-    }
+    out.push(...effectHintLines(effect));
   }
   return out;
 }
@@ -954,25 +997,25 @@ function verifiedHumanLines(data: Record<string, unknown>, effect: EffectCheck, 
 /** workspaces-b36y: the one wording of an unconfirmed guarded submit, shared by the single-send and fan-out lines: what happened
  *  (typed, one Enter sent), what is unknown (whether it left the prompt), and not to resend; then the refusal's hint, if it gave one. */
 function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, head: string, session: string, hostId?: string): string[] {
-  const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+  const hints = effectHintLines(effect);
   const unknownBecause = effect.remedy === "submit-unanswered"
     ? `no answer came back for the Enter (${effect.detail ?? "no reason given"})`
-    : `${hint === null ? "the recheck could not read the pane" : "the recheck capture was refused"} (${effect.detail ?? "no reason given"})`;
+    : `${hints.length === 0 ? "the recheck could not read the pane" : "the recheck capture was refused"} (${effect.detail ?? "no reason given"})`;
   return [`${head} — the text was typed and one guarded Enter sent, but ${unknownBecause}; `
     + `whether it left the prompt is UNKNOWN. Do not resend (one submit is the contract); inspect with ${paneCaptureCommand(session, hostId)}.`,
-  ...(hint === null ? [] : [hint])];
+  ...hints];
 }
 
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
 function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" | "capture-unconfirmed" | "capture-refused" {
-  if (effect && !effect.checked) return effect.whatToDo ? "capture-refused" : "capture-unconfirmed";
+  if (effect && !effect.checked) return hasEffectGuidance(effect) ? "capture-refused" : "capture-unconfirmed";
   return effect && effect.checked && effect.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
     ? "submit-unconfirmed" : "staged-not-consumed";
 }
 
 /** True when a staged detection did not end consumed — a non-silent failure. */
 function effectUnresolved(effect: EffectCheck | undefined): boolean {
-  return !!effect && (effect.checked ? effect.state === "staged" && effect.remedy !== "submitted-cleared" : !!effect.whatToDo || !!effect.stoppedAfterRefusal);
+  return !!effect && (effect.checked ? effect.state === "staged" && effect.remedy !== "submitted-cleared" : hasEffectGuidance(effect) || !!effect.stoppedAfterRefusal);
 }
 
 /**
@@ -988,19 +1031,18 @@ async function detectStagedAtPrompt(
   transport: PaneEffectTransport,
   session: string,
   identity: StagedIdentity,
-): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string; whatToDo?: string }> {
+): Promise<{ state: "staged" | "not-staged" } | { state: "unchecked"; why: string; whatToDo?: string; withheldReason?: string }> {
   const cap = await transport.capture(session, 50);
   const pane = cap.body["content"] as string | undefined;
-  // workspaces-b36y review F1: a body carrying what_to_do is a refusal at any status, so it is read before the pane: a guided
-  // 200 with a cleared-looking pane proves nothing. refusalHintLine is the shared shape test ("what to do: <text>").
+  // workspaces-b36y review F1: a body carrying refusal guidance is a refusal at any status, so it is read before the pane: a guided
+  // 200 with a cleared-looking pane proves nothing. refusalHintLine is the shared shape test.
   const hint = refusalHintLine(cap.body);
   if (hint !== null || !cap.readable || typeof pane !== "string") {
     return {
       state: "unchecked",
       why: (cap.body["error"] as string | undefined) ?? cap.detail,
-      // pna8 N1: refusalHintLine decides THAT the body is guided (and trims it for the human line); JSON carries the
-      // field byte for byte, so the effect keeps the raw what_to_do.
-      ...(hint !== null && typeof cap.body["what_to_do"] === "string" ? { whatToDo: cap.body["what_to_do"] } : {}),
+      // pna8 N1: refusalHintLine decides THAT the body is guided; JSON carries the raw refusal fields byte for byte.
+      ...(hint !== null ? refusalFieldsOf(cap.body) : {}),
     };
   }
   // r2 F3: isolate the CURRENT input region FIRST — from the LAST prompt-marker
@@ -1330,7 +1372,7 @@ async function runHttpHostSend(
   // paneless, or an explicit interaction that is never checked) is one the remote cannot confirm, so on this path it is
   // unresolved too: no "Sent to", exit 1, JSON ok false. A guided refusal (the capture answer carries what_to_do) is not
   // one of these: it is the same capture-refused verdict as the local send, with its next step (ruling A, the g6os rebase).
-  const effectUnconfirmed = effect !== undefined && !effect.checked && !effect.whatToDo;
+  const effectUnconfirmed = effect !== undefined && !effect.checked && !hasEffectGuidance(effect);
   const unresolved = effectUnresolved(effect) || effectUnconfirmed;
 
   if (opts.json && printJsonRefusal(result.data)) return;
@@ -1346,6 +1388,7 @@ async function runHttpHostSend(
       ...(atMostOnce ? { guarantee: "at_most_once", guaranteeReason: atMostOnce } : {}),
       ...(binding ? { binding } : {}),
     }));
+    emitEffectWithheldHint(effect);
     if (!result.ok || unresolved) process.exitCode = 1;
     return;
   }
@@ -1494,7 +1537,7 @@ async function runFanOutSend(params: {
         ? { checked: false, why: "a prior pane capture was refused", stoppedAfterRefusal: true }
         : await classifyDeliveryEffect(localPaneEffectTransport(client), r.sessionName, stagedIdentityFor(message, message), undefined, r.promptInteraction, opts.dangerouslyInteract);
       effects.push({ sessionName: r.sessionName, effect });
-      if ("whatToDo" in effect && effect.whatToDo) stoppedAfterRefusal = true;
+      if (hasEffectGuidance(effect)) stoppedAfterRefusal = true;
     }
   }
   const effectBySeat = new Map((effects ?? []).map((e) => [e.sessionName, e.effect]));
@@ -1521,6 +1564,8 @@ async function runFanOutSend(params: {
     console.log(JSON.stringify(effects
       ? { ...res.data, ok: isDaemonResponseOk(res) && encodedResults.every((r) => r.ok), results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
       : res.data));
+    const withheldEffect = (effects ?? []).find((e) => "withheldReason" in e.effect && e.effect.withheldReason !== undefined)?.effect;
+    emitEffectWithheldHint(withheldEffect);
     if (isDaemonResponseError(res) || rawResults.some((r) => !r.ok)) process.exitCode = 1;
     if (unresolvedCount > 0) process.exitCode = 1;
     return;
@@ -1549,22 +1594,22 @@ async function runFanOutSend(params: {
     }
     const ec = effectBySeat.get(r.sessionName);
     if (ec && !ec.checked && effectUnresolved(ec)) {
-      const [line, hint] = effectHumanLines(ec, r.sessionName);
+      const [line, ...hints] = effectHumanLines(ec, r.sessionName);
       console.log(`${r.sessionName}: ${line}`);
-      if (hint !== undefined) console.log(`  ${hint}`);
+      for (const hint of hints) console.log(`  ${hint}`);
       continue;
     }
     if (ec && ec.checked && ec.state === "staged") {
       if (ec.remedy === "submitted-cleared") {
         console.log(`${r.sessionName}: sent — staged at the prompt, cleared by one guarded Enter (consumed)`);
       } else if (ec.remedy === "submitted-unconfirmed") {
-        const [line, hint] = unconfirmedLines(ec, `${r.sessionName}: submitted, unconfirmed`, r.sessionName);
+        const [line, ...hints] = unconfirmedLines(ec, `${r.sessionName}: submitted, unconfirmed`, r.sessionName);
         console.log(line);
-        if (hint !== undefined) console.log(`  ${hint}`);
+        for (const hint of hints) console.log(`  ${hint}`);
       } else {
         const lines = effectHumanLines(ec, r.sessionName);
         console.log(`${r.sessionName}: staged, not consumed — ${lines[1] ?? lines.slice(-1)[0]}`);
-        if (lines[2] !== undefined) console.log(`  ${lines[2]}`);
+        for (const hint of lines.slice(2)) console.log(`  ${hint}`);
       }
     } else if (ec && !ec.checked) {
       console.log(`${r.sessionName}: sent (effect UNCHECKED: ${ec.why} — transport verdict only)`);

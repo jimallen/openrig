@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Command } from "commander";
 import YAML from "yaml";
 import { DaemonClient } from "../client.js";
-import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, refusalHintLines } from "../daemon-refusal.js";
 import { findSlice, resolveMissionsRoot } from "../lib/scope/scope-fs.js";
 import { ScopeCliError } from "../lib/scope/types.js";
 import { selectProofContractBody, isScaffoldPlaceholderText } from "../lib/scope/scaffold-placeholder.js";
@@ -137,9 +137,9 @@ checkboxes do not accept an item under the selected proof policy.
   const response = (r: { status: number; data: unknown }): Record<string, unknown> => {
     const data = (r.data ?? {}) as Record<string, unknown>;
     const payload = decodeRefusalPayload(r.data);
-    const hint = refusalHintLine(payload);
-    if (isGuidedRedirect(r) || hint !== null) {
-      throw new Error(hint ? `${formatHumanRefusal(payload, r.status)}\n${hint}` : formatHumanRefusal(payload, r.status));
+    const hints = refusalHintLines(payload);
+    if (isGuidedRedirect(r) || hints.length > 0) {
+      throw new Error([formatHumanRefusal(payload, r.status), ...hints].join("\n"));
     }
     if (isDaemonResponseError(r)) {
       const errVal = typeof data.error === "string" ? data.error : r.status;

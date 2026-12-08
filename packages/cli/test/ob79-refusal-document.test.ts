@@ -85,7 +85,7 @@ describe("guided daemon refusal JSON contract", () => {
     expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({ ok: false, error: "daemon_refusal", what_to_do: "Retry", why_it_matters: "not connected" });
   });
 
-  it.each([null, {}, { error: "ordinary" }, { what_to_do: "  " }])("leaves unguided responses alone: %j", (body) => {
+  it.each([null, {}, { error: "ordinary" }, { what_to_do: "  " }, { withheld_reason: "other" }])("leaves unguided responses alone: %j", (body) => {
     const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
     const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
     process.exitCode = 0;
@@ -93,6 +93,48 @@ describe("guided daemon refusal JSON contract", () => {
     expect(stdout).not.toHaveBeenCalled();
     expect(stderr).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(0);
+  });
+
+  it("treats withheld_reason cross-origin-redirect without what_to_do as guided refusal (printed once with token)", () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = { error: "seat_credential_required", withheld_reason: "cross-origin-redirect" };
+    const sentence = "The credential was not sent after a redirect to a different origin.";
+    expect(refusal.refusalHintLine(body)).toBe(sentence);
+    expect(refusal.refusalHintLines(body)).toEqual([sentence]);
+    process.exitCode = 0;
+    expect(refusal.printJsonRefusal(body)).toBe(true);
+    expect(stdout).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({
+      ok: false,
+      error: "seat_credential_required",
+      withheld_reason: "cross-origin-redirect",
+    });
+    expect(stderr).toHaveBeenCalledTimes(1);
+    expect(stderr).toHaveBeenCalledWith(sentence);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("prints what_to_do and withheld_reason each once when both are present", () => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = { error: "seat_credential_required", what_to_do: "Use the canonical daemon URL.", withheld_reason: "cross-origin-redirect" };
+    const sentence = "The credential was not sent after a redirect to a different origin.";
+    expect(refusal.refusalHintLine(body)).toBe("what to do: Use the canonical daemon URL.");
+    expect(refusal.refusalHintLines(body)).toEqual(["what to do: Use the canonical daemon URL.", sentence]);
+    process.exitCode = 0;
+    expect(refusal.printJsonRefusal(body)).toBe(true);
+    expect(stdout).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(stdout.mock.calls[0]?.[0]))).toEqual({
+      ok: false,
+      error: "seat_credential_required",
+      what_to_do: "Use the canonical daemon URL.",
+      withheld_reason: "cross-origin-redirect",
+    });
+    expect(stderr).toHaveBeenCalledTimes(2);
+    expect(stderr).toHaveBeenNthCalledWith(1, "what to do: Use the canonical daemon URL.");
+    expect(stderr).toHaveBeenNthCalledWith(2, sentence);
+    expect(process.exitCode).toBe(1);
   });
 
   it.each([
