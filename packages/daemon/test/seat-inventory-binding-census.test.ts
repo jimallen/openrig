@@ -13,7 +13,7 @@ const inventoryNames = [
 ];
 const portNames = [
   "restoreSpecVersion", "restoreRig", "restoreSeatIdentity",
-  "sharesConnectionWith", "inSnapshot", "activitySamplingSeats", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
+  "inSnapshot", "activitySamplingSeats", "seatRows", "usableSnapshot", "usableSnapshots", "workspaceJson", "workspaceJsonOfAllRigs",
   "restoreEvents", "restartResults", "orientedSeats", "latestStartupFailure", "latestHeldEvent", "restoreReceiptsAfter", "latestSessionCodeMode",
   "latestSessionClaudeConfigDir", "nodeIdOf", "seatOfNode", "nodeIdsOfRig", "binding", "startupContext", "seatRecordColumns", "recentEvents", "edgesOf",
   "assignedWorkBySession", "identityOfNode", "identityOfRig", "identityOfAllRigs",

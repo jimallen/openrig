@@ -7,8 +7,7 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
-import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
-import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
+import { SqliteSeatRotationStore, rebindAndVerifyPaneIdentityOverSqlite } from "./sqlite-seat-attention-reconciler.js";
 import { writeStartupContext } from "./sqlite-startup-context.js";
 import { CodexInPlaceRestart } from "../domain/seat-restart-in-place.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../domain/codex-thread-id.js";
@@ -25,7 +24,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
-  if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
+  if (!sqliteConnectionOf(deps.seatWriter).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
   class CheckedLifecycleStore extends SeatLifecycleStore {
     readonly rigRepo = deps.composedRigRepo.repository;
     readonly sessionRecords = deps.sessionRecords;
@@ -33,7 +32,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
     readonly seatWriter = deps.seatWriter;
     readonly ports: SeatLifecyclePorts = {
       seats: new SqliteSeatReader(db),
-      paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
+      paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentityOverSqlite({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
       inPlaceRestart: {
         defaultIo: defaultInPlaceRestartIo,
         restarter: (restartDeps) => new CodexInPlaceRestart({

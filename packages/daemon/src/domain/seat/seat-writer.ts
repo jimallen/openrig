@@ -145,10 +145,6 @@ export interface SeatWriter {
   /** Drop every stored observation whose seat is not in `live`, across all rigs, including observations of seats that no longer exist. The
    *  store's prune was global and so is this. An absent table has nothing to drop. */
   keepIdentityVerdictsOnly(live: readonly SeatId[]): void;
-  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): does this writer write on `handle`'s connection? A caller that calls the writer
-   *  inside its own db.transaction asks at construction and refuses a mismatch, so the write is part of its transaction. It stays until the
-   *  last transaction owner (today SessionReconciler's reconcile transaction) has moved; its global delete and census is U12d-4, after U12c. */
-  sharesConnectionWith(handle: unknown): boolean;
 
   // --- The seat lifecycle's audited commands (workspaces-pocg.9.25b2). Each is ONE transaction in the adapter: the write the base made, then the
   // event the core built, appended in the same transaction. The caller notifies after commit. A seat no longer there writes nothing.

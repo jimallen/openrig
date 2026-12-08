@@ -15,6 +15,6 @@ export function composeSessionReconciler(rig: ComposedRigRepository, deps: Sessi
   if (!storageConn.isConnectionSharedBy(sqliteConnectionOf(deps.sessionNames))) throw new Error("SessionReconciler: sessionNames must share the same db handle");
   if (!storageConn.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRecords))) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
   if (!storageConn.isConnectionSharedBy(sqliteConnectionForEventBus(deps.eventBus))) throw new Error("SessionReconciler: eventBus must share the same db handle");
-  if (!storageConn.isConnectionSharedBy(deps.seatWriter)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
+  if (!storageConn.isConnectionSharedBy(sqliteConnectionOf(deps.seatWriter))) throw new Error("SessionReconciler: seatWriter must share the same db handle");
   return new SessionReconciler({ ...deps, rigRepo: rig.repository, host: deps.host });
 }

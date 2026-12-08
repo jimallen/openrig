@@ -5,6 +5,7 @@ import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface VerdictRow {
   node_id: NodeId;
@@ -50,8 +51,9 @@ function rowToVerdict(row: VerdictRow): SeatIdentityVerdict {
  * the fail-open-on-unknown contract.
  */
 export class SqliteSeatIdentityVerdicts implements SeatIdentityVerdicts {
-  constructor(private readonly db: Database.Database) {}
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   /** Read all verdicts for the nodes of a rig, keyed by node_id. Defensive. */
   getForRig(rigId: RigId): Map<string, SeatIdentityVerdict> {

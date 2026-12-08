@@ -750,7 +750,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.sessionReconciler.reconcilerStorage))) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.psProjectionService)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.psProjectionService.projectionFacts))) {
     throw new Error("createApp: psProjectionService must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.teardownOrchestrator.teardownStorage))) {

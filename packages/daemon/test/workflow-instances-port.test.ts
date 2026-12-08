@@ -510,7 +510,7 @@ describe("the runtime and the stores' connection", () => {
     const bus = new EventBus(new SqliteRigEventLog(a));
     const queueRepo = composeQueueRepository(a, bus, { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const own = { workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a), workflowSpecs: new SqliteWorkflowSpecs(a) };
-    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo, ...own };
+    const deps = { hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, sessionNames: new SqliteSessionNameLookup(a), inventory: refusingSeatInventory(a), db: a, eventBus: bus, queueRepo, ...own };
     expect(() => composeWorkflowRuntime(deps)).not.toThrow();
     expect(() => composeWorkflowRuntime({ ...deps, workflowInstances: new SqliteWorkflowInstances(b) })).toThrow(/workflowInstances must be the store of the runtime's own connection/);
     expect(() => composeWorkflowRuntime({ ...deps, workflowStepTrails: new SqliteWorkflowStepTrails(b) })).toThrow(/workflowStepTrails must be the store of the runtime's own connection/);

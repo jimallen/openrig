@@ -15,7 +15,7 @@ export function composeSessionTransport(rig: ComposedRigRepository, deps: Sessio
   if (!outboxConn.isConnectionSharedBy(sessionNamesConn)) throw new Error("SessionTransport: sessionNameLookup must share the same db handle");
   if (!outboxConn.isConnectionSharedBy(sqliteConnectionOf(deps.outboxPorts.seatMessages))) throw new Error("SessionTransport requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
   if (!outboxConn.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRecords))) throw new Error("SessionTransport: sessionRecords must share the same db handle");
-  if (!outboxConn.isConnectionSharedBy(deps.seatInventoryFacts)) throw new Error("SessionTransport: seatInventoryFacts must share the same db handle");
+  if (!outboxConn.isConnectionSharedBy(sqliteConnectionOf(deps.seatInventoryFacts))) throw new Error("SessionTransport: seatInventoryFacts must share the same db handle");
   return new SessionTransport({
     ...deps,
     rigRepo: rig.repository,

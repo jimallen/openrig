@@ -31,8 +31,6 @@ export type PaneIdentityReconcileResult =
 
 export interface SeatRotationStore {
   storedRotation(nodeId: NodeId, expectedToken: string): ClaudeResumeRotation | null;
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 /** Rebind one managed seat to the sole pane currently in its named tmux
@@ -59,7 +57,6 @@ export async function rebindAndVerifyPaneIdentity(input: {
   piIdentityReader?: PiSeatIdentityReader;
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
-  if (input.personaLaunch && !input.rotationStore.isConnectionSharedBy(input.personaLaunch.writer)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
   const observedAt = instantOf((input.now ?? (() => new Date()))());
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
@@ -299,7 +296,6 @@ export class SeatAttentionReconciler {
   private deps: ClearAttentionDeps;
 
   constructor(deps: ClearAttentionDeps) {
-    if (deps.rotationStore && !deps.rotationStore.isConnectionSharedBy(deps.identityVerdicts)) throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
     this.deps = deps;
   }
 

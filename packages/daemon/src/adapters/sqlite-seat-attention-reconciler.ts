@@ -1,11 +1,19 @@
 import type Database from "better-sqlite3";
-import type { SeatRotationStore } from "../domain/seat-attention-reconciler.js";
+import {
+  SeatAttentionReconciler,
+  rebindAndVerifyPaneIdentity,
+  type PaneIdentityReconcileResult,
+  type SeatRotationStore,
+} from "../domain/seat-attention-reconciler.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { ClaudeResumeRotation } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
+import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSeatRotationStore implements SeatRotationStore {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   storedRotation(nodeId: NodeId, expectedToken: string): ClaudeResumeRotation | null {
     try {
@@ -17,12 +25,24 @@ export class SqliteSeatRotationStore implements SeatRotationStore {
       return null;
     }
   }
+}
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+/** Adapter-edge SQLite connection guard for rebindAndVerifyPaneIdentity (moved verbatim from domain/seat-attention-reconciler.ts). */
+export async function rebindAndVerifyPaneIdentityOverSqlite(
+  input: Parameters<typeof rebindAndVerifyPaneIdentity>[0],
+): Promise<PaneIdentityReconcileResult> {
+  if (input.personaLaunch && !sqliteConnectionOf(input.rotationStore).isConnectionSharedBy(sqliteConnectionOf(input.personaLaunch.writer))) {
+    throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
   }
+  return rebindAndVerifyPaneIdentity(input);
+}
 
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return collaborator.sharesConnectionWith(this.db);
+/** Adapter-edge SQLite connection guard for SeatAttentionReconciler (moved verbatim from domain/seat-attention-reconciler.ts). */
+export function composeSeatAttentionReconciler(
+  deps: ConstructorParameters<typeof SeatAttentionReconciler>[0],
+): SeatAttentionReconciler {
+  if (deps.rotationStore && !sqliteConnectionOf(deps.rotationStore).isConnectionSharedBy(sqliteConnectionOf(deps.identityVerdicts))) {
+    throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
   }
+  return new SeatAttentionReconciler({ ...deps, listProcesses: deps.listProcesses });
 }

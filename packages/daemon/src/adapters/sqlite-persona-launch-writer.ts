@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import { RAW_PERSONA_DIGEST_PREFIX, type PersonaLaunchWriter } from "../domain/persona-release-drift.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 export class SqlitePersonaLaunchWriter implements PersonaLaunchWriter {
-  constructor(private readonly db: Database.Database, private readonly nonce: () => string = () => randomBytes(16).toString("hex")) {}
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database, private readonly nonce: () => string = () => randomBytes(16).toString("hex")) {
+    bindSqliteConnection(this, db);
+  }
 
   bindOccupant(node: NodeId, sessionId: string, bind: () => void): void {
     this.db.transaction(() => {

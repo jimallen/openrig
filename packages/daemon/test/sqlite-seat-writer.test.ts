@@ -4,6 +4,7 @@
 import type Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { logicalId } from "../src/domain/logical-id.js";
@@ -110,8 +111,8 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   });
 
   it("a connection guard: the writer answers true only for the handle it was built on", () => {
-    expect(writer.sharesConnectionWith(db)).toBe(true);
-    expect(writer.sharesConnectionWith(createFullTestDb())).toBe(false);
+    expect(sqliteConnectionOf(writer).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(writer).sharesConnectionWith(createFullTestDb())).toBe(false);
   });
 
   it("a launch that fails part way writes nothing: the supersede is rolled back with it", () => {

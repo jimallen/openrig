@@ -189,7 +189,6 @@ export interface PsRigSummaryRow {
 }
 
 export interface PsProjectionFacts {
-  sharesConnectionWith(handle: unknown): boolean;
   listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[];
   listLatestSessionCreatedAt(filter?: RigArchiveFilter): Map<NodeId, string | null>;
 }
@@ -216,8 +215,8 @@ export class PsProjectionService {
     this.agentActivity = deps.agentActivity ?? null;
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.facts.sharesConnectionWith(handle);
+  get projectionFacts(): PsProjectionFacts {
+    return this.facts;
   }
 
   setPeriodicSnapshotState(active: boolean, intervalSeconds: number): void {

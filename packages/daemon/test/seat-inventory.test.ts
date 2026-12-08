@@ -27,7 +27,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
+import { SqliteSeatInventoryFacts, sqliteConnectionForSeatInventory } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService } from "../src/domain/node-inventory.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
@@ -276,8 +276,8 @@ describe("SeatInventory: the same-connection guards (F1, the review's missing ch
   it("the inventory answers only for its own connection", () => {
     const a = createFullTestDb(); const b = createFullTestDb(); opened.push(a, b);
     const inventory = inventoryOver(a);
-    expect(inventory.sharesConnectionWith(a)).toBe(true);
-    expect(inventory.sharesConnectionWith(b)).toBe(false);
+    expect(sqliteConnectionForSeatInventory(inventory).sharesConnectionWith(a)).toBe(true);
+    expect(sqliteConnectionForSeatInventory(inventory).sharesConnectionWith(b)).toBe(false);
   });
 
   const workflowParts = () => {

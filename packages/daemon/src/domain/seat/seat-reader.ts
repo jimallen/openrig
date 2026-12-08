@@ -55,7 +55,5 @@ export interface SeatLaunchDeclaration {
   readonly profile: string | null;
 }
 
-/** Same-connection transitional question for callers still holding the stored seat identifier. */
-export interface SeatEffortReads extends Pick<SeatReader, "savedEffortOf"> {
-  sharesConnectionWith(handle: unknown): boolean;
-}
+/** Minimal read port for callers that only query a seat's saved effort choice. */
+export type SeatEffortReads = Pick<SeatReader, "savedEffortOf">;

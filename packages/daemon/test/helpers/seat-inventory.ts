@@ -1,6 +1,7 @@
 // The seat inventory over a test database (workspaces-pocg.9 U12d-3a): the service the daemon builds at its composition root, built here over the
 // connection a test already holds. One place, so a test never wires the facts adapter or the seat reader by hand.
 import type Database from "better-sqlite3";
+import { bindSqliteConnection, sqliteDbFor } from "../../src/adapters/sqlite-connection-identity.js";
 import { SqliteSeatInventoryFacts } from "../../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { SeatInventoryService, type SeatInventory } from "../../src/domain/node-inventory.js";
@@ -11,14 +12,14 @@ export function inventoryOver(db: Database.Database): SeatInventory {
 }
 
 /** An inventory for a fixture that builds a route's context by hand and never reads seats: every call fails by name, so a test that starts to read one says so. */
-export function refusingSeatInventory(): SeatInventory {
+export function refusingSeatInventory(db?: Database.Database): SeatInventory {
   const refuse = (what: string) => (): never => { throw new Error(`this fixture wired no seat inventory (${what} was called)`); };
-  return {
+  const inventory: SeatInventory = {
     ofRig: refuse("ofRig"), ofRigs: refuse("ofRigs"), ofAllRigs: refuse("ofAllRigs"), detail: refuse("detail"),
     ofRigWithContext: refuse("ofRigWithContext"), detailWithContext: refuse("detailWithContext"), nodeIdOf: refuse("nodeIdOf"), identityOfNode: refuse("identityOfNode"), assignedWorkBySession: refuse("assignedWorkBySession"),
-    // It reads nothing, so it can sit on any connection: a fixture that wires a refusing inventory is not asking the same-connection question.
-    sharesConnectionWith: () => true,
   };
+  if (db) bindSqliteConnection(inventory, db);
+  return inventory;
 }
 
 /** Middleware that puts the inventory on a hand-built Hono app's context, as createApp does for the daemon's own. */
@@ -39,7 +40,7 @@ export function seatWriterMiddleware(writer: SeatWriter) {
 
 /** The same inventory, counting every `ofRigs` build: a test that pins how many inventory builds a request costs. */
 export function countingOfRigs(inner: SeatInventory, onBuild: () => void): SeatInventory {
-  return {
+  const wrapped: SeatInventory = {
     ofRig: (...args: Parameters<SeatInventory["ofRig"]>) => inner.ofRig(...args),
     nodeIdOf: (...args: Parameters<SeatInventory["nodeIdOf"]>) => inner.nodeIdOf(...args),
     identityOfNode: (...args: Parameters<SeatInventory["identityOfNode"]>) => inner.identityOfNode(...args),
@@ -49,6 +50,8 @@ export function countingOfRigs(inner: SeatInventory, onBuild: () => void): SeatI
     ofRigWithContext: (...args: Parameters<SeatInventory["ofRigWithContext"]>) => inner.ofRigWithContext(...args),
     detailWithContext: (...args: Parameters<SeatInventory["detailWithContext"]>) => inner.detailWithContext(...args),
     assignedWorkBySession: (...args: Parameters<SeatInventory["assignedWorkBySession"]>) => inner.assignedWorkBySession(...args),
-    sharesConnectionWith: (handle: unknown) => inner.sharesConnectionWith(handle),
   };
+  const db = sqliteDbFor(inner instanceof SeatInventoryService ? inner.inventoryFacts : inner);
+  if (db) bindSqliteConnection(wrapped, db);
+  return wrapped;
 }

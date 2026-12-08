@@ -31,7 +31,6 @@ function recordingWriter() {
     changeModel: unused, changeClaudeHome: unused, changeEnvPassthrough: unused, changeEffort: unused, changeMcpServer: unused, applyDeclaredFields: unused, selectPermissions: unused, recordOlderSessionEnds: unused, cleanStaleOccupants: unused, recordFreshLaunch: unused, recordManagedStop: unused, recordFailedFreshLaunch: unused,
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },
     recordIdentityMismatch: unused, keepIdentityVerdictsOnly: unused,
-    sharesConnectionWith: () => false,
   };
   return { writer, verdicts };
 }

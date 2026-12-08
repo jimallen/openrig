@@ -23,7 +23,7 @@ import { assertSqliteQueuePortsShare, composeQueueRepository, sqliteQueuePorts }
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
-import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
+import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
@@ -70,7 +70,13 @@ import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-mani
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
-import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
+import { SqliteSeatInventoryFacts, sqliteConnectionForSeatInventory } from "../src/adapters/sqlite-seat-inventory-facts.js";
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
+import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
+import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerifyPaneIdentityOverSqlite } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
@@ -95,6 +101,13 @@ import type { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import type { ContinuityStates } from "../src/domain/continuity-states.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { RigTeardownOrchestrator, type RigTeardownStorage } from "../src/domain/rig-teardown.js";
+import { SeatInventoryService, type SeatInventory } from "../src/domain/node-inventory.js";
+import { PsProjectionService, type PsProjectionFacts } from "../src/domain/ps-projection.js";
+import type { SeatInventoryFacts } from "../src/domain/seat/seat-inventory-facts.js";
+import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
+import type { SeatIdentityVerdicts } from "../src/domain/seat-identity-store.js";
+import type { PersonaLaunchWriter } from "../src/domain/persona-release-drift.js";
+import type { SeatRotationStore } from "../src/domain/seat-attention-reconciler.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "../src/domain/launch-ledger.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
@@ -123,7 +136,7 @@ import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
-import { refusingSeatInventory } from "./helpers/seat-inventory.js";
+import { inventoryOver, refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath, fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createTestApp } from "./helpers/test-app.js";
@@ -151,20 +164,12 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "install-repository.ts": 3,
   "native-permission-records.ts": 1,
   "native-permission-store.ts": 1,
-  "node-inventory.ts": 2,
   "occupant-invalidator.ts": 4,
   "package-repository.ts": 1,
-  "persona-release-drift.ts": 1,
   "projection-manifest-store.ts": 1,
-  "ps-projection.ts": 2,
   "runtime-verifications.ts": 1,
   "runtime-verifier.ts": 1,
-  "seat-attention-reconciler.ts": 3,
-  "seat-identity-store.ts": 1,
   "seat-pending-renewal.ts": 1,
-  "seat/seat-inventory-facts.ts": 1,
-  "seat/seat-reader.ts": 1,
-  "seat/seat-writer.ts": 1,
   "startup-orchestrator.ts": 3,
 };
 
@@ -251,7 +256,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (22 files, 39 hits after P3b)", () => {
+  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (14 files, 27 hits after P4a)", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
@@ -278,7 +283,30 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
   });
 
-  it("P1+P2a+P2b+P3a+P3b retired domain classes and sentinels carry no connection-identity methods", () => {
+  it("P4a: zero same-connection guard throws remain anywhere under src/domain/", () => {
+    const domainFiles = walkTs(DOMAIN_DIR).sort();
+    expect(domainFiles.length).toBeGreaterThanOrEqual(700);
+    const guardSites: string[] = [];
+    for (const full of domainFiles) {
+      const rel = relative(DOMAIN_DIR, full).replace(/\\/g, "/");
+      const text = readFileSync(full, "utf8");
+      const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      const visit = (node: ts.Node): void => {
+        if (ts.isIfStatement(node) && ts.isThrowStatement(ts.isBlock(node.thenStatement) ? (node.thenStatement.statements[0] ?? node.thenStatement) : node.thenStatement)) {
+          const exprText = node.expression.getText(sf);
+          if (/\b(sharesConnectionWith|isConnectionSharedBy)\b/.test(exprText)) {
+            const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+            guardSites.push(`${rel}:${line + 1}`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    expect(guardSites).toEqual([]);
+  });
+
+  it("P1+P2a+P2b+P3a+P3b+P4a retired domain classes and sentinels carry no connection-identity methods", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
@@ -304,9 +332,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect("isConnectionSharedBy" in SnapshotCapture.prototype).toBe(false);
     expect("sharesConnectionWith" in RigTeardownOrchestrator.prototype).toBe(false);
     expect("isConnectionSharedBy" in RigTeardownOrchestrator.prototype).toBe(false);
+    expect("sharesConnectionWith" in SeatInventoryService.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SeatInventoryService.prototype).toBe(false);
+    expect("sharesConnectionWith" in PsProjectionService.prototype).toBe(false);
+    expect("isConnectionSharedBy" in PsProjectionService.prototype).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a + P3b SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a + P3b + P4a SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     try {
@@ -381,6 +413,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteContinuityStates(dbA),
         new SqlitePodRepository(dbA),
         new SqliteRigTeardownStorage(dbA),
+        new SqliteSeatInventoryFacts(dbA, new SqliteSeatReader(dbA)),
+        new SqliteSeatReader(dbA),
+        new SqliteSeatWriter(dbA, new SessionRegistry(new SqliteSessionRecords(dbA))),
+        new SqlitePsProjectionFacts(dbA),
+        new SqliteSeatIdentityVerdicts(dbA),
+        new SqlitePersonaLaunchWriter(dbA),
+        new SqliteSeatRotationStore(dbA),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -410,6 +449,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteContinuityStates(dbB),
         new SqlitePodRepository(dbB),
         new SqliteRigTeardownStorage(dbB),
+        new SqliteSeatInventoryFacts(dbB, new SqliteSeatReader(dbB)),
+        new SqliteSeatReader(dbB),
+        new SqliteSeatWriter(dbB, new SessionRegistry(new SqliteSessionRecords(dbB))),
+        new SqlitePsProjectionFacts(dbB),
+        new SqliteSeatIdentityVerdicts(dbB),
+        new SqlitePersonaLaunchWriter(dbB),
+        new SqliteSeatRotationStore(dbB),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -422,6 +468,18 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbB)).toBe(true);
         expect(sqliteConnectionOf(adapter).isConnectionSharedBy(sqliteConnectionOf(bound))).toBe(false);
       }
+
+      // sqliteConnectionForSeatInventory unwraps SeatInventoryService to its facts port and fails closed on unknown facts/fakes.
+      const invA = inventoryOver(dbA);
+      const invB = inventoryOver(dbB);
+      const invUnknownFacts = new SeatInventoryService({ facts: stubOf<SeatInventoryFacts>({}) });
+      const invUnboundFake = refusingSeatInventory();
+      expect(sqliteConnectionForSeatInventory(invA).sharesConnectionWith(dbA)).toBe(true);
+      expect(sqliteConnectionForSeatInventory(invA).sharesConnectionWith(dbB)).toBe(false);
+      expect(sqliteConnectionForSeatInventory(invB).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionForSeatInventory(invUnknownFacts).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionForSeatInventory(invUnboundFake).sharesConnectionWith(dbA)).toBe(false);
+      expect(sqliteConnectionForSeatInventory(refusingSeatInventory(dbA)).sharesConnectionWith(dbA)).toBe(true);
     } finally {
       dbA.close();
       dbB.close();
@@ -465,7 +523,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const baseRuntime = {
         db,
         sessionNames,
-        inventory: refusingSeatInventory(),
+        inventory: refusingSeatInventory(db),
         eventBus,
         queueRepo,
         workflowSpecs: validSpecs,
@@ -985,7 +1043,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         sessionRegistry,
         eventBus,
         nodeLauncher: validNodeLauncher,
-        inventory: stubOf<Parameters<typeof composePodRigInstantiator>[0]["inventory"]>({ sharesConnectionWith: (h: unknown) => h === db }),
+        inventory: inventoryOver(db),
         podRepo: unknownPodRepo,
       }))).toThrow("PodRigInstantiator: podRepo must share the same db handle");
 
@@ -1011,6 +1069,219 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       expect(() => createApp({ ...setup.appDependencies, teardownOrchestrator: unknownTeardown })).toThrow(
         "createApp: teardownOrchestrator must share the same db handle",
       );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P4a guards refuse unregistered/unknown instances with verbatim error text", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownSeatInventoryFacts = stubOf<SeatInventoryFacts>({});
+      const unknownSeatEffortReads = stubOf<Parameters<typeof composePodRigInstantiator>[0]["seatEffortReads"]>({});
+      const unknownSeatWriter = stubOf<SeatWriter>({});
+      const unknownInventory = stubOf<SeatInventory>({});
+      const unknownServiceInventory = new SeatInventoryService({ facts: unknownSeatInventoryFacts });
+      const unknownPsFacts = stubOf<PsProjectionFacts>({});
+      const unknownIdentityVerdicts = stubOf<SeatIdentityVerdicts>({});
+      const unknownPersonaLaunchWriter = stubOf<PersonaLaunchWriter>({});
+      const unknownRotationStore = stubOf<SeatRotationStore>({});
+
+      const validEventLog = new SqliteRigEventLog(db);
+      const eventBus = new EventBus(validEventLog);
+      const composedRig = composeRigRepository(db);
+      const sessionRecords = new SqliteSessionRecords(db);
+      const sessionRegistry = new SessionRegistry(sessionRecords);
+      const validSessionNames = new SqliteSessionNameLookup(db);
+      const validSeatWriter = new SqliteSeatWriter(db, sessionRegistry);
+      const validOutboxPorts = testOutboxPorts(db);
+      const queueRepo = composeQueueRepository(db, eventBus);
+      const validSpecs = new SqliteWorkflowSpecs(db);
+      const validInstances = new SqliteWorkflowInstances(db);
+      const validTrails = new SqliteWorkflowStepTrails(db);
+      const validInventory = inventoryOver(db);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+
+      const baseNodeLauncherDeps = stubOf<Parameters<typeof composeNodeLauncher>[1]>({
+        db,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        seatWriter: validSeatWriter,
+        host: fixedHostEnvironment(),
+      });
+      expect(() => composeNodeLauncher(composedRig, { ...baseNodeLauncherDeps, personaLaunchWriter: unknownPersonaLaunchWriter })).toThrow(
+        "NodeLauncher: personaLaunchWriter must share the same db handle",
+      );
+      expect(() => composeNodeLauncher(composedRig, { ...baseNodeLauncherDeps, seatWriter: unknownSeatWriter })).toThrow(
+        "NodeLauncher: seatWriter must share the same db handle",
+      );
+
+      expect(() => composeStartupOrchestrator(composedRig, stubOf<Parameters<typeof composeStartupOrchestrator>[1]>({
+        db,
+        sessionRecords,
+        eventBus,
+        nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+        launchObservations: new SqliteAppliedLaunchObservations(db),
+        personaLaunchWriter: unknownPersonaLaunchWriter,
+      }))).toThrow("StartupOrchestrator: personaLaunchWriter must share the same db handle");
+
+      const validCaptureDeps = {
+        db,
+        composedRigRepo: composedRig,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        snapshotRepo: new SqliteSnapshotRepository(db),
+        checkpointStore: new SqliteCheckpointStore(db),
+        continuityStates: new SqliteContinuityStates(db),
+        podRepo: new SqlitePodRepository(db),
+      };
+      const validNodeLauncher = composeNodeLauncher(composedRig, baseNodeLauncherDeps);
+      const validRestoreDeps = stubOf<Parameters<typeof composeRestoreOrchestrator>[0]>({
+        db,
+        composedRigRepo: composedRig,
+        seatEffortReads: new SqliteSeatReader(db),
+        nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+        sessionRecords,
+        seatWriter: validSeatWriter,
+        eventBus,
+        snapshotRepo: validCaptureDeps.snapshotRepo,
+        checkpointStore: validCaptureDeps.checkpointStore,
+        snapshotCapture: new SqliteSnapshotCapture(validCaptureDeps),
+        nodeLauncher: validNodeLauncher,
+        outboxPorts: validOutboxPorts,
+        launchObservations: new SqliteAppliedLaunchObservations(db),
+      });
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, seatEffortReads: unknownSeatEffortReads })).toThrow(
+        "RestoreOrchestrator: seatEffortReads must share the same db handle",
+      );
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, personaLaunchWriter: unknownPersonaLaunchWriter })).toThrow(
+        "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
+      );
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, seatWriter: unknownSeatWriter })).toThrow(
+        "RestoreOrchestrator: seatWriter must share the same db handle",
+      );
+
+      expect(() => checkedGenerationIdentity(unknownInventory, sessionRegistry, mintNodeId("node-1"))).toThrow(
+        "generation record: seatInventory must share the session registry database connection",
+      );
+      expect(() => checkedGenerationIdentity(unknownServiceInventory, sessionRegistry, mintNodeId("node-1"))).toThrow(
+        "generation record: seatInventory must share the session registry database connection",
+      );
+
+      type ProjParams = Parameters<typeof composeWorkflowProjector>;
+      expect(() => composeWorkflowProjector(
+        db, stubOf<ProjParams[1]>({}), validSessionNames, unknownInventory, eventBus, queueRepo,
+        stubOf<ProjParams[6]>({}), stubOf<ProjParams[7]>({}), stubOf<ProjParams[8]>({}),
+        () => new Date(), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db),
+      )).toThrow("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
+      expect(() => composeWorkflowProjector(
+        db, stubOf<ProjParams[1]>({}), validSessionNames, unknownServiceInventory, eventBus, queueRepo,
+        stubOf<ProjParams[6]>({}), stubOf<ProjParams[7]>({}), stubOf<ProjParams[8]>({}),
+        () => new Date(), stubOf<ProjParams[10]>({}), new SqliteWatchdogJobs(db),
+      )).toThrow("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
+
+      const baseWorkflowDeps = {
+        db,
+        sessionNames: validSessionNames,
+        inventory: validInventory,
+        eventBus,
+        queueRepo,
+        workflowSpecs: validSpecs,
+        workflowInstances: validInstances,
+        workflowStepTrails: validTrails,
+        credentialFiles: NO_CREDENTIAL_FILES,
+        hostRegistryPath: testHostRegistryPath,
+      };
+      expect(() => composeWorkflowRuntime({ ...baseWorkflowDeps, inventory: unknownInventory })).toThrow(
+        "WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)",
+      );
+      expect(() => composeWorkflowRuntime({ ...baseWorkflowDeps, inventory: unknownServiceInventory })).toThrow(
+        "WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)",
+      );
+
+      expect(() => composeSessionReconciler(composedRig, stubOf<Parameters<typeof composeSessionReconciler>[1]>({
+        storage: new SqliteSessionReconcilerStorage(db),
+        sessionNames: validSessionNames,
+        sessionRecords,
+        eventBus,
+        seatWriter: unknownSeatWriter,
+      }))).toThrow("SessionReconciler: seatWriter must share the same db handle");
+
+      expect(() => composeSessionTransport(composedRig, {
+        seatHistory: testSeatHistory(db),
+        seatInventoryFacts: unknownSeatInventoryFacts,
+        seatWriter: validSeatWriter,
+        host: fixedHostEnvironment(),
+        tmuxAdapter: tmux,
+        sessionRecords,
+        outboxPorts: validOutboxPorts,
+        sleep: async () => {},
+      })).toThrow("SessionTransport: seatInventoryFacts must share the same db handle");
+
+      expect(() => sqliteSeatLifecycleStore(db, {
+        composedRigRepo: composedRig,
+        sessionRecords,
+        eventBus,
+        seatWriter: unknownSeatWriter,
+      })).toThrow("SeatLifecycleService: seatWriter must share the same db handle");
+
+      const basePodDeps = stubOf<Parameters<typeof composePodRigInstantiator>[0]>({
+        db,
+        composedRigRepo: composedRig,
+        seatEffortReads: new SqliteSeatReader(db),
+        projectionManifest: new SqliteProjectionManifest(db),
+        sessionRegistry,
+        eventBus,
+        nodeLauncher: validNodeLauncher,
+        inventory: validInventory,
+        podRepo: new SqlitePodRepository(db),
+      });
+      expect(() => composePodRigInstantiator({ ...basePodDeps, seatEffortReads: unknownSeatEffortReads })).toThrow(
+        "PodRigInstantiator: seatEffortReads must share the same db handle",
+      );
+      expect(() => composePodRigInstantiator({ ...basePodDeps, inventory: unknownInventory })).toThrow(
+        "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
+      );
+      expect(() => composePodRigInstantiator({ ...basePodDeps, inventory: unknownServiceInventory })).toThrow(
+        "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
+      );
+
+      const setup = createTestApp(db, { tmux });
+      const unknownPsService = new PsProjectionService({ facts: unknownPsFacts, inventory: validInventory });
+      expect(() => createApp({ ...setup.appDependencies, psProjectionService: unknownPsService })).toThrow(
+        "createApp: psProjectionService must share the same db handle",
+      );
+
+      // Last 2 guards moved from domain/seat-attention-reconciler.ts to adapters/sqlite-seat-attention-reconciler.ts:
+      // both refuse unknown instances in every direction (valid vs unknown, unknown vs valid, unknown vs unknown).
+      await expect(rebindAndVerifyPaneIdentityOverSqlite(stubOf<Parameters<typeof rebindAndVerifyPaneIdentityOverSqlite>[0]>({
+        rotationStore: new SqliteSeatRotationStore(db),
+        personaLaunch: { writer: unknownPersonaLaunchWriter, sessionId: "s" },
+      }))).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+      await expect(rebindAndVerifyPaneIdentityOverSqlite(stubOf<Parameters<typeof rebindAndVerifyPaneIdentityOverSqlite>[0]>({
+        rotationStore: unknownRotationStore,
+        personaLaunch: { writer: new SqlitePersonaLaunchWriter(db), sessionId: "s" },
+      }))).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+      await expect(rebindAndVerifyPaneIdentityOverSqlite(stubOf<Parameters<typeof rebindAndVerifyPaneIdentityOverSqlite>[0]>({
+        rotationStore: unknownRotationStore,
+        personaLaunch: { writer: unknownPersonaLaunchWriter, sessionId: "s" },
+      }))).rejects.toThrow("PaneIdentity: personaLaunchWriter must share the same db handle");
+
+      expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
+        rotationStore: new SqliteSeatRotationStore(db),
+        identityVerdicts: unknownIdentityVerdicts,
+      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
+      expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
+        rotationStore: unknownRotationStore,
+        identityVerdicts: new SqliteSeatIdentityVerdicts(db),
+      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
+      expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
+        rotationStore: unknownRotationStore,
+        identityVerdicts: unknownIdentityVerdicts,
+      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
     } finally {
       db.close();
     }

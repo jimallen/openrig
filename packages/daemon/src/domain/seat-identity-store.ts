@@ -9,6 +9,4 @@ export interface SeatIdentityVerdicts {
   /** Both grouping and per-rig maps are unordered. */
   getForAllRigs(): Map<string, Map<string, SeatIdentityVerdict>>;
   getForNode(nodeId: NodeId): SeatIdentityVerdict | null;
-  /** Transitional identity check for consumers that still carry a database handle. */
-  sharesConnectionWith(handle: unknown): boolean;
 }

@@ -6,8 +6,7 @@ import { guardedReadOpsFrom } from "../domain/credential-file.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { assertSqliteOutboxPortsShare } from "./sqlite-outbox-ports.js";
 import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
-import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
-import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
+import { SqliteSeatRotationStore, rebindAndVerifyPaneIdentityOverSqlite } from "./sqlite-seat-attention-reconciler.js";
 import { readSeatMcpServers } from "./sqlite-seat-mcp-servers.js";
 import { writeStartupContext } from "./sqlite-startup-context.js";
 import { SqliteSeatInventoryFacts } from "./sqlite-seat-inventory-facts.js";
@@ -42,12 +41,12 @@ export interface ComposedRestore {
 export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): ComposedRestore {
   const { db } = deps;
   const rigRepo = deps.composedRigRepo.repository;
-  if (!deps.seatEffortReads.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
-  if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
+  if (!sqliteConnectionOf(deps.seatEffortReads).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
+  if (deps.personaLaunchWriter && !sqliteConnectionOf(deps.personaLaunchWriter).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
-  if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
+  if (!sqliteConnectionOf(deps.seatWriter).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
   if (!sqliteConnectionOf(deps.snapshotRepo).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.checkpointStore).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
@@ -76,7 +75,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
       return startup.startNode(input);
     } },
     startupContext: { record: (input) => writeStartupContext(db, input) },
-    paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
+    paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentityOverSqlite({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
     seatMcpSelection: { selection: (node) => readSeatMcpServers(db, node) },
     restoreSeatFacts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
     restoreStartupContext: new SqliteSeatStartupRecords(db),

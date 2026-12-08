@@ -30,7 +30,7 @@ import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 import { registerStoredInstantMs } from "../db/connection.js";
 import type { SqliteConnectionHolder } from "./sqlite-connection.js";
-import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { bindSqliteConnection, sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 interface NodeRow { id: NodeId; logical_id: string; runtime: string | null }
 interface SessionRow { id: string; session_name: string; status: string; startup_status: string; intentionally_stopped: number }
@@ -116,6 +116,7 @@ function reconstitute(db: Database.Database, rig: RigId, node: NodeRow): Seat {
 export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, SqliteConnectionHolder {
   constructor(private readonly db: Database.Database, private readonly records?: Pick<SessionRecords, "tenureBootOf">) {
     if (records && !sqliteConnectionOf(records).sharesConnectionWith(db)) throw new Error("SqliteSeatReader: session records must share the database connection");
+    bindSqliteConnection(this, db);
   }
 
   /** Transcript path sampled during the requested seat occupant generation. */
@@ -146,9 +147,6 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
     })();
   }
 
-
-  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith). */
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 
   hasStartupContext(node: NodeId): boolean {
     return this.db.prepare("SELECT 1 FROM node_startup_context WHERE node_id = ?").get(node) !== undefined;

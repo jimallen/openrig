@@ -137,8 +137,6 @@ export interface SeatInventoryFacts {
   restoreRig(node: NodeId): RigId | null;
   /** The seat's saved runtime and logical identity, or null if the seat was removed. */
   restoreSeatIdentity(node: NodeId): { runtime: string | null; logicalId: LogicalId } | null;
-  /** TRANSITIONAL (deleted at U12d-4 with its census): whether these facts read the connection `handle` is. */
-  sharesConnectionWith(handle: unknown): boolean;
   /** Run `read` as ONE consistent read: every fact it asks for is as of the same moment. */
   inSnapshot<T>(read: () => T): T;
   /** The newest running sessions that the activity observer uses to sample or retire seats. */

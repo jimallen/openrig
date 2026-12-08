@@ -27,7 +27,6 @@ export interface LaunchedPersonaPort {
 
 /** The current occupant identity is committed with the binding; delivery evidence is best-effort. */
 export interface PersonaLaunchWriter {
-  sharesConnectionWith(handle: unknown): boolean;
   beginOccupant(nodeId: NodeId, sessionId: string): string;
   bindOccupant(nodeId: NodeId, sessionId: string, bind: () => void): void;
   nonceForSession(nodeId: NodeId, sessionId: string): string | null;

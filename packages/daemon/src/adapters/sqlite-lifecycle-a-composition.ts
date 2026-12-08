@@ -52,11 +52,11 @@ export type ComposedNodeLauncher = NodeLauncher & {
 /** Bind a launcher to the repository used by its SQLite transaction, enforcing all 5 same-connection guards in refusal order. */
 export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLauncherDeps): ComposedNodeLauncher {
   const { db, sessionRegistry, sessionRecords, seatWriter, personaLaunchWriter, codexSeatHomeFs, cwdFs, projectRigFiles, ...domainDeps } = deps;
-  if (personaLaunchWriter && !personaLaunchWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
+  if (personaLaunchWriter && !sqliteConnectionOf(personaLaunchWriter).sharesConnectionWith(db)) throw new Error("NodeLauncher: personaLaunchWriter must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("NodeLauncher: rigRepo must share the same db handle");
   if (!sqliteConnectionOf(sessionRegistry.sessionRecords).sharesConnectionWith(db)) throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("NodeLauncher: eventBus must share the same db handle");
-  if (!seatWriter.sharesConnectionWith(db)) throw new Error("NodeLauncher: seatWriter must share the same db handle");
+  if (!sqliteConnectionOf(seatWriter).sharesConnectionWith(db)) throw new Error("NodeLauncher: seatWriter must share the same db handle");
   const storage = new SqliteNodeLauncherStorage(db, {
     sessionRecords,
     launchGenerations: deps.launchGenerations,
@@ -76,7 +76,7 @@ export function composeNodeLauncher(rig: ComposedRigRepository, deps: NodeLaunch
 /** Bind a startup to the repository used by its SQLite transaction. */
 export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: StartupOrchestratorDeps): StartupOrchestrator {
   const { db, startupContext, sessionTransport, ...domainDeps } = deps;
-  if (deps.personaLaunchWriter && !deps.personaLaunchWriter.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
+  if (deps.personaLaunchWriter && !sqliteConnectionOf(deps.personaLaunchWriter).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");

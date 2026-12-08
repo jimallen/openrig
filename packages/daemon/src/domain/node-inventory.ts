@@ -1470,14 +1470,12 @@ export interface SeatInventory {
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null;
   /** The seat's raw stored identity verdict, or null when absent or unreadable. */
   identityOfNode(nodeId: NodeId): GenerationIdentity | null;
-  /** TRANSITIONAL (deleted at U12d-4 with its census): whether this inventory reads the connection `handle` is, for a domain class that reads it inside its own transaction. */
-  sharesConnectionWith(handle: unknown): boolean;
 }
 
 export class SeatInventoryService implements SeatInventory {
   constructor(private readonly deps: SeatInventoryDeps) {}
 
-  sharesConnectionWith(handle: unknown): boolean { return this.deps.facts.sharesConnectionWith(handle); }
+  get inventoryFacts(): SeatInventoryFacts { return this.deps.facts; }
 
   ofRig(rigId: RigId): NodeInventoryEntry[] { return inventoryOfRig(this.deps, rigId); }
   nodeIdOf(rigId: RigId, logicalId: LogicalId): NodeId | null { return this.deps.facts.nodeIdOf(rigId, logicalId); }

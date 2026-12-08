@@ -16,6 +16,7 @@ import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -44,12 +45,13 @@ const MESSAGE: Record<(typeof GUARDED)[number], string> = {
 
 // workspaces-pocg.9 U5 / workspaces-pocg.30: services behind ports carry connection identity at the adapter edge.
 function sharesHandle(
-  service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean } | DiscoveryRepository | SessionReconciler | SnapshotRepository | SnapshotCapture | RigTeardownOrchestrator,
+  service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean } | DiscoveryRepository | SessionReconciler | SnapshotRepository | SnapshotCapture | RigTeardownOrchestrator | PsProjectionService,
   handle: unknown,
 ): boolean {
   if (service instanceof SessionReconciler) return sqliteConnectionOf(service.reconcilerStorage).sharesConnectionWith(handle);
   if (service instanceof SnapshotCapture) return sqliteConnectionOf(service.captureStore).sharesConnectionWith(handle);
   if (service instanceof RigTeardownOrchestrator) return sqliteConnectionOf(service.teardownStorage).sharesConnectionWith(handle);
+  if (service instanceof PsProjectionService) return sqliteConnectionOf(service.projectionFacts).sharesConnectionWith(handle);
   if ("sharesConnectionWith" in service) return service.sharesConnectionWith(handle);
   if ("db" in service) return service.db === handle;
   return sqliteConnectionOf(service).sharesConnectionWith(handle);

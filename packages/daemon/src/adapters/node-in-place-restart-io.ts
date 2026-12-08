@@ -11,8 +11,7 @@ import type { HostEnvironment } from "../domain/host-environment.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 import { CODEX_APP_SERVER_THREAD_SOURCES } from "../domain/provider/codex/codex-seat-socket-launch.js";
-import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
-import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
+import { SqliteSeatRotationStore, rebindAndVerifyPaneIdentityOverSqlite } from "./sqlite-seat-attention-reconciler.js";
 import type { CodexPeerRow, InPlaceRestartIo, InPlaceRestartStore, ProcessFacts } from "../domain/seat-restart-in-place.js";
 import type { SessionName } from "../domain/session-name.js";
 import { resolveSharedCodexHome } from "../domain/shared-codex-home.js";
@@ -46,7 +45,7 @@ export function createSqliteInPlaceRestartStore(
       return db.transaction(() => appendEventInTransaction(db, event))();
     },
     rebindAndVerifyPaneIdentity(input) {
-      return rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) });
+      return rebindAndVerifyPaneIdentityOverSqlite({ ...input, rotationStore: new SqliteSeatRotationStore(db) });
     },
   };
 }

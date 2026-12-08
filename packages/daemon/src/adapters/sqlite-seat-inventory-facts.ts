@@ -19,6 +19,16 @@ import type { Binding, NodeOriented } from "../domain/types.js";
 import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat/seat-restart-result.js";
 import { requireSameConnection } from "./sqlite-connection.js";
+import { bindSqliteConnection, sqliteConnectionOf, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
+import { SeatInventoryService, type SeatInventory } from "../domain/node-inventory.js";
+
+/** Adapter-edge SQLite connection identity for a SeatInventory (unwraps SeatInventoryService to its facts port; fails closed on unknown objects). */
+export function sqliteConnectionForSeatInventory(inventory: SeatInventory): SqliteConnectionHandle {
+  if (inventory instanceof SeatInventoryService) {
+    return sqliteConnectionOf(inventory.inventoryFacts);
+  }
+  return sqliteConnectionOf(inventory);
+}
 
 const hasColumn = (db: Database.Database, table: string, column: string): boolean =>
   (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name?: string }>).some((row) => row.name === column);
@@ -139,11 +149,7 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
    */
   constructor(private readonly db: Database.Database, private readonly seats: SqliteSeatReader) {
     requireSameConnection(db, seats, "SeatInventoryService: the seat reader must read the same database connection as the facts (identity is read inside the facts' one snapshot)");
-  }
-
-  /** TRANSITIONAL (see SeatInventoryFacts.sharesConnectionWith): a handle is this connection. */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+    bindSqliteConnection(this, db);
   }
 
   activitySamplingSeats(): ActivitySamplingSeat[] {

@@ -4,13 +4,12 @@ import type { RigId } from "../domain/rig-id.js";
 import type { PsProjectionFacts, PsRigSummaryRow } from "../domain/ps-projection.js";
 import { archiveWhereClause, type RigArchiveFilter } from "../domain/rig-repository.js";
 import { storedTimeOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** Production SQLite adapter for PsProjectionService reads. */
 export class SqlitePsProjectionFacts implements PsProjectionFacts {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[] {

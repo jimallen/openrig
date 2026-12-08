@@ -1,5 +1,5 @@
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
-import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerifyPaneIdentityOverSqlite } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteSliceIndexes } from "../src/adapters/sqlite-slice-indexes.js";
@@ -70,7 +70,6 @@ import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-fact
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
-import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
@@ -119,7 +118,6 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 
 /**
@@ -216,8 +214,8 @@ interface Row {
 const ROWS: Row[] = [
   { site: "adapters/sqlite-install-repository.ts", text: "PackageInstallService: installRepo must share the same db handle",
     act: (db, other) => composePackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
-  { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
-    act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
+  { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
+    act: (db, other) => composeSeatAttentionReconciler(partial<Parameters<typeof composeSeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
@@ -365,8 +363,8 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
     act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
-  { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
-    act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ rotationStore: new SqliteSeatRotationStore(db), personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
+  { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
+    act: (db, other) => rebindAndVerifyPaneIdentityOverSqlite(partial<Parameters<typeof rebindAndVerifyPaneIdentityOverSqlite>[0]>({ rotationStore: new SqliteSeatRotationStore(db), personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
     act: (db, other) => composeRigSpecExporter(on(other).composedRigRepo, { sessionRegistry: on(db).sessionRegistry, sessionRecords: on(db).sessionRecords }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",

@@ -219,7 +219,7 @@ import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { composeSessionReconciler } from "./adapters/sqlite-session-reconciler-composition.js";
 import { SqliteSessionReconcilerStorage } from "./adapters/sqlite-session-reconciler-storage.js";
-import { SqliteSeatRotationStore } from "./adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatRotationStore, composeSeatAttentionReconciler } from "./adapters/sqlite-seat-attention-reconciler.js";
 import { buildSimulatorLifecycle } from "./adapters/sqlite-simulator-lifecycle-composition.js";
 import { RigExpansionService } from "./domain/rig-expansion-service.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
@@ -2175,8 +2175,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       });
     });
   }
-  const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
-  const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
+  const seatAttentionReconciler = composeSeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
     sessionRegistry, sessionRecords, eventBus, agentActivityStore, rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {

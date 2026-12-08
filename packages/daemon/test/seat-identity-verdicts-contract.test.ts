@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import type { SeatIdentityVerdicts } from "../src/domain/seat-identity-store.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
@@ -21,7 +22,6 @@ function harness(kind: "fake" | "sqlite") {
   const rows = new Map<NodeId, SeatIdentityVerdict>([[one.nodeId, one], [two.nodeId, two], [three.nodeId, three], [emptyRig.nodeId, emptyRig], [orphan.nodeId, orphan]]);
   const nodes = new Map<NodeId, { rig: string; archived: boolean }>([[one.nodeId, { rig: "r1", archived: false }], [two.nodeId, { rig: "r1", archived: false }], [three.nodeId, { rig: "r2", archived: true }], [emptyRig.nodeId, { rig: "", archived: false }]]);
   const facts: SeatIdentityVerdicts = {
-   sharesConnectionWith: (handle) => handle === own,
    getForNode: (id) => closed || missing ? null : rows.get(id) ?? null,
    getForRig: (id) => closed || missing || joinFailed ? new Map() : new Map([...rows].filter(([node]) => nodes.get(node)?.rig === id)),
    getForAllRigs: () => {
@@ -56,8 +56,13 @@ describe.each(["fake", "sqlite"] as const)("seat identity verdict reads: %s", (k
   const h = harness(kind);
   try { expect(h.facts.getForAllRigs().get("")).toEqual(new Map([[emptyRig.nodeId, emptyRig]])); } finally { h.close(); }
  });
- it("answers connection identity", () => {
-  const h = harness(kind); try { expect(h.facts.sharesConnectionWith(h.own)).toBe(true); expect(h.facts.sharesConnectionWith({})).toBe(false); } finally { h.close(); }
+ it("answers connection identity at the SQLite adapter edge and fails closed on fakes", () => {
+  const h = harness(kind);
+  try {
+   expect("sharesConnectionWith" in h.facts).toBe(false);
+   expect(sqliteConnectionOf(h.facts).sharesConnectionWith(h.own)).toBe(kind === "sqlite");
+   expect(sqliteConnectionOf(h.facts).sharesConnectionWith({})).toBe(false);
+  } finally { h.close(); }
  });
  it.each(["missingTable", "close"] as const)("returns no verdicts after %s", (failure) => {
   const h = harness(kind);

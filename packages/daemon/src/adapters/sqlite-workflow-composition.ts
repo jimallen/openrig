@@ -22,6 +22,7 @@ import type { PersistedEvent } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { sqliteConnectionForSeatInventory } from "./sqlite-seat-inventory-facts.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
 import { SqliteWorkflowRuntimeCommitter } from "./sqlite-workflow-runtime-committer.js";
 import { nodeWorkflowGuidanceFiles } from "./node-workflow-guidance-files.js";
@@ -427,7 +428,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
     throw new Error("WorkflowProjector: watchdog jobs must use the same database connection as db");
   }
   // Role resolution reads the inventory's assigned work inside this projector's own transaction: an inventory on another connection would choose the next owner from pre-transaction counts.
-  if (!inventory.sharesConnectionWith(db)) {
+  if (!sqliteConnectionForSeatInventory(inventory).sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: inventory must read the same database connection as db (role resolution reads assigned work inside the projector's transaction)");
   }
   // The one construction of the projector in src, with its arguments named: workspace-repository-wiring.test.ts reads the repository here.
@@ -458,7 +459,7 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
     throw new Error("WorkflowRuntime: workflowStepTrails must be the store of the runtime's own connection (it runs the trail appends inside its transaction on that connection)");
   }
   // Role resolution reads the inventory's assigned work inside the runtime's own transaction (SqliteWorkflowRuntimeCommitter): an inventory on another connection would choose the next owner from pre-transaction counts.
-  if (!deps.inventory.sharesConnectionWith(db)) {
+  if (!sqliteConnectionForSeatInventory(deps.inventory).sharesConnectionWith(db)) {
     throw new Error("WorkflowRuntime: inventory must read the same database connection as db (role resolution reads assigned work inside the runtime's transaction)");
   }
   // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
