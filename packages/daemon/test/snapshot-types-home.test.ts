@@ -26,7 +26,8 @@ describe("workspaces-pocg.10 C3: Snapshot and Expansion types live with their ow
     const names = declaredNames("x.ts", 'interface Local { a: 1 }\nexport type T = 1;\nexport const V = 1, W = 2;\nexport function f() {}\n// interface Fake {}\nconst s = "interface Fake2 {}";');
     expect(names).toEqual(["Local", "T", "V", "W", "f", "s"]);
     expect(declaredNames("types.ts")).toContain("Rig");
-    expect(declaredNames("types.ts").length).toBeGreaterThan(50);
+    // Positive-control floor (not a pin): 41 at a3e339624; about 30 after workspaces-pocg.10.26.
+    expect(declaredNames("types.ts").length).toBeGreaterThan(20);
   });
 
   it("types.ts declares none of the Snapshot aggregate types and not ExpansionPodFragment", () => {

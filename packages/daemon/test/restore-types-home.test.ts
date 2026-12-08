@@ -42,7 +42,8 @@ describe("workspaces-pocg.10 C3 Restore: the restore result vocabulary lives wit
     expect(declaredNames("x.ts", text)).toEqual(["C", "Local", "V", "W", "s"]);
     expect(moduleSpecifiers("x.ts", text)).toEqual(["./a.js", "./b.js", "./c.js"]);
     expect(declaredNames("types.ts")).toContain("Rig");
-    expect(declaredNames("types.ts").length).toBeGreaterThan(50);
+    // Positive-control floor (not a pin): 41 at a3e339624; about 30 after workspaces-pocg.10.26.
+    expect(declaredNames("types.ts").length).toBeGreaterThan(20);
   });
 
   it("types.ts declares none of the restore result types", () => {
