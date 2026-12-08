@@ -8,7 +8,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
-import { agySeatPaths, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
+import { agySeatPaths, copyAgyConversationIntoSeatHome, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { FilePathSafetyError, PathSafety, type AllowlistRoot } from "../src/domain/files/path-safety.js";
@@ -376,5 +376,108 @@ describe("workspaces-dlno.4 adapter: per-seat HOME isolation, 2A resume copy-in,
     let writeCode = "resolved";
     try { safety.resolvePath("home", rel); } catch (err) { writeCode = err instanceof FilePathSafetyError ? err.code : String(err); }
     expect(writeCode).toBe("path_protected");
+  });
+
+  function createF1MultiConversationFixture() {
+    const f = createFixture();
+    const cidA = "11111111-2222-4333-8444-555555555555";
+    const cidASamePrefix = "11111111-9999-4333-8444-555555555555";
+    const cidB = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    const cidC = "abcdef00-1111-4222-8333-444444444444";
+    const srcCli = path.join(f.daemonHome, ".gemini", "antigravity-cli");
+
+    for (const cid of [cidA, cidASamePrefix, cidB, cidC]) {
+      writeFileDeep(path.join(srcCli, "conversations", `${cid}.db`), `db-${cid}`);
+      writeFileDeep(path.join(srcCli, "brain", cid, "notes.md"), `brain-${cid}`);
+      writeFileDeep(path.join(srcCli, "annotations", `${cid}.pbtxt`), `ann-${cid}`);
+      writeFileDeep(path.join(srcCli, "implicit", `${cid}.pb`), `imp-${cid}`);
+    }
+    writeFileDeep(path.join(srcCli, "annotations", cidA), "ann-exact-no-ext");
+    writeFileDeep(path.join(srcCli, "annotations", `${cidA}-sibling.pbtxt`), "ann-prefix-sibling-must-not-copy");
+    writeFileDeep(path.join(srcCli, "annotations", `${cidA}2.pbtxt`), "ann-suffix-digit-must-not-copy");
+    writeFileDeep(path.join(srcCli, "annotations", `${cidA}.`), "ann-trailing-dot-must-not-copy");
+    writeFileDeep(path.join(srcCli, "implicit", `${cidA}-other.pb`), "imp-prefix-sibling-must-not-copy");
+    writeFileDeep(path.join(srcCli, "implicit", `${cidA}x.pb`), "imp-suffix-char-must-not-copy");
+    return { ...f, cidA, cidASamePrefix, cidB, cidC, srcCli };
+  }
+
+  for (const [label, badToken] of [
+    ["dot '.'", "."],
+    ["short token 'a'", "a"],
+    ["8-hex prefix '11111111'", "11111111"],
+  ] as const) {
+    it(`F1: refuses ${label} fail-closed in copy-in, resume, and launch without copying any files`, async () => {
+      const f = createF1MultiConversationFixture();
+      const badSeat = agySeatPaths(f.stateRoot, `reject-${badToken.replace(/[^a-z0-9]/gi, "x")}@openrig`);
+      expect(() =>
+        copyAgyConversationIntoSeatHome(makeRealFsOps(), f.stateRoot, badSeat, {
+          daemonHome: f.daemonHome,
+          resumeToken: badToken,
+        }),
+      ).toThrow();
+      expect(fs.existsSync(badSeat.homeDir)).toBe(false);
+
+      const { tmux, sentCommands } = makeTmux();
+      const resumeAdapter = new AgyResumeAdapter(
+        tmux,
+        makeRealFsOps(),
+        { stateRoot: f.stateRoot, statusHookPath: "/opt/openrig/agy-status-hook.mjs" },
+        {
+          operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+          daemonHome: f.daemonHome,
+          platform: "linux",
+          perSeatHome: true,
+          pollMs: 1,
+          maxWaitMs: 10,
+          sleep: () => Promise.resolve(),
+        },
+      );
+      const res = await resumeAdapter.resume(mintSessionName("f1-resume@openrig"), "agy_id", badToken, f.cwd);
+      expect(res.ok).toBe(false);
+      expect(sentCommands).toHaveLength(0);
+
+      const launchAdapter = new AgyRuntimeAdapter({
+        tmux,
+        fsOps: makeRealFsOps(),
+        stateRoot: f.stateRoot,
+        statusHookPath: "/opt/openrig/agy-status-hook.mjs",
+        operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+        daemonHome: f.daemonHome,
+        platform: "linux",
+        perSeatHome: true,
+      });
+      const binding = makeBinding(f.cwd, "f1-launch@openrig");
+      const launchRes = await launchAdapter.launchHarness(binding, { name: binding.tmuxSession!, resumeToken: badToken });
+      expect(launchRes.ok).toBe(false);
+      expect(sentCommands).toHaveLength(0);
+    });
+  }
+
+  it("F1: full UUID copies ONLY exact <cid> and <cid>.<ext> entries and never copies siblings sharing a prefix", () => {
+    const f = createF1MultiConversationFixture();
+    const okSeat = agySeatPaths(f.stateRoot, "f1-ok@openrig");
+    const copyRes = copyAgyConversationIntoSeatHome(makeRealFsOps(), f.stateRoot, okSeat, {
+      daemonHome: f.daemonHome,
+      resumeToken: f.cidA,
+    });
+    expect(copyRes.copied).toBe(true);
+    const dstCli = path.join(okSeat.homeDir, ".gemini", "antigravity-cli");
+    expect(fs.readFileSync(path.join(dstCli, "conversations", `${f.cidA}.db`), "utf-8")).toBe(`db-${f.cidA}`);
+    expect(fs.readFileSync(path.join(dstCli, "brain", f.cidA, "notes.md"), "utf-8")).toBe(`brain-${f.cidA}`);
+    expect(fs.readFileSync(path.join(dstCli, "annotations", f.cidA), "utf-8")).toBe("ann-exact-no-ext");
+    expect(fs.readFileSync(path.join(dstCli, "annotations", `${f.cidA}.pbtxt`), "utf-8")).toBe(`ann-${f.cidA}`);
+    expect(fs.readFileSync(path.join(dstCli, "implicit", `${f.cidA}.pb`), "utf-8")).toBe(`imp-${f.cidA}`);
+
+    for (const other of [f.cidASamePrefix, f.cidB, f.cidC]) {
+      expect(fs.existsSync(path.join(dstCli, "conversations", `${other}.db`)), other).toBe(false);
+      expect(fs.existsSync(path.join(dstCli, "brain", other, "notes.md")), other).toBe(false);
+      expect(fs.existsSync(path.join(dstCli, "annotations", `${other}.pbtxt`)), other).toBe(false);
+      expect(fs.existsSync(path.join(dstCli, "implicit", `${other}.pb`)), other).toBe(false);
+    }
+    expect(fs.existsSync(path.join(dstCli, "annotations", `${f.cidA}-sibling.pbtxt`))).toBe(false);
+    expect(fs.existsSync(path.join(dstCli, "annotations", `${f.cidA}2.pbtxt`))).toBe(false);
+    expect(fs.existsSync(path.join(dstCli, "annotations", `${f.cidA}.`))).toBe(false);
+    expect(fs.existsSync(path.join(dstCli, "implicit", `${f.cidA}-other.pb`))).toBe(false);
+    expect(fs.existsSync(path.join(dstCli, "implicit", `${f.cidA}x.pb`))).toBe(false);
   });
 });

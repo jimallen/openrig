@@ -144,6 +144,32 @@ export function buildAgyPerSeatHomeEnv(opts: {
   return env;
 }
 
+/** Canonical full UUID form that `agy` writes for conversation IDs (8-4-4-4-12 hex). */
+export const AGY_CONVERSATION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Strict safe extension pattern for `<cid>.<ext>` entries under `annotations/` and `implicit/`. */
+const AGY_CONVERSATION_ENTRY_EXT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+/** Return true iff `value` is a canonical full `agy` conversation UUID (never `.`, `..`, or a short prefix). */
+export function isAgyConversationId(value: string): boolean {
+  return AGY_CONVERSATION_ID_RE.test(value);
+}
+
+/** Match an `annotations/` or `implicit/` directory entry against a validated `agy` conversation ID:
+ *  strictly `<cid>` or `<cid>.<ext>` (non-empty safe extension without path separators or `..`),
+ *  never a prefix match such as `<cid>-sibling.pbtxt` or `<cid>2.pb`. */
+export function matchesAgyConversationEntry(entry: string, cid: string): boolean {
+  if (!isAgyConversationId(cid)) return false;
+  if (entry === cid) return true;
+  const dotPrefix = `${cid}.`;
+  if (!entry.startsWith(dotPrefix)) return false;
+  const ext = entry.slice(dotPrefix.length);
+  if (ext.length === 0 || ext.includes("..") || ext.includes("/") || ext.includes("\\") || ext.includes("\0")) {
+    return false;
+  }
+  return AGY_CONVERSATION_ENTRY_EXT_RE.test(ext);
+}
+
 export interface AgyConversationMigrationPlan {
   readonly cid: string;
   readonly sourceCliDir: string;
@@ -154,12 +180,12 @@ export interface AgyConversationMigrationPlan {
   readonly exactFileRelPaths: readonly string[];
   /** Per-conversation directories under `antigravity-cli/` to copy recursively when present. */
   readonly directoryRelPaths: readonly string[];
-  /** Per-conversation prefix-matched folders (`annotations/<cid>*`, `implicit/<cid>*`). */
-  readonly prefixDirs: ReadonlyArray<{ readonly dirRelPath: string; readonly prefix: string }>;
+  /** Folders whose direct entries are matched strictly via `matchesAgyConversationEntry(entry, cid)` (`<cid>` or `<cid>.<ext>`). */
+  readonly exactOrExtDirRelPaths: readonly string[];
 }
 
-/** Validate `resumeToken` before constructing any path and return the exact Option 2A per-`<cid>`
- *  copy-in manifest. Rejects any invalid or path-traversal token fail-closed. */
+/** Validate `resumeToken` as a full canonical `agy` conversation UUID before constructing any path and return
+ *  the exact Option 2A per-`<cid>` copy-in manifest. Rejects `.`, short prefixes, and any non-UUID token fail-closed. */
 export function agyConversationMigrationEntries(opts: {
   resumeToken: string;
   daemonHome: string;
@@ -170,8 +196,8 @@ export function agyConversationMigrationEntries(opts: {
     return { ok: false, error: validation.error };
   }
   const cid = validation.token;
-  if (cid.includes("/") || cid.includes("\\") || cid.includes("..") || cid.includes("\0")) {
-    return { ok: false, error: `Invalid agy conversation ID for migration: "${opts.resumeToken}"` };
+  if (!isAgyConversationId(cid)) {
+    return { ok: false, error: "Invalid agy conversation ID for migration: expected canonical UUID (8-4-4-4-12 hex)" };
   }
   const sourceCliDir = nodePath.join(opts.daemonHome, ".gemini", "antigravity-cli");
   const targetCliDir = nodePath.join(opts.seatHome, ".gemini", "antigravity-cli");
@@ -194,10 +220,7 @@ export function agyConversationMigrationEntries(opts: {
       directoryRelPaths: [
         nodePath.join("brain", cid),
       ],
-      prefixDirs: [
-        { dirRelPath: "annotations", prefix: cid },
-        { dirRelPath: "implicit", prefix: cid },
-      ],
+      exactOrExtDirRelPaths: ["annotations", "implicit"],
     },
   };
 }

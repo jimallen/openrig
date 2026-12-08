@@ -15,8 +15,10 @@ import {
   agyConversationMigrationEntries,
   agyPerSeatHomePaths,
   buildAgyPerSeatHomeEnv,
+  isAgyConversationId,
   isAgyPerSeatHomeActive,
   isAgyPerSeatHomeSupported,
+  matchesAgyConversationEntry,
   renderChildHomeRestoreScript,
 } from "../src/domain/provider/agy/agy-seat-home.js";
 import { mkTemp } from "./helpers/temp-roots.js";
@@ -201,20 +203,46 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
       `conversations/${cid}.pb`,
     ]);
     expect(ok.plan.directoryRelPaths).toEqual([`brain/${cid}`]);
-    expect(ok.plan.prefixDirs).toEqual([
-      { dirRelPath: "annotations", prefix: cid },
-      { dirRelPath: "implicit", prefix: cid },
-    ]);
+    expect(ok.plan.exactOrExtDirRelPaths).toEqual(["annotations", "implicit"]);
     expect(AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has("conversation_summaries.db")).toBe(true);
     expect(AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has("history.jsonl")).toBe(true);
 
-    for (const bad of ["../escape", "cid/sub", "cid;rm -rf /", "", "   ", "bad..id"]) {
+    expect(isAgyConversationId(cid)).toBe(true);
+    expect(matchesAgyConversationEntry(cid, cid)).toBe(true);
+    expect(matchesAgyConversationEntry(`${cid}.pbtxt`, cid)).toBe(true);
+    expect(matchesAgyConversationEntry(`${cid}.pb`, cid)).toBe(true);
+    expect(matchesAgyConversationEntry(`${cid}.db-wal`, cid)).toBe(true);
+    expect(matchesAgyConversationEntry(`${cid}-sibling.pbtxt`, cid)).toBe(false);
+    expect(matchesAgyConversationEntry(`${cid}2.pb`, cid)).toBe(false);
+    expect(matchesAgyConversationEntry(`${cid}.`, cid)).toBe(false);
+    expect(matchesAgyConversationEntry(`${cid}..pb`, cid)).toBe(false);
+    expect(matchesAgyConversationEntry(`${cid}.pbtxt`, "705349ac")).toBe(false);
+    expect(matchesAgyConversationEntry(`${cid}.pbtxt`, ".")).toBe(false);
+
+    for (const bad of [
+      ".",
+      "..",
+      "a",
+      "705349ac",
+      "conv-123",
+      `${cid}-extra`,
+      "../escape",
+      "cid/sub",
+      "cid;rm -rf /",
+      "",
+      "   ",
+      "bad..id",
+    ]) {
+      expect(isAgyConversationId(bad), bad).toBe(false);
       const rejected = agyConversationMigrationEntries({
         resumeToken: bad,
         daemonHome: "/home/op",
         seatHome: "/openrig/state/agy/impl@rig/home",
       });
-      expect(rejected.ok, bad).toBe(false);
+      expect(rejected.ok, `expected rejection for ${JSON.stringify(bad)}`).toBe(false);
+      if (!rejected.ok && bad.trim().length > 2) {
+        expect(rejected.error, `error must not echo raw token ${JSON.stringify(bad)}`).not.toContain(bad);
+      }
     }
   });
 });

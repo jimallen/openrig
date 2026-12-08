@@ -15,6 +15,7 @@ import {
   agyConversationMigrationEntries,
   agyPerSeatHomePaths,
   buildAgyPerSeatHomeEnv,
+  matchesAgyConversationEntry,
   renderChildHomeRestoreScript,
 } from "../domain/provider/agy/agy-seat-home.js";
 import { shellQuote } from "./shell-quote.js";
@@ -839,7 +840,7 @@ export function prepareAgyPerSeatHome(
 /** Option 2A lazy one-time per-`<cid>` copy-in on resume:
  *  Validates `<cid>`, checks whether `<seatHome>` already holds the conversation (no-op if present),
  *  refuses any symlink/FIFO/device at every source or target ancestor/entry, copies `<cid>.db`, `-wal`, `-shm`,
- *  `.pb`, `brain/<cid>/`, `annotations/<cid>*`, and `implicit/<cid>*` non-destructively at 0700/0600,
+ *  `.pb`, `brain/<cid>/`, `annotations/<cid>[.<ext>]`, and `implicit/<cid>[.<ext>]` non-destructively at 0700/0600,
  *  and NEVER copies or symlinks `conversation_summaries.db` or `history.jsonl`. */
 export function copyAgyConversationIntoSeatHome(
   fsOps: AgyAmbientReadFsOps,
@@ -930,7 +931,7 @@ export function copyAgyConversationIntoSeatHome(
   for (const rel of plan.directoryRelPaths) {
     copyTree(nodePath.join(plan.sourceCliDir, rel), nodePath.join(plan.targetCliDir, rel));
   }
-  for (const { dirRelPath, prefix } of plan.prefixDirs) {
+  for (const dirRelPath of plan.exactOrExtDirRelPaths) {
     const srcSubDir = nodePath.join(plan.sourceCliDir, dirRelPath);
     const subKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, srcSubDir);
     if (subKind === null) continue;
@@ -941,7 +942,7 @@ export function copyAgyConversationIntoSeatHome(
       throw new Error(`Refused: readdir unavailable while scanning "${srcSubDir}"`);
     }
     for (const entry of [...fsOps.readdir(srcSubDir)].sort()) {
-      if (!entry.startsWith(prefix) || AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has(entry)) continue;
+      if (!matchesAgyConversationEntry(entry, plan.cid) || AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has(entry)) continue;
       const entrySrc = nodePath.join(srcSubDir, entry);
       const entryDst = nodePath.join(plan.targetCliDir, dirRelPath, entry);
       const entryKind = fsOps.lstat(entrySrc);

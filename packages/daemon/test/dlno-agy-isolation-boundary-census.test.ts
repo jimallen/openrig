@@ -48,10 +48,12 @@ describe("workspaces-dlno.4 agy isolation boundary census (threat: disabling the
     expect(checkRestoreScriptContract('if [ "${HOME:-}" = x ]; then export HOME=y; fi')).toContain("unset BASH_ENV");
   });
 
-  it("gates dlno.1 fence lift in agy-protocol.ts strictly on perSeatHomeActive and enforces symlink lstat checks on per-seat home & copy-in", () => {
+  it("gates dlno.1 fence lift in agy-protocol.ts strictly on perSeatHomeActive and enforces symlink lstat checks and exact conversation matching on per-seat home & copy-in", () => {
     const protocolSrc = read("packages/daemon/src/adapters/agy-protocol.ts");
     expect(protocolSrc).toContain("prepareAgyPerSeatHome");
     expect(protocolSrc).toContain("copyAgyConversationIntoSeatHome");
+    expect(protocolSrc).toContain("matchesAgyConversationEntry");
+    expect(protocolSrc).not.toContain("entry.startsWith(prefix)");
     expect(protocolSrc).toContain("perSeatHomeActive");
     expect(protocolSrc).toContain("fsOps.lstat");
   });
