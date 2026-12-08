@@ -56,7 +56,10 @@ describe("the unavailable ProcessTable", () => {
   it("a reader handed none reads the process table as unavailable, never an empty list of processes", async () => {
     await expect(listNativeProcesses(UNAVAILABLE_PROCESS_TABLE)).rejects.toBeInstanceOf(ProcessTableUnavailableError);
     expect(await UNAVAILABLE_PROCESS_TABLE.homeOf(1)).toBeUndefined();
-    expect((await UNAVAILABLE_PROCESS_TABLE.executablePathsOf([1])).size).toBe(0);
+  });
+  // workspaces-hjy1 N1 (verify-qa2): executable paths too, as the port states: unavailable, never an empty map that reads as "no path for these pids".
+  it("a reader handed none reads executable paths as unavailable, never an empty map", async () => {
+    await expect(UNAVAILABLE_PROCESS_TABLE.executablePathsOf([1])).rejects.toBeInstanceOf(ProcessTableUnavailableError);
   });
 });
 

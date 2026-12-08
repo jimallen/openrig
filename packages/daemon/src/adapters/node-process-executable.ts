@@ -30,25 +30,25 @@ export async function readNativeExecutablePaths(requested: number[]): Promise<Ma
   const pids = [...new Set(requested.filter(pid => Number.isInteger(pid) && pid > 0 && pid <= 2147483647))].slice(0, 1024);
   const result = new Map<number, string>();
   if (pids.length === 0) return result;
-  let entries: unknown;
+  let entries: unknown[];
   if (process.platform === "linux") {
     // Per pid: an exited or unreadable process has no witness; the read as a whole cannot fail.
     entries = await Promise.all(pids.map(async pid => [pid, await readlink(`/proc/${pid}/exe`).catch(() => null)]));
   } else if (process.platform === "darwin") {
+    let parsed: unknown;
     try {
       const { stdout } = await execFileAsync("/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_PROCESS_PATHS, ...pids.map(String)], {
         encoding: "utf-8", timeout: 2000, maxBuffer: 1024 * 1024,
       });
-      entries = JSON.parse(stdout);
+      parsed = JSON.parse(stdout);
     } catch (error) {
       throw new ProcessTableUnavailableError("process-table.executable_paths", error);
     }
-    if (!Array.isArray(entries)) throw new ProcessTableUnavailableError("process-table.executable_paths", new Error("osascript printed no list of paths"));
+    if (!Array.isArray(parsed)) throw new ProcessTableUnavailableError("process-table.executable_paths", new Error("osascript printed no list of paths"));
+    entries = parsed;
   } else return result;
-  if (!Array.isArray(entries)) return result;
   const requestedPids = new Set(pids);
-  const rows: unknown[] = entries;
-  for (const entry of rows) {
+  for (const entry of entries) {
     if (!Array.isArray(entry)) continue;
     const pid: unknown = entry[0];
     const path: unknown = entry[1];

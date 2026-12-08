@@ -52,5 +52,6 @@ export interface ProcessTable {
 export const UNAVAILABLE_PROCESS_TABLE: ProcessTable = {
   snapshot: () => Promise.reject(new ProcessTableUnavailableError("process-table", new Error("no process table was handed to this reader"))),
   homeOf: () => Promise.resolve(undefined),
-  executablePathsOf: () => Promise.resolve(new Map()),
+  // workspaces-hjy1 N1: unavailable like its snapshot, as the port states: never an empty map for a read that could not be made.
+  executablePathsOf: () => Promise.reject(new ProcessTableUnavailableError("process-table.executable_paths", new Error("no process table was handed to this reader"))),
 };
