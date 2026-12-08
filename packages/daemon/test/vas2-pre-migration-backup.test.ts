@@ -13,9 +13,11 @@ import {
   PRE_MIGRATION_BACKUPS_FOLDER,
   isManagedPreMigrationBackupFile,
   parsePreMigrationBackupKeep,
+  parsePreMigrationStagingPid,
   planPreMigrationBackup,
   runPreMigrationBackup,
   selectBackupsToPrune,
+  selectStaleStagingFiles,
 } from "../src/domain/db-migration-backup.js";
 import {
   SqliteMigrationBackupAdapter,
@@ -122,6 +124,36 @@ describe("workspaces-vas2: pure domain pre-migration backup policy", () => {
       "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite",
     ]);
     expect(withEmpties.prune).toEqual([]);
+  });
+
+  it("parses exact staging backup PIDs and selects only stale dead-PID staging files", () => {
+    expect(
+      parsePreMigrationStagingPid(".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-4242-0123456789ab"),
+    ).toBe(4242);
+    for (const invalid of [
+      "openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite",
+      "openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-4242-0123456789ab",
+      ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-0-0123456789ab",
+      ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-999999999999-0123456789ab",
+      ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-4242-0123456789AB",
+      ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-4242-short",
+      ".unrelated.sqlite.tmp-4242-0123456789ab",
+      "operator-note.txt",
+    ]) {
+      expect(parsePreMigrationStagingPid(invalid), invalid).toBeNull();
+    }
+
+    const stale = selectStaleStagingFiles(
+      [
+        ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-100-0123456789ab",
+        ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-200-fedcba987654",
+        "openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite",
+      ],
+      (pid) => pid === 200,
+    );
+    expect(stale).toEqual([
+      ".openrig-pre-migration-20261208T154500.123Z-before-149_x.sqlite.tmp-100-0123456789ab",
+    ]);
   });
 });
 
@@ -580,6 +612,158 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
       }
     } finally {
       db.close();
+    }
+  });
+
+  it("N1 (S2): foreign file planted concurrently at destPath survives both pre-link check and EEXIST linkSync race, while staging is cleaned up", () => {
+    const dir = makeTempDir("vas2-n1-concurrent-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const db = createDb(dbPath);
+    try {
+      migrate(db, ALL_MIGRATIONS.slice(0, 1));
+      const port = new SqliteMigrationBackupAdapter(db);
+      const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+      port.ensurePrivateBackupDir(backupDir);
+
+      // Case 1: another writer creates destPath after VACUUM INTO completes, before pre-link lstat check.
+      const dest1 = path.join(backupDir, "openrig-pre-migration-20261208T210000.000Z-before-002_n1a.sqlite");
+      const origChmod = fs.chmodSync.bind(fs);
+      let planted1 = false;
+      const chmodSpy = vi.spyOn(fs, "chmodSync").mockImplementation((p, mode) => {
+        origChmod(p, mode);
+        if (!planted1 && String(p).includes(".tmp-")) {
+          planted1 = true;
+          fs.writeFileSync(dest1, "foreign-writer-payload-1", { mode: 0o600 });
+        }
+      });
+
+      expect(() => port.vacuumIntoAndVerify(dest1)).toThrow(/appeared concurrently/i);
+      chmodSpy.mockRestore();
+
+      expect(fs.existsSync(dest1)).toBe(true);
+      expect(fs.readFileSync(dest1, "utf8")).toBe("foreign-writer-payload-1");
+      expect(fs.readdirSync(backupDir).filter((n) => n.includes(".tmp-"))).toEqual([]);
+
+      // Case 2: atomic kernel race — another writer creates destPath between lstatOrNull and linkSync (EEXIST).
+      const dest2 = path.join(backupDir, "openrig-pre-migration-20261208T210100.000Z-before-002_n1b.sqlite");
+      const origLink = fs.linkSync.bind(fs);
+      const linkSpy = vi.spyOn(fs, "linkSync").mockImplementation((existingPath, newPath) => {
+        if (String(newPath) === dest2) {
+          fs.writeFileSync(dest2, "foreign-writer-payload-2", { mode: 0o600 });
+          origLink(existingPath, newPath); // triggers real kernel EEXIST
+        }
+        origLink(existingPath, newPath);
+      });
+
+      expect(() => port.vacuumIntoAndVerify(dest2)).toThrow(/EEXIST/i);
+      linkSpy.mockRestore();
+
+      expect(fs.existsSync(dest2)).toBe(true);
+      expect(fs.readFileSync(dest2, "utf8")).toBe("foreign-writer-payload-2");
+      expect(fs.readdirSync(backupDir).filter((n) => n.includes(".tmp-"))).toEqual([]);
+
+      // Case 3: if unlinkSync(staging) throws AFTER our linkSync created dest3, our own dest3 IS rolled back.
+      const dest3 = path.join(backupDir, "openrig-pre-migration-20261208T210200.000Z-before-002_n1c.sqlite");
+      const origUnlink = fs.unlinkSync.bind(fs);
+      let failFirstStagingUnlink = true;
+      const unlinkSpy = vi.spyOn(fs, "unlinkSync").mockImplementation((p) => {
+        if (failFirstStagingUnlink && String(p).includes(".tmp-")) {
+          failFirstStagingUnlink = false;
+          throw new Error("simulated unlinkSync failure after linkSync");
+        }
+        origUnlink(p);
+      });
+      expect(() => port.vacuumIntoAndVerify(dest3)).toThrow(/simulated unlinkSync failure/i);
+      unlinkSpy.mockRestore();
+      expect(fs.existsSync(dest3)).toBe(false);
+      expect(fs.readdirSync(backupDir).filter((n) => n.includes(".tmp-"))).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("N2: startup sweeps stale staging files from dead PIDs while preserving live-PID staging, symlinks, non-matching files, and directories", async () => {
+    const dir = makeTempDir("vas2-n2-staging-sweep-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+
+    // Seed a fully migrated DB (0 pending migrations) so sweep must run even on no_pending_migrations startup.
+    const seedDb = createDb(dbPath);
+    migrate(seedDb, ALL_MIGRATIONS);
+    seedDb.close();
+
+    // Obtain a guaranteed-dead PID by spawning and reaping a trivial child process.
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    const deadPid = exited.pid;
+    expect(typeof deadPid === "number" && deadPid > 0).toBe(true);
+    let deadIsAlive = true;
+    try {
+      process.kill(deadPid, 0);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ESRCH") deadIsAlive = false;
+    }
+    expect(deadIsAlive).toBe(false);
+
+    fs.mkdirSync(backupDir, { mode: 0o700 });
+    const outsideTarget = path.join(dir, "outside-secret.txt");
+    fs.writeFileSync(outsideTarget, "outside-must-survive", { mode: 0o600 });
+
+    // 1. Stale regular staging file with dead PID -> MUST be swept.
+    const staleStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`;
+    fs.writeFileSync(path.join(backupDir, staleStagingName), "stale-db-copy", { mode: 0o600 });
+
+    // 2. Live regular staging file with alive PID (current process) -> MUST be kept.
+    const liveStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${process.pid}-0123456789ab`;
+    fs.writeFileSync(path.join(backupDir, liveStagingName), "live-db-copy", { mode: 0o600 });
+
+    // 3. Symlink bearing exact stale staging filename with dead PID -> MUST be kept (and target untouched).
+    const symlinkStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-fedcba987654`;
+    fs.symlinkSync(outsideTarget, path.join(backupDir, symlinkStagingName));
+
+    // 4. Non-matching filenames & directory matching pattern -> ALL MUST be kept.
+    const keptNames = [
+      "operator-note.txt",
+      "openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite",
+      `.other-file.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`,
+      `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-short`,
+      `openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-a1b2c3d4e5f6`,
+    ];
+    for (const name of keptNames) {
+      fs.writeFileSync(path.join(backupDir, name), "keep-me", { mode: 0o600 });
+    }
+    const dirStagingName = `.openrig-pre-migration-20261208T154500.000Z-before-148_step.sqlite.tmp-${deadPid}-112233445566`;
+    fs.mkdirSync(path.join(backupDir, dirStagingName), { mode: 0o700 });
+
+    const daemon = await createDaemon({ dbPath });
+    try {
+      expect(daemon.preMigrationBackup).toEqual({ status: "skipped", reason: "no_pending_migrations" });
+      expect(fs.existsSync(path.join(backupDir, staleStagingName))).toBe(false);
+      expect(fs.existsSync(path.join(backupDir, liveStagingName))).toBe(true);
+      expect(fs.readFileSync(path.join(backupDir, liveStagingName), "utf8")).toBe("live-db-copy");
+      expect(fs.lstatSync(path.join(backupDir, symlinkStagingName)).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(outsideTarget, "utf8")).toBe("outside-must-survive");
+      for (const name of keptNames) {
+        expect(fs.existsSync(path.join(backupDir, name)), name).toBe(true);
+      }
+      expect(fs.lstatSync(path.join(backupDir, dirStagingName)).isDirectory()).toBe(true);
+
+      // EPERM from process.kill(pid, 0) must be treated as alive (fail-closed), ESRCH as dead.
+      const adapter = new SqliteMigrationBackupAdapter(daemon.db);
+      const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
+        const err = new Error("EPERM") as NodeJS.ErrnoException;
+        err.code = "EPERM";
+        throw err;
+      });
+      expect(adapter.isPidAlive(12345)).toBe(true);
+      killSpy.mockImplementation(() => {
+        const err = new Error("ESRCH") as NodeJS.ErrnoException;
+        err.code = "ESRCH";
+        throw err;
+      });
+      expect(adapter.isPidAlive(12345)).toBe(false);
+      killSpy.mockRestore();
+    } finally {
+      daemon.db.close();
     }
   });
 });

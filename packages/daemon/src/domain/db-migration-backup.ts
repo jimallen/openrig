@@ -11,6 +11,9 @@ export const PRE_MIGRATION_BACKUP_KEEP_ENV = "OPENRIG_PRE_MIGRATION_BACKUP_KEEP"
 
 const MANAGED_BACKUP_PREFIX = "openrig-pre-migration-";
 const MANAGED_BACKUP_FILE_RE = /^openrig-pre-migration-\d{8}T\d{6}\.\d{3}Z-before-[A-Za-z0-9._-]+\.sqlite$/;
+const MANAGED_BACKUP_STAGING_FILE_RE =
+  /^\.openrig-pre-migration-\d{8}T\d{6}\.\d{3}Z-before-[A-Za-z0-9._-]+\.sqlite\.tmp-([1-9]\d*)-[0-9a-f]{12}$/;
+const MAX_POSIX_PID = 2_147_483_647;
 
 export type PreMigrationBackupSkipReason = "in_memory" | "fresh_db" | "no_pending_migrations";
 
@@ -55,6 +58,13 @@ export interface PreMigrationBackupPort {
   vacuumIntoAndVerify(destPath: string): { bytes: number };
   /** List regular non-symlink entries directly inside `dir` with their byte sizes and header validity. */
   listManagedBackups(dir: string): readonly ManagedBackupEntry[];
+  /**
+   * List regular non-symlink filenames inside `dir` when `dir` already exists as a real non-symlink directory.
+   * Returns an empty list if `dir` does not exist or is not a real directory (never creates or follows symlinks).
+   */
+  listRegularFilesIfDirExists(dir: string): readonly string[];
+  /** Check whether `pid` is currently alive (treats EPERM as alive, ESRCH as dead). */
+  isPidAlive(pid: number): boolean;
   /** Remove one verified regular non-symlink backup file. */
   unlinkBackupFile(filePath: string): void;
 }
@@ -107,6 +117,69 @@ export function sanitizeMigrationStem(migrationName: string): string {
 /** Strict grammar check so retention pruning never touches unrelated files placed in the backup folder. */
 export function isManagedPreMigrationBackupFile(fileName: string): boolean {
   return MANAGED_BACKUP_FILE_RE.test(fileName);
+}
+
+/**
+ * Parse the owning PID from a managed pre-migration staging filename
+ * (`.openrig-pre-migration-<ts>-before-<stem>.sqlite.tmp-<pid>-<12hex>`).
+ * Returns `null` for any other filename so startup staging sweeps never touch unrelated files.
+ */
+export function parsePreMigrationStagingPid(fileName: string): number | null {
+  const match = MANAGED_BACKUP_STAGING_FILE_RE.exec(fileName);
+  if (!match) return null;
+  const pid = Number.parseInt(match[1]!, 10);
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_POSIX_PID) return null;
+  return pid;
+}
+
+/**
+ * Select stale staging filenames matching the exact pre-migration staging pattern whose owning PID
+ * is no longer alive. Live PIDs and non-matching filenames are always preserved.
+ */
+export function selectStaleStagingFiles(
+  fileNames: readonly string[],
+  isPidAlive: (pid: number) => boolean,
+): string[] {
+  const stale: string[] = [];
+  for (const name of fileNames) {
+    const pid = parsePreMigrationStagingPid(name);
+    if (pid === null) continue;
+    if (!isPidAlive(pid)) {
+      stale.push(name);
+    }
+  }
+  stale.sort();
+  return stale;
+}
+
+/**
+ * Sweep stale pre-migration staging files left behind by a crashed process (e.g. between
+ * `linkSync` and `unlinkSync`). Only exact-pattern regular non-symlink files whose PID is dead
+ * are removed; live PIDs, symlinks, directories, and unrelated files are preserved.
+ */
+export function sweepStalePreMigrationStagingFiles(
+  backupDir: string,
+  port: Pick<PreMigrationBackupPort, "listRegularFilesIfDirExists" | "isPidAlive" | "unlinkBackupFile">,
+  log?: (message: string) => void,
+): string[] {
+  const candidates = port.listRegularFilesIfDirExists(backupDir);
+  const stale = selectStaleStagingFiles(candidates, (pid) => port.isPidAlive(pid));
+  const removed: string[] = [];
+  for (const name of stale) {
+    const stalePath = path.join(backupDir, name);
+    try {
+      port.unlinkBackupFile(stalePath);
+      removed.push(name);
+    } catch (err) {
+      log?.(
+        `pre-migration backup staging sweep warning: could not remove ${stalePath}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  if (removed.length > 0) {
+    log?.(`pre-migration backup swept stale staging: removed=${removed.length}`);
+  }
+  return removed;
 }
 
 /** Pure decision: whether daemon startup must take a pre-migration backup and where it goes. */
@@ -212,6 +285,9 @@ export function runPreMigrationBackup(
     now: input.now,
     keep,
   });
+  if (input.dbPath && input.dbPath !== ":memory:") {
+    sweepStalePreMigrationStagingFiles(preMigrationBackupDirForDb(input.dbPath), port, log);
+  }
   if (plan.action === "skip") {
     return { status: "skipped", reason: plan.reason };
   }

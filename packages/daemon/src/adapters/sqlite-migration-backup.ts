@@ -101,7 +101,8 @@ export function verifyPreMigrationBackupFile(filePath: string): { bytes: number 
  * Uses parameterized `VACUUM INTO ?` over the open better-sqlite3 handle into a private 0600-from-creation
  * staging file (via `umask(0o077)` around the synchronous VACUUM), verifies non-empty size, SQLite header,
  * `PRAGMA integrity_check`, and `schema_migrations` rows before atomically publishing to `destPath` via
- * `linkSync` + `unlinkSync`. On any failure, unconditionally removes regular files at staging and `destPath`.
+ * `linkSync` + `unlinkSync`. On any failure, cleans up our staging file and only removes `destPath` if
+ * this call created it (preserving any foreign file placed concurrently at `destPath`).
  */
 export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
   constructor(private readonly db: Database.Database) {}
@@ -139,6 +140,7 @@ export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
       throw new Error(`Refused pre-migration backup: staging path ${stagingPath} already exists`);
     }
 
+    let destCreatedByUs = false;
     try {
       const prevUmask = process.umask(PRIVATE_BACKUP_UMASK);
       try {
@@ -159,21 +161,27 @@ export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
         throw new Error(`Refused pre-migration backup: destination ${destPath} appeared concurrently`);
       }
       fs.linkSync(stagingPath, destPath);
+      destCreatedByUs = true;
       fs.unlinkSync(stagingPath);
       return { bytes };
     } catch (err) {
-      // Pre-checks proved both stagingPath and destPath were free before we began; unconditionally
-      // remove any regular files created before or during the failure (e.g. EFBIG / ENOSPC / verification failure).
-      for (const candidate of [
+      // Clean up our unique staging file (and any SQLite sidecars). Only touch destPath if this
+      // call actually linked it — never unlink a foreign file that appeared concurrently at destPath.
+      const cleanupTargets = [
         stagingPath,
         `${stagingPath}-journal`,
         `${stagingPath}-wal`,
         `${stagingPath}-shm`,
-        destPath,
-        `${destPath}-journal`,
-        `${destPath}-wal`,
-        `${destPath}-shm`,
-      ]) {
+      ];
+      if (destCreatedByUs) {
+        cleanupTargets.push(
+          destPath,
+          `${destPath}-journal`,
+          `${destPath}-wal`,
+          `${destPath}-shm`,
+        );
+      }
+      for (const candidate of cleanupTargets) {
         try {
           unlinkRegularIfPresent(candidate);
         } catch {
@@ -195,6 +203,34 @@ export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
       entries.push({ name: entry.name, bytes: st.size, valid });
     }
     return entries;
+  }
+
+  listRegularFilesIfDirExists(dir: string): string[] {
+    const dirStat = lstatOrNull(dir);
+    if (!dirStat || dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      return [];
+    }
+    const names: string[] = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink() || !entry.isFile()) continue;
+      const fullPath = path.join(dir, entry.name);
+      const st = lstatOrNull(fullPath);
+      if (!st || st.isSymbolicLink() || !st.isFile()) continue;
+      names.push(entry.name);
+    }
+    return names;
+  }
+
+  isPidAlive(pid: number): boolean {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return true;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
+      // EPERM (alive process owned by another uid) or unexpected error -> fail-closed as alive.
+      return true;
+    }
   }
 
   unlinkBackupFile(filePath: string): void {
