@@ -1,7 +1,7 @@
-// workspaces-pocg.10.15: pure hc-* terminal/protocol modules have one home under domain/terminal/ with no root shims.
+// workspaces-pocg.10.15 + workspaces-pocg.10.24: all 10 pure hc-* terminal/protocol/health modules have one home under domain/terminal/ with zero root hc-*.ts files or shims.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -9,10 +9,15 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
 const MOVED = [
+  "hc-core-refusal-health",
   "hc-delivery-outcome",
   "hc-delivery-token",
+  "hc-launch-blocked-health",
   "hc-protocol",
   "hc-terminal-name",
+  "hc-unsettled-health",
+  "hc-unsettled-sweep",
+  "hc-untested-version-health",
   "hc-version",
 ] as const;
 const OLD = new Set(MOVED.map((name) => join(DOMAIN, `${name}.js`)));
@@ -89,11 +94,19 @@ describe("workspaces-pocg.10.15: terminal hc-* folder census", () => {
     ).toEqual([]);
   });
 
-  it("moves the 5 pure hc-* modules into domain/terminal/ with zero root shims or old-path references", () => {
-    expect(MOVED).toHaveLength(5);
+  it("moves all 10 hc-* modules into domain/terminal/ with zero root hc-*.ts files, shims, or old-path references", () => {
+    expect(MOVED).toHaveLength(10);
+    expect(readdirSync(DOMAIN).filter((name) => /^hc-.*\.ts$/.test(name))).toEqual([]);
     for (const name of MOVED) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), `root file ${name}.ts must not exist`).toBe(false);
-      expect(existsSync(join(DOMAIN, "terminal", `${name}.ts`)), `moved file terminal/${name}.ts must exist`).toBe(true);
+      const target = join(DOMAIN, "terminal", `${name}.ts`);
+      expect(existsSync(target), `moved file terminal/${name}.ts must exist`).toBe(true);
+      const ownLines = readFileSync(target, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith("//") && !line.startsWith("*") && !line.startsWith("/*"))
+        .filter((line) => !/^(export\s+(\*|\{[^}]*\})\s+from\s|import\s)/.test(line));
+      expect(ownLines.length, `non-stub implementation: ${name}`).toBeGreaterThanOrEqual(3);
     }
 
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);

@@ -12,7 +12,7 @@ import { HcHost, SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { explainLaunchUnavailable } from "../src/adapters/hc-launch-refusal.js";
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
-import { HcLaunchBlockedHealthSource } from "../src/domain/hc-launch-blocked-health.js";
+import { HcLaunchBlockedHealthSource } from "../src/domain/terminal/hc-launch-blocked-health.js";
 
 const T0 = new Date("2031-03-04T05:00:00.000Z");
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");

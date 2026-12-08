@@ -6,7 +6,7 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
-import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/hc-unsettled-health.js";
+import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/terminal/hc-unsettled-health.js";
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
 import { senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";

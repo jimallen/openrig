@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { connectHcCore } from "../src/adapters/hc-core-watch.js";
-import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
+import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusal-health.js";
 import { HC, PrivateCore } from "./hc-private-core.js";
 
 describe.skipIf(!HC)("the refused-core notice against a private hc core", () => {

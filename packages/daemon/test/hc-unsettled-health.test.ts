@@ -11,7 +11,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/hc-unsettled-health.js";
+import { HcUnsettledHealthSource, outboxHcUnsettledRows } from "../src/domain/terminal/hc-unsettled-health.js";
 import type { HcPendingSend } from "../src/adapters/hc-delivery.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock would see every row as long past or future.

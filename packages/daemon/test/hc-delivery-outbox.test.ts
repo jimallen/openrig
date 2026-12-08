@@ -15,7 +15,7 @@ import { labelForTmuxSend, OUTBOX_ACK_EVIDENCE, OUTBOX_DELIVERY_PATHS } from "..
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { nativeFallbackOutcome } from "../src/domain/native-inbox-settlement.js";
 import { PostRestartNotifier, POST_RESTART_SENDER, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
-import { parsePending, sweepHcUnsettled } from "../src/domain/hc-unsettled-sweep.js";
+import { parsePending, sweepHcUnsettled } from "../src/domain/terminal/hc-unsettled-sweep.js";
 import type { HcDeliveryOutcome, HcPendingSend } from "../src/adapters/hc-delivery.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

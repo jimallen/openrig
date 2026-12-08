@@ -1,4 +1,4 @@
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/health-detectors.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 
 /**
  * hc cutover (Jim, 2026-11-01): when the core watch refuses a core (a version outside the accepted band or a generation this build was not written for, or

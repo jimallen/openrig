@@ -1,5 +1,5 @@
-import { judgeHcVersion } from "./terminal/hc-version.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/health-detectors.js";
+import { judgeHcVersion } from "./hc-version.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
 
 /**
  * hc cutover (Jim, 2026-11-01): OpenRig accepts an hc core of the tested minor line from the oldest accepted release up, because

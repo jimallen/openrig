@@ -1,7 +1,7 @@
-import { setOff, shellWord } from "./active-occupant.js";
-import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health/health-detectors.js";
-import type { OutboxEntry, OutboxCustody } from "./outbox-handler.js";
-import { parseSqliteUtcMs } from "./sqlite-time.js";
+import { setOff, shellWord } from "../active-occupant.js";
+import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health/health-detectors.js";
+import type { OutboxEntry, OutboxCustody } from "../outbox-handler.js";
+import { parseSqliteUtcMs } from "../sqlite-time.js";
 
 /**
  * hc cutover (QA N7): a send to an hc seat that is not settled is never resent, and the sweep (hc-unsettled-sweep.ts) only moves

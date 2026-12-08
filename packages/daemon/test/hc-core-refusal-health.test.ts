@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { HC_GENERATION, HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { connectHcCore, type HcCoreWatch } from "../src/adapters/hc-core-watch.js";
-import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
+import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusal-health.js";
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { createDaemon } from "../src/startup.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";

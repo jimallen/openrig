@@ -9,7 +9,7 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { HcDelivery, hcPanePid, isBlindRetrySafe, type HcDeliveryOutcome, type HcPendingSend, type HcSubmitter } from "../src/adapters/hc-delivery.js";
 import { deliveryTokenFor, withDeliveryToken } from "../src/adapters/hc-delivery-token.js";
-import { sweepHcUnsettled } from "../src/domain/hc-unsettled-sweep.js";
+import { sweepHcUnsettled } from "../src/domain/terminal/hc-unsettled-sweep.js";
 import type { OutboxEntry } from "../src/domain/outbox-handler.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";

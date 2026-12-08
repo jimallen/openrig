@@ -137,7 +137,7 @@ import { deployedAgentsReleaseRoot } from "./adapters/agents-release-root.js";
 import { nodeTranscriptFiles } from "./adapters/node-transcript-files.js";
 import { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
 import { registeredPaneOf } from "./domain/binding-pane.js";
-import { sweepHcUnsettled } from "./domain/hc-unsettled-sweep.js";
+import { sweepHcUnsettled } from "./domain/terminal/hc-unsettled-sweep.js";
 import { MessagePump } from "./domain/seat-messaging/message-pump.js";
 import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-health.js";
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
@@ -1712,14 +1712,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { sqliteInboxWaitingRows } = await import("./adapters/sqlite-human-inbox-waiting-rows.js");
   const humanInboxWaitingHealth = new humanInboxWaiting.HumanInboxWaitingHealthSource(sqliteInboxWaitingRows(db));
   // Coverage-only, read-only: says so in `rig health` when a send to an hc seat has stayed unsettled for over 15 minutes (it is never resent).
-  const { HcUnsettledHealthSource, outboxHcUnsettledRows } = await import("./domain/hc-unsettled-health.js");
+  const { HcUnsettledHealthSource, outboxHcUnsettledRows } = await import("./domain/terminal/hc-unsettled-health.js");
   const hcUnsettledHealth = new HcUnsettledHealthSource(outboxHcUnsettledRows(outboxHandlerInstance));
   // Coverage-only: says so in `rig health` when the core watch refused the core (the client then fails every call, closed, until a restart).
-  const { HcCoreRefusalHealthSource } = await import("./domain/hc-core-refusal-health.js");
+  const { HcCoreRefusalHealthSource } = await import("./domain/terminal/hc-core-refusal-health.js");
   const hcCoreRefusalHealth = new HcCoreRefusalHealthSource(() => hcClient?.refusedBecause ?? null, undefined, () => hcCoreStartFailure);
-  const { HcLaunchBlockedHealthSource } = await import("./domain/hc-launch-blocked-health.js");
+  const { HcLaunchBlockedHealthSource } = await import("./domain/terminal/hc-launch-blocked-health.js");
   const hcLaunchBlockedHealth = new HcLaunchBlockedHealthSource(() => hcClient?.launchBlockedBecause ?? null);
-  const { HcUntestedVersionHealthSource } = await import("./domain/hc-untested-version-health.js");
+  const { HcUntestedVersionHealthSource } = await import("./domain/terminal/hc-untested-version-health.js");
   const hcUntestedVersionHealth = new HcUntestedVersionHealthSource(() => hcCoreVersion);
   /** A Codex seat's rollout: that of its CURRENT session row only. A session whose token is not yet known (a fresh relaunch) has no rollout,
    *  never an earlier session's thread (workspaces-o9o.31 review FIX 1, workspaces-o9o.87). The one lookup for the seat's message gate, which then

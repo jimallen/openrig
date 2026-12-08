@@ -15,8 +15,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HcClient, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcCoreWatch, pinCallsToCore, startCoreWithCli, type HcNotice } from "../src/adapters/hc-core-watch.js";
-import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
-import { HcUntestedVersionHealthSource } from "../src/domain/hc-untested-version-health.js";
+import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusal-health.js";
+import { HcUntestedVersionHealthSource } from "../src/domain/terminal/hc-untested-version-health.js";
 import { until } from "./hc-private-core.js";
 import { assertPrivateHcEnv, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 

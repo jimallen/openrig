@@ -382,7 +382,7 @@ describe("the seat routes read the outbox and the open rows through their ports 
 });
 
 describe("the six consumers verify-sec2 named hold the ports, not the classes (F2)", () => {
-  const SIX = ["routes/queue.ts", "domain/claude-native-inbox.ts", "domain/hc-unsettled-health.ts", "domain/hc-unsettled-sweep.ts", "domain/seat-messaging/hand-off.ts", "domain/seat-messaging/message-health.ts"];
+  const SIX = ["routes/queue.ts", "domain/claude-native-inbox.ts", "domain/terminal/hc-unsettled-health.ts", "domain/terminal/hc-unsettled-sweep.ts", "domain/seat-messaging/hand-off.ts", "domain/seat-messaging/message-health.ts"];
   const CLASS = /\b(OutboxHandler|MessageStore)\b(?!Error)/;
 
   it("the pattern finds a class name and not a port name (positive and negative control)", () => {
