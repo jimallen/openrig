@@ -30,6 +30,7 @@ describe("workspaces-oqgv: userLoginPaths", () => {
         "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/seats/impl/.credentials.json", "/seats/impl/.claude.json",
         "/u/.claude.json",
         "/u/.pi-durable/token",
+        "/u/.gemini/config/mcp_config.json",
         "/op/pi-agent/auth.json", "/op/pi-agent/models.json", "/u/.pi/agent/auth.json", "/u/.pi/agent/models.json",
       ],
       folders: ["/u/.codex/auth-profiles", "/u/.codex/sessions", "/u/.claude/projects", "/seats/impl/projects", "/u/.gemini/antigravity-cli", "/u/.config/antigravity"],

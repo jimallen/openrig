@@ -31,7 +31,7 @@ it.each([
   ["Claude defaults", [".claude/.credentials.json", ".claude/.claude.json", ".claude.json"], "CLAUDE_CONFIG_DIR", "other-claude", ["other-claude/.credentials.json", "other-claude/.claude.json"]],
   ["Pi default", [".pi/agent/auth.json", ".pi/agent/models.json"], "OPENRIG_PI_OPERATOR_LOGIN_DIR", "other-pi", ["other-pi/auth.json", "other-pi/models.json"]],
   // workspaces-pt4r: agy keeps its conversations under ~/.gemini and its login under the config folder, which XDG_CONFIG_HOME moves.
-  ["agy defaults", [".gemini/antigravity-cli/conversations/c.db", ".gemini/antigravity-cli/brain/c/transcript.md", ".gemini/antigravity-cli/jetski_state.pbtxt",
+  ["agy defaults", [".gemini/antigravity-cli/conversations/c.db", ".gemini/antigravity-cli/brain/c/transcript.md", ".gemini/antigravity-cli/jetski_state.pbtxt", ".gemini/config/mcp_config.json",
     ".config/antigravity/credential-user-scope", ".config/antigravity/plugin-secrets.json"], "XDG_CONFIG_HOME", "other-config",
     ["other-config/antigravity/credential-user-scope", "other-config/antigravity/plugin-secrets.json"]],
 ])("refuses %s and the configured location together", (_label, defaults, key, configured, overrides) => {

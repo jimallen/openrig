@@ -18,7 +18,10 @@
 //   `antigravity` holds credential-user-scope and the file-based secret store plugin-secrets.json. Measured on agy 1.5.26 in a private
 //   HOME (2026-12-08): the config folder follows XDG_CONFIG_HOME and defaults to ~/.config, while .gemini stays under HOME. Both
 //   folders are listed whole: agy falls back to a token file when the keyring is unreachable, and no token file is named here.
-//   A seat's own agy HOME lies under the instance's state/agy, which instance-credential-paths.ts refuses whole.
+//   ~/.gemini/config/mcp_config.json holds the user's MCP servers and can carry their environment, so it is refused as
+//   ~/.claude.json is (exec-cos, 2026-12-08: protected without measuring what agy writes there, fail closed).
+//   A seat's own agy HOME and workspace (with their MCP configs) lie under the instance's state/agy, which
+//   instance-credential-paths.ts refuses whole.
 // Login files, saved logins and conversation folders are listed, not the homes: skills and plugins use other folders in those homes.
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,6 +50,9 @@ export const PI_DEFAULT_AGENT_DIR = path.join(".pi", "agent");
 
 /** agy's folder under HOME: every conversation, the summaries and the login's account scope. */
 export const AGY_CLI_FOLDER = path.join(".gemini", "antigravity-cli");
+
+/** agy's MCP servers under HOME, which can carry their environment values: refused like Claude Code's ~/.claude.json. */
+export const AGY_MCP_CONFIG_FILE = path.join(".gemini", "config", "mcp_config.json");
 
 /** agy's folder in the user's config folder (XDG_CONFIG_HOME, default ~/.config): the account scope and the file-based secret store. */
 export const AGY_CONFIG_FOLDER = "antigravity";
@@ -128,6 +134,7 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
       childPath(userHome, CLAUDE_CONFIG_FILE),
       // A retired integration may have left its token on disk; keep it private.
       childPath(userHome, ".pi-durable/token"),
+      childPath(userHome, AGY_MCP_CONFIG_FILE),
       ...piDirs.flatMap((dir) => PI_OPERATOR_LOGIN_FILES.map((name) => childPath(dir, name))),
     ]),
     folders: bothForms([

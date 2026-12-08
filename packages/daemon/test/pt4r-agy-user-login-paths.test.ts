@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PathSafety, mergeProtectedPaths } from "../src/domain/files/path-safety.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
-import { AGY_CLI_FOLDER, AGY_CONFIG_FOLDER, RelativeUserLoginLocationError, userLoginPaths, type UserLoginLocations } from "../src/domain/user-login-paths.js";
+import { AGY_CLI_FOLDER, AGY_CONFIG_FOLDER, AGY_MCP_CONFIG_FILE, RelativeUserLoginLocationError, userLoginPaths, type UserLoginLocations } from "../src/domain/user-login-paths.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const at: UserLoginLocations = { userHome: "/u", codexHomes: [], claudeHomes: [], piOperatorLoginDir: null, xdgConfigHome: undefined };
@@ -16,6 +16,11 @@ describe("workspaces-pt4r: userLoginPaths lists agy's folders", () => {
     expect(AGY_CLI_FOLDER).toBe(join(".gemini", "antigravity-cli"));
     expect(AGY_CONFIG_FOLDER).toBe("antigravity");
     expect(userLoginPaths(at).folders).toEqual(expect.arrayContaining(["/u/.gemini/antigravity-cli", "/u/.config/antigravity"]));
+  });
+
+  it("names agy's MCP config under HOME as a login file, as Claude Code's ~/.claude.json is", () => {
+    expect(AGY_MCP_CONFIG_FILE).toBe(join(".gemini", "config", "mcp_config.json"));
+    expect(userLoginPaths(at).files).toEqual(expect.arrayContaining(["/u/.gemini/config/mcp_config.json"]));
   });
 
   it("adds the config folder under XDG_CONFIG_HOME beside the default one", () => {
@@ -50,6 +55,7 @@ describe("workspaces-pt4r: the file routes refuse agy's logins and conversations
     "home/.gemini/antigravity-cli/history.jsonl",
     "home/.gemini/antigravity-cli/jetski_state.pbtxt",
     "home/.gemini/antigravity-cli/installation_id",
+    "home/.gemini/config/mcp_config.json",
     "home/.config/antigravity/credential-user-scope",
     "home/.config/antigravity/plugin-secrets.json",
     "xdg/antigravity/credential-user-scope",
@@ -58,6 +64,8 @@ describe("workspaces-pt4r: the file routes refuse agy's logins and conversations
   const seatFiles = [
     `home/.openrig/state/agy/impl@r/home/.gemini/antigravity-cli/conversations/${cid}.db`,
     "home/.openrig/state/agy/impl@r/home/.config/antigravity/credential-user-scope",
+    "home/.openrig/state/agy/impl@r/home/.gemini/config/mcp_config.json",
+    "home/.openrig/state/agy/impl@r/workspace/.agents/mcp_config.json",
   ];
   const ordinary = ["home/.gemini/config/skills/note/SKILL.md", "home/.config/other-tool/settings.json", "home/notes.md"];
 
