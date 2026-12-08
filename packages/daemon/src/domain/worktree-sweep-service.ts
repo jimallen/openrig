@@ -9,7 +9,7 @@
 //   - The ledger is written only after the notice was filed, so a failed filing is tried again by the next sweep.
 //   - The notice goes to the rig's Chief of Staff (rigChiefOfStaff's rule), else to human@kernel, and its footer says which and why.
 import {
-  escapeSweepField, extractSweepNoticeKey, nextCommand, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
+  escapeSweepField, extractSweepNoticeKey, nextCommand, normalizeSweepFingerprint, parseOwnerMarker, renderSweep, sweepRepo, type LiveSeats, type LiveSeatsRead, type ProcessCwds, type RepoListing, type RepoSweep, type SweepRepo, type SweepReport, type RenderedSweep, type WorktreeFacts,
 } from "./worktree-sweep.js";
 import type { RigId } from "./rig-id.js";
 import type { KeepReason } from "./worktree/worktree-removal.js";
@@ -257,7 +257,11 @@ export class WorktreeSweepService {
     const at = this.ports.now().toISOString();
     const rendered = renderSweep(report, trigger, at, note);
     const last = this.ports.ledger.lastFiled(rigId);
-    if (rendered.fingerprint === (last ?? "")) return { filed: false, reason: last === null ? "nothing to tell" : "same as the last notice", rendered };
+    const lastNormalized = last === null ? "" : normalizeSweepFingerprint(last);
+    if (rendered.fingerprint === lastNormalized) {
+      if (last !== null && last !== rendered.fingerprint) this.ports.ledger.record(rigId, rendered.fingerprint);
+      return { filed: false, reason: last === null ? "nothing to tell" : "same as the last notice", rendered };
+    }
     if (rendered.fingerprint === "") {
       this.ports.ledger.record(rigId, "");
       return { filed: false, reason: "nothing to tell", rendered };

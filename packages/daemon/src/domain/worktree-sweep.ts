@@ -280,12 +280,13 @@ export interface SweepReport {
 }
 
 export interface RenderedSweep {
-  /** Rows and error lines only: what the ledger compares. Empty when there is nothing to tell. */
+  /** Listed (path + class) set and error lines only: what the ledger compares. Empty when there is nothing to tell. */
   fingerprint: string;
   summary: string;
   body: string;
   listed: number;
   live: number;
+  locked: number;
 }
 
 function rowLine(row: SweepRow): string {
@@ -293,12 +294,40 @@ function rowLine(row: SweepRow): string {
   return [line, ...(row.processes ?? []).map((p) => `  ${formatWorktreeProcess(p)}`)].join("\n");
 }
 
-/** The notice for one rig. `trigger` and `at` are in the summary and the body's first line, never the fingerprint. */
+function rowKey(row: Pick<SweepRow, "path" | "cls">): string {
+  return `${escapeSweepField(row.path)} | ${row.cls}`;
+}
+
+/** Normalize a stored sweep fingerprint (current `path | class` or legacy 5-column `rowLine` format) into canonical `(path + class)` + `error:` lines. */
+export function normalizeSweepFingerprint(raw: string): string {
+  if (raw === "") return "";
+  const lines: string[] = [];
+  for (const line of raw.split("\n")) {
+    if (line === "" || line.startsWith("  ")) continue;
+    if (line.startsWith("error: ")) {
+      lines.push(line);
+      continue;
+    }
+    const cols = line.split(" | ");
+    if (cols.length === 5) {
+      lines.push(`${cols[0]} | ${cols[2]}`);
+    } else if (cols.length === 2) {
+      lines.push(`${cols[0]} | ${cols[1]}`);
+    } else {
+      lines.push(line);
+    }
+  }
+  return lines.join("\n");
+}
+
+/** The notice for one rig. `trigger`, `at`, live/locked counts, and per-row prose are outside the fingerprint; only the listed `(path + class)` set and errors belong to it. */
 export function renderSweep(report: SweepReport, trigger: string, at: string, recipientNote: string): RenderedSweep {
   const all = report.repos.flatMap((r) => r.rows);
-  const listedRows = all.filter((r) => r.cls !== "LIVE" || (r.processes?.length ?? 0) > 0)
+  const listedRows = all.filter((r) => (r.cls !== "LIVE" && r.cls !== "LOCKED") || (r.processes?.length ?? 0) > 0)
     .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const live = all.length - listedRows.length;
+  const unlisted = all.filter((r) => (r.cls === "LIVE" || r.cls === "LOCKED") && !(r.processes?.length ?? 0));
+  const live = unlisted.filter((r) => r.cls === "LIVE").length;
+  const locked = unlisted.filter((r) => r.cls === "LOCKED").length;
   const errors = [...report.repos.flatMap((r) => (r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : [])), ...report.errors]
     .map((e) => escapeSweepField(e, SWEEP_FIELD_MAX * 2));
   // Never hide a process behind the ordinary worktree-row cap: every PID must be actionable in the notice.
@@ -306,18 +335,22 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   const ordinary = listedRows.filter((r) => !r.processes?.length);
   const shown = [...withProcesses, ...ordinary.slice(0, Math.max(0, SWEEP_ROWS_MAX - withProcesses.length))].map(rowLine);
   const hidden = listedRows.length - shown.length;
-  const fingerprintLines = [...listedRows.map(rowLine), ...errors.map((e) => `error: ${e}`)];
+  const fingerprintLines = [...listedRows.map(rowKey), ...errors.map((e) => `error: ${e}`)];
   const fingerprint = fingerprintLines.join("\n");
 
-  const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE")
+  const counts = SWEEP_CLASS_ORDER.filter((c) => c !== "LIVE" && c !== "LOCKED")
     .map((c) => [c, listedRows.filter((r) => r.cls === c).length] as const).filter(([, n]) => n > 0)
     .map(([c, n]) => `${c.toLowerCase().replaceAll("_", " ")} ${n}`);
   const rig = escapeSweepField(report.rigName);
-  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${errors.length ? `, ${errors.length} error(s)` : ""}`;
+  const lockedSummary = locked > 0 ? `, ${locked} kept with git worktree lock` : "";
+  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${lockedSummary}${errors.length ? `, ${errors.length} error(s)` : ""}`;
+  const notListed = locked > 0
+    ? `${live} held by a live seat, ${locked} kept with git worktree lock are not listed.`
+    : `${live} held by a live seat are not listed.`;
 
   const lines = [
     `Worktree sweep of rig ${rig} after ${trigger} (${at}). Report only: nothing was removed, pruned or stopped.`,
-    `${listedRows.length} worktree(s) need a look; ${live} held by a live seat are not listed.`,
+    `${listedRows.length} worktree(s) need a look; ${notListed}`,
   ];
   if (listedRows.some((r) => r.processes?.length)) lines.push("Process identities are snapshots; check the start time and parent before stopping each PID. Nothing is stopped automatically.");
   if (shown.length) {
@@ -328,7 +361,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   }
   if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
   lines.push("", recipientNote);
-  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live };
+  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live, locked };
 }
 
 const SWEEP_HEADER_RE = /^Worktree sweep of rig (.+) after .+ \([^)]+\)\. Report only:/;
@@ -336,7 +369,7 @@ const SWEEP_ROWS_HEADER = "path | owner | class | why | command";
 const SWEEP_ERRORS_HEADER = "Errors (each part named here was not swept):";
 const SWEEP_TRUNCATION_RE = /^… and \d+ more row\(s\) not shown \(cap \d+\)\.$/;
 
-/** Recover the escaped rig name and canonical fingerprint from a previously rendered sweep notice body (workspaces-dl9r).
+/** Recover the escaped rig name and canonical `(path + class)` fingerprint from a previously rendered sweep notice body (workspaces-dl9r, workspaces-ggqr).
  *  Returns null if the body is truncated or unrecognized so we never suppress a notice on incomplete evidence. */
 export function extractSweepNoticeKey(body: string): { rigName: string; fingerprint: string } | null {
   const lines = body.split("\n");
@@ -351,7 +384,10 @@ export function extractSweepNoticeKey(body: string): { rigName: string; fingerpr
       const line = lines[i]!;
       if (line === "") break;
       if (SWEEP_TRUNCATION_RE.test(line)) return null;
-      fingerprintLines.push(line);
+      if (line.startsWith("  ")) continue;
+      const cols = line.split(" | ");
+      if (cols.length !== 5) return null;
+      fingerprintLines.push(`${cols[0]} | ${cols[2]}`);
     }
   }
 

@@ -212,12 +212,15 @@ describe("worktree sweep service: what it files", () => {
     expect(n.body).toContain("(found by agent_ref)");
   });
 
-  it("the same rows again file nothing; a changed row files again", async () => {
+  it("the same (path + class) set again files nothing; a changed class or new tree files again", async () => {
     const h = harness();
     await h.service.sweepAndFile(RIG, "daemon start");
     expect(await h.service.sweepAndFile(RIG, "seat launch")).toMatchObject({ filed: false, reason: "same as the last notice" });
     expect(h.filed).toHaveLength(1);
     h.setListing({ trees: [{ ...dirtyTree, dirtyEntries: 2 }], rigWorktreeEntries: [] });
+    expect(await h.service.sweepAndFile(RIG, "seat launch")).toMatchObject({ filed: false, reason: "same as the last notice" });
+    expect(h.filed).toHaveLength(1);
+    h.setListing({ trees: [{ ...dirtyTree, dirtyEntries: 0 }], rigWorktreeEntries: [] });
     expect((await h.service.sweepAndFile(RIG, "seat launch")).filed).toBe(true);
     expect(h.filed).toHaveLength(2);
   });

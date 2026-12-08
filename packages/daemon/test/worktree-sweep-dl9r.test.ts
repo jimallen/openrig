@@ -143,8 +143,8 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
     expect(otherRig.filed).toBe(true);
     expect(filed).toHaveLength(2);
 
-    // 5. When the row set changes (e.g. dirtyEntries changes 1 -> 2), rigA DOES file a new notice.
-    listing = { trees: [{ ...dirtyTree, dirtyEntries: 2 }], rigWorktreeEntries: [] };
+    // 5. When the listed (path + class) set changes (e.g. a new tree appears), rigA DOES file a new notice.
+    listing = { trees: [dirtyTree, { ...dirtyTree, path: "/r/.rig-worktrees/kept-evidence-2" }], rigWorktreeEntries: [] };
     const changed = await service.sweepAndFile(rigA, "seat launch");
     expect(changed.filed).toBe(true);
     expect(filed).toHaveLength(3);
@@ -243,8 +243,10 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       expect(afterDone.filed).toBe(false);
       expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(2);
 
-      // Change the row set so a new notice files, then close it as `canceled` -> also suppresses on next sweep.
-      writeFileSync(path.join(keptTree, "note2.txt"), "second change");
+      // Change the listed (path + class) set so a new notice files, then close it as `canceled` -> also suppresses on next sweep.
+      const keptTree2 = path.join(repoDir, ".rig-worktrees", "kept-tree-2");
+      git(repoDir, "worktree", "add", "-q", "--detach", keptTree2);
+      writeFileSync(path.join(keptTree2, "note2.txt"), "second tree");
       const changed = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
       expect(changed.filed).toBe(true);
       const itemsAfterChange = deps.queueRepo!.list({ tag: "worktree-sweep" });

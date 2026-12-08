@@ -167,7 +167,9 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     const b = renderSweep(withLive, "seat launch ×3", "2026-11-26T01:00:00.000Z", "f2");
     expect(b.fingerprint).toBe(a.fingerprint);
     expect(renderSweep({ ...base, errors: ["the process table could not be read: x"] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
-    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 2 })], rigWorktreeEntries: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
+    // workspaces-ggqr: same (path + class) with different dirtyEntries keeps the same fingerprint; class change or added tree changes it.
+    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 2 })], rigWorktreeEntries: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).toBe(a.fingerprint);
+    expect(renderSweep({ ...base, repos: [sweepRepo(repo, { trees: [tree({ dirtyEntries: 0 })], rigWorktreeEntries: [] }, none, noProcs)] }, "t", "t", "f").fingerprint).not.toBe(a.fingerprint);
   });
 
   it("nothing to tell: an empty fingerprint", () => {
