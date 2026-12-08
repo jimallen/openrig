@@ -12,10 +12,10 @@ export type ResolveResult =
  * Two-step resolve: find manifest file, then parse+validate separately.
  * Keeps resolution errors (missing file) distinct from validation errors (bad schema).
  */
-export function resolvePackage(sourceRef: string, cwd: string | undefined, fsOps: FsOps): ResolveResult {
+export function resolvePackage(sourceRef: string, cwd: string, fsOps: FsOps): ResolveResult {
   const absoluteRef = nodePath.isAbsolute(sourceRef)
     ? sourceRef
-    : nodePath.resolve(cwd ?? process.cwd(), sourceRef);
+    : nodePath.resolve(cwd, sourceRef);
   const manifestPath = nodePath.join(absoluteRef, "package.yaml");
 
   if (!fsOps.exists(manifestPath)) {

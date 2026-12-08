@@ -28,11 +28,11 @@ export class PackageResolver {
     this.fs = fs;
   }
 
-  resolve(sourceRef: string, cwd?: string): ResolvedPackage {
-    // Resolve to absolute path
+  resolve(sourceRef: string, cwd: string): ResolvedPackage {
+    // Resolve to absolute path against caller-supplied cwd (never the ambient working directory).
     const absoluteRef = path.isAbsolute(sourceRef)
       ? sourceRef
-      : path.resolve(cwd ?? process.cwd(), sourceRef);
+      : path.resolve(cwd, sourceRef);
 
     const manifestPath = path.join(absoluteRef, "package.yaml");
 

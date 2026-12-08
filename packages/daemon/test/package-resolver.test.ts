@@ -1,5 +1,8 @@
+import * as nodeFs from "node:fs";
+import * as nodePath from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { PackageResolver, type FsOps } from "../src/domain/bundle/package-resolver.js";
+import { resolvePackage } from "../src/domain/bundle/package-resolve-helper.js";
 
 const VALID_MANIFEST = `
 schema_version: 1
@@ -36,7 +39,7 @@ describe("PackageResolver", () => {
       "/packages/my-pkg/package.yaml": VALID_MANIFEST,
     });
     const resolver = new PackageResolver(fs);
-    const result = resolver.resolve("/packages/my-pkg");
+    const result = resolver.resolve("/packages/my-pkg", "/");
 
     expect(result.sourceKind).toBe("local_path");
     expect(result.sourceRef).toBe("/packages/my-pkg");
@@ -51,7 +54,7 @@ describe("PackageResolver", () => {
     const fs = mockFs({});
     const resolver = new PackageResolver(fs);
 
-    expect(() => resolver.resolve("/packages/empty")).toThrow(/No package\.yaml found/);
+    expect(() => resolver.resolve("/packages/empty", "/")).toThrow(/No package\.yaml found/);
   });
 
   // Test 3: Resolve invalid manifest -> validation error
@@ -61,7 +64,7 @@ describe("PackageResolver", () => {
     });
     const resolver = new PackageResolver(fs);
 
-    expect(() => resolver.resolve("/packages/bad")).toThrow(/Invalid manifest/);
+    expect(() => resolver.resolve("/packages/bad", "/")).toThrow(/Invalid manifest/);
   });
 
   // Test 4: Hash is deterministic
@@ -72,8 +75,8 @@ describe("PackageResolver", () => {
     });
     const resolver = new PackageResolver(fs);
 
-    const r1 = resolver.resolve("/pkg1");
-    const r2 = resolver.resolve("/pkg2");
+    const r1 = resolver.resolve("/pkg1", "/");
+    const r2 = resolver.resolve("/pkg2", "/");
 
     expect(r1.manifestHash).toBe(r2.manifestHash);
     expect(r1.manifestHash).toMatch(/^[a-f0-9]{64}$/); // SHA-256
@@ -90,5 +93,28 @@ describe("PackageResolver", () => {
     expect(result.sourceKind).toBe("local_path");
     expect(result.sourceRef).toBe("/home/user/code/my-pkg");
     expect(result.manifest.name).toBe("test-pkg");
+  });
+
+  // workspaces-pocg.32.5 (F005 part 1): relative package refs resolve against caller-supplied cwd, never process.cwd().
+  it("the bundle resolvers never read process.cwd()", () => {
+    const files = [
+      nodePath.resolve(import.meta.dirname, "../src/domain/bundle/package-resolver.ts"),
+      nodePath.resolve(import.meta.dirname, "../src/domain/bundle/package-resolve-helper.ts"),
+    ];
+    for (const file of files) {
+      const source = nodeFs.readFileSync(file, "utf8");
+      const hits = source.match(/\bprocess\.cwd\s*\(/g) ?? [];
+      expect(hits, `${nodePath.basename(file)} must not read process.cwd()`).toEqual([]);
+    }
+  });
+
+  it("resolvePackage resolves a relative ref strictly against the caller-supplied cwd", () => {
+    const fs = mockFs({
+      "/caller/workspace/my-pkg/package.yaml": VALID_MANIFEST,
+    });
+    const res = resolvePackage("./my-pkg", "/caller/workspace", fs);
+    expect(res.ok).toBe(true);
+    if (!res.ok) throw new Error("expected ok");
+    expect(res.resolved.sourceRef).toBe("/caller/workspace/my-pkg");
   });
 });

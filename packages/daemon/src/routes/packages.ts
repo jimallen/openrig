@@ -50,7 +50,7 @@ function realFsOps(): FsOps {
 packagesRoutes.post("/validate", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
-  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
+  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : process.cwd();
 
   if (!sourceRef) {
     return c.json({ valid: false, error: "sourceRef is required" }, 400);
@@ -95,7 +95,7 @@ packagesRoutes.post("/validate", async (c) => {
 packagesRoutes.post("/plan", async (c) => {
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
-  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
+  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : process.cwd();
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
   const runtimeInput = typeof body["runtime"] === "string" ? body["runtime"] : "claude-code";
   if (!isNativeRuntime(runtimeInput)) {
@@ -172,7 +172,7 @@ packagesRoutes.post("/install", async (c) => {
   const { packageRepo, installEngine, installVerifier } = getDeps(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
-  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
+  const cwd = typeof body["cwd"] === "string" ? body["cwd"] : process.cwd();
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
   const installRuntimeInput = typeof body["runtime"] === "string" ? body["runtime"] : "claude-code";
   if (!isNativeRuntime(installRuntimeInput)) {

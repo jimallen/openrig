@@ -46,7 +46,7 @@ function resolveAndPlan(manifestYaml: string, repoFiles: Record<string, string>,
   pkgFiles["/pkg/agents/reviewer.yaml"] = AGENT_CONTENT;
 
   const resolverFs = mockFs(pkgFiles);
-  const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+  const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
 
   // Planner needs to see repo files for exists() checks
   const allFiles = { ...pkgFiles, ...repoFiles };
@@ -141,7 +141,7 @@ exports:
       "/pkg/skills/foo/SKILL.md": SKILL_CONTENT,
     };
     const resolverFs = mockFs(pkgFiles);
-    const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+    const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
     const plannerFs = mockFs(pkgFiles);
     const plan = new InstallPlanner(plannerFs).plan(resolved, "/repo", "codex");
     const result = detectConflicts(plan, plannerFs);
@@ -172,7 +172,7 @@ exports:
       "/pkg/skills/foo/SKILL.md": SKILL_CONTENT,
     };
     const resolverFs = mockFs(pkgFiles);
-    const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+    const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
     const plannerFs = mockFs(pkgFiles);
     const plan = new InstallPlanner(plannerFs).plan(resolved, "/repo", "codex");
     const result = detectConflicts(plan, plannerFs);
@@ -204,7 +204,7 @@ requirements:
       "/pkg/skills/foo/SKILL.md": SKILL_CONTENT,
     };
     const resolverFs = mockFs(pkgFiles);
-    const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+    const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
     const plannerFs = mockFs(pkgFiles);
     const plan = new InstallPlanner(plannerFs).plan(resolved, "/repo", "codex");
     const result = detectConflicts(plan, plannerFs);
@@ -241,7 +241,7 @@ exports:
     };
     const allFiles = { ...pkgFiles, ...repoFiles };
     const resolverFs = mockFs(pkgFiles);
-    const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+    const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
     const plannerFs = mockFs(allFiles);
     const plan = new InstallPlanner(plannerFs).plan(resolved, "/repo", "codex");
     const result = detectConflicts(plan, mockFs(allFiles));
@@ -311,7 +311,7 @@ requirements:
       "/pkg/skills/foo/SKILL.md": SKILL_CONTENT,
     };
     const resolverFs = mockFs(pkgFiles);
-    const resolved = new PackageResolver(resolverFs).resolve("/pkg");
+    const resolved = new PackageResolver(resolverFs).resolve("/pkg", "/");
     const plannerFs = mockFs(pkgFiles);
     const plan = new InstallPlanner(plannerFs).plan(resolved, "/repo", "codex");
 

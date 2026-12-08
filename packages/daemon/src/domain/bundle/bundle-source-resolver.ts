@@ -113,7 +113,7 @@ export class LegacyBundleSourceResolver {
         if (!isPathInsideRoot(vendoredDir, tempDir)) {
           throw new Error(`Package path '${entry.path}' escapes bundle workspace`);
         }
-        const result = resolvePackage(vendoredDir, undefined, this.fsOps);
+        const result = resolvePackage(vendoredDir, tempDir, this.fsOps);
 
         if (!result.ok) {
           const errMsg = result.kind === "validation" ? result.errors.join("; ") : result.error;

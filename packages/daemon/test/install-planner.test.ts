@@ -47,7 +47,7 @@ function mockFs(files: Record<string, string | true>, listFilesMap?: Record<stri
 
 function resolvePackage(manifestYaml: string) {
   const fs = mockFs({ "/pkg/package.yaml": manifestYaml });
-  return new PackageResolver(fs).resolve("/pkg");
+  return new PackageResolver(fs).resolve("/pkg", "/");
 }
 
 describe("InstallPlanner", () => {
