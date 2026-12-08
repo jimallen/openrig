@@ -21,6 +21,9 @@ import * as path from "node:path";
 import { ACTIVITY_ENDPOINT_FILE, ACTIVITY_HOOK_TOKEN_FILE } from "./activity-endpoint.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
 import { DB_SIDECARS, DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "./instance-privacy.js";
+import { PRE_MIGRATION_BACKUPS_FOLDER, preMigrationBackupDirForDb } from "./db-migration-backup.js";
+
+export { PRE_MIGRATION_BACKUPS_FOLDER };
 
 /** The terminal token file an older daemon kept under OPENRIG_HOME: still refused by the file routes, never read or made. */
 export const TERMINAL_TOKEN_FILE = "terminal-token";
@@ -93,6 +96,7 @@ export function instanceCredentialPaths(home: string, locations: InstanceCredent
     ],
     folders: [
       ...[HOST_TOKENS_FOLDER, CODEX_SEATS_FOLDER, PI_STATE_FOLDER, OMP_STATE_FOLDER, PDA_STATE_FOLDER, AGY_STATE_FOLDER].map((name) => path.join(openrigHome, name)),
+      ...new Set([...databases].map(preMigrationBackupDirForDb)),
       ...transcripts,
     ],
   };

@@ -10,6 +10,39 @@ export interface MigrateOptions {
   onApplied?: (migration: Migration) => void;
 }
 
+export interface PendingMigrationsSummary {
+  appliedCount: number;
+  pending: Migration[];
+}
+
+/**
+ * Inspect which migrations are pending WITHOUT creating `schema_migrations` or mutating the database.
+ * Used before `migrate()` so daemon startup knows whether a pre-migration backup is needed (workspaces-vas2).
+ */
+export function inspectPendingMigrations(
+  db: Database.Database,
+  migrations: Migration[],
+): PendingMigrationsSummary {
+  const sorted = [...migrations].sort((a, b) => a.name.localeCompare(b.name));
+  const table = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+    .get();
+  if (!table) {
+    return { appliedCount: 0, pending: sorted };
+  }
+  const applied = new Set(
+    (
+      db
+        .prepare("SELECT name FROM schema_migrations")
+        .all() as { name: string }[]
+    ).map((r) => r.name),
+  );
+  return {
+    appliedCount: applied.size,
+    pending: sorted.filter((migration) => !applied.has(migration.name)),
+  };
+}
+
 /**
  * Run migrations against a database.
  * Tracks applied migrations in a schema_migrations table.

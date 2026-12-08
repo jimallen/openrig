@@ -104,7 +104,9 @@ import type { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { ArgvExecFn, ExecFn } from "./adapters/tmux.js";
 import { createDb, SqliteBusyCounter } from "./db/connection.js";
-import { migrate } from "./db/migrate.js";
+import { inspectPendingMigrations, migrate } from "./db/migrate.js";
+import { PRE_MIGRATION_BACKUP_KEEP_ENV, runPreMigrationBackup, type PreMigrationBackupOutcome } from "./domain/db-migration-backup.js";
+import { SqliteMigrationBackupAdapter } from "./adapters/sqlite-migration-backup.js";
 // P8: apply the CANONICAL migration list — the single source of truth (db/all-migrations.ts),
 // never an inline copy that can drift out of sync with the daemon's schema.
 import { ALL_MIGRATIONS } from "./db/all-migrations.js";
@@ -449,6 +451,10 @@ interface DaemonOptions {
   /** The client the plugin auto-fetch asks for the latest openrig-core release (tests); null turns the fetch off. Absent = a
    *  real fetch, unless OPENRIG_NO_PLUGIN_FETCH=1 (test runs set it, workspaces-xuy) turns it off. */
   pluginReleaseClient?: import("./domain/plugin-vendor-service.js").HttpClient | null;
+  /** workspaces-vas2: override the number of pre-migration SQLite backups kept (defaults to OPENRIG_PRE_MIGRATION_BACKUP_KEEP or 5). */
+  preMigrationBackupKeep?: number;
+  /** workspaces-vas2: injectable clock for deterministic pre-migration backup timestamps in tests. */
+  preMigrationBackupNow?: () => Date;
 }
 
 interface DaemonResult {
@@ -462,6 +468,8 @@ interface DaemonResult {
   hcCoreWatch?: HcCoreWatch;
   /** The options for each listener's `serve()` (`websocket`, `createServer`), present while the terminal WebSocket is on (workspaces-o9o.125). */
   listenerOptions?: () => import("./adapters/node-websocket.js").NodeListenerOptions;
+  /** workspaces-vas2: outcome of the pre-migration backup check run immediately before migrate(). */
+  preMigrationBackup: PreMigrationBackupOutcome;
 }
 
 const KNOWN_PROVIDER_AUTH_ENV = new Set([
@@ -534,6 +542,26 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const sqliteBusyCounter = new SqliteBusyCounter();
   const db = createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter });
   const sessionNameLookup = new SqliteSessionNameLookup(db);
+  // workspaces-vas2: back up an existing migrated DB before applying any pending migration,
+  // failing closed before schema mutation if the backup cannot be created or verified.
+  let preMigrationBackup: PreMigrationBackupOutcome;
+  try {
+    const pendingState = inspectPendingMigrations(db, ALL_MIGRATIONS);
+    preMigrationBackup = runPreMigrationBackup(
+      {
+        dbPath,
+        appliedCount: pendingState.appliedCount,
+        pendingNames: pendingState.pending.map((m) => m.name),
+        now: opts?.preMigrationBackupNow ? opts.preMigrationBackupNow() : new Date(),
+        keep: opts?.preMigrationBackupKeep ?? process.env[PRE_MIGRATION_BACKUP_KEEP_ENV],
+      },
+      new SqliteMigrationBackupAdapter(db),
+      (line) => logStartupPhase(line),
+    );
+  } catch (err) {
+    try { db.close(); } catch { /* best-effort close on backup failure */ }
+    throw err;
+  }
   migrate(db, ALL_MIGRATIONS, {
     onApplied: (migration) => {
       logStartupPhase(`migration applied: ${migration.name}`);
@@ -3814,5 +3842,5 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   logStartupPhase("create complete");
 
   const startupDeps = Object.assign(deps, { seatInventoryFacts });
-  return { app, db, deps: startupDeps, contextMonitor, eventLoopMonitor, ...(listenerOptions ? { listenerOptions } : {}), ...(hcCoreWatch ? { hcCoreWatch } : {}) };
+  return { app, db, deps: startupDeps, contextMonitor, eventLoopMonitor, preMigrationBackup, ...(listenerOptions ? { listenerOptions } : {}), ...(hcCoreWatch ? { hcCoreWatch } : {}) };
 }

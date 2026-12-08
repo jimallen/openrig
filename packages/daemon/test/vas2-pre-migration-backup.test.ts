@@ -1,0 +1,359 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createDb } from "../src/db/connection.js";
+import { inspectPendingMigrations, migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { createDaemon } from "../src/startup.js";
+import {
+  DEFAULT_PRE_MIGRATION_BACKUP_KEEP,
+  PRE_MIGRATION_BACKUPS_FOLDER,
+  isManagedPreMigrationBackupFile,
+  parsePreMigrationBackupKeep,
+  planPreMigrationBackup,
+  runPreMigrationBackup,
+  selectBackupsToPrune,
+} from "../src/domain/db-migration-backup.js";
+import { SqliteMigrationBackupAdapter } from "../src/adapters/sqlite-migration-backup.js";
+import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
+import { FilePathSafetyError, PathSafety } from "../src/domain/files/path-safety.js";
+import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("workspaces-vas2: pure domain pre-migration backup policy", () => {
+  it("parses and validates retention counts fail-closed", () => {
+    expect(parsePreMigrationBackupKeep(undefined)).toBe(DEFAULT_PRE_MIGRATION_BACKUP_KEEP);
+    expect(parsePreMigrationBackupKeep(null)).toBe(DEFAULT_PRE_MIGRATION_BACKUP_KEEP);
+    expect(parsePreMigrationBackupKeep("")).toBe(DEFAULT_PRE_MIGRATION_BACKUP_KEEP);
+    expect(parsePreMigrationBackupKeep("   ")).toBe(DEFAULT_PRE_MIGRATION_BACKUP_KEEP);
+    expect(parsePreMigrationBackupKeep(3)).toBe(3);
+    expect(parsePreMigrationBackupKeep("7")).toBe(7);
+
+    for (const bad of [0, -1, 1.5, Number.NaN, "0", "-2", "2.5", "abc"]) {
+      expect(() => parsePreMigrationBackupKeep(bad), String(bad)).toThrow(/positive integer/i);
+    }
+  });
+
+  it("plans skip vs backup accurately and matches only managed backup filenames", () => {
+    const now = new Date("2026-12-08T15:45:00.123Z");
+    expect(planPreMigrationBackup({ dbPath: ":memory:", appliedCount: 10, pendingNames: ["149_x.sql"], now, keep: 5 }))
+      .toEqual({ action: "skip", reason: "in_memory" });
+    expect(planPreMigrationBackup({ dbPath: "/tmp/openrig.sqlite", appliedCount: 0, pendingNames: ["001_init.sql"], now, keep: 5 }))
+      .toEqual({ action: "skip", reason: "fresh_db" });
+    expect(planPreMigrationBackup({ dbPath: "/tmp/openrig.sqlite", appliedCount: 145, pendingNames: [], now, keep: 5 }))
+      .toEqual({ action: "skip", reason: "no_pending_migrations" });
+
+    const plan = planPreMigrationBackup({
+      dbPath: "/tmp/private/openrig.sqlite",
+      appliedCount: 145,
+      pendingNames: ["149_queue_items_destination_node.sql", "150_next.sql"],
+      now,
+      keep: 5,
+    });
+    expect(plan.action).toBe("backup");
+    if (plan.action !== "backup") throw new Error("expected backup plan");
+    expect(plan.fileName).toBe("openrig-pre-migration-20261208T154500.123Z-before-149_queue_items_destination_node.sqlite");
+    expect(plan.backupPath).toBe(path.join("/tmp/private", PRE_MIGRATION_BACKUPS_FOLDER, plan.fileName));
+    expect(isManagedPreMigrationBackupFile(plan.fileName)).toBe(true);
+    expect(isManagedPreMigrationBackupFile("operator-note.txt")).toBe(false);
+    expect(isManagedPreMigrationBackupFile("openrig.sqlite.backup")).toBe(false);
+  });
+
+  it("selects oldest managed backups to prune, preserves non-managed files, and never evicts the newly created backup under clock skew", () => {
+    const entries = [
+      "operator-note.txt",
+      "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite",
+      "openrig-pre-migration-20261208T110000.000Z-before-146_b.sqlite",
+      "openrig-pre-migration-20261208T120000.000Z-before-147_c.sqlite",
+      "openrig-pre-migration-20261208T130000.000Z-before-148_d.sqlite",
+    ];
+    const normal = selectBackupsToPrune(entries, 2);
+    expect(normal.kept).toEqual([
+      "openrig-pre-migration-20261208T130000.000Z-before-148_d.sqlite",
+      "openrig-pre-migration-20261208T120000.000Z-before-147_c.sqlite",
+    ]);
+    expect(normal.prune).toEqual([
+      "openrig-pre-migration-20261208T110000.000Z-before-146_b.sqlite",
+      "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite",
+    ]);
+
+    // Clock-skew protection: if the newly created backup has an older timestamp, keep it anyway.
+    const skewed = selectBackupsToPrune(
+      entries,
+      2,
+      "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite",
+    );
+    expect(skewed.kept).toContain("openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite");
+    expect(skewed.kept).toHaveLength(2);
+    expect(skewed.prune).not.toContain("openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite");
+  });
+});
+
+describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (private instance)", () => {
+  it("takes a verified 0600 backup before applying pending migrations, names it in startup output before migration applied, and skips when no migration is pending", async () => {
+    const dir = makeTempDir("vas2-private-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const priorMigrations = ALL_MIGRATIONS.slice(0, -1);
+    const pendingMigration = ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]!;
+
+    // Seed an existing private DB at schema N-1 with a real WAL write.
+    const seedDb = createDb(dbPath);
+    migrate(seedDb, priorMigrations);
+    seedDb.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-vas2", "vas2-rig");
+    seedDb.close();
+
+    const logs: string[] = [];
+    vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+
+    const first = await createDaemon({
+      dbPath,
+      preMigrationBackupNow: () => new Date("2026-12-08T15:50:00.000Z"),
+    });
+    try {
+      expect(first.preMigrationBackup.status).toBe("created");
+      const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+      expect(fs.existsSync(backupDir)).toBe(true);
+      expect(fs.statSync(backupDir).mode & 0o777).toBe(0o700);
+
+      const files = fs.readdirSync(backupDir);
+      expect(files).toHaveLength(1);
+      const backupPath = path.join(backupDir, files[0]!);
+      expect(fs.statSync(backupPath).mode & 0o777).toBe(0o600);
+      if (first.preMigrationBackup.status === "created") {
+        expect(first.preMigrationBackup.backupPath).toBe(backupPath);
+        expect(first.preMigrationBackup.bytes).toBe(fs.statSync(backupPath).size);
+        expect(first.preMigrationBackup.firstPending).toBe(pendingMigration.name);
+        expect(first.preMigrationBackup.pendingCount).toBe(1);
+      }
+
+      // Output names the backup BEFORE the migration applied line.
+      const backupLogIdx = logs.findIndex(
+        (line) => line.includes("pre-migration backup created:") && line.includes(backupPath) && line.includes("integrity=ok"),
+      );
+      const appliedLogIdx = logs.findIndex((line) => line.includes(`migration applied: ${pendingMigration.name}`));
+      expect(backupLogIdx, `startup logs:\n${logs.join("\n")}`).toBeGreaterThanOrEqual(0);
+      expect(appliedLogIdx).toBeGreaterThan(backupLogIdx);
+
+      // Backup is intact, contains pre-migration data, and does NOT contain the pending migration.
+      const backupDb = new Database(backupPath, { readonly: true, fileMustExist: true });
+      try {
+        expect(backupDb.pragma("integrity_check", { simple: true })).toBe("ok");
+        const appliedInBackup = (backupDb.prepare("SELECT name FROM schema_migrations").all() as Array<{ name: string }>).map((r) => r.name);
+        expect(appliedInBackup).toHaveLength(priorMigrations.length);
+        expect(appliedInBackup).not.toContain(pendingMigration.name);
+        const rigRow = backupDb.prepare("SELECT id, name FROM rigs WHERE id = ?").get("rig-vas2") as { id: string; name: string } | undefined;
+        expect(rigRow).toEqual({ id: "rig-vas2", name: "vas2-rig" });
+      } finally {
+        backupDb.close();
+      }
+
+      // Live DB now has all migrations applied.
+      const appliedLive = (first.db.prepare("SELECT name FROM schema_migrations").all() as Array<{ name: string }>).map((r) => r.name);
+      expect(appliedLive).toHaveLength(ALL_MIGRATIONS.length);
+      expect(appliedLive).toContain(pendingMigration.name);
+    } finally {
+      first.db.close();
+    }
+
+    // Second start with 0 pending migrations skips taking another backup.
+    logs.length = 0;
+    const second = await createDaemon({
+      dbPath,
+      preMigrationBackupNow: () => new Date("2026-12-08T15:51:00.000Z"),
+    });
+    try {
+      expect(second.preMigrationBackup).toEqual({ status: "skipped", reason: "no_pending_migrations" });
+      const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+      expect(fs.readdirSync(backupDir)).toHaveLength(1);
+      expect(logs.some((line) => line.includes("pre-migration backup created:"))).toBe(false);
+    } finally {
+      second.db.close();
+    }
+  });
+
+  it("skips backup on a brand-new empty DB file and on :memory:", async () => {
+    const dir = makeTempDir("vas2-fresh-");
+    const freshDbPath = path.join(dir, "fresh.sqlite");
+
+    const freshDaemon = await createDaemon({ dbPath: freshDbPath });
+    try {
+      expect(freshDaemon.preMigrationBackup).toEqual({ status: "skipped", reason: "fresh_db" });
+      expect(fs.existsSync(path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER))).toBe(false);
+    } finally {
+      freshDaemon.db.close();
+    }
+
+    const memDaemon = await createDaemon({ dbPath: ":memory:" });
+    try {
+      expect(memDaemon.preMigrationBackup).toEqual({ status: "skipped", reason: "in_memory" });
+    } finally {
+      memDaemon.db.close();
+    }
+  });
+
+  it("keeps the last N backups, prunes older managed backups, and spares unrelated files in the backup folder", () => {
+    const dir = makeTempDir("vas2-retention-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+    const keep = 3;
+
+    const db = createDb(dbPath);
+    try {
+      migrate(db, ALL_MIGRATIONS.slice(0, 1));
+      fs.mkdirSync(backupDir, { mode: 0o700 });
+      const unrelatedFile = path.join(backupDir, "operator-note.txt");
+      fs.writeFileSync(unrelatedFile, "do not delete\n", { mode: 0o600 });
+
+      const port = new SqliteMigrationBackupAdapter(db);
+      const logs: string[] = [];
+      const timestamps = [
+        "2026-12-08T10:00:00.000Z",
+        "2026-12-08T11:00:00.000Z",
+        "2026-12-08T12:00:00.000Z",
+        "2026-12-08T13:00:00.000Z",
+        "2026-12-08T14:00:00.000Z",
+      ];
+      for (let i = 0; i < timestamps.length; i += 1) {
+        const outcome = runPreMigrationBackup(
+          {
+            dbPath,
+            appliedCount: i + 1,
+            pendingNames: [`10${i}_step.sql`],
+            now: new Date(timestamps[i]!),
+            keep,
+          },
+          port,
+          (line) => logs.push(line),
+        );
+        expect(outcome.status).toBe("created");
+      }
+
+      const remaining = fs.readdirSync(backupDir).sort();
+      expect(remaining).toContain("operator-note.txt");
+      const managedRemaining = remaining.filter(isManagedPreMigrationBackupFile);
+      expect(managedRemaining).toEqual([
+        "openrig-pre-migration-20261208T120000.000Z-before-102_step.sqlite",
+        "openrig-pre-migration-20261208T130000.000Z-before-103_step.sqlite",
+        "openrig-pre-migration-20261208T140000.000Z-before-104_step.sqlite",
+      ]);
+      expect(logs.some((line) => line.includes("pre-migration backup pruned: removed=1 kept=3 (limit=3)"))).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("fails closed BEFORE applying any pending migration if the backup directory is a symlink or retention config is invalid", async () => {
+    const dir = makeTempDir("vas2-failclosed-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const priorMigrations = ALL_MIGRATIONS.slice(0, -1);
+    const pendingMigration = ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]!;
+
+    const seedDb = createDb(dbPath);
+    migrate(seedDb, priorMigrations);
+    seedDb.close();
+
+    // Case 1: pre-migration-backups is a symlink -> refuse before migrate().
+    const decoyDir = path.join(dir, "decoy");
+    fs.mkdirSync(decoyDir, { mode: 0o700 });
+    fs.symlinkSync(decoyDir, path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER));
+
+    await expect(createDaemon({ dbPath })).rejects.toThrow(/symlink/i);
+
+    // Pending migration must NOT have been applied.
+    const checkDb1 = new Database(dbPath, { readonly: true, fileMustExist: true });
+    try {
+      const state = inspectPendingMigrations(checkDb1, ALL_MIGRATIONS);
+      expect(state.appliedCount).toBe(priorMigrations.length);
+      expect(state.pending.map((m) => m.name)).toEqual([pendingMigration.name]);
+    } finally {
+      checkDb1.close();
+    }
+
+    // Remove the symlink; Case 2: invalid retention count -> refuse before migrate().
+    fs.unlinkSync(path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER));
+    await expect(createDaemon({ dbPath, preMigrationBackupKeep: 0 })).rejects.toThrow(/positive integer/i);
+
+    const checkDb2 = new Database(dbPath, { readonly: true, fileMustExist: true });
+    try {
+      const state = inspectPendingMigrations(checkDb2, ALL_MIGRATIONS);
+      expect(state.appliedCount).toBe(priorMigrations.length);
+      expect(state.pending.map((m) => m.name)).toEqual([pendingMigration.name]);
+    } finally {
+      checkDb2.close();
+    }
+  });
+
+  it("adapter refuses pre-existing destination files and refuses unlinking symlinks", () => {
+    const dir = makeTempDir("vas2-adapter-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const db = createDb(dbPath);
+    try {
+      const port = new SqliteMigrationBackupAdapter(db);
+      const existingFile = path.join(dir, "existing.sqlite");
+      fs.writeFileSync(existingFile, "keep-me", { mode: 0o600 });
+      expect(() => port.vacuumIntoAndVerify(existingFile)).toThrow(/already exists/i);
+      expect(fs.readFileSync(existingFile, "utf8")).toBe("keep-me");
+
+      const linkPath = path.join(dir, "link.sqlite");
+      fs.symlinkSync(existingFile, linkPath);
+      expect(() => port.unlinkBackupFile(linkPath)).toThrow(/non-regular/i);
+      expect(fs.lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("protects pre-migration-backups under instanceCredentialPaths so PathSafety refuses reads via file routes", () => {
+    const dir = makeTempDir("vas2-cred-");
+    const home = path.join(dir, "openrig-home");
+    const customDir = path.join(dir, "custom-data");
+    const customDb = path.join(customDir, "custom.sqlite");
+    fs.mkdirSync(path.join(home, PRE_MIGRATION_BACKUPS_FOLDER), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(customDir, PRE_MIGRATION_BACKUPS_FOLDER), { recursive: true, mode: 0o700 });
+    const homeBackup = path.join(home, PRE_MIGRATION_BACKUPS_FOLDER, "openrig-pre-migration-20261208T154500.000Z-before-149_x.sqlite");
+    const customBackup = path.join(customDir, PRE_MIGRATION_BACKUPS_FOLDER, "openrig-pre-migration-20261208T154500.000Z-before-149_x.sqlite");
+    fs.writeFileSync(homeBackup, "sqlite-bytes", { mode: 0o600 });
+    fs.writeFileSync(customBackup, "sqlite-bytes", { mode: 0o600 });
+
+    const protectedPaths = instanceCredentialPaths(home, {
+      dbPath: customDb,
+      transcriptsRoots: [],
+      legacyRiggedHome: path.join(dir, "legacy"),
+    });
+    expect(protectedPaths.folders).toContain(path.join(home, PRE_MIGRATION_BACKUPS_FOLDER));
+    expect(protectedPaths.folders).toContain(path.join(customDir, PRE_MIGRATION_BACKUPS_FOLDER));
+
+    const safety = PathSafety.fromRaw(`all:${dir}`, createNodeFileIo().reader, protectedPaths);
+    for (const rel of [
+      `openrig-home/${PRE_MIGRATION_BACKUPS_FOLDER}/openrig-pre-migration-20261208T154500.000Z-before-149_x.sqlite`,
+      `custom-data/${PRE_MIGRATION_BACKUPS_FOLDER}/openrig-pre-migration-20261208T154500.000Z-before-149_x.sqlite`,
+    ]) {
+      let err: unknown;
+      try {
+        safety.resolveFile("all", rel);
+      } catch (caught) {
+        err = caught;
+      }
+      expect(err).toBeInstanceOf(FilePathSafetyError);
+      expect((err as FilePathSafetyError).code).toBe("path_protected");
+    }
+  });
+});
