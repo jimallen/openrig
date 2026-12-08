@@ -101,13 +101,21 @@ export type GateLookup =
   /** The next hop ended it: it will never arrive. */
   | { readonly kind: "ended"; readonly reason: string };
 
+/** How thorough a gate lookup should be.
+ *  - `"full"` (default): authoritative check across every source the gate owns, including any
+ *    crash-open fallback scan. Required before a new delivery attempt or terminal state change.
+ *  - `"record_only"`: O(1) check of the gate's own arrival record only, skipping expensive
+ *    fallback scans while a message waits in backoff or pause recheck. */
+export type GateLookupMode = "full" | "record_only";
+
 /** One per runtime: did this id arrive? The gate itself drops a repeat, before the agent sees it. This port is the daemon's
  *  read of that gate's record. */
 export interface SeatGate {
   /** The gate version the seat declared at launch. A seat that declared none has no gate. */
   readonly version: number;
-  /** `row`: the message `id` belongs to, when `id` is one of its numbered parts. Its nonce is the row's. */
-  lookup(seat: string, id: MessageId, row?: MessageId): Promise<GateLookup>;
+  /** `row`: the message `id` belongs to, when `id` is one of its numbered parts. Its nonce is the row's.
+   *  `mode`: defaults to `"full"`. */
+  lookup(seat: string, id: MessageId, row?: MessageId, mode?: GateLookupMode): Promise<GateLookup>;
 }
 
 /** Bytes left, or did not. Neither says the seat took the message; only the gate does. `paused` is a reason to come back, never

@@ -3,7 +3,7 @@ import type { NodeId } from "../node-id.js";
 import { targetNodeAtAdmission, type TargetNode } from "./target-node.js";
 import { partId } from "./long-message.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "./message-label.js";
-import { messageId, type GateLookup, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
+import { messageId, type GateLookup, type GateLookupMode, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "./ports.js";
 import { MESSAGE_LANES, type MessageAcceptInput, type MessageOutcome, type SeatMessages, type StoredMessage } from "./message-store.js";
 import type { HeldMessages, MessageObligations, SeatDirectory, SeatMessagingPorts, SenderReturn } from "./pump-ports.js";
 import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../../transport-budget.js";
@@ -253,6 +253,10 @@ export class MessagePump {
     return "next";
   }
 
+  private isAttemptDue(message: StoredMessage, asked: boolean, now = this.clock()): boolean {
+    return message.nextAttemptAtMs === null || now >= message.nextAttemptAtMs || (asked && message.pauseReason !== null);
+  }
+
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
     const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
     if (!gate) {
@@ -268,7 +272,9 @@ export class MessagePump {
       }
       return "stop";
     }
-    const lookup = await this.readGate(gate, message);
+    const attemptDue = this.isAttemptDue(message, asked);
+    let lookup = await this.readGate(gate, message, attemptDue ? "full" : "record_only");
+    let fullChecked = attemptDue;
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
     if (lookup.kind === "ended") return this.end(message, lookup.reason);
     if (lookup.kind === "seen") {
@@ -279,14 +285,51 @@ export class MessagePump {
       this.forgetText(message.seat, message.targetNode);
       return "next";
     }
+    // Before ending, cancelling, or rebinding a message whose crash-open fallback scan was deferred
+    // during backoff, run one authoritative full lookup so a prompt that landed without a gate record
+    // is never falsely returned, cancelled, or resent to another occupant.
+    const confirmBeforeStateChange = async (): Promise<Visit | null> => {
+      fullChecked = true;
+      lookup = await this.readGate(gate, message, "full");
+      if (lookup.kind === "ended") return this.end(message, lookup.reason);
+      if (lookup.kind === "seen") {
+        const sent = message.attempts > 1 ? this.deps.store.groupOf(message) : [];
+        if (!this.deps.store.recordReceived(lookup.record, gate.version)) return "stop";
+        if (sent.length > 0) await this.tidyAfterReceived(sent);
+        this.forgetText(message.seat, message.targetNode);
+        return "next";
+      }
+      if (lookup.kind === "unavailable") {
+        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs);
+        return "stop";
+      }
+      if (lookup.kind === "waiting") {
+        this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs, lookup.reason);
+        return "stop";
+      }
+      return null;
+    };
     const bounded = this.expireBounded(message);
     if (bounded !== undefined) return bounded;
-    if (this.endIfNoLongerWanted(message)) return "next";
+    const unwanted = this.unwantedReason(message);
+    if (unwanted !== null) {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      if (this.cancel(message.id, unwanted)) return "next";
+    }
     // A pre-binding source row may be settled from a proven remote receipt above,
     // but it cannot be rebound to whichever node happens to exist now.
     if (parseFarSeat(message.seat) && message.targetNode.kind !== "node" && !message.farBindingMode) {
       // A receipt was already settled above. Only an authoritative absence proves it safe to return the head.
-      if (lookup.kind === "not_seen") return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
+      if (lookup.kind === "not_seen") {
+        if (!fullChecked) {
+          const guard = await confirmBeforeStateChange();
+          if (guard !== null) return guard;
+        }
+        return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
+      }
       this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs,
         lookup.kind === "waiting" ? lookup.reason : "gate_unavailable");
       return "stop";
@@ -294,16 +337,36 @@ export class MessagePump {
     // A deliberately unbound compatibility row can still go to an old receiver, but must not be rebound after it upgrades.
     if (lookup.kind === "not_seen" && message.farBindingMode === "far_unbound" && message.targetNode.kind !== "node"
       && await this.deps.ports.hopFor(message.seat)?.legacyReceiverNowBound?.(message.seat) === true) {
+      if (!fullChecked) {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
       return this.end(message, UNBOUND_REMOTE_CLOSED_REASON, false, "far_unbound");
     }
     const fate = this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId });
-    if (fate.kind === "removed") return this.end(message, fate.reason, true, "target_replaced");
+    if (fate.kind === "removed") {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      return this.end(message, fate.reason, true, "target_replaced");
+    }
     // workspaces-k5id (Jim, 2026-12-07 "Return at once"): every open or guard-held message for a seat removed from a live rig
     // ends undeliverable immediately with the removed-seat reason (`seat X was removed from rig Y`), superseding OF-209's vacant wait.
-    if (fate.kind === "gone" && fate.removedFromRig !== undefined) return this.end(message, fate.reason);
+    if (fate.kind === "gone" && fate.removedFromRig !== undefined) {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      return this.end(message, fate.reason);
+    }
     const bound = message.occupantGeneration;
     // Lifecycle text stays with the occupant it was for: a held copy goes back to its sender, never on to the new occupant.
     if (message.messageClass === "lifecycle" && message.previousOccupant !== null) {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
       return this.end(message, `occupant ${message.previousOccupant} of ${message.seat} has ended`);
     }
     if (bound !== null) {
@@ -313,12 +376,36 @@ export class MessagePump {
       const sameAgent = fate.kind === "live" && (message.messageClass === "lifecycle" ? [fate.occupantGeneration] : [fate.conversation ?? fate.occupantGeneration, fate.occupantGeneration]).includes(bound);
       const changed = fate.kind === "successor" || fate.kind === "gone" || (fate.kind === "live" && fate.occupantGeneration !== null && !sameAgent);
       if (fate.kind === "live" && fate.occupantGeneration === null) return "stop";
-      if (changed && message.messageClass === "lifecycle") return this.end(message, `occupant ${bound} of ${message.seat} has ended`);
+      if (changed && message.messageClass === "lifecycle") {
+        if (!fullChecked && lookup.kind === "not_seen") {
+          const guard = await confirmBeforeStateChange();
+          if (guard !== null) return guard;
+        }
+        return this.end(message, `occupant ${bound} of ${message.seat} has ended`);
+      }
       // Only lifecycle text stays with its occupant (Jim's rule): the rest goes on, labelled.
-      if (changed && fate.kind !== "gone") return this.deps.store.rebindToNewOccupant(message.id, bound) ? "next" : "stop";
+      if (changed && fate.kind !== "gone") {
+        if (!fullChecked && lookup.kind === "not_seen") {
+          const guard = await confirmBeforeStateChange();
+          if (guard !== null) return guard;
+        }
+        return this.deps.store.rebindToNewOccupant(message.id, bound) ? "next" : "stop";
+      }
     }
-    if (fate.kind === "successor") return this.deps.store.moveToSuccessor(message.id, fate.seat, this.targetAtAdmission(fate.seat)) ? "next" : "stop";
-    if (fate.kind === "gone") return this.end(message, fate.reason);
+    if (fate.kind === "successor") {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      return this.deps.store.moveToSuccessor(message.id, fate.seat, this.targetAtAdmission(fate.seat)) ? "next" : "stop";
+    }
+    if (fate.kind === "gone") {
+      if (!fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      return this.end(message, fate.reason);
+    }
     if (lookup.kind === "unavailable") {
       this.deps.store.recordGateUnavailable(message.id, this.clock() + this.timing.pauseRecheckMs);
       return "stop";
@@ -354,17 +441,17 @@ export class MessagePump {
   }
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
-  private async readGate(gate: SeatGate, message: StoredMessage): Promise<GateLookup & { nextPart?: number }> {
-    if (message.parts === null || message.parts < 2) return await this.readOne(gate, message, message.id);
-    return this.readParts(gate, message, message.parts);
+  private async readGate(gate: SeatGate, message: StoredMessage, mode: GateLookupMode = "full"): Promise<GateLookup & { nextPart?: number }> {
+    if (message.parts === null || message.parts < 2) return await this.readOne(gate, message, message.id, mode);
+    return this.readParts(gate, message, message.parts, mode);
   }
 
-  private async readParts(gate: SeatGate, message: StoredMessage, parts: number): Promise<GateLookup & { nextPart?: number }> {
-    const whole = await this.readOne(gate, message, message.id);
+  private async readParts(gate: SeatGate, message: StoredMessage, parts: number, mode: GateLookupMode): Promise<GateLookup & { nextPart?: number }> {
+    const whole = await this.readOne(gate, message, message.id, mode);
     if (whole.kind !== "not_seen") return whole;
     let last: GateLookup = whole;
     for (let index = 1; index <= parts; index += 1) {
-      last = await this.readOne(gate, message, partId(message.id, index, parts));
+      last = await this.readOne(gate, message, partId(message.id, index, parts), mode);
       if (last.kind === "not_seen") return { kind: "not_seen", nextPart: index };
       if (last.kind !== "seen") return last;
     }
@@ -372,22 +459,25 @@ export class MessagePump {
   }
 
   /** The obligation is read before every attempt. A check that throws proves nothing, so the message stays wanted. */
-  private endIfNoLongerWanted(message: StoredMessage): boolean {
-    let reason: string | null;
+  private unwantedReason(message: StoredMessage): string | null {
     try {
-      reason = this.deps.obligations?.whyNoLongerWanted(message) ?? null;
+      return this.deps.obligations?.whyNoLongerWanted(message) ?? null;
     } catch (error) {
       this.log(`message ${message.id}: its obligation could not be read: ${(error as Error).message}`);
-      return false;
+      return null;
     }
+  }
+
+  private endIfNoLongerWanted(message: StoredMessage): boolean {
+    const reason = this.unwantedReason(message);
     return reason !== null && this.cancel(message.id, reason);
   }
 
   /** Anything but a record of this very id proves nothing, so it never moves a row. */
-  private async readOne(gate: SeatGate, message: StoredMessage, id: MessageId): Promise<GateLookup> {
+  private async readOne(gate: SeatGate, message: StoredMessage, id: MessageId, mode: GateLookupMode): Promise<GateLookup> {
     let lookup: GateLookup;
     try {
-      lookup = await gate.lookup(message.seat, id, message.id);
+      lookup = await gate.lookup(message.seat, id, message.id, mode);
     } catch (error) {
       return { kind: "unavailable", cause: (error as Error).message };
     }
@@ -430,7 +520,7 @@ export class MessagePump {
     const hop = this.deps.ports.hopFor(message.seat, message.targetNode);
     if (!hop) return "stop";
     const now = this.clock();
-    if (message.nextAttemptAtMs !== null && now < message.nextAttemptAtMs && !(asked && message.pauseReason !== null)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
+    if (!this.isAttemptDue(message, asked, now)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
     const custody = this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));

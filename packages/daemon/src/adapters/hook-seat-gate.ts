@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import { storedInstantOrNull } from "../domain/sqlite-time.js";
 import { instantOf } from "../domain/time-values.js";
-import type { GateLookup, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
+import type { GateLookup, GateLookupMode, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { HOOK_GATE_VERSION } from "./hook-gate-version.js";
 import type { HookSeenStore, SeenRecord } from "./hook-seen-store.js";
 
@@ -77,7 +77,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
   };
   return {
     version: HOOK_GATE_VERSION,
-    lookup: (seat: string, id: MessageId, row: MessageId = id): Promise<GateLookup> => {
+    lookup: (seat: string, id: MessageId, row: MessageId = id, mode: GateLookupMode = "full"): Promise<GateLookup> => {
       try {
         if (deps.store.declaredVersion(seat) === null) return Promise.resolve({ kind: "unavailable", cause: "no_gate_declared" });
         const nonce = deps.nonceOf(row);
@@ -87,6 +87,7 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
           return Promise.resolve(bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt, nonce } });
         }
         if (read.kind === "unavailable") return Promise.resolve(read);
+        if (mode === "record_only") return Promise.resolve({ kind: "not_seen" });
         const needle = `[openrig-msg ${id}:${nonce}]`;
         for (const path of deps.transcriptsOf(seat)) {
           const included = deps.fileIncludes(path, needle);
