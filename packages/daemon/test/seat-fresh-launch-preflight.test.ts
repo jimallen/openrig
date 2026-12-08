@@ -28,6 +28,12 @@ import { agySeatPaths } from "../src/adapters/agy-protocol.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
+import {
+  preflightPiProjectSkillsSettings,
+  preflightPiSkillsSettings,
+  realPiSettingsFs,
+  type PiSettingsFs,
+} from "../src/adapters/pi-settings.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { normalizePiSkills } from "../src/domain/provider/pi/pi-skills.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
@@ -832,6 +838,68 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       expect(livePanes.get(seat.sessionName)).toBe("%old");
       expect(result).toMatchObject({ ok: false, code: "launch_failed" });
       expect("message" in result ? result.message : "").toContain(missingRunner);
+    });
+  });
+
+  describe("pi.skills read-only preflights create nothing on ENOENT (workspaces-q0o2 N1)", () => {
+    function readOnlyPiSettingsFs(): PiSettingsFs {
+      const refuseWrite = (op: string) => () => {
+        throw new Error(`unexpected ${op} during read-only preflight`);
+      };
+      return {
+        readSettingsFile: (p) => realPiSettingsFs.readSettingsFile(p),
+        lstat: (p) => realPiSettingsFs.lstat(p),
+        realpath: (p) => realPiSettingsFs.realpath(p),
+        readlink: (p) => realPiSettingsFs.readlink(p),
+        fsyncDir: refuseWrite("fsyncDir"),
+        mkdirDir: refuseWrite("mkdirDir"),
+        createExclusive: refuseWrite("createExclusive"),
+        rename: refuseWrite("rename"),
+        unlink: refuseWrite("unlink"),
+      };
+    }
+
+    it("preflightPiSkillsSettings creates nothing on ENOENT (write-throwing fsOps + real fs)", () => {
+      const stateRoot = makeTempDir("q0o2-pi-n1-state-");
+      const seatDir = path.join(stateRoot, "verify-qa@eztrack");
+      const agentDir = path.join(seatDir, "agent");
+      const piSkills = normalizePiSkills(["!*", "+/tmp/skill"]) ?? [];
+
+      expect(preflightPiSkillsSettings({
+        stateRoot,
+        agentDir,
+        skills: piSkills,
+        fsOps: readOnlyPiSettingsFs(),
+      })).toEqual({ ok: true });
+      expect(fs.existsSync(seatDir)).toBe(false);
+      expect(fs.existsSync(agentDir)).toBe(false);
+
+      expect(preflightPiSkillsSettings({
+        stateRoot,
+        agentDir,
+        skills: piSkills,
+      })).toEqual({ ok: true });
+      expect(fs.existsSync(seatDir)).toBe(false);
+      expect(fs.existsSync(agentDir)).toBe(false);
+    });
+
+    it("preflightPiProjectSkillsSettings creates nothing on ENOENT (write-throwing fsOps + real fs)", () => {
+      const seatCwd = makeTempDir("q0o2-pi-n1-cwd-");
+      const piDir = path.join(seatCwd, ".pi");
+      const piSkills = normalizePiSkills(["!*", "+/tmp/skill"]) ?? [];
+
+      expect(preflightPiProjectSkillsSettings({
+        cwd: seatCwd,
+        skills: piSkills,
+        fsOps: readOnlyPiSettingsFs(),
+      })).toEqual({ ok: true });
+      expect(fs.existsSync(piDir)).toBe(false);
+
+      expect(preflightPiProjectSkillsSettings({
+        cwd: seatCwd,
+        skills: piSkills,
+      })).toEqual({ ok: true });
+      expect(fs.existsSync(piDir)).toBe(false);
     });
   });
 });
