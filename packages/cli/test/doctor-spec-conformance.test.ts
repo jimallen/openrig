@@ -7,8 +7,10 @@
 // is not given it must SKIP WITH THE REASON rather than pass — a check that cannot find its input
 // and stays quiet is indistinguishable from one that looked and found nothing wrong.
 
-import { describe, it, expect } from "vitest";
-import { runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
+import http from "node:http";
+import { describe, it, expect, vi } from "vitest";
+import { Command } from "commander";
+import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
 const SPEC_3_8 = `version: "0.2"
@@ -103,5 +105,59 @@ describe("rig doctor — spec vs live conformance", () => {
       fetchLiveLogicalIds: () => Promise.resolve(["orch.lead"]),
     }));
     expect(check!.status).toBe("fail");
+  });
+
+  it.each([false, true])("3ncu F1: rig doctor --spec surfaces a 401 withheld_reason-only topology refusal and skips host checks (json=%s)", async (json) => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "seat_credential_required", withheld_reason: "cross-origin-redirect" }));
+    });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", () => { resolve(); }); });
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const hostSpy = vi.fn(() => Promise.resolve(null));
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    const logSpy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { stdout.push(args.map(String).join(" ")); });
+    const errSpy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.map(String).join(" ")); });
+    const prevExit = process.exitCode;
+    process.exitCode = undefined;
+    try {
+      const deps = baseDeps({
+        topologyBase: `http://127.0.0.1:${port}`,
+        specPath: "/specs/rig.yaml",
+        readFile: (p: string) => (p === "/specs/rig.yaml" ? SPEC_3_8 : null),
+        fetchHostRows: hostSpy,
+        recordedDaemonUrl: () => undefined,
+      });
+      const program = new Command();
+      program.addCommand(doctorCommand(deps));
+      await program.parseAsync(["node", "rig", "doctor", "--spec", "/specs/rig.yaml", "--no-seat-shell", ...(json ? ["--json"] : [])]);
+      expect(process.exitCode).toBe(1);
+      expect(hostSpy).not.toHaveBeenCalled();
+      const expectedSentence = "The credential was not sent after a redirect to a different origin.";
+      expect(stderr.join("\n")).toContain(expectedSentence);
+      if (json) {
+        const parsed = JSON.parse(stdout.join("\n")) as {
+          ok?: boolean;
+          healthy?: boolean;
+          error?: string;
+          withheld_reason?: string;
+          checks?: Array<{ name: string; fix?: string }>;
+        };
+        expect(parsed.ok).toBe(false);
+        expect(parsed.healthy).toBe(false);
+        expect(parsed.error).toBe("seat_credential_required");
+        expect(parsed.withheld_reason).toBe("cross-origin-redirect");
+        expect(parsed.checks?.find((c) => c.name === "spec_live_conformance")?.fix).toContain(expectedSentence);
+      } else {
+        expect(stdout.join("\n")).toContain(expectedSentence);
+      }
+    } finally {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+      process.exitCode = prevExit;
+      server.close();
+    }
   });
 });

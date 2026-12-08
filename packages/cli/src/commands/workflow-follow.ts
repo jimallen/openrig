@@ -160,8 +160,7 @@ function emitFollowGuidedRefusal(
   const payload = decodeRefusalPayload(body);
   const res = { status, data: payload };
   if (!isGuidedRedirect(res) && !isDaemonRefusal(res)) return null;
-  if (json && refusalHintLine(payload) !== null && printJsonRefusal(payload, {}, io.out)) {
-    for (const line of refusalHintLines(payload)) io.err(line);
+  if (json && refusalHintLine(payload) !== null && printJsonRefusal(payload, {}, io.out, io.err)) {
     process.exitCode = 1;
     return 1;
   }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { followInstance, type FollowIo } from "../src/commands/workflow-follow.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
@@ -114,4 +114,25 @@ it("stops a guided 200 stream response without a JSON content type", async () =>
   expect(requests).toEqual([]);
   expect(JSON.parse(out.join("\n")) as unknown).toMatchObject({ ok: false, error: "refused", what_to_do: "Connect the stream." });
   expect(err.join("\n").match(/Connect the stream\./g)).toHaveLength(1);
+});
+
+it("3ncu N1: JSON guided refusal prints the what-to-do line once across io.err and console.error (never duplicated)", async () => {
+  const out: string[] = [], err: string[] = [], consoleErr: string[] = [];
+  const errSpy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { consoleErr.push(args.map(String).join(" ")); });
+  try {
+    const client = asDaemonClient({ baseUrl: "http://127.0.0.1:7777", get: () => Promise.resolve({
+      status: 403,
+      data: { error: "outside_tailnet", what_to_do: "Connect before following once." },
+    }) });
+    const io: FollowIo = {
+      out: line => { out.push(line); }, err: line => { err.push(line); }, sleep: () => Promise.resolve(),
+      fetchImpl: () => Promise.reject(new Error("stream unavailable")),
+    };
+    expect(await followInstance(client, "fixture", { json: true, io })).toBe(1);
+    expect(JSON.parse(out.join("\n")) as unknown).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect before following once." });
+    const allErr = [...err, ...consoleErr];
+    expect(allErr.filter((line) => line.includes("Connect before following once."))).toHaveLength(1);
+  } finally {
+    errSpy.mockRestore();
+  }
 });

@@ -15,7 +15,7 @@ import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
-import { asPlainRecord, isDaemonRefusal, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, isDaemonRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines } from "../daemon-refusal.js";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
 import { notThisInstanceCore, readThisInstanceCore, type ThisInstanceCore } from "@openrig/daemon/hc";
 import { findIgnoredVendoredPlugins } from "@openrig/daemon/vendored-plugin-conflicts";
@@ -317,10 +317,14 @@ async function readHealthGuidedRefusal(
 ): Promise<{ whatToDo: string; refusal: Record<string, unknown> } | null> {
   if (typeof res.json !== "function") return null;
   const body = await res.json().catch(() => null);
+  const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 500);
+  if (!isDaemonRefusal({ status, data: body })) return null;
   const hint = refusalHintLine(body);
+  const hints = refusalHintLines(body);
+  const whatToDo = hint !== null ? hint.slice("what to do: ".length) : hints.join(" ");
   const record = asPlainRecord(body);
-  if (hint === null || record === null) return null;
-  return { whatToDo: hint.slice("what to do: ".length), refusal: record };
+  if (whatToDo === "" || record === null) return null;
+  return { whatToDo, refusal: record };
 }
 
 /** workspaces-o9o.181: the port check for a configured target (OPR.0.4.7 slice-05 item-4b: the configured host AND port). */
@@ -553,8 +557,10 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           if (!isDaemonRefusal({ status, data: body })) return null;
           topologyRefused = true;
           const hint = refusalHintLine(body);
-          const record = asPlainRecord(body);
-          return hint !== null && record !== null ? { whatToDo: hint.slice("what to do: ".length), refusal: record } : null;
+          const hints = refusalHintLines(body);
+          const whatToDo = hint !== null ? hint.slice("what to do: ".length) : hints.join(" ");
+          const record = asPlainRecord(body) ?? { error: `HTTP ${status}` };
+          return whatToDo !== "" ? { whatToDo, refusal: record } : null;
         };
         try {
           const protectedFetch = new DaemonClient(base).homeFetch();
@@ -631,6 +637,14 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       if (opts.json) {
         const report = { healthy, checks: allChecks, ...(seatShellRan ? { note: SEAT_SHELL_NOTE } : {}) };
         if (guidedRefusal && printJsonRefusal(guidedRefusal, report)) return;
+        if (guidedRefusal) {
+          const error = typeof guidedRefusal["error"] === "string" && guidedRefusal["error"].trim() !== ""
+            ? guidedRefusal["error"] : "daemon_refusal";
+          console.log(JSON.stringify({ ...report, ...guidedRefusal, ok: false, error }, null, 2));
+          printRefusalHint(guidedRefusal);
+          process.exitCode = 1;
+          return;
+        }
         console.log(JSON.stringify(report, null, 2));
         if (!healthy) process.exitCode = 1;
         return;

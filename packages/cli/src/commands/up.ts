@@ -12,6 +12,7 @@ import { Command } from "commander";
 import {
   daemonResponseExitCode,
   formatHumanRefusal,
+  isDaemonRefusal,
   isDaemonResponseError,
   isGuidedRedirect,
   printJsonRefusal,
@@ -347,6 +348,7 @@ release rather than from the repository.
         if (opts.json) {
           if (printJsonRefusal(body)) return;
           console.log(JSON.stringify(body));
+          printRefusalHint(body);
         } else {
           console.error(formatHumanRefusal(body, status));
           printRefusalHint(body);
@@ -357,7 +359,7 @@ release rather than from the repository.
         if (rigSummariesCache !== null) return rigSummariesCache;
         try {
           const res = await client.get<Array<{ id: string; name: string; lifecycleState?: string }>>("/api/rigs/summary");
-          if (isGuidedRedirect(res) || refusalHintLine(res.data) !== null || res.status === 403) {
+          if (isGuidedRedirect(res) || isDaemonRefusal(res) || res.status === 403) {
             summaryWasRefused = true;
             summaryRefusal = res.data;
             summaryRefusalStatus = res.status;
@@ -386,7 +388,7 @@ release rather than from the repository.
             const archRes = await client.get<Array<{ id: string; name: string }>>(
               "/api/rigs/summary?archived=only",
             );
-            if (isGuidedRedirect(archRes) || refusalHintLine(archRes.data) !== null || archRes.status === 403) {
+            if (isGuidedRedirect(archRes) || isDaemonRefusal(archRes) || archRes.status === 403) {
               reportSummaryRefusal(archRes.data, archRes.status);
               return true;
             }
@@ -535,7 +537,7 @@ release rather than from the repository.
           // it doesn't, fall through to the daemon's own preflight error
           // rather than adding a multi-second stall to every rig up.
           const infoRes = await client.get<{ installRoot?: string }>("/api/info", { timeoutMs: 2000 });
-          if (refusalHintLine(infoRes.data) !== null) {
+          if (isDaemonRefusal(infoRes)) {
             infoRefusal = infoRes.data;
             printRefusalHint(infoRes.data);
           }

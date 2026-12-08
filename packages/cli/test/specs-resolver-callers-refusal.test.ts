@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { bootstrapCommand } from "../src/commands/bootstrap.js";
+import { resolveLibrarySpec } from "../src/commands/specs.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
@@ -37,4 +38,11 @@ describe("spec resolver callers retain refusal guidance", () => {
       } finally { log.mockRestore(); error.mockRestore(); process.exitCode = previousExit; }
     },
   );
+
+  it("3ncu N2: resolveLibrarySpec rejects an unguided non-2xx status with the HTTP status error", async () => {
+    const client = asDaemonClient({
+      get: () => Promise.resolve({ status: 500, data: { error: "internal" } }),
+    });
+    await expect(resolveLibrarySpec(client, "starter", { kind: "rig" })).rejects.toThrow("Daemon returned HTTP 500");
+  });
 });
