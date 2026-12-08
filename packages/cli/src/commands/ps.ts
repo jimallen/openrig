@@ -11,7 +11,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
-import { daemonResponseExitCode, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -656,7 +656,14 @@ function emitPsJsonRefusal(
   json: boolean | undefined,
   partial?: Record<string, unknown>,
 ): boolean {
-  if (!json || !printJsonRefusal(response.data, partial)) return false;
+  if (!json) {
+    if (isDaemonResponseError(response) || refusalHintLine(response.data) === null) return false;
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    process.exitCode = 1;
+    return true;
+  }
+  if (!printJsonRefusal(response.data, partial)) return false;
   const code = daemonResponseExitCode(response);
   process.exitCode = code === 0 ? 1 : code;
   return true;

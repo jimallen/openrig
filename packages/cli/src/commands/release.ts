@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -35,6 +35,12 @@ Notes:
       });
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));

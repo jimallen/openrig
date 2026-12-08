@@ -4,7 +4,7 @@ import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-life
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 
 const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
@@ -93,6 +93,10 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${res.status}). Check daemon logs or try a different snapshot.`);
         printRefusalHint(res.data);
         process.exitCode = 1;
+      } else if (refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
       } else if (res.data.attemptId !== undefined) {
         // L3 success path: route returned 202 immediately after restore.started.
         console.log(`Restore attempt id: ${res.data.attemptId}`);
@@ -149,6 +153,12 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
       }>(`/api/rigs/${encodeURIComponent(opts.rig)}/restore/status/${encodeURIComponent(attemptId)}`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (opts.json && res.status === 403) {
           console.log(JSON.stringify(res.data, null, 2));

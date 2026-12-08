@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -158,8 +158,15 @@ Exit codes:
         const res = await client.post<WakeResolution>("/api/wake-resolve", { seat, generation });
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
+        if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = 1;
+          return;
+        }
         if (isDaemonResponseError(res)) {
           console.error(`Failed to resolve seat (HTTP ${res.status}). Check daemon status with: rig status`);
+          printRefusalHint(res.data);
           process.exitCode = 2;
           return;
         }
@@ -218,6 +225,12 @@ Exit codes:
 
     if (reportGuidedRedirect(res, Boolean(opts.json))) return;
     if (opts.json && printJsonRefusal(res.data)) return;
+    if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+      console.error(formatHumanRefusal(res.data, res.status));
+      printRefusalHint(res.data);
+      process.exitCode = 1;
+      return;
+    }
     if (isDaemonResponseError(res)) {
       console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);
       printRefusalHint(res.data);

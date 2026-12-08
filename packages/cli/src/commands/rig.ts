@@ -2,7 +2,7 @@ import nodePath from "node:path";
 import { Command } from "commander";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -81,6 +81,15 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       const res = await client.getText(`/api/rigs/${encodeURIComponent(rigId)}/spec`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res)) {
+        const payload = decodeRefusalPayload(res.data);
+        if (refusalHintLine(payload) !== null) {
+          console.error(formatHumanRefusal(payload, res.status));
+          printRefusalHint(payload);
+          process.exitCode = 1;
+          return;
+        }
+      }
       if (isDaemonResponseError(res)) {
         reportSpecFailure(rigId, res.status, res.data);
         process.exitCode = 1;
@@ -345,6 +354,12 @@ export function rigCommand(depsOverride?: RigDeps): Command {
       const res = await client.postText<{ ready?: boolean; warnings?: string[]; errors?: string[]; seatFootprints?: SeatPrefixFootprint[] }>("/api/rigs/import/preflight", yaml, "text/yaml", extraHeaders);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

@@ -1,7 +1,7 @@
 import { resolve as resolvePath } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { Command } from "commander";
-import { isDaemonResponseOk, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseOk, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -80,6 +80,12 @@ export function createCommand(depsOverride?: StatusDeps): Command {
       );
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && isDaemonResponseOk(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
       const node = res.data.nodes?.find((candidate) => candidate.logicalId === logicalId);
       const ok = isDaemonResponseOk(res) && node?.status === "launched";
 

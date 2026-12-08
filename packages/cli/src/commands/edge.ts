@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import type { StatusDeps } from "./status.js";
@@ -53,6 +53,12 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
         { from, to, kind: opts.kind, reason: opts.reason, operator: opts.operator });
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {
@@ -75,6 +81,12 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       const res = await target.client.get<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {

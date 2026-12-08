@@ -1,6 +1,6 @@
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
@@ -178,6 +178,12 @@ Examples:
 
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(data) !== null) {
+        console.error(formatHumanRefusal(data, res.status));
+        printRefusalHint(data);
+        process.exitCode = 1;
+        return;
+      }
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
         // Non-zero if the HTTP failed OR the new node did not fully launch.

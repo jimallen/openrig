@@ -5,7 +5,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { shellWord } from "@openrig/daemon/command-text";
 import { connectionErrorCode, formatDaemonHostForUrl, requestProvablyNotSent } from "../client.js";
-import { asPlainRecord, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 
 export interface StartupProofDeps {
@@ -90,7 +90,6 @@ export function resolveStartupProofEndpoint(deps: StartupProofDeps = {}): Endpoi
 export async function submitStartupProof(
   input: { challengeId: string; answer: string },
   deps: StartupProofDeps = {},
-  opts?: { json?: boolean },
 ): Promise<StartupProofSubmitResult> {
   const env = deps.env ?? process.env;
   const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection, {
@@ -145,7 +144,7 @@ export async function submitStartupProof(
     parsed = { ok: false, error: text };
   }
   const parsedRecord = asPlainRecord(parsed);
-  if (opts?.json && refusalHintLine(parsed) !== null) {
+  if (refusalHintLine(parsed) !== null) {
     const message = parsedRecord && "error" in parsedRecord
       ? String(parsedRecord["error"])
       : text;
@@ -171,7 +170,7 @@ export function startupProofCommand(depsOverride?: StartupProofDeps): Command {
     .option("--json", "Print raw JSON response")
     .action(async (opts: { challengeId: string; answer: string; json?: boolean }) => {
       try {
-        const result = await submitStartupProof({ challengeId: opts.challengeId, answer: opts.answer }, depsOverride, { json: Boolean(opts.json) });
+        const result = await submitStartupProof({ challengeId: opts.challengeId, answer: opts.answer }, depsOverride);
         if (opts.json) {
           console.log(JSON.stringify(result));
         } else {
@@ -184,6 +183,9 @@ export function startupProofCommand(depsOverride?: StartupProofDeps): Command {
           return;
         }
         console.error(err instanceof Error ? err.message : String(err));
+        if (err instanceof StartupProofRefusalError) {
+          printRefusalHint(err.refusalBody);
+        }
         if (err instanceof StartupProofTransportError) {
           console.error(err.outcome === "unknown"
             ? `  Re-read with '${err.recheck}' before submitting again: the daemon may already have recorded it.`

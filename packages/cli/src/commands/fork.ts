@@ -10,7 +10,7 @@
 //   --keep-image   also capture a durable, PINNED (prune-protected) image
 
 import { Command } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { shellWord } from "@openrig/daemon/command-text";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -91,6 +91,12 @@ Examples:
         const res = await client.post<ForkResponse>("/api/agent-images/fork", body, { timeoutMs: ADD_MEMBER_TIMEOUT_MS });
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
+        if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = 1;
+          return;
+        }
         const data = res.data;
 
         if (opts.json) {

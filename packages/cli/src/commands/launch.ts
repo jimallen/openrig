@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -275,6 +275,12 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
+        if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = 1;
+          return;
+        }
         const notAPlan = Boolean(opts.plan && !isPlanAnswer(res.data) && answerShowsAction(!isNonSuccessStatus(res.status), res.data));
         if (notAPlan) {
           console.error(notAPlanMessage());
@@ -369,6 +375,12 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (isDaemonResponseError(res)) process.exitCode = 1;

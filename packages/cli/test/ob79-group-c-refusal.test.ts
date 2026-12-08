@@ -399,7 +399,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     }
   }, 20_000);
 
-  it("F2: startup-proof submit in human mode keeps base behavior on HTTP 403 (no extra what to do:) and HTTP 200 (exits 0)", async () => {
+  it("F2: startup-proof submit in human mode refuses guided HTTP 403 and HTTP 200 with what to do on stderr", async () => {
     const daemon403 = await guidedRefusalDaemon({
       responses: { "POST /api/activity/hooks": { status: 403, body: GUIDED_REFUSAL } },
     });
@@ -413,7 +413,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
       expect(r403.exit).toBe(1);
       expect(r403.stdout.trim()).toBe("");
       expect(r403.stderr).toContain("startup_proof rejected: 403");
-      expect(r403.stderr).not.toContain("what to do:");
+      expect(r403.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     } finally {
       await daemon403.close();
     }
@@ -433,9 +433,9 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         ["startup-proof", "submit", "--challenge-id", "ch-1", "--answer", "ans-1"],
         { json: false },
       );
-      expect(r200.exit).toBe(0);
-      expect(r200.stdout).toContain("startup_proof: true");
-      expect(r200.stderr).toBe("");
+      expect(r200.exit).toBe(1);
+      expect(r200.stdout.trim()).toBe("");
+      expect(r200.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     } finally {
       await daemon200.close();
     }
@@ -509,7 +509,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     }
   }, 20_000);
 
-  it("F2: host doctor in human mode does not short-circuit on HTTP 200 /healthz carrying what_to_do", async () => {
+  it("F2: host doctor in human mode stops on HTTP 200 /healthz carrying what_to_do and prints what to do on stderr", async () => {
     const daemon = await guidedRefusalDaemon({
       responses: {
         "GET /healthz": { status: 200, body: { status: "ok", hostId: "h1", ...GUIDED_REFUSAL } },
@@ -522,10 +522,10 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`,
       );
       const res = await runCliProcess(daemon.home, daemon.url, ["host", "doctor", "ob79"], { json: false });
-      expect(daemon.requests).toContain("GET /healthz");
-      expect(daemon.requests).toContain("GET /api/ps");
-      expect(res.exit).toBe(0);
-      expect(res.stdout).not.toContain("daemon reachable but refused this host");
+      expect(daemon.requests).toEqual(["GET /healthz"]);
+      expect(res.exit).toBe(1);
+      expect(res.stdout).toContain("daemon reachable but refused this host");
+      expect(res.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     } finally {
       await daemon.close();
     }

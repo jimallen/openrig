@@ -598,7 +598,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       }
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
-      if (res.status !== 200 || res.data?.error) {
+      if (res.status !== 200 || res.data?.error || refusalHintLine(res.data) !== null) {
         console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -648,7 +648,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       }
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
-      if (res.status !== 200 || res.data?.error) {
+      if (res.status !== 200 || res.data?.error || refusalHintLine(res.data) !== null) {
         console.error(res.data?.error ?? `daemon config write failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -783,12 +783,17 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       }
 
       let healthRefusal: Record<string, unknown> | null = null;
-      const rows = await doctorLegs(resolved.host, deps, opts.json ? (body) => { healthRefusal = body; } : undefined);
+      const rows = await doctorLegs(resolved.host, deps, (body) => { healthRefusal = body; });
       if (opts.json && healthRefusal !== null && printJsonRefusal(healthRefusal, { rows })) return;
       if (opts.posture) {
         rows.push(...await postureCheck(resolved.host, deps, { publicAddr: opts.publicAddr }));
       }
       renderRows(rows, opts.json);
+      if (!opts.json && healthRefusal !== null) {
+        printRefusalHint(healthRefusal);
+        process.exitCode = 1;
+        return;
+      }
       if (rows.some((r) => r.status === "fail")) process.exitCode = 1;
       const unknowns = rows.filter((r) => r.status === "unknown").length;
       if (!opts.json && unknowns > 0) {

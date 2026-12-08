@@ -1,6 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { Command } from "commander";
-import { isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -109,6 +109,12 @@ Examples:
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
       if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(rigRes.data)) return;
+      if (!opts.json && !isDaemonResponseError(rigRes) && refusalHintLine(rigRes.data) !== null) {
+        console.error(formatHumanRefusal(rigRes.data, rigRes.status));
+        printRefusalHint(rigRes.data);
+        process.exitCode = 1;
+        return;
+      }
       if (isDaemonResponseError(rigRes)) {
         if (rigRes.status === 403 && opts.json) console.log(JSON.stringify(rigRes.data));
         else {
@@ -193,6 +199,7 @@ Examples:
         warnings = res.data.warnings ?? [];
         retryTargets = res.data.retryTargets ?? [];
         ok = isDaemonResponseOk(res)
+          && refusals.length === 0
           && res.data.ok
           && res.data.status === "ok"
           && nodes.length === members.length
@@ -228,7 +235,7 @@ Examples:
             error: responseDetail,
           };
           nodes.push(node);
-          if (isDaemonResponseError(res) || !res.data.ok || node.status !== "launched") {
+          if (isDaemonResponseError(res) || !res.data.ok || node.status !== "launched" || refusalHintLine(res.data) !== null) {
             failures.push(`${member.id}: ${responseDetail}`);
           }
         }

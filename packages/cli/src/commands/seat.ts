@@ -3,7 +3,7 @@ import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "..
 import { Command } from "commander";
 import nodePath from "node:path";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import { REMOVE_NODE_TIMEOUT_MS } from "./remove.js";
@@ -585,6 +585,12 @@ function handleGuidedRefusal(
     process.exitCode = errorExitCode ?? (isDaemonServerError(response) ? 2 : 1);
     return true;
   }
+  if (!json && !isDaemonResponseError(response) && refusalHintLine(response.data) !== null) {
+    console.error(formatHumanRefusal(response.data, response.status));
+    printRefusalHint(response.data);
+    process.exitCode = errorExitCode ?? 1;
+    return true;
+  }
   return false;
 }
 
@@ -607,6 +613,7 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     const result = method === "GET" ? await client.get<Record<string, unknown>>(path) : await client.post<Record<string, unknown>>(path, body ?? {});
     if (handleGuidedRefusal(result, Boolean(json))) return;
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
+    if (!json && isDaemonResponseError(result)) printRefusalHint(result.data);
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
     if (isDaemonResponseOk(result) && path.startsWith("/api/seat/held-messages/")) {
       warnDamagedRows("outbox entry", damagedRowsIn(result.data, "items"));
