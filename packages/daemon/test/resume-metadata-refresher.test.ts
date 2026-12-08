@@ -746,7 +746,8 @@ describe("workspaces-pocg.32.8: a session with no cwd uses the injected working 
     expect(createSession.mock.calls[0]?.[1]).toBe("/injected");
   });
 
-  it("a session with no cwd resolves a relative Claude config dir against the injected working directory", async () => {
+  // verify-qa2 N1: "." and "" are no cwd at the probe (resolveProbeCwd), so the config dir treats them the same way.
+  it.each([null, ".", ""])("a session with cwd %j resolves a relative Claude config dir against the injected working directory", async (cwd) => {
     const { records } = mockRecords();
     const startedAt = "2020-01-01T01:00:00.000Z";
     const rows = [
@@ -759,7 +760,7 @@ describe("workspaces-pocg.32.8: a session with no cwd uses the injected working 
       files: { readBoundedSessionFile }, probeClaudeResume: () => Promise.resolve("resumable" as const), sleep: noopSleep,
       workingDirectory: () => "/injected" });
     await refresher.refresh([
-      { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: null },
+      { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd },
     ]);
     expect(readBoundedSessionFile).toHaveBeenCalledTimes(1);
     expect(readBoundedSessionFile.mock.calls[0]?.[0]).toBe("/injected/relative-claude/sessions/901.json");
