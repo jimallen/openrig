@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { currentConversationOfSeat, seatRows } from "../src/adapters/sqlite-seat-occupants.js";
@@ -23,13 +23,23 @@ describe("seat occupant SQLite facts", () => {
     expect(currentConversationOfSeat(db, "missing@rig")).toBeNull();
   });
 
-  it("retains its first schema observation for the connection", () => {
+  it("observes a column added later and caches the present schema per handle (positive-only)", () => {
     db.exec(`ALTER TABLE occupant_tenures DROP COLUMN conversation_uuid;
       INSERT INTO occupant_tenures (id, node_id, generation_ordinal, generation_uuid, kind)
       VALUES ('t1', 'n', 1, 'g1', 'fresh');`);
     expect(currentConversationOfSeat(db, "worker@rig")).toBe("g1");
     db.exec("ALTER TABLE occupant_tenures ADD COLUMN conversation_uuid TEXT; UPDATE occupant_tenures SET conversation_uuid = 'new';");
-    expect(currentConversationOfSeat(db, "worker@rig")).toBe("g1");
+    const prepareSpy = vi.spyOn(db, "prepare");
+    try {
+      expect(currentConversationOfSeat(db, "worker@rig")).toBe("new");
+      for (let i = 0; i < 5; i += 1) {
+        expect(currentConversationOfSeat(db, "worker@rig")).toBe("new");
+      }
+      const pragmaProbes = prepareSpy.mock.calls.filter(([sql]) => /PRAGMA\s+table_info\s*\(\s*occupant_tenures\s*\)/i.test(sql)).length;
+      expect(pragmaProbes).toBe(1);
+    } finally {
+      prepareSpy.mockRestore();
+    }
   });
 
   it("reads a legacy tenure schema without the conversation column", () => {
