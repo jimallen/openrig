@@ -10,6 +10,7 @@ import { DaemonClient } from "../src/client.js";
 import { askCommand } from "../src/commands/ask.js";
 import { captureCommand } from "../src/commands/capture.js";
 import { compactCommand } from "../src/commands/compact.js";
+import { contextCommand } from "../src/commands/context.js";
 import { reconcileSessionCommand } from "../src/commands/reconcile-session.js";
 import { seatCommand } from "../src/commands/seat.js";
 import { sendCommand, type SendDeps } from "../src/commands/send.js";
@@ -1090,6 +1091,19 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     expect(json.exitCode).toBe(1);
   });
 
+  it("rig context check: prints the guided refusal message, then the hint (human and --json)", async () => {
+    const d = daemon();
+    const human = await run(() => contextCommand(d.deps).parseAsync(["node", "context", "check"]));
+    expect(d.seen).toContainEqual({ path: "/api/context-packs/library/escaping-atoms", status: 403 });
+    expectHintUnder(human.stderr.flatMap((line) => line.split("\n")), "Daemon refused the request (HTTP 403, outside_tailnet)");
+    expect(human.exitCode).toBe(1);
+
+    const json = await run(() => contextCommand(d.deps).parseAsync(["node", "context", "check", "--json"]));
+    expect(json.stdout.map((line) => JSON.parse(line) as unknown)).toEqual([{ ...BODY, ok: false }]);
+    expect(json.stderr.filter((line) => line.startsWith("what to do:"))).toEqual([HINT]);
+    expect(json.exitCode).toBe(1);
+  });
+
   it("rig walk: a refused record probe stops before sending with the hint", async () => {
     const d = daemon();
     const deps: WalkDeps = { ...d.deps, sleep: () => Promise.resolve(), fileExists: () => true, readFile: () => "piece one" };
@@ -1174,9 +1188,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-pna8 re-keyed the send.ts effect-check sites the PaneEffectTransport port moved (verdicts carried over)
     // and classified its three http host sites; since the g6os rebase (ruling A) the http capture site keeps the hint;
     // workspaces-fr8q re-classified the local capture site (capture:post) as kept, which it has been since g6os;
-    // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept.
+    // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
+    // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept).
     expect(auditDigest(rows))
-      .toBe("7332ebf1ab3a0eb3a1857be9cf426285f5bacedc47f69e90ce03099332bdb430");
+      .toBe("251d62a94122523164b97de432b50fde54beba3a7c609808cf6fc9b92bf7ca54");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)

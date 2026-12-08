@@ -5112,6 +5112,22 @@
     },
     {
       "file": "packages/cli/src/commands/context.ts",
+      "line": 956,
+      "site": "contextCommand:getClient",
+      "verdict": "workspaces-h07j: checks lifecycle readiness, may start a local daemon, and constructs client (propagating GuidedHealthRefusalError to handleContextError -> reportGuidedHealthRefusalError); later API responses require separate classification",
+      "evidence": "packages/cli/src/commands/context.ts:239-259,956",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/cli/src/commands/context.ts",
+      "line": 957,
+      "site": "contextCommand:get",
+      "verdict": "workspaces-h07j: context check passes the daemon response to throwIfGuidedRefusal (context.ts:233,958), caught by handleContextError -> handleContextGuidedError (context.ts:239-259), keeping what_to_do in human stderr and --json output",
+      "evidence": "packages/cli/src/commands/context.ts:224-259,957-958,996; packages/cli/test/refusal-hint-verbs.test.ts rig context check row",
+      "classification": "hint kept"
+    },
+    {
+      "file": "packages/cli/src/commands/context.ts",
       "line": 967,
       "site": "contextCommand:getClient",
       "verdict": "checks lifecycle readiness, may start a local daemon, and constructs client; later API responses require separate classification",
