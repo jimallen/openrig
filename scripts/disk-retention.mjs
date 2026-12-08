@@ -16,14 +16,17 @@
 // - RollbackPreserved: always keeps the newest `keepDeploys` entries in `rsi/deploys` and
 //   `handover`, anything younger than the minimum age window, AND the live installed deploy
 //   plus its rollback target (from `rig --version`, `release-record.json`, and `current` pointers).
-// - VerdictsPreserved: never selects any `.md` or `.json` file inside `.workspaces/` or
-//   `exec-cos/gates/` (verdicts, receipts, reports, CLAUDE.md, AGENTS.md); descends into
-//   directories containing verdicts to prune only non-verdict bulk subdirs/files.
-// - LiveSeatAndProcessProtection: never selects anything belonging to a live/recoverable seat
-//   of that runtime (matching sanitized Codex seat names via sanitizeSessionForPath) or
-//   referenced by a running process (cwd, cmdline, or open file descriptors via readlink / lsof);
+// - VerdictsPreserved: never selects any `.md` or `.json` file inside `rsi/deploys/`,
+//   `handover/`, `.workspaces/`, or `exec-cos/gates/` (verdicts, receipts, reports, release
+//   records, SKILL.md, CLAUDE.md, AGENTS.md); descends into directories containing receipts/verdicts
+//   to prune only non-receipt bulk subdirs/files, and never lets receipt-only deploys steal rollback slots.
+// - LiveSeatAndProcessProtection: never selects state belonging to ANY seat name present in `rig ps`
+//   regardless of its current runtime (matching sanitized Codex seat names via sanitizeSessionForPath)
+//   or referenced by a running process (cwd, cmdline, or open file descriptors via readlink / lsof);
 //   fails closed (exit 3) when live-seat or process inspection is unavailable, and refuses empty
 //   `--live-seats` overrides.
+// - RetiredByAbsenceDisclosure: groups folders judged retired solely by absence from `rig ps`
+//   (not by an explicit retirement record) in their own section with the explicit reason.
 // - NoSymlinkEscape: lstat-checks every path component from the NAMED root (`--openrig-home` or
 //   `--workspaces-dir`) down to each scanned folder and candidate before scanning or trashing;
 //   refuses fail-closed if a named root or intermediate category folder is a symlink.
@@ -63,8 +66,11 @@ export const EXIT_ERROR = 1;
 export const EXIT_USAGE = 2;
 export const EXIT_REFUSED = 3;
 
-/** Protected file extensions inside `.workspaces/` and `exec-cos/gates/` (verdicts, receipts, docs). */
+/** Protected file extensions inside `rsi/deploys/`, `handover/`, `.workspaces/`, and `exec-cos/gates/` (verdicts, receipts, docs). */
 export const PROTECTED_VERDICT_EXTS = new Set([".md", ".json"]);
+
+/** Explicit reason attached to seat/workspace folders judged retired only by absence from `rig ps`. */
+export const RETIRED_BY_ABSENCE_REASON = "absent from rig ps (judged by absence, not a retirement record)";
 
 /** Top-level `.workspaces/` entries that are infrastructure/shared and NEVER pruned as seats. */
 export const PROTECTED_WORKSPACE_TOP_NAMES = new Set([
@@ -334,6 +340,14 @@ function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
   return refusals;
 }
 
+function hasPrunableNonVerdictContent(node) {
+  if (node.isSymlink) return false;
+  if (!node.isDir) return !isProtectedVerdictFile(node.name);
+  if (!node.containsProtectedVerdicts) return true;
+  if (!Array.isArray(node.children) || node.children.length === 0) return false;
+  return node.children.some((child) => hasPrunableNonVerdictContent(child));
+}
+
 /**
  * Pure verdict-preserving node classifier:
  * - Never selects symlinks, `.md`/`.json` files, or active-process paths.
@@ -341,7 +355,7 @@ function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
  *   (or keeps the directory fail-closed if children were not scanned / max depth reached).
  * - Otherwise selects the file/directory if older than `minAgeMs`.
  */
-function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePaths, candidates, kept }) {
+function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence = null }) {
   if (node.isSymlink) {
     kept.push({ ...node, category, reason: "symlink-never-touched" });
     return;
@@ -357,7 +371,7 @@ function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePath
   if (node.isDir && node.containsProtectedVerdicts) {
     if (Array.isArray(node.children) && node.children.length > 0) {
       for (const child of [...node.children].sort((a, b) => a.name.localeCompare(b.name))) {
-        collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept });
+        collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence });
       }
     } else {
       kept.push({ ...node, category, reason: "contains-protected-verdicts" });
@@ -369,14 +383,20 @@ function collectVerdictSafeTargets(node, { category, minAgeMs, nowMs, activePath
     kept.push({ ...node, category, reason: "within-age-window" });
     return;
   }
-  candidates.push({ ...node, category, ageDays: Math.floor(ageMs / DAY_MS) });
+  candidates.push({
+    ...node,
+    category,
+    ageDays: Math.floor(ageMs / DAY_MS),
+    ...(retiredByAbsence ? { retiredByAbsence } : {}),
+  });
 }
 
 /**
  * Pure classifier for deploy/handover directories (`rsi/deploys` and `handover`):
- * keeps the live installed deploy and its rollback target, the newest `keepCount` entries,
- * anything newer than `minAgeMs`, symlinks, top-level verdicts/receipts (.md/.json), and
- * anything in use by an active process.
+ * keeps the live installed deploy and its rollback target, the newest `keepCount` deploys with
+ * prunable payload, anything newer than `minAgeMs`, symlinks, every `.md`/`.json` receipt/verdict
+ * (descending inside older deploy dirs to remove only non-receipt bulk), and anything in use by
+ * an active process. Receipt-only deploy dirs never steal `keepCount` rollback slots.
  */
 export function classifyDeployEntries(entries, {
   category,
@@ -428,6 +448,10 @@ export function classifyDeployEntries(entries, {
       kept.push({ ...e, category, reason: "in-use-by-process" });
       continue;
     }
+    if (e.isDir && e.containsProtectedVerdicts && !hasPrunableNonVerdictContent(e)) {
+      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept });
+      continue;
+    }
     eligible.push(e);
   }
 
@@ -442,7 +466,7 @@ export function classifyDeployEntries(entries, {
     } else if (ageMs < minAgeMs) {
       kept.push({ ...e, category, reason: "within-age-window" });
     } else {
-      candidates.push({ ...e, category, ageDays: Math.floor(ageMs / DAY_MS) });
+      collectVerdictSafeTargets(e, { category, minAgeMs, nowMs, activePaths, candidates, kept });
     }
   }
   return { candidates, kept };
@@ -450,19 +474,23 @@ export function classifyDeployEntries(entries, {
 
 /**
  * Pure classifier for runtime-specific seat state dirs (`codex-seats`, `state/pi`).
- * Never selects a seat that is currently live/recoverable with the matching runtime
+ * Never selects state belonging to ANY seat name present in `rig ps`, whatever its current runtime
  * (matching both raw names and `sanitizeSessionForPath` names for Codex), nor any path
  * referenced by a running process, nor anything newer than `minAgeMs`.
  */
 export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSeats, minAgeMs, nowMs, activePaths }) {
   const candidates = [];
   const kept = [];
-  const liveForRuntime = new Set();
+  const liveSameRuntime = new Set();
+  const liveAnyRuntime = new Set();
   for (const s of liveSeats) {
-    if (s.runtime === runtimeName || s.runtime === "*") {
-      liveForRuntime.add(s.session);
-      if (runtimeName === "codex") {
-        liveForRuntime.add(sanitizeSessionForPath(s.session));
+    const names = runtimeName === "codex"
+      ? [s.session, sanitizeSessionForPath(s.session)]
+      : [s.session];
+    for (const n of names) {
+      liveAnyRuntime.add(n);
+      if (s.runtime === runtimeName || s.runtime === "*") {
+        liveSameRuntime.add(n);
       }
     }
   }
@@ -472,8 +500,12 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
       kept.push({ ...e, category, reason: "symlink-never-touched" });
       continue;
     }
-    if (liveForRuntime.has(e.name)) {
+    if (liveSameRuntime.has(e.name)) {
       kept.push({ ...e, category, reason: `live-${runtimeName}-seat` });
+      continue;
+    }
+    if (liveAnyRuntime.has(e.name)) {
+      kept.push({ ...e, category, reason: "live-seat-other-runtime" });
       continue;
     }
     if (isReferencedByActiveProcess(e.path, activePaths)) {
@@ -485,7 +517,16 @@ export function classifyRuntimeSeatDirs(entries, { category, runtimeName, liveSe
       kept.push({ ...e, category, reason: "within-age-window" });
       continue;
     }
-    candidates.push({ ...e, category, ageDays: Math.floor(ageMs / DAY_MS) });
+    candidates.push({
+      ...e,
+      category,
+      ageDays: Math.floor(ageMs / DAY_MS),
+      retiredByAbsence: {
+        folderName: e.name,
+        folderPath: e.path,
+        reason: RETIRED_BY_ABSENCE_REASON,
+      },
+    });
   }
   return { candidates, kept };
 }
@@ -517,13 +558,16 @@ export function classifyWorkspaceEntries(seatEntries, { liveSeatBareNames, minAg
 
     const isLive = liveSet.has(seat.name);
     const category = isLive ? "live-seat-bulk-evidence" : "retired-seat-workspaces";
+    const retiredByAbsence = isLive
+      ? null
+      : { folderName: seat.name, folderPath: seat.path, reason: RETIRED_BY_ABSENCE_REASON };
     for (const child of [...(seat.children ?? [])].sort((a, b) => a.name.localeCompare(b.name))) {
       // For live seats, only inspect clearly disposable bulk subdirs (*evidence*, *-home, *-private, *npm-cache*).
       if (isLive && (!child.isDir || !BULK_SEAT_SUBDIR_RE.test(child.name))) {
         kept.push({ ...child, category, reason: "live-seat-non-bulk" });
         continue;
       }
-      collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept });
+      collectVerdictSafeTargets(child, { category, minAgeMs, nowMs, activePaths, candidates, kept, retiredByAbsence });
     }
   }
   return { candidates, kept };
@@ -615,7 +659,7 @@ export function buildRetentionPlan({
     );
   }
   if (refusals.length > 0) {
-    return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {} };
+    return { refused: true, refusals, candidates: [], kept: [], totalBytes: 0, byCategory: {}, retiredByAbsence: [] };
   }
 
   const merge = ({ candidates, kept }) => {
@@ -652,6 +696,7 @@ export function buildRetentionPlan({
       kept: [],
       totalBytes: 0,
       byCategory: {},
+      retiredByAbsence: [],
     };
   }
 
@@ -704,13 +749,34 @@ export function buildRetentionPlan({
   }
 
   const byCategory = {};
+  const absenceMap = new Map();
   let totalBytes = 0;
   for (const c of allCandidates) {
     totalBytes += c.sizeBytes;
     if (!byCategory[c.category]) byCategory[c.category] = { count: 0, bytes: 0 };
     byCategory[c.category].count += 1;
     byCategory[c.category].bytes += c.sizeBytes;
+    if (c.retiredByAbsence) {
+      const key = `${c.category}\0${c.retiredByAbsence.folderPath}`;
+      const prev = absenceMap.get(key);
+      if (prev) {
+        prev.candidateCount += 1;
+        prev.sizeBytes += c.sizeBytes;
+      } else {
+        absenceMap.set(key, {
+          category: c.category,
+          folderName: c.retiredByAbsence.folderName,
+          folderPath: c.retiredByAbsence.folderPath,
+          candidateCount: 1,
+          sizeBytes: c.sizeBytes,
+          reason: c.retiredByAbsence.reason,
+        });
+      }
+    }
   }
+  const retiredByAbsence = [...absenceMap.values()].sort(
+    (a, b) => (b.sizeBytes - a.sizeBytes) || a.folderPath.localeCompare(b.folderPath),
+  );
 
   return {
     refused: false,
@@ -719,6 +785,7 @@ export function buildRetentionPlan({
     kept: allKept,
     totalBytes,
     byCategory,
+    retiredByAbsence,
   };
 }
 
@@ -745,7 +812,22 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
       lines.push(`  ${cat.padEnd(26)} ${String(stats.count).padStart(4)} item(s)  ${formatBytes(stats.bytes)}`);
     }
   }
-  const ordered = [...plan.candidates].sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.path.localeCompare(b.path));
+  const retiredFolders = plan.retiredByAbsence ?? [];
+  if (retiredFolders.length > 0) {
+    lines.push("Retired-by-absence folders (judged by absence from `rig ps`, not by a retirement record):");
+    for (const r of retiredFolders) {
+      lines.push(
+        `  [${r.category}] ${formatBytes(r.sizeBytes).padStart(10)}  ${String(r.candidateCount).padStart(4)} item(s)  ${r.folderPath}  — ${r.reason}`,
+      );
+    }
+  }
+  const listPool = retiredFolders.length > 0 && !verbose
+    ? plan.candidates.filter((c) => !c.retiredByAbsence)
+    : plan.candidates;
+  const ordered = [...listPool].sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.path.localeCompare(b.path));
+  if (retiredFolders.length > 0 && ordered.length > 0) {
+    lines.push(verbose ? "All candidates (--verbose):" : "Other candidates:");
+  }
   const limit = verbose ? ordered.length : Math.min(ordered.length, DEFAULT_HUMAN_CANDIDATE_LIMIT);
   for (let i = 0; i < limit; i += 1) {
     const c = ordered[i];
@@ -973,13 +1055,11 @@ function scanFlatDir(namedRoot, dirPath, { descendVerdicts = false, readDeployMe
   const results = [];
   for (const name of readdirSync(dirPath)) {
     const full = join(dirPath, name);
-    if (descendVerdicts) {
-      results.push(scanVerdictSafeNode(full, namedRoot, 0));
-    } else {
-      const m = measureNoFollow(full);
-      const extra = readDeployMeta && m.isDir && !m.isSymlink ? readDeployRecordMetaFromDir(full) : {};
-      results.push({ name, path: full, rootDir: namedRoot, relPath: relative(namedRoot, full), ...m, ...extra });
-    }
+    const baseNode = descendVerdicts
+      ? scanVerdictSafeNode(full, namedRoot, 0)
+      : { name, path: full, rootDir: namedRoot, relPath: relative(namedRoot, full), ...measureNoFollow(full) };
+    const extra = readDeployMeta && baseNode.isDir && !baseNode.isSymlink ? readDeployRecordMetaFromDir(full) : {};
+    results.push({ ...baseNode, ...extra });
   }
   return results;
 }
@@ -1277,10 +1357,12 @@ export function main(argv, {
   const scanRefusals = [];
   const snapshot = {
     rsiDeploys: scanFlatDir(options.openrigHome, join(options.openrigHome, "rsi", "deploys"), {
+      descendVerdicts: true,
       readDeployMeta: true,
       refusals: scanRefusals,
     }),
     handover: scanFlatDir(options.openrigHome, join(options.openrigHome, "handover"), {
+      descendVerdicts: true,
       readDeployMeta: true,
       refusals: scanRefusals,
     }),
@@ -1328,6 +1410,7 @@ export function main(argv, {
       refusals: plan.refusals,
       totalBytes: plan.totalBytes,
       byCategory: plan.byCategory,
+      retiredByAbsence: plan.retiredByAbsence,
       candidates: plan.candidates.map((c) => ({ category: c.category, path: c.path, sizeBytes: c.sizeBytes, ageDays: c.ageDays })),
       keptCount: plan.kept.length,
       ...(options.apply ? { results } : {}),

@@ -238,10 +238,14 @@ test("classifyDeployEntries keeps live installed deploy, its rollback target, ne
   assert.ok(kept.some((k) => k.name === "receipt.json" && k.reason === "protected-verdict-file"));
 });
 
-test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats, live Pi seats, and prunes retired/switched seats (F3)", () => {
+test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats and ANY seat name present in rig ps regardless of current runtime (F3 + xdez 12-07)", () => {
+  const longAgySession = "build-impl@jims-team-other-runtime";
+  const longAgyDir = sanitizeSessionForPath(longAgySession);
   const codexEntries = [
     { name: "exec-cos@jims-t-16e442b0", path: "/cx/exec-cos@jims-t-16e442b0", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
     { name: "short@rig", path: "/cx/short@rig", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
+    { name: longAgyDir, path: `/cx/${longAgyDir}`, mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
+    { name: "verify-sec@openrig", path: "/cx/verify-sec@openrig", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
     { name: "retired-codex@rig", path: "/cx/retired-codex@rig", mtimeMs: OLD_10D, sizeBytes: 700, isDir: true, isSymlink: false },
   ];
   const codexRes = classifyRuntimeSeatDirs(codexEntries, {
@@ -250,6 +254,8 @@ test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats, live Pi
     liveSeats: [
       { session: "exec-cos@jims-team-eztrack", runtime: "codex" },
       { session: "short@rig", runtime: "codex" },
+      { session: longAgySession, runtime: "agy" },
+      { session: "verify-sec@openrig", runtime: "claude-code" },
     ],
     minAgeMs: 7 * DAY_MS,
     nowMs: NOW,
@@ -258,10 +264,13 @@ test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats, live Pi
   assert.deepEqual(codexRes.candidates.map((c) => c.name), ["retired-codex@rig"]);
   assert.ok(codexRes.kept.some((k) => k.name === "exec-cos@jims-t-16e442b0" && k.reason === "live-codex-seat"));
   assert.ok(codexRes.kept.some((k) => k.name === "short@rig" && k.reason === "live-codex-seat"));
+  assert.ok(codexRes.kept.some((k) => k.name === longAgyDir && k.reason === "live-seat-other-runtime"));
+  assert.ok(codexRes.kept.some((k) => k.name === "verify-sec@openrig" && k.reason === "live-seat-other-runtime"));
 
   const piEntries = [
     { name: "qual-pi@pi-qual", path: "/pi/qual-pi@pi-qual", mtimeMs: OLD_10D, sizeBytes: 500, isDir: true, isSymlink: false },
     { name: "verify-ops@openrig", path: "/pi/verify-ops@openrig", mtimeMs: OLD_10D, sizeBytes: 600, isDir: true, isSymlink: false },
+    { name: "verify-sec@openrig", path: "/pi/verify-sec@openrig", mtimeMs: OLD_10D, sizeBytes: 650, isDir: true, isSymlink: false },
     { name: "verify-qa3@openrig", path: "/pi/verify-qa3@openrig", mtimeMs: OLD_10D, sizeBytes: 700, isDir: true, isSymlink: false },
     { name: "recent@openrig", path: "/pi/recent@openrig", mtimeMs: RECENT_2D, sizeBytes: 800, isDir: true, isSymlink: false },
   ];
@@ -271,13 +280,17 @@ test("classifyRuntimeSeatDirs protects long-named sanitized Codex seats, live Pi
     liveSeats: [
       { session: "qual-pi@pi-qual", runtime: "pi" },
       { session: "verify-ops@openrig", runtime: "claude-code" },
+      { session: "verify-sec@openrig", runtime: "claude-code" },
     ],
     minAgeMs: 7 * DAY_MS,
     nowMs: NOW,
     activePaths: [],
   });
-  assert.deepEqual(piRes.candidates.map((c) => c.name), ["verify-ops@openrig", "verify-qa3@openrig"]);
+  // Fix 2: seats present in rig ps (verify-ops@openrig, verify-sec@openrig) MUST NOT be touched even though runtime is claude-code.
+  assert.deepEqual(piRes.candidates.map((c) => c.name), ["verify-qa3@openrig"]);
   assert.ok(piRes.kept.some((k) => k.name === "qual-pi@pi-qual" && k.reason === "live-pi-seat"));
+  assert.ok(piRes.kept.some((k) => k.name === "verify-ops@openrig" && k.reason === "live-seat-other-runtime"));
+  assert.ok(piRes.kept.some((k) => k.name === "verify-sec@openrig" && k.reason === "live-seat-other-runtime"));
   assert.ok(piRes.kept.some((k) => k.name === "recent@openrig" && k.reason === "within-age-window"));
 });
 
@@ -685,7 +698,8 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
     assert.equal(existsSync(join(orHome, "rsi", "deploys", "d3")), true);
     assert.equal(existsSync(trashDir), false);
 
-    // Y10: with liveInstallCommit known, d2 (by release-record.json target, NO hex in name) + d3 (rollback) + d4 (newest 1) are KEPT; ONLY d1 is listed!
+    // Y10 + Fix 1: with liveInstallCommit known, d2 (by release-record.json target, NO hex in name) + d3 (rollback) + d4 (newest 1) are KEPT;
+    // inside d1, release-record.json is preserved and ONLY non-receipt bulk (cli.tgz) is listed!
     const okJson = [];
     const okRc = main(
       ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
@@ -698,7 +712,7 @@ test("R5 & Y10: live deploy unknown or unreadable release-record fails closed (e
     );
     assert.equal(okRc, EXIT_OK);
     const okPayload = JSON.parse(okJson.join("\n"));
-    assert.deepEqual(okPayload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d1")]);
+    assert.deepEqual(okPayload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d1", "cli.tgz")]);
 
     // R5b: corrupt / unreadable release-record.json refuses fail-closed (exit 3) on both dry-run and --apply.
     touchWithAge(join(orHome, "rsi", "deploys", "d2", "release-record.json"), "{broken-json", OLD_10D);
@@ -1333,4 +1347,245 @@ test("d70j Item 2: short coincidental hex name tokens do not satisfy live-commit
     },
   );
   assert.deepEqual(recordOverridesName.candidates.map((c) => c.name), [fullShaName]);
+});
+
+test("xdez 12-07 Fix 1: rsi/deploys and handover keep every .md/.json receipt (release-record.json, report.md, progress.md, SKILL.md) and prune only non-receipt bulk without stealing keep-newest slots on re-run", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-fix1-receipts-"));
+  try {
+    const orHome = join(base, "openrig");
+    const trashDir = join(base, "trash");
+
+    // Live deploy (kept whole)
+    const liveDir = join(orHome, "rsi", "deploys", "rel-live");
+    mkdirSync(liveDir, { recursive: true });
+    touchWithAge(join(liveDir, "release-record.json"), JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }), OLD_10D - 5000);
+    touchWithAge(join(liveDir, "openrig-backup.sqlite"), "live-db", OLD_10D - 5000);
+    setDirMtime(liveDir, OLD_10D - 5000);
+
+    // Newest non-live deploy (kept whole by keep-deploys=1)
+    const newestDir = join(orHome, "rsi", "deploys", "rel-newest");
+    mkdirSync(newestDir, { recursive: true });
+    touchWithAge(join(newestDir, "release-record.json"), JSON.stringify({ target: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }), OLD_10D + 2000);
+    touchWithAge(join(newestDir, "openrig-backup.sqlite"), "newest-db", OLD_10D + 2000);
+    setDirMtime(newestDir, OLD_10D + 2000);
+
+    // Old deploy dir with receipts (.json/.md, nested SKILL.md) AND bulk (.sqlite, .tgz, non-verdict subdir)
+    const oldDir = join(orHome, "rsi", "deploys", "rel-old-with-receipts");
+    mkdirSync(join(oldDir, "skills", "house-doctrine"), { recursive: true });
+    mkdirSync(join(oldDir, "db-backups"), { recursive: true });
+    touchWithAge(join(oldDir, "release-record.json"), JSON.stringify({ target: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }), OLD_10D);
+    touchWithAge(join(oldDir, "report.md"), "# deploy report\n", OLD_10D);
+    touchWithAge(join(oldDir, "progress.md"), "# progress\n", OLD_10D);
+    touchWithAge(join(oldDir, "skills", "house-doctrine", "SKILL.md"), "# House Doctrine\n", OLD_10D);
+    touchWithAge(join(oldDir, "skills", "house-doctrine", "blob.bin"), "bulk-in-skill", OLD_10D);
+    touchWithAge(join(oldDir, "db-backups", "openrig.sqlite"), "x".repeat(4096), OLD_10D);
+    touchWithAge(join(oldDir, "openrig-cli-0.6.10.tgz"), "y".repeat(2048), OLD_10D);
+    setDirMtime(join(oldDir, "skills", "house-doctrine"), OLD_10D);
+    setDirMtime(join(oldDir, "skills"), OLD_10D);
+    setDirMtime(join(oldDir, "db-backups"), OLD_10D);
+    setDirMtime(oldDir, OLD_10D);
+
+    // Also verify handover dir preserves .md/.json receipts and prunes only bulk.
+    const handoverNewest = join(orHome, "handover", "ho-newest");
+    mkdirSync(handoverNewest, { recursive: true });
+    touchWithAge(join(handoverNewest, "snapshot.sqlite"), "new-ho", OLD_10D + 2000);
+    setDirMtime(handoverNewest, OLD_10D + 2000);
+    const handoverOld = join(orHome, "handover", "ho-old");
+    mkdirSync(handoverOld, { recursive: true });
+    touchWithAge(join(handoverOld, "handover-report.md"), "# handover report\n", OLD_10D);
+    touchWithAge(join(handoverOld, "snapshot.sqlite"), "old-ho-db", OLD_10D);
+    setDirMtime(handoverOld, OLD_10D);
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    // 1. Dry-run must NOT select rel-old-with-receipts whole or any .md/.json file; MUST select bulk files/dirs inside it.
+    const dryLogs = [];
+    const dryExit = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
+      { ...commonDeps, log: (s) => dryLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(dryExit, EXIT_OK);
+    const dryPayload = JSON.parse(dryLogs.join("\n"));
+    assert.equal(dryPayload.refused, false);
+    const candPaths = dryPayload.candidates.map((c) => c.path).sort();
+    assert.equal(candPaths.includes(oldDir), false, "deploy dir holding receipts must NOT be selected whole");
+    assert.equal(candPaths.includes(handoverOld), false, "handover dir holding receipts must NOT be selected whole");
+    assert.equal(candPaths.some((p) => p.endsWith(".md") || p.endsWith(".json")), false, "no .md/.json may be selected");
+    assert.deepEqual(candPaths, [
+      join(handoverOld, "snapshot.sqlite"),
+      join(oldDir, "db-backups"),
+      join(oldDir, "openrig-cli-0.6.10.tgz"),
+      join(oldDir, "skills", "house-doctrine", "blob.bin"),
+    ]);
+
+    // 2. --apply --trash-dir removes ONLY the bulk and leaves all receipts in place.
+    const applyExit = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      { ...commonDeps, log: () => {}, logErr: () => {} },
+    );
+    assert.equal(applyExit, EXIT_OK);
+    assert.equal(existsSync(join(oldDir, "release-record.json")), true);
+    assert.equal(existsSync(join(oldDir, "report.md")), true);
+    assert.equal(existsSync(join(oldDir, "progress.md")), true);
+    assert.equal(existsSync(join(oldDir, "skills", "house-doctrine", "SKILL.md")), true);
+    assert.equal(existsSync(join(handoverOld, "handover-report.md")), true);
+    assert.equal(existsSync(join(handoverOld, "snapshot.sqlite")), false);
+    assert.equal(existsSync(join(oldDir, "db-backups")), false);
+    assert.equal(existsSync(join(oldDir, "openrig-cli-0.6.10.tgz")), false);
+    assert.equal(existsSync(join(oldDir, "skills", "house-doctrine", "blob.bin")), false);
+
+    // 3. Re-running dry-run right after --apply (when oldDir's mtime was bumped to NOW by rename):
+    // oldDir is now receipt-only and MUST NOT steal the keep-newest-1 rollback slot from rel-newest!
+    const rerunLogs = [];
+    const rerunExit = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
+      { ...commonDeps, nowMs: NOW + 10 * DAY_MS, log: (s) => rerunLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(rerunExit, EXIT_OK);
+    const rerunPayload = JSON.parse(rerunLogs.join("\n"));
+    assert.deepEqual(rerunPayload.candidates, [], "receipt-only dir must not steal keep-newest slot from rel-newest");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("xdez 12-07 Fix 2 (e2e): never touches state/pi or codex-seats for any seat name present in rig ps regardless of current runtime", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-fix2-rigps-"));
+  try {
+    const orHome = join(base, "openrig");
+    const trashDir = join(base, "trash");
+
+    for (const [sub, seat] of [
+      ["state/pi", "verify-sec@openrig"],
+      ["state/pi", "verify-ops@openrig"],
+      ["state/pi", "verify-qa3@openrig"],
+      ["codex-seats", "verify-sec@openrig"],
+      ["codex-seats", "retired-absent@openrig"],
+    ]) {
+      const p = join(orHome, sub, seat);
+      mkdirSync(p, { recursive: true });
+      touchWithAge(join(p, "history.jsonl"), "state\n", OLD_10D);
+      setDirMtime(p, OLD_10D);
+    }
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [
+        { session: "verify-sec@openrig", runtime: "claude-code" },
+        { session: "verify-ops@openrig", runtime: "claude-code" },
+      ],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: null, protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    const dryLogs = [];
+    const dryExit = main(
+      ["--openrig-home", orHome, "--json"],
+      { ...commonDeps, log: (s) => dryLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(dryExit, EXIT_OK);
+    const dryPayload = JSON.parse(dryLogs.join("\n"));
+    const candPaths = dryPayload.candidates.map((c) => c.path).sort();
+    assert.deepEqual(candPaths, [
+      join(orHome, "codex-seats", "retired-absent@openrig"),
+      join(orHome, "state", "pi", "verify-qa3@openrig"),
+    ]);
+
+    const applyExit = main(
+      ["--openrig-home", orHome, "--trash-dir", trashDir, "--apply", "--json"],
+      { ...commonDeps, log: () => {}, logErr: () => {} },
+    );
+    assert.equal(applyExit, EXIT_OK);
+    assert.equal(existsSync(join(orHome, "state", "pi", "verify-sec@openrig")), true);
+    assert.equal(existsSync(join(orHome, "state", "pi", "verify-ops@openrig")), true);
+    assert.equal(existsSync(join(orHome, "codex-seats", "verify-sec@openrig")), true);
+    assert.equal(existsSync(join(orHome, "state", "pi", "verify-qa3@openrig")), false);
+    assert.equal(existsSync(join(orHome, "codex-seats", "retired-absent@openrig")), false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("xdez 12-07 Fix 3: prints retired-by-absence folders in their own section with reason (never hidden by 40-item truncation) and exposes retiredByAbsence in JSON", () => {
+  const base = mkdtempSync(join(tmpdir(), "xdez-fix3-absence-"));
+  try {
+    const orHome = join(base, "openrig");
+    const wsDir = join(base, "workspaces");
+
+    const liveDir = join(orHome, "rsi", "deploys", "rel-live");
+    mkdirSync(liveDir, { recursive: true });
+    touchWithAge(join(liveDir, "release-record.json"), JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }), OLD_10D);
+    setDirMtime(liveDir, OLD_10D);
+    for (let i = 0; i < 45; i += 1) {
+      const d = join(orHome, "rsi", "deploys", `old-deploy-${String(i).padStart(2, "0")}`);
+      mkdirSync(d, { recursive: true });
+      touchWithAge(join(d, "bulk.bin"), "x".repeat(4096), OLD_10D - i * 1000);
+      setDirMtime(d, OLD_10D - i * 1000);
+    }
+
+    for (const seat of ["build-ux", "verify-screen"]) {
+      const sdir = join(wsDir, seat);
+      mkdirSync(sdir, { recursive: true });
+      touchWithAge(join(sdir, "run.log"), "small", OLD_10D);
+      setDirMtime(sdir, OLD_10D);
+    }
+    const absentCodex = join(orHome, "codex-seats", "build-impl5@openrig");
+    mkdirSync(absentCodex, { recursive: true });
+    touchWithAge(join(absentCodex, "state.db"), "cx", OLD_10D);
+    setDirMtime(absentCodex, OLD_10D);
+    const absentPi = join(orHome, "state", "pi", "verify-qa3@openrig");
+    mkdirSync(absentPi, { recursive: true });
+    touchWithAge(join(absentPi, "session.jsonl"), "pi", OLD_10D);
+    setDirMtime(absentPi, OLD_10D);
+
+    const commonDeps = {
+      nowMs: NOW,
+      readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+
+    const humanLogs = [];
+    const humanExit = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1"],
+      { ...commonDeps, log: (s) => humanLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(humanExit, EXIT_OK);
+    const humanOut = humanLogs.join("\n");
+    assert.match(humanOut, /Retired-by-absence folders/i);
+    assert.match(humanOut, /judged by absence from `rig ps`/i);
+    assert.match(humanOut, /not by a retirement record/i);
+    assert.match(humanOut, /absent from rig ps/i);
+    assert.match(humanOut, /build-ux/);
+    assert.match(humanOut, /verify-screen/);
+    assert.match(humanOut, /build-impl5@openrig/);
+    assert.match(humanOut, /verify-qa3@openrig/);
+
+    const jsonLogs = [];
+    const jsonExit = main(
+      ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--json"],
+      { ...commonDeps, log: (s) => jsonLogs.push(s), logErr: () => {} },
+    );
+    assert.equal(jsonExit, EXIT_OK);
+    const jsonPayload = JSON.parse(jsonLogs.join("\n"));
+    assert.ok(Array.isArray(jsonPayload.retiredByAbsence));
+    const names = jsonPayload.retiredByAbsence.map((r) => `${r.category}:${r.folderName}`).sort();
+    assert.deepEqual(names, [
+      "codex-seats:build-impl5@openrig",
+      "pi-state:verify-qa3@openrig",
+      "retired-seat-workspaces:build-ux",
+      "retired-seat-workspaces:verify-screen",
+    ]);
+    for (const entry of jsonPayload.retiredByAbsence) {
+      assert.match(entry.reason, /absent from rig ps/i);
+      assert.match(entry.reason, /retirement record/i);
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });
