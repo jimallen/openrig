@@ -1,6 +1,6 @@
 import { CODEX_CONFIG_POLICY, readCredentialFile, type CredentialFileRead } from "@openrig/daemon/credential-file";
 import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
-import { printJsonRefusal } from "../daemon-refusal.js";
+import { formatHumanRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { Command } from "commander";
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, accessSync, constants, mkdirSync } from "node:fs";
@@ -725,8 +725,17 @@ export function setupCommand(depsOverride?: SetupDeps): Command {
           console.log(`  ${step.id}: ${step.message}`);
           if (step.fixHint) console.log(`    Fix: ${step.fixHint}`);
         }
+        for (const check of result.verification?.checks.filter(check => check.status === "fail") ?? []) {
+          console.log(`  ${check.name}: ${check.message}`);
+          if (check.fix) console.log(`    Fix: ${check.fix}`);
+        }
         console.log("Only the harnesses selected for your project need a login; an unused harness does not (rerun with --providers to leave it out).");
         console.log("Run `rig doctor` to recheck the system and provider authentication.");
+      }
+      if (guidedRefusal) {
+        const refusalStatus = typeof guidedRefusal["status"] === "number" ? guidedRefusal["status"] : 403;
+        console.error(formatHumanRefusal(guidedRefusal, refusalStatus));
+        printRefusalHint(guidedRefusal);
       }
       // Keep the conversation route available even after a dry run or incomplete setup,
       // before the optional menu so a short output read still includes the handoff.
@@ -736,7 +745,7 @@ export function setupCommand(depsOverride?: SetupDeps): Command {
       // This printed menu records no choice and changes no native permissions.
       console.log("");
       for (const line of permissionPolicyMenuLines()) console.log(line);
-      if (!opts.dryRun && !result.ready) process.exitCode = 1;
+      if (!opts.dryRun && (!result.ready || guidedRefusal)) process.exitCode = 1;
     });
 
   return cmd;

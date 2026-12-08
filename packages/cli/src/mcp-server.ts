@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 import { DaemonConnectionError, type DaemonClient, type DaemonResponse } from "./client.js";
+import { isGuidedRedirect, refusalHintLine } from "./daemon-refusal.js";
 import { renderDaemonTransportError } from "./cli-error.js";
 import { shellWord } from "@openrig/daemon/command-text";
 import { CLI_VERSION } from "./version.js";
@@ -45,6 +46,11 @@ function mapResult(
 
   // Level 1: HTTP error
   if (res.status >= 400) {
+    return { content: [{ type: "text", text }], isError: true };
+  }
+
+  // Level 1b: Guided 2xx/3xx daemon refusal
+  if (isGuidedRedirect(res) || refusalHintLine(res.data) !== null) {
     return { content: [{ type: "text", text }], isError: true };
   }
 
@@ -351,7 +357,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
       try {
         // Resolve rig name → ID
         const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
-        if (summaryRes.status >= 400 || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
+        if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);
@@ -388,7 +394,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
       try {
         // Resolve rig name → ID
         const summaryRes = await client.get<Array<{ id: string; name: string }>>("/api/rigs/summary");
-        if (summaryRes.status >= 400 || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
+        if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);

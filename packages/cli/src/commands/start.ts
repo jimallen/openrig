@@ -11,6 +11,7 @@ import {
   formatHumanRefusal,
   isDaemonResponseError,
   isGuidedRedirect,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -374,6 +375,7 @@ Examples:
       }
 
       if (reportGuidedHealthRefusal(status, opts.json)) return;
+      if (!opts.json && printHumanHealthRefusal(status)) return;
       if (status.state !== "running" || status.healthy === false) {
         console.error("Daemon is not healthy. Check with: rig daemon status");
         process.exitCode = 1;

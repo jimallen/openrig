@@ -29,7 +29,7 @@ import { assertSafeInstallRef, assertTreeHasNoSymlinks, assertDestinationNamespa
 import { addGitContext, inspectGitContext, updateGitContext } from "../lib/context-git.js";
 import { ConfigStore } from "../config-store.js";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
 import { daemonStatusGuard, getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
@@ -231,6 +231,7 @@ function throwIfGuidedRefusal(response: { status: number; data: unknown }): void
 
 function handleContextGuidedError(err: unknown, json?: boolean): boolean {
   if (reportGuidedHealthRefusalError(err, json)) return true;
+  if (!json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return true;
   if (err instanceof GuidedDaemonRefusalError) {
     if (json && printJsonRefusal(err.response.data)) {
       const code = daemonResponseExitCode(err.response);

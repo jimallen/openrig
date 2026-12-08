@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, reportGuidedHealthRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedHealthRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -60,6 +60,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
 
     const status = await getDaemonStatus(deps.lifecycleDeps);
     if (reportGuidedHealthRefusal(status, opts.json)) return;
+    if (!opts.json && printHumanHealthRefusal(status)) return;
     if (status.state !== "running" || status.healthy === false) {
       console.error("Daemon is not running. Start it with: rig daemon start");
       process.exitCode = 1;
@@ -75,6 +76,12 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
 
     if (reportGuidedRedirect(res, Boolean(opts.json))) return;
     if (opts.json && printJsonRefusal(res.data)) return;
+    if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+      console.error(formatHumanRefusal(res.data, res.status));
+      printRefusalHint(res.data);
+      process.exitCode = 1;
+      return;
+    }
     if (opts.json) {
       console.log(JSON.stringify(res.data));
       const exitCode = daemonResponseExitCode(res);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, transportErrorMayHaveArrived } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, fetchSelfHostId, resolveOriginSelfHostId } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -217,6 +217,15 @@ async function resolveLocalDaemonTarget(deps: SendDeps): Promise<{ url: string; 
   // DaemonClient (env alias > ConfigStore file > default) — never a
   // hardcoded literal, so a config-file custom daemon.host/port is honored.
   return { url: new DaemonClient().baseUrl };
+}
+
+function reportLocalHealthRefusal(
+  localTarget: { healthRefusal?: Record<string, unknown> },
+  json?: boolean,
+): boolean {
+  if (!localTarget.healthRefusal) return false;
+  if (json) return printJsonRefusal(localTarget.healthRefusal);
+  return printHumanHealthRefusal({ healthRefusal: localTarget.healthRefusal });
 }
 
 /**
@@ -535,7 +544,7 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
 
       // The endpoint selects delivery; the local durable store identifies the origin.
       const localTarget = await resolveLocalDaemonTarget(deps);
-      if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return;
+      if (reportLocalHealthRefusal(localTarget, opts.json)) return;
       const localDaemonUrl = localTarget.url;
       const selfHostId = await fetchSelfHostId(deps.lifecycleDeps, localDaemonUrl);
 
@@ -648,6 +657,12 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       // outcome === "retained" and any output encoding or routing.
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
+      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+        return;
+      }
 
       if (res.data["outcome"] === "retained") {
         const messageId = typeof res.data["messageId"] === "string" ? res.data["messageId"] : "";
@@ -1145,7 +1160,7 @@ async function sendThroughLocalDaemon(
   let res: { status: number; data: Record<string, unknown> };
   try {
     const localTarget = await resolveLocalDaemonTarget(deps);
-    if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return { kind: "done" };
+    if (reportLocalHealthRefusal(localTarget, opts.json)) return { kind: "done" };
     const client = deps.clientFactory(localTarget.url);
     res = await client.post<Record<string, unknown>>("/api/messages/send-far", {
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
@@ -1171,6 +1186,12 @@ async function sendThroughLocalDaemon(
   }
   if (reportGuidedRedirect(res, Boolean(opts.json))) return { kind: "done" };
   if (opts.json && printJsonRefusal(res.data, { cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" } })) return { kind: "done" };
+  if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+    console.error(formatHumanRefusal(res.data, res.status));
+    printRefusalHint(res.data);
+    process.exitCode = 1;
+    return { kind: "done" };
+  }
   const data = res.data ?? {};
   const strField = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
   if (data["outcome"] === "far_legacy") return { kind: "direct", reason: strField(data["reason"], "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
@@ -1374,7 +1395,7 @@ async function runFanOutSend(params: {
   // as the single-seat path, including ff13bcdf's lazy probe (see
   // resolveLocalDaemonUrl).
   const localTarget = await resolveLocalDaemonTarget(deps);
-  if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return;
+  if (reportLocalHealthRefusal(localTarget, opts.json)) return;
   const client = deps.clientFactory(localTarget.url);
   // P21 I4: the fan-out From: (specimen-5's forged surface, rendered into every recipient's terminal) is
   // DERIVED daemon-side from the transport header — the body envelopeSender is now only the enveloped
@@ -1427,6 +1448,12 @@ async function runFanOutSend(params: {
   // expected text is the bare payload, which the wrapped render contains).
   if (reportGuidedRedirect(res, Boolean(opts.json))) return;
   if (opts.json && printJsonRefusal(res.data)) return;
+  if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+    console.error(formatHumanRefusal(res.data, res.status));
+    printRefusalHint(res.data);
+    process.exitCode = 1;
+    return;
+  }
 
   let effects: Array<{ sessionName: string; effect: EffectCheck }> | undefined;
   if (opts.verify && isDaemonResponseOk(res)) {
