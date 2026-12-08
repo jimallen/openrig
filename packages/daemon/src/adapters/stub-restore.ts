@@ -20,6 +20,10 @@
 import nodeFs from "node:fs";
 import nodePath from "node:path";
 import { spawnSync } from "node:child_process";
+import { throwIfChildTimedOut } from "./sync-child-bound.js";
+
+/** Default upper bound for firing the synchronous stub restore bridge (workspaces-6rya). */
+export const STUB_RESTORE_TIMEOUT_MS = 30_000;
 
 export interface FireRestoreOpts {
   /** Absolute path to the shipped compaction-restore-bridge.cjs (the caller resolves it
@@ -42,6 +46,8 @@ export interface FireRestoreOpts {
   hookEventName?: string;
   /** Deterministic clock injection (an ISO instant) forwarded to the seam's stamps. */
   injectClockNow?: string;
+  /** Upper bound in milliseconds for the restore bridge child process (workspaces-6rya). */
+  timeoutMs?: number;
 }
 
 export interface RestoreResult {
@@ -94,11 +100,15 @@ export function fireRestore(opts: FireRestoreOpts): RestoreResult {
     OPENRIG_TEST_CLOCK_NOW: opts.injectClockNow,
   };
 
+  const boundMs = Math.max(1, Math.trunc(opts.timeoutMs ?? STUB_RESTORE_TIMEOUT_MS));
   const result = spawnSync(process.execPath, [opts.bridgeScriptPath], {
     input: JSON.stringify(hookInput),
     encoding: "utf8",
     env,
+    timeout: boundMs,
+    killSignal: "SIGKILL",
   });
+  throwIfChildTimedOut(result.error, "restore-bridge", boundMs);
   if (result.status !== 0) {
     throw new StubRestoreError(
       `restore bridge exited ${result.status}: ${(result.stderr || result.stdout || "unknown error").trim()}`,

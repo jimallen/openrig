@@ -2,6 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 import type { RelaunchCheckPort, SeatLeaseObservation } from "../domain/relaunch-checks.js";
+import { throwIfChildTimedOut } from "./sync-child-bound.js";
+
+/** Default upper bound for the synchronous `ps -o lstart=` lease probe (workspaces-6rya). */
+export const LEASE_PS_TIMEOUT_MS = 3_000;
 
 /** A lease as registered by `rig seat lease`: the seat's own work holding something others wait on (a UI test host, say). */
 export interface SeatLease {
@@ -23,25 +27,37 @@ export interface LeaseProcessProbe {
   startedAt(pid: number): string | null;
 }
 
-export const osLeaseProcessProbe: LeaseProcessProbe = {
-  exists(pid) {
-    try {
-      process.kill(pid, 0);
-      return true;
-    } catch (err) {
-      return (err as NodeJS.ErrnoException).code === "EPERM";
-    }
-  },
-  startedAt(pid) {
-    try {
-      // lstart in the C locale, as listNativeProcesses reads it (Linux and macOS).
-      const out = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, stdio: ["ignore", "pipe", "ignore"] }).trim();
-      return out === "" ? null : out;
-    } catch {
-      return null;
-    }
-  },
-};
+export function createOsLeaseProcessProbe(timeoutMs: number = LEASE_PS_TIMEOUT_MS): LeaseProcessProbe {
+  const boundMs = Math.max(1, Math.trunc(timeoutMs));
+  return {
+    exists(pid) {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (err) {
+        return (err as NodeJS.ErrnoException).code === "EPERM";
+      }
+    },
+    startedAt(pid) {
+      try {
+        // lstart in the C locale, as listNativeProcesses reads it (Linux and macOS).
+        const out = execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+          encoding: "utf8",
+          env: { ...process.env, LC_ALL: "C" },
+          stdio: ["ignore", "pipe", "ignore"],
+          timeout: boundMs,
+          killSignal: "SIGKILL",
+        }).trim();
+        return out === "" ? null : out;
+      } catch (err) {
+        throwIfChildTimedOut(err, "ps", boundMs);
+        return null;
+      }
+    },
+  };
+}
+
+export const osLeaseProcessProbe: LeaseProcessProbe = createOsLeaseProcessProbe();
 
 /**
  * workspaces-o9o.8: seat leases on disk, one JSON file per holder under <root>/<seat>/ (root: $OPENRIG_HOME/state/seat-leases). A lease

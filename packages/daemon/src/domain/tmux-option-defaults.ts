@@ -129,7 +129,12 @@ export class TmuxOptionDefaultsApplier {
       warnings.push(`tmux "set-clipboard" server option not set: ${clip.message}`);
     }
 
-    const copyCommand = resolveCopyCommand(this.platform, this.hasCommand);
+    let copyCommand: string | null = null;
+    try {
+      copyCommand = resolveCopyCommand(this.platform, this.hasCommand);
+    } catch (err) {
+      warnings.push(`tmux "copy-command" probe failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
     if (copyCommand !== null) {
       const cc = await this.tmuxAdapter.setServerOption("copy-command", copyCommand);
       if (!cc.ok) {

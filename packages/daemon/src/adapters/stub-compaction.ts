@@ -14,6 +14,10 @@
 import nodeFs from "node:fs";
 import nodePath from "node:path";
 import { spawnSync } from "node:child_process";
+import { throwIfChildTimedOut } from "./sync-child-bound.js";
+
+/** Default upper bound for firing the synchronous stub precompact hook (workspaces-6rya). */
+export const STUB_COMPACTION_TIMEOUT_MS = 30_000;
 
 export interface FireCompactionOpts {
   /** Absolute path to the shipped precompact-hook.mjs (the caller resolves it from the
@@ -30,6 +34,8 @@ export interface FireCompactionOpts {
   transcriptPath?: string;
   /** Deterministic clock injection (an ISO instant) forwarded to the seam's stamps. */
   injectClockNow?: string;
+  /** Upper bound in milliseconds for the precompact hook child process (workspaces-6rya). */
+  timeoutMs?: number;
 }
 
 export interface CompactionResult {
@@ -71,11 +77,15 @@ export function fireCompaction(opts: FireCompactionOpts): CompactionResult {
     OPENRIG_TEST_CLOCK_NOW: opts.injectClockNow,
   };
 
+  const boundMs = Math.max(1, Math.trunc(opts.timeoutMs ?? STUB_COMPACTION_TIMEOUT_MS));
   const result = spawnSync(process.execPath, [opts.hookScriptPath], {
     input: JSON.stringify(hookInput),
     encoding: "utf8",
     env,
+    timeout: boundMs,
+    killSignal: "SIGKILL",
   });
+  throwIfChildTimedOut(result.error, "precompact-hook", boundMs);
   if (result.status !== 0) {
     throw new StubCompactionError(
       `precompact hook exited ${result.status}: ${(result.stderr || result.stdout || "unknown error").trim()}`,
