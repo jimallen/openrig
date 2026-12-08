@@ -16,6 +16,7 @@
 // Pure: no database, no clock, no queue. The representation is read through PR-A's representationOf over the SeatTasks sources it is handed.
 
 import { createHash } from "node:crypto";
+import { nodeId as mintNodeId } from "../node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { LogicalId } from "../logical-id.js";
 import { representationOf, type SeatTasks } from "./seat-tasks.js";
@@ -193,7 +194,7 @@ export class UnrepresentedSeatSweep {
         if (!seat.running) { skip("not_running"); continue; }
         const cos = ports.chiefOfStaffOf(seat);
         if (cos.ok && cos.session === seat.sessionName) { skip("is_chief_of_staff"); continue; }
-        const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName }, sources);
+        const representation = await representationOf({ rigName: seat.rigName, logicalId: seat.logicalId, sessionName: seat.sessionName, nodeId: mintNodeId(seat.nodeId) }, sources);
         if (representation.state === "represented") {
           // The first represented reading in this process may end a spell prompted before a restart; a later one ends a spell this process prompted.
           // The reading takes effect in memory first; its end is owed until written, so a failed write cannot revive the spell.

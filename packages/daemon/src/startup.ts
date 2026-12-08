@@ -1872,10 +1872,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { parseSeatTasksCommand } = await import("./domain/seat-tasks/seat-tasks-command.js");
   const { seatRepresentationReader } = await import("./domain/seat-tasks/seat-tasks.js");
   const seatTasksCommand = () => parseSeatTasksCommand(openSettingsStore().resolveOne("seat_tasks.command").value);
-  const queueTasks = queueSeatTasks(sqliteOpenQueueRows(db));
+  const queueTasks = queueSeatTasks(sqliteOpenQueueRows(db, seatDirectory));
   const commandTasks = commandSeatTasks({ setting: seatTasksCommand });
   const seatRepresentation = seatRepresentationReader({
-    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName }] : [])),
+    seats: () => inventoryOfLiveRigs(archivedRigFacts, seatInventory).flatMap((e) => (e.canonicalSessionName ? [{ rigName: e.rigName, logicalId: e.logicalId, sessionName: e.canonicalSessionName, nodeId: e.nodeId }] : [])),
     sources: () => (seatTasksCommand().kind === "off" ? [queueTasks] : [queueTasks, commandTasks]),
   });
   // workspaces-gy8r PR-C (Jim, 2026-11-30: "Act: prompt the CoS"): a live seat these same sources read unrepresented for `seat_tasks.prompt_minutes`

@@ -10,6 +10,7 @@
 //     when there is no source at all. Invariant (fail closed, never destructive): UNKNOWN is never read as unrepresented. A tracker that is down must
 //     not turn into "these seats have no task", since the CoS is prompted to remove an unrepresented seat (Jim's answer, 2026-11-30).
 import type { LogicalId } from "../logical-id.js";
+import type { NodeId } from "../node-id.js";
 
 /** The id of one open task, as its source states it. Born only through `taskRef`, so nothing important rides a bare string. */
 export type TaskRef = string & { readonly __taskRef: unique symbol };
@@ -25,11 +26,12 @@ export function taskRef(text: unknown): TaskRef | null {
   return text as TaskRef;
 }
 
-/** The seat a source is asked about. `sessionName` is the canonical `<pod>-<member>@<rig>` name; `logicalId` is `<pod>.<member>`. */
+/** The seat a source is asked about. `sessionName` is the canonical `<pod>-<member>@<rig>` name; `logicalId` is `<pod>.<member>`; `nodeId` is the live node when the seat already exists (used to exclude prior-node queue rows after replacement). */
 export interface TaskSeat {
   readonly rigName: string;
   readonly logicalId: LogicalId;
   readonly sessionName: string;
+  readonly nodeId?: NodeId;
 }
 
 /** One source's answer: the open tasks it knows for the seat (possibly none), or that it could not tell, with the reason. */
