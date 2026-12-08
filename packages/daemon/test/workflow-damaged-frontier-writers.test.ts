@@ -25,7 +25,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";

@@ -1,10 +1,10 @@
-// workspaces-pocg.9.52 (Hex T2f S9): the SQLite side of the workflow rig directory port (domain/workflow-rig-directory.ts). Each statement is
+// workspaces-pocg.9.52 (Hex T2f S9): the SQLite side of the workflow rig directory port (domain/workflow/workflow-rig-directory.ts). Each statement is
 // moved here unchanged from where the workflow domain ran it on a raw database handle: workflow-runtime.ts (registered rig names, rig registered,
 // session status), workflow-role-context.ts (bound rig id, role coverage) and workflow-projector.ts (node runtime).
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
-import type { WorkflowRigDirectory } from "../domain/workflow-rig-directory.js";
+import type { WorkflowRigDirectory } from "../domain/workflow/workflow-rig-directory.js";
 
 export class SqliteWorkflowRigDirectory implements WorkflowRigDirectory {
   constructor(private readonly db: Database.Database) {}

@@ -30,7 +30,7 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

@@ -1,4 +1,4 @@
-// workspaces-pocg.9 U9a: the SQLite side of the workflow instance port (domain/workflow-instances.ts): workflow_instances (and its later columns, migrations 049, 051 and
+// workspaces-pocg.9 U9a: the SQLite side of the workflow instance port (domain/workflow/workflow-instances.ts): workflow_instances (and its later columns, migrations 049, 051 and
 // 052), workflow_frontier_bindings and workflow_failure_occurrences (079), plus the reads of workflow_step_trails and queue_items that are asked from an instance.
 // It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
 import type Database from "better-sqlite3";
@@ -22,7 +22,7 @@ import type {
   StoredFrontierBinding,
   StoredWorkflowInstance,
   WorkflowInstances,
-} from "../domain/workflow-instances.js";
+} from "../domain/workflow/workflow-instances.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import type { WorkflowInstanceStatus } from "../domain/workflow/workflow-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";

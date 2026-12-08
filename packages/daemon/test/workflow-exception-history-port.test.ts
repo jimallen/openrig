@@ -32,7 +32,7 @@ describe("historical stuck exception Queue read", () => {
     expect(() => items.historicalStuckExceptionOf(query)).toThrow();
   });
   it("keeps the query out of the exception policy", () => {
-    const source = readFileSync(new URL("../src/domain/workflow-exception-escalation.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/workflow/workflow-exception-escalation.ts", import.meta.url), "utf8");
     expect(source).not.toContain("SELECT qitem_id, destination_session FROM queue_items");
   });
 });

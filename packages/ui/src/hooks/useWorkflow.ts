@@ -6,7 +6,7 @@
 // mirrors below restate the daemon read contracts field-for-field, verified
 // firsthand at 56556dcf (untouched by C1/C2):
 //   WorkflowInstance             domain/workflow/workflow-types.ts:177
-//   withDeadline enrichment      domain/workflow-runtime.ts (deadline verdict)
+//   withDeadline enrichment      domain/workflow/workflow-runtime.ts (deadline verdict)
 //   WorkflowStepTrailEntry       domain/workflow/workflow-types.ts:224
 //   WorkflowDeadlineVerdict      domain/workflow/workflow-deadline.ts
 //   /api/workflow/specs rows     routes/workflow.ts:201-212 (HEADERS ONLY — the

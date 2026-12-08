@@ -86,7 +86,7 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";

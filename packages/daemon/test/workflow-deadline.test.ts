@@ -38,7 +38,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { type QueueItem } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import {
   evaluateStepDeadline,
@@ -535,7 +535,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
 import {
   WorkflowSpecCache,
   resetLegacyRehydrationWarnings,
-} from "../src/domain/workflow-spec-cache.js";
+} from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";

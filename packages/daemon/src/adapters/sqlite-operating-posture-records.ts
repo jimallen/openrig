@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { OperatingPostureRecords } from "../domain/rig-mode/operating-posture.js";
 import type { QueueItems } from "../domain/queue-items.js";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
-import type { WorkflowInstances } from "../domain/workflow-instances.js";
+import type { WorkflowInstances } from "../domain/workflow/workflow-instances.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteOperatingPostureRecords implements OperatingPostureRecords {

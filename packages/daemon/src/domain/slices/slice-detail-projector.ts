@@ -24,11 +24,11 @@ import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
 import type { SliceRecord, SliceProofPacket } from "./slice-indexer.js";
 import type { SliceIndex } from "./slice-indexes.js";
-import type { WorkflowSpecCache } from "../workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "../workflow/workflow-spec-cache.js";
 import { sessionRigOf } from "../session-name.js";
 import { findSliceWorkflowBinding } from "../workflow/slice-workflow-binding.js";
-import type { WorkflowInstances } from "../workflow-instances.js";
-import type { WorkflowStepTrails } from "../workflow-step-trails.js";
+import type { WorkflowInstances } from "../workflow/workflow-instances.js";
+import type { WorkflowStepTrails } from "../workflow/workflow-step-trails.js";
 import {
   isScaffoldPlaceholderText,
   GENERIC_SCAFFOLD_ACCEPTANCE,

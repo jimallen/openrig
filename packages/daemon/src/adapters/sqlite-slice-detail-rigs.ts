@@ -1,8 +1,8 @@
 import type Database from "better-sqlite3";
 import type { SliceDetailRigs } from "../domain/slices/slice-detail-projector.js";
 import type { QueueItems } from "../domain/queue-items.js";
-import type { WorkflowInstances } from "../domain/workflow-instances.js";
-import type { WorkflowStepTrails } from "../domain/workflow-step-trails.js";
+import type { WorkflowInstances } from "../domain/workflow/workflow-instances.js";
+import type { WorkflowStepTrails } from "../domain/workflow/workflow-step-trails.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export class SqliteSliceDetailRigs implements SliceDetailRigs {

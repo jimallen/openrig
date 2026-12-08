@@ -89,7 +89,7 @@ describe("migration 040 — workflow_specs diagnostic columns", () => {
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 

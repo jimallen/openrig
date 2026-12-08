@@ -1,9 +1,9 @@
 // workspaces-pocg.9 U9a: the persistence port of the workflow step trail (the append-only workflow_step_trails table). WorkflowStepTrailLog
 // (workflow-step-trail-log.ts) mints the entry; this port is what it asks of the store. It has no update and no delete: a trail is only ever appended.
 
-import type { QitemId } from "./qitem-id.js";
-import type { Instant, StoredTime } from "./time-values.js";
-import type { WorkflowStepTrailEntry } from "./workflow/workflow-types.js";
+import type { QitemId } from "../qitem-id.js";
+import type { Instant, StoredTime } from "../time-values.js";
+import type { WorkflowStepTrailEntry } from "./workflow-types.js";
 
 /** A trail entry to append: the closed time is an Instant the log minted from its clock. */
 export type NewStepTrail = Omit<WorkflowStepTrailEntry, "closedAt"> & { closedAt: Instant };

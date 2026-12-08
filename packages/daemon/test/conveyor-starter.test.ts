@@ -18,10 +18,10 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
-import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { parseWorkflowSpec } from "../src/domain/workflow/workflow-spec-cache.js";
 import { loadStarterWorkflowSpecs } from "../src/domain/workflow/starter-spec-loader.js";
 import { nodeStarterSpecFiles } from "../src/adapters/node-starter-spec-files.js";
 import { getWorkflowReview } from "../src/domain/spec-library-workflow-scanner.js";

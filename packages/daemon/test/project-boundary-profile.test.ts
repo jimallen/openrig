@@ -21,7 +21,7 @@ import { buildExecutionView } from "../src/domain/execution-view.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";

@@ -19,7 +19,7 @@ import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-store.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { recoverGraphOperation } from "../src/domain/workflow/workflow-reconciliation.js";
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
@@ -32,7 +32,7 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
-import type { NewWorkflowInstance } from "../src/domain/workflow-instances.js";
+import type { NewWorkflowInstance } from "../src/domain/workflow/workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 
 const AT = new Date("2026-11-24T10:00:00.000Z");

@@ -29,10 +29,10 @@ All paths in this table are under `packages/daemon/src/`.
 | File / symbol | Responsibility |
 |---|---|
 | [`domain/workflow/workflow-types.ts`](../../../packages/daemon/src/domain/workflow/workflow-types.ts) | Spec, instance, trail, frontier, and failure-occurrence contracts. |
-| [`WorkflowSpecCache`](../../../packages/daemon/src/domain/workflow-spec-cache.ts) | YAML parsing, source-hash cache, stored specs, diagnostics and retention. |
+| [`WorkflowSpecCache`](../../../packages/daemon/src/domain/workflow/workflow-spec-cache.ts) | YAML parsing, source-hash cache, stored specs, diagnostics and retention. |
 | [`WorkflowValidator`](../../../packages/daemon/src/domain/workflow/workflow-validator.ts) | Roles, exits, routing/dependency edges, pins, cycles, and advisories. |
-| [`WorkflowRuntime`](../../../packages/daemon/src/domain/workflow-runtime.ts) | Instantiation, inspection, routing, resume, abort, and lifecycle facade. |
-| [`WorkflowProjector`](../../../packages/daemon/src/domain/workflow-projector.ts) | Close the current step and update its successor/frontier state. |
+| [`WorkflowRuntime`](../../../packages/daemon/src/domain/workflow/workflow-runtime.ts) | Instantiation, inspection, routing, resume, abort, and lifecycle facade. |
+| [`WorkflowProjector`](../../../packages/daemon/src/domain/workflow/workflow-projector.ts) | Close the current step and update its successor/frontier state. |
 | [`WorkflowInstanceStore`](../../../packages/daemon/src/domain/workflow/workflow-instance-store.ts) | Instances, guarded updates, frontier bindings, and failure occurrences. |
 | [`WorkflowStepTrailLog`](../../../packages/daemon/src/domain/workflow/workflow-step-trail-log.ts) | Append/read step history. |
 | [`workflow-reconciliation.ts`](../../../packages/daemon/src/domain/workflow/workflow-reconciliation.ts) | Inspect graph changes, apply explicit revisions, recover operation receipts. |
@@ -177,7 +177,7 @@ prerequisites' latest completions, so a prerequisite re-run through a routed
 exit sends its dependents round again (`workflow-projector.ts:1004`–`1019`).
 Inspection reports unknown bindings rather than inventing a step from trail order.
 
-The injected [`createWorkflowFrontierPredicate`](../../../packages/daemon/src/domain/workflow-frontier-guard.ts)
+The injected [`createWorkflowFrontierPredicate`](../../../packages/daemon/src/domain/workflow/workflow-frontier-guard.ts)
 lets the queue refuse ordinary terminal closure of live workflow packets.
 Workflow mutations use the explicit workflow path; the queue does not need
 to import the workflow domain to evaluate that predicate.
@@ -224,7 +224,7 @@ back to registered-human selection. A human gate is intrinsically human
 routed. Agent-routed exceptions use the ordinary workflow tier; human-routed
 ones use `human-gate`.
 
-[`workflow-human-destination.ts`](../../../packages/daemon/src/domain/workflow-human-destination.ts)
+[`workflow-human-destination.ts`](../../../packages/daemon/src/domain/workflow/workflow-human-destination.ts)
 handles human selection: the registered human named by
 `workspace.operator_seat_name`, or the only registered human when it is unset;
 any other case fails with `workflow_human_destination_unavailable` (409). The

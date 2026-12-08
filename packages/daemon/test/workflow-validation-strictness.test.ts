@@ -20,7 +20,7 @@ import {
   WorkflowSpecError,
   WORKFLOW_TOP_LEVEL_KEYS,
   WORKFLOW_STEP_KEYS,
-} from "../src/domain/workflow-spec-cache.js";
+} from "../src/domain/workflow/workflow-spec-cache.js";
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
 
 const BASE = `workflow:

@@ -19,7 +19,7 @@ import { buildExecutionView } from "../src/domain/execution-view.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { readWaitingView, type WaitingSources } from "../src/domain/queue/queue-waiting.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { InvalidTimeValueError, parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 

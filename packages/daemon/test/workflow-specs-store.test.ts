@@ -19,7 +19,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
-import type { WorkflowSpecWrite } from "../src/domain/workflow-specs.js";
+import type { WorkflowSpecWrite } from "../src/domain/workflow/workflow-specs.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 
@@ -186,7 +186,7 @@ describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
   });
 
   it("the spec cache and the library scanner hold no SQL and no database import: every query goes through the port", () => {
-    const files = ["src/domain/workflow-spec-cache.ts", "src/domain/spec-library-workflow-scanner.ts", "src/domain/workflow-specs.ts"];
+    const files = ["src/domain/workflow/workflow-spec-cache.ts", "src/domain/spec-library-workflow-scanner.ts", "src/domain/workflow/workflow-specs.ts"];
     for (const f of files) {
       const text = readFileSync(join(__dirname, "..", f), "utf-8");
       expect(text.length, f).toBeGreaterThan(1000); // positive control: the file was read

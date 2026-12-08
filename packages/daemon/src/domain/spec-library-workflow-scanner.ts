@@ -22,8 +22,8 @@
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import type { WorkflowSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow/workflow-types.js";
-import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
-import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs } from "./workflow-specs.js";
+import type { WorkflowSpecCache } from "./workflow/workflow-spec-cache.js";
+import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs } from "./workflow/workflow-specs.js";
 import type { EventBus } from "./event-bus.js";
 
 export interface SpecLibraryWorkflowEntry {

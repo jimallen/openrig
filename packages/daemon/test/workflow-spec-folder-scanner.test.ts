@@ -15,7 +15,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { workflowSpecsDiagnosticSchema } from "../src/db/migrations/040_workflow_specs_diagnostic.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { scanWorkflowSpecFolder as scanFolder, type ScanWorkflowSpecFolderOpts } from "../src/domain/spec-library-workflow-scanner.js";
 import { nodeWorkflowFolderScannerFiles } from "../src/adapters/node-workflow-scanner-files.js";

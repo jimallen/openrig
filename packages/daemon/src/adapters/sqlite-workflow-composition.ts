@@ -11,8 +11,8 @@ import {
   type ProjectedPacketClose,
   type WorkflowProjectionCommitResult,
   type WorkflowProjectionCommitter,
-} from "../domain/workflow-projector.js";
-import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow-runtime.js";
+} from "../domain/workflow/workflow-projector.js";
+import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow/workflow-runtime.js";
 import { QueueRepositoryError, type QueueRepository } from "../domain/queue-repository.js";
 import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
 import type { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trail-log.js";
@@ -32,7 +32,7 @@ import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
 /**
  * Production SQLite adapter for `WorkflowProjectionCommitter` (workspaces-pocg.9.65, S19 / U9 Slice 2).
  * Owns the single SQLite transaction pairing transactional planning (`prepare()`), queue close/create/wake-intent,
- * frontier/trail/failure updates, keepalive arm/disarm, and `appendEventInTransaction` so `domain/workflow-projector.ts`
+ * frontier/trail/failure updates, keepalive arm/disarm, and `appendEventInTransaction` so `domain/workflow/workflow-projector.ts`
  * holds zero transaction seams or `EventBus.persistWithinTransaction` calls while preserving exact linear and DAG order.
  */
 export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionCommitter {

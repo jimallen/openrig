@@ -1,4 +1,4 @@
-import { findQueueRecovery, recoveryId, recoveryTag } from "./queue/queue-recovery.js";
+import { findQueueRecovery, recoveryId, recoveryTag } from "../queue/queue-recovery.js";
 // OPR.0.4.6.WF5 FR-2 class (b): detection-time exception items for
 // STUCK/OVERDUE instances.
 //
@@ -19,16 +19,16 @@ import { findQueueRecovery, recoveryId, recoveryTag } from "./queue/queue-recove
 // side effect of its EXISTING evaluation; the sweep likewise. Injection
 // at startup per the validateRig precedent.
 
-import { QueueRepositoryError, type QueueRepository } from "./queue-repository.js";
-import type { WorkflowDeadlineVerdict } from "./workflow/workflow-deadline.js";
+import { QueueRepositoryError, type QueueRepository } from "../queue-repository.js";
+import type { WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import {
   classifyDeadlineVerdict,
   workflowExceptionTags,
   type WorkflowExceptionClass,
-} from "./workflow/workflow-exception.js";
-import type { ExceptionRoute } from "./workflow/workflow-exception-router.js";
+} from "./workflow-exception.js";
+import type { ExceptionRoute } from "./workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
-import type { QitemId } from "./qitem-id.js";
+import type { QitemId } from "../qitem-id.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 
 export interface EnsureStuckExceptionInput {

@@ -2,8 +2,8 @@
 // test can say which question the cache put to the store. The adapter's own answers are checked against real SQLite in workflow-specs-store.test.ts.
 import type {
   StoredWorkflowSpec, WorkflowSpecDiagnostic, WorkflowSpecScanMark, WorkflowSpecs, WorkflowSpecUnderFolder, WorkflowSpecWrite,
-} from "../../src/domain/workflow-specs.js";
-import { RETAINED_STATUS } from "../../src/domain/workflow-specs.js";
+} from "../../src/domain/workflow/workflow-specs.js";
+import { RETAINED_STATUS } from "../../src/domain/workflow/workflow-specs.js";
 
 export interface FakeWorkflowSpecs extends WorkflowSpecs {
   readonly asked: string[];

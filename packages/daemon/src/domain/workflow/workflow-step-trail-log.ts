@@ -10,7 +10,7 @@
 
 import { ulid } from "ulid";
 import type { IdentityProvenance } from "../identity-provenance.js";
-import type { StoredStepTrail, WorkflowStepTrails } from "../workflow-step-trails.js";
+import type { StoredStepTrail, WorkflowStepTrails } from "./workflow-step-trails.js";
 import type { Instant } from "../time-values.js";
 import type { WorkflowExitKind, WorkflowStepTrailEntry } from "./workflow-types.js";
 import type { QitemId } from "../qitem-id.js";

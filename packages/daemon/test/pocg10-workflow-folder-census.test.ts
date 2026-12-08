@@ -1,7 +1,8 @@
-// workspaces-pocg.10.13 & workspaces-pocg.10.22: workflow modules have one home under domain/workflow/ with no root shims.
+// workspaces-pocg.10.13, workspaces-pocg.10.22, & workspaces-pocg.10.34: all 26 workflow-* modules live under domain/workflow/ with zero root workflow-*.ts files, shims, or old-path references.
+// Threat: flat root workflow-*.ts shims or stale old-path imports split the workflow bounded context across two directories and let actor-equality, SQL-isolation, and ambient-env guards read a missing or stale module.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -9,19 +10,30 @@ import { describe, expect, it } from "vitest";
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
 const MOVED = [
+  "workflow-boot-sweep",
   "workflow-deadline",
   "workflow-exception",
+  "workflow-exception-escalation",
   "workflow-exception-readiness",
   "workflow-exception-router",
+  "workflow-frontier-guard",
   "workflow-guidance",
+  "workflow-human-destination",
   "workflow-instance-store",
+  "workflow-instances",
   "workflow-keepalive-arming",
   "workflow-planning-context",
+  "workflow-projector",
   "workflow-reconciliation",
+  "workflow-rig-directory",
   "workflow-role-context",
   "workflow-role-resolver",
+  "workflow-runtime",
   "workflow-runtime-committer",
+  "workflow-spec-cache",
+  "workflow-specs",
   "workflow-step-trail-log",
+  "workflow-step-trails",
   "workflow-types",
   "workflow-validator",
 ] as const;
@@ -69,36 +81,42 @@ function oldTextReferences(file: string, text: string): string[] {
   return hits;
 }
 
-describe("workspaces-pocg.10.13 & workspaces-pocg.10.22: workflow folder census", () => {
+describe("workspaces-pocg.10.13, 10.22, & 10.34: workflow folder census", () => {
   it("positive and negative controls detect old workflow paths while accepting domain/workflow/ paths", () => {
     const fixture = join(DOMAIN, "fixture.ts");
     const oldVal = "./workflow-" + "validator.js";
     const oldRole = "./workflow-" + "role-resolver.js";
     const oldGuid = "./workflow-" + "guidance.js";
     const oldDeadline = "./workflow-" + "deadline.js";
-    const oldTypes = "./workflow-" + "types.js";
+    const oldRuntime = "./workflow-" + "runtime.js";
+    const oldProjector = "./workflow-" + "projector.js";
     expect(
       oldReferences(
         fixture,
-        `import "${oldVal}"; export * from "${oldRole}"; type T = import("${oldGuid}").GuidanceInput; void import("${oldDeadline}"); vi.mock("${oldTypes}");`,
+        `import "${oldVal}"; export * from "${oldRole}"; type T = import("${oldGuid}").GuidanceInput; void import("${oldDeadline}"); vi.mock("${oldRuntime}"); import "${oldProjector}";`,
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     expect(
       oldReferences(
         fixture,
-        'import "./workflow/workflow-validator.js"; import "./workflow/workflow-role-resolver.js"; import "./workflow/workflow-guidance.js"; import "./workflow/workflow-deadline.js"; import "./workflow/workflow-types.js";',
+        'import "./workflow/workflow-validator.js"; import "./workflow/workflow-role-resolver.js"; import "./workflow/workflow-guidance.js"; import "./workflow/workflow-deadline.js"; import "./workflow/workflow-runtime.js"; import "./workflow/workflow-projector.js";',
       ),
     ).toEqual([]);
 
     const scriptFixture = join(ROOT, "scripts", "probe.mjs");
     const oldSrc = "packages/daemon/src/" + "domain/" + "workflow-validator.ts";
-    const oldTypesSrc = "packages/daemon/src/" + "domain/" + "workflow-types.ts";
-    expect(oldTextReferences(scriptFixture, `readFileSync("${oldSrc}"); readFileSync("${oldTypesSrc}");`)).toHaveLength(2);
-    expect(oldTextReferences(scriptFixture, 'readFileSync("packages/daemon/src/domain/workflow/workflow-validator.ts"); readFileSync("packages/daemon/src/domain/workflow/workflow-types.ts");')).toEqual([]);
+    const oldRuntimeSrc = "packages/daemon/src/" + "domain/" + "workflow-runtime.ts";
+    const oldProjectorSrc = "packages/daemon/src/" + "domain/" + "workflow-projector.ts";
+    expect(oldTextReferences(scriptFixture, `readFileSync("${oldSrc}"); readFileSync("${oldRuntimeSrc}"); readFileSync("${oldProjectorSrc}");`)).toHaveLength(3);
+    expect(oldTextReferences(scriptFixture, 'readFileSync("packages/daemon/src/domain/workflow/workflow-validator.ts"); readFileSync("packages/daemon/src/domain/workflow/workflow-runtime.ts"); readFileSync("packages/daemon/src/domain/workflow/workflow-projector.ts");')).toEqual([]);
   });
 
-  it("moves the 15 workflow modules into domain/workflow/ with zero root shims or old-path references", () => {
-    expect(MOVED).toHaveLength(15);
+  it("moves all 26 workflow-* modules into domain/workflow/ with zero root workflow-*.ts files, shims, or old-path references", () => {
+    expect(MOVED).toHaveLength(26);
+    expect(
+      readdirSync(DOMAIN).filter((entry) => /^workflow-.*\.ts$/.test(entry)),
+      "zero root workflow-*.ts files remaining",
+    ).toEqual([]);
     for (const name of MOVED) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), `root file ${name}.ts must not exist`).toBe(false);
       expect(existsSync(join(DOMAIN, "workflow", `${name}.ts`)), `moved file workflow/${name}.ts must exist`).toBe(true);

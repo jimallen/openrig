@@ -25,7 +25,7 @@ import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contrac
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { lifecycleObligations } from "../src/domain/lifecycle-obligations.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { sqliteQueuePorts, composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";

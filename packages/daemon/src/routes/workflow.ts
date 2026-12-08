@@ -9,9 +9,9 @@ import {
   WorkflowInstanceError,
   WorkflowProjectorError,
   type WorkflowRuntime,
-} from "../domain/workflow-runtime.js";
-import { WorkflowSpecError } from "../domain/workflow-spec-cache.js";
-import { WorkflowHumanDestinationError } from "../domain/workflow-human-destination.js";
+} from "../domain/workflow/workflow-runtime.js";
+import { WorkflowSpecError } from "../domain/workflow/workflow-spec-cache.js";
+import { WorkflowHumanDestinationError } from "../domain/workflow/workflow-human-destination.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";

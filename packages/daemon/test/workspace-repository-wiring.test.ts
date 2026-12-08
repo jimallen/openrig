@@ -224,7 +224,7 @@ describe("every production call of a free reader hands a real repository", () =>
   it("the workflow guidance's inputs carry the repository wherever the projector and the runtime build them: every object that names the library names the repository", () => {
     let libraryObjects = 0;
     const bad: string[] = [];
-    for (const rel of ["domain/workflow-projector.ts", "domain/workflow-runtime.ts"]) {
+    for (const rel of ["domain/workflow/workflow-projector.ts", "domain/workflow/workflow-runtime.ts"]) {
       const { source } = files.find((f) => f.rel === rel)!;
       const visit = (n: ts.Node): void => {
         if (ts.isObjectLiteralExpression(n)) {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isIdentityProvenance, type IdentityProvenance } from "../identity-provenance.js";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "../project-lifecycle-compiler.js";
 import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
-import type { WorkflowSpecCache } from "../workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
 import type { EventBus } from "../event-bus.js";
 import { shellQuote } from "../shell-quote.js";

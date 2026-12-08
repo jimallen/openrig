@@ -5,7 +5,7 @@ import type { Policy } from "../domain/policies/types.js";
 import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import type { WatchdogJobs } from "../domain/watchdog-jobs.js";
-import type { WorkflowInstances } from "../domain/workflow-instances.js";
+import type { WorkflowInstances } from "../domain/workflow/workflow-instances.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export interface IdleGateQitemCompositionDeps extends Omit<IdleGateQitemDeps, "queueItems" | "queueTransitions" | "watchdogJobs"> {

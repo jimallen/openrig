@@ -1,6 +1,6 @@
 // workspaces-pocg.9.65 (S19, U9 Slice 2): WorkflowProjector boundary and commit-port tests.
 // Pins:
-//   1. AST boundary: domain/workflow-projector.ts invokes zero EventBus.withNotifyEnvelope,
+//   1. AST boundary: domain/workflow/workflow-projector.ts invokes zero EventBus.withNotifyEnvelope,
 //      zero EventBus.persistWithinTransaction, and zero Atomics calls.
 //   2. Unwired port refusal: constructing WorkflowProjector without projectionCommitter
 //      fails loudly with "WorkflowProjector: projectionCommitter port not wired".
@@ -31,7 +31,7 @@ import {
   type DependencyGraphProjectionPlan,
   type LinearProjectionPlan,
   type WorkflowProjectionCommitter,
-} from "../src/domain/workflow-projector.js";
+} from "../src/domain/workflow/workflow-projector.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
@@ -102,8 +102,8 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("AST boundary: domain/workflow-projector.ts holds zero withNotifyEnvelope, persistWithinTransaction, or Atomics identifiers", () => {
-    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow-projector.ts");
+  it("AST boundary: domain/workflow/workflow-projector.ts holds zero withNotifyEnvelope, persistWithinTransaction, or Atomics identifiers", () => {
+    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow/workflow-projector.ts");
     const source = readFileSync(srcPath, "utf8");
     const sf = ts.createSourceFile(srcPath, source, ts.ScriptTarget.Latest, true);
     const forbidden = new Set(["withNotifyEnvelope", "persistWithinTransaction", "Atomics"]);

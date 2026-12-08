@@ -28,7 +28,7 @@ import {
   WorkflowSpecError,
   parseWorkflowSpec,
   type WorkflowSpecCache,
-} from "../workflow-spec-cache.js";
+} from "./workflow-spec-cache.js";
 
 export interface StarterSpecFiles {
   listFiles(dir: string): string[] | null;

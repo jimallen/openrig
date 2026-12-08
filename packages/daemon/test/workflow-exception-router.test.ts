@@ -11,7 +11,7 @@ import {
   resolveExceptionRoute,
   type ExceptionRouteInput,
 } from "../src/domain/workflow/workflow-exception-router.js";
-import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { parseWorkflowSpec } from "../src/domain/workflow/workflow-spec-cache.js";
 
 const base = (over: Partial<ExceptionRouteInput> = {}): ExceptionRouteInput => ({
   exceptionClass: "unmapped_failed",

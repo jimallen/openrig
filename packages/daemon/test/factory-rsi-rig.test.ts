@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { parseAgentSpec, validateAgentSpec } from "../src/domain/agent-manifest.js";
-import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { parseWorkflowSpec } from "../src/domain/workflow/workflow-spec-cache.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 const RIG_SPEC = join(SPECS_ROOT, "rigs/launch/factory-rsi/world-bundle.yaml");

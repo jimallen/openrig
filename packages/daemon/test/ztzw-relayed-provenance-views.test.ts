@@ -34,7 +34,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { projectRecentTransitions, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";

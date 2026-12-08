@@ -180,7 +180,7 @@ import type { WatchdogJobsRepository } from "./domain/watchdog-jobs-repository.j
 import type { WatchdogHistory } from "./domain/watchdog-history-log.js";
 import type { WatchdogPolicyEngine } from "./domain/watchdog-policy-engine.js";
 import type { WatchdogScheduler } from "./domain/watchdog-scheduler.js";
-import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { envRoutes } from "./routes/env.js";
 import type { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { seatRoutes, seatHandoverService, seatLifecycleService } from "./routes/seat.js";
@@ -394,12 +394,12 @@ export interface AppDeps {
   /** Slice 11 — WorkflowSpecCache instance for the folder scanner to
    *  read-through valid YAML and writeDiagnostic for invalid YAML.
    *  Same singleton as workflowRuntime.specCache. */
-  workflowSpecCache?: import("./domain/workflow-spec-cache.js").WorkflowSpecCache;
+  workflowSpecCache?: import("./domain/workflow/workflow-spec-cache.js").WorkflowSpecCache;
   /** The stored workflow specs the spec library lists and reviews (the same store the spec cache reads). */
-  workflowSpecs?: import("./domain/workflow-specs.js").WorkflowSpecs;
+  workflowSpecs?: import("./domain/workflow/workflow-specs.js").WorkflowSpecs;
   /** workspaces-pocg.9 U9a: the workflow instance and step trail stores (the one pair startup built for the runtime). */
-  workflowInstances?: import("./domain/workflow-instances.js").WorkflowInstances;
-  workflowStepTrails?: import("./domain/workflow-step-trails.js").WorkflowStepTrails;
+  workflowInstances?: import("./domain/workflow/workflow-instances.js").WorkflowInstances;
+  workflowStepTrails?: import("./domain/workflow/workflow-step-trails.js").WorkflowStepTrails;
   missionControlReadLayer?: import("./domain/mission-control/mission-control-read-layer.js").MissionControlReadLayer;
   missionControlWriteContract?: import("./domain/mission-control/mission-control-write-contract.js").MissionControlWriteContract;
   missionControlActionLog?: import("./domain/mission-control/mission-control-action-log.js").MissionControlActionLog;

@@ -32,7 +32,7 @@ import {
 import { setOff, shellWord } from "../active-occupant.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems } from "../queue-items.js";
-import type { WorkflowInstances } from "../workflow-instances.js";
+import type { WorkflowInstances } from "../workflow/workflow-instances.js";
 
 interface WorkflowKeepaliveContext {
   /** ULID of the workflow_instances row to keep alive. Required. */
@@ -63,7 +63,7 @@ export interface WorkflowKeepaliveDeps {
    *  untouched (send|skip|terminal stands — X5); the item is the
    *  injected helper's concern, dedup by occurrence. Failures are
    *  non-fatal to the evaluation. */
-  ensureStuckExceptionItem?: import("../workflow-exception-escalation.js").EnsureStuckExceptionItem;
+  ensureStuckExceptionItem?: import("../workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem;
   reconcileStuckExceptions?: (instanceId: string) => number;
 }
 

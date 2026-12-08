@@ -1,11 +1,11 @@
-import { setOff } from "./active-occupant.js";
-import type { IdentityProvenance } from "./identity-provenance.js";
-import type { SeatInventory } from "./node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow/workflow-guidance.js";
-import type { SessionNameLookup } from "./session-name-lookup.js";
-import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow/workflow-exception-readiness.js";
-import { inspectGraph, recoverGraphOperation, reviseGraph, type WorkflowReconciliationFiles } from "./workflow/workflow-reconciliation.js";
-import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation } from "./lifecycle-obligations.js";
+import { setOff } from "../active-occupant.js";
+import type { IdentityProvenance } from "../identity-provenance.js";
+import type { SeatInventory } from "../node-inventory.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
+import type { SessionNameLookup } from "../session-name-lookup.js";
+import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
+import { inspectGraph, recoverGraphOperation, reviseGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
+import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation } from "../lifecycle-obligations.js";
 // PL-004 Phase D: workflow runtime facade.
 //
 // Coordinates spec cache + validator + instance store + projector +
@@ -19,21 +19,21 @@ import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation 
 
 import { ulid } from "ulid";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
-import type { WorkflowSpec } from "./workflow/workflow-types.js";
+import type { WorkflowSpec } from "./workflow-types.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import type { WorkflowStepTrails } from "./workflow-step-trails.js";
-import type { EventBus } from "./event-bus.js";
-import type { QueueItem, QueueRepository } from "./queue-repository.js";
-import type { WorkflowRuntimeCommitter } from "./workflow/workflow-runtime-committer.js";
+import type { EventBus } from "../event-bus.js";
+import type { QueueItem, QueueRepository } from "../queue-repository.js";
+import type { WorkflowRuntimeCommitter } from "./workflow-runtime-committer.js";
 import {
   WorkflowInstanceStore,
   WorkflowInstanceError,
-} from "./workflow/workflow-instance-store.js";
-import { resolveExceptionRoute, type ExceptionRoute } from "./workflow/workflow-exception-router.js";
+} from "./workflow-instance-store.js";
+import { resolveExceptionRoute, type ExceptionRoute } from "./workflow-exception-router.js";
 import type { WorkflowHumanDestination } from "./workflow-human-destination.js";
-import { classifyGateTrip, workflowExceptionTags } from "./workflow/workflow-exception.js";
-import { newQitemId } from "./queue-repository.js";
-import type { WorkflowExceptionClass } from "./workflow/workflow-exception.js";
+import { classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
+import { newQitemId } from "../queue-repository.js";
+import type { WorkflowExceptionClass } from "./workflow-exception.js";
 import {
   WorkflowProjector,
   WorkflowProjectorError,
@@ -49,39 +49,39 @@ import {
   type ProjectStepResult,
   type WorkflowAmbient,
 } from "./workflow-projector.js";
-import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
-import type { HostRegistryLookupFn } from "./workflow/workflow-validator.js";
-import type { CredentialFileReader } from "./credential-file.js";
+import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
+import type { HostRegistryLookupFn } from "./workflow-validator.js";
+import type { CredentialFileReader } from "../credential-file.js";
 import { WorkflowSpecCache, WorkflowSpecError } from "./workflow-spec-cache.js";
 import type { WorkflowSpecs } from "./workflow-specs.js";
-import { WorkflowStepTrailLog } from "./workflow/workflow-step-trail-log.js";
+import { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";
 import {
   type SeatLivenessCheckFn,
   type ValidationResult,
   WorkflowValidator,
-} from "./workflow/workflow-validator.js";
-import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
-import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow/workflow-deadline.js";
-import { isUnreadableRowError, UnreadableRowError } from "./unreadable-row.js";
+} from "./workflow-validator.js";
+import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
+import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
+import { isUnreadableRowError, UnreadableRowError } from "../unreadable-row.js";
 import {
   rigDeclaresRole,
   rigMemberExists,
   roleResolutionContext,
   tryResolveRoleByCapability,
-} from "./workflow/workflow-role-context.js";
-import { isHumanSeatSession } from "./human-route-enforcer.js";
-import { parseSessionName } from "./session-name.js";
+} from "./workflow-role-context.js";
+import { isHumanSeatSession } from "../human-route-enforcer.js";
+import { parseSessionName } from "../session-name.js";
 import type {
   WorkflowFailureOccurrence,
   WorkflowInstance,
   WorkflowSpecRow,
   WorkflowStepSpec,
   WorkflowStepTrailEntry,
-} from "./workflow/workflow-types.js";
-import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
-import { compareStoredInstants, instantOf, storedInstantMs } from "./time-values.js";
+} from "./workflow-types.js";
+import { compileProjectLifecycle, type LifecycleCompilation } from "../project-lifecycle-compiler.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../workspace-repository.js";
+import { compareStoredInstants, instantOf, storedInstantMs } from "../time-values.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -1008,7 +1008,7 @@ export class WorkflowRuntime {
       acceptance: WorkflowStepSpec["acceptance"] | null;
       receiptRequired: boolean;
       deadline: WorkflowDeadlineVerdict;
-      waiting: import("./queue/queue-waiting.js").WaitingView | null;
+      waiting: import("../queue/queue-waiting.js").WaitingView | null;
     }>;
     failures: Array<WorkflowFailureOccurrence & { targetedAction: "resume" | "none" }>;
     unknowns: string[];

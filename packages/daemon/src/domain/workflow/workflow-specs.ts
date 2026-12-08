@@ -2,7 +2,7 @@
 // parses it, and judges whether the stored copy is current. The scanner (spec-library-workflow-scanner.ts) lists what is stored. This port is what they ask of the
 // store, in the domain's words; the SQL, the snake_case row and the legacy-schema probes live in adapters/sqlite-workflow-specs.ts.
 
-import type { Instant } from "./time-values.js";
+import type { Instant } from "../time-values.js";
 
 /**
  * #511: the status of a cached version kept only because unfinished work is pinned to it after its source file disappeared. Readable by name and version;

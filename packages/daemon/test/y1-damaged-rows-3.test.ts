@@ -48,7 +48,7 @@ import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projecto
 import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
+import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow/workflow-deadline.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";

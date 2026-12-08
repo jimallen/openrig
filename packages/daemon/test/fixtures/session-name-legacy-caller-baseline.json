@@ -15,8 +15,8 @@
     "src/domain/session-transport.ts",
     "src/domain/wake-resolve-service.ts",
     "src/domain/whoami-service.ts",
-    "src/domain/workflow-projector.ts",
-    "src/domain/workflow-runtime.ts",
+    "src/domain/workflow/workflow-projector.ts",
+    "src/domain/workflow/workflow-runtime.ts",
     "src/startup.ts"
   ],
   "existingQueries": [

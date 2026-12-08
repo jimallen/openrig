@@ -19,7 +19,7 @@ import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { readWorkflowGuidance } from "../src/domain/workflow/workflow-guidance.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

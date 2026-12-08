@@ -1,4 +1,4 @@
-// workspaces-pocg.9 U9b: the SQLite side of the workflow spec port (domain/workflow-specs.ts): the workflow_specs table (migrations 033, 040 and 050) and the
+// workspaces-pocg.9 U9b: the SQLite side of the workflow spec port (domain/workflow/workflow-specs.ts): the workflow_specs table (migrations 033, 040 and 050) and the
 // read of workflow_instances that says whether unfinished work pins a version. It stores and finds; every judgement (is the stored copy current, does a file
 // supersede a diagnostic) stays in the domain cache.
 import type Database from "better-sqlite3";
@@ -11,7 +11,7 @@ import {
   type WorkflowSpecs,
   type WorkflowSpecUnderFolder,
   type WorkflowSpecWrite,
-} from "../domain/workflow-specs.js";
+} from "../domain/workflow/workflow-specs.js";
 import { InvalidTimeValueError, parseInstant, type Instant } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 

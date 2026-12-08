@@ -21,7 +21,7 @@ import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow/workflow-step-trail-log.js";
 import { evaluateStepDeadline } from "../src/domain/workflow/workflow-deadline.js";
-import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
+import { makeEnsureStuckExceptionItem } from "../src/domain/workflow/workflow-exception-escalation.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";

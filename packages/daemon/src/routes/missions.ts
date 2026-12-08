@@ -36,7 +36,7 @@ import type {
   WorkflowSpecRef,
 } from "../domain/slices/slice-indexer.js";
 import { parseWorkflowSpecRef } from "../domain/slices/slice-indexer.js";
-import type { WorkflowSpecCache } from "../domain/workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "../domain/workflow/workflow-spec-cache.js";
 import { projectSpecGraph } from "../domain/workflow/slice-workflow-projection.js";
 import { resolveNodeFile } from "../domain/scope/node-file.js";
 import { createNodeFileIo } from "../adapters/node-file-io.js";

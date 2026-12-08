@@ -107,8 +107,8 @@ describe("workspaces-81xl AST census (Y1 route header boundary + Y5 actor compar
 
   it("Y5: actor comparisons across workflow core + route are replay equality only (no step-seat authority check)", () => {
     const files = [
-      join(DAEMON_SRC, "domain", "workflow-runtime.ts"),
-      join(DAEMON_SRC, "domain", "workflow-projector.ts"),
+      join(DAEMON_SRC, "domain", "workflow", "workflow-runtime.ts"),
+      join(DAEMON_SRC, "domain", "workflow", "workflow-projector.ts"),
       join(DAEMON_SRC, "domain", "workflow", "workflow-reconciliation.ts"),
       join(DAEMON_SRC, "routes", "workflow.ts"),
     ];

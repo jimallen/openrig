@@ -34,7 +34,7 @@
 
 import type { WorkflowExceptionClass } from "./workflow-exception.js";
 import type { WorkflowExceptionDialPosition, WorkflowSpec } from "./workflow-types.js";
-import { workflowHumanDestination, type WorkflowHumanDestination } from "../workflow-human-destination.js";
+import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 
 /** The ordinary workflow-packet tier (the shipped default the attention
  *  union deliberately does NOT match on). */

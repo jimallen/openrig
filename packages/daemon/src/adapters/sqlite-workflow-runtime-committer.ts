@@ -1,6 +1,6 @@
 // workspaces-pocg.9.66 (S20, U9 Slice 3): SQLite adapter for WorkflowRuntimeCommitter.
 // Owns the 5 multi-aggregate SQLite transactions for WorkflowRuntime (instantiation, stuck-exception
-// closure, abort, linear/DAG resume, and route) so domain/workflow-runtime.ts holds zero
+// closure, abort, linear/DAG resume, and route) so domain/workflow/workflow-runtime.ts holds zero
 // EventBus.withNotifyEnvelope, EventBus.persistWithinTransaction, or in-txn queue write calls.
 import type Database from "better-sqlite3";
 import type { QueueRepository } from "../domain/queue-repository.js";

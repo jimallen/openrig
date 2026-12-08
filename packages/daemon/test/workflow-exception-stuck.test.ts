@@ -20,7 +20,7 @@ import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
+import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";

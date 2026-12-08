@@ -20,12 +20,12 @@ import { workflowInstanceBoundRigSchema } from "../src/db/migrations/052_workflo
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
+import { resolveDefaultOwner } from "../src/domain/workflow/workflow-projector.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow/workflow-role-resolver.js";
 import type { WorkflowSpec } from "../src/domain/workflow/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

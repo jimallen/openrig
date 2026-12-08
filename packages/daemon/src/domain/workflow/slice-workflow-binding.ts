@@ -21,7 +21,7 @@
 // cached. The detail projector itself caches at the slice indexer's TTL
 // boundary.
 
-import type { InstanceTouchingPackets, WorkflowInstances } from "../workflow-instances.js";
+import type { InstanceTouchingPackets, WorkflowInstances } from "./workflow-instances.js";
 
 export interface SliceWorkflowBinding {
   /** The most recent workflow_instance touching the slice's qitem set. */

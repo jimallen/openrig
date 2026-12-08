@@ -33,9 +33,9 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
+import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep.js";
 import { findArmedKeepaliveJob } from "../src/domain/workflow/workflow-keepalive-arming.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow/workflow-deadline.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

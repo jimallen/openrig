@@ -80,7 +80,7 @@ describe("workflow exception Queue reads", () => {
     closure.mockImplementation(() => { throw new Error("closure lookup failed"); }); expect(() => runtime["planFailureExceptionClosures"]("a", qitemId("p"), "step", { actorSession: "owner@rig" })).toThrow("closure lookup failed");
   });
   it("removes the three raw workflow exception scans", () => {
-    const source = readFileSync(new URL("../src/domain/workflow-runtime.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/workflow/workflow-runtime.ts", import.meta.url), "utf8");
     expect(source).not.toContain("SELECT qitem_id, ts_created FROM queue_items WHERE json_valid(tags)");
     expect(source).not.toContain("SELECT qitem_id, tags FROM queue_items\n        WHERE state IN");
     expect(source).not.toContain("SELECT qitem_id FROM queue_items\n       WHERE state IN");

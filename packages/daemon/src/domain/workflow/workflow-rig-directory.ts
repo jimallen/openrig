@@ -3,8 +3,8 @@
 // reads on a raw database handle; they now ask this port, and SqliteWorkflowRigDirectory (adapters/sqlite-workflow-rig-directory.ts)
 // owns the SQL, moved there unchanged. The port names no connection: the composition edge (adapters/sqlite-workflow-composition.ts)
 // builds the directory over the runtime's own connection, so these reads still run inside the runtime's transaction.
-import type { NodeId } from "./node-id.js";
-import type { RigId } from "./rig-id.js";
+import type { NodeId } from "../node-id.js";
+import type { RigId } from "../rig-id.js";
 
 export interface WorkflowRigDirectory {
   /** Every registered rig name, distinct and ascending. */

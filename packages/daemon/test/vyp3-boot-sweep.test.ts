@@ -23,7 +23,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
-import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
+import { runWorkflowBootSweep } from "../src/domain/workflow/workflow-boot-sweep.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 

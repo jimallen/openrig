@@ -1,11 +1,11 @@
-// workspaces-pocg.9 U9a: the SQLite side of the workflow step trail port (domain/workflow-step-trails.ts): the append-only workflow_step_trails table. It has no
+// workspaces-pocg.9 U9a: the SQLite side of the workflow step trail port (domain/workflow/workflow-step-trails.ts): the append-only workflow_step_trails table. It has no
 // update and no delete method, so the domain boundary that keeps a trail append-only is also the adapter's.
 import type Database from "better-sqlite3";
 import { IDENTITY_PROVENANCES } from "../domain/identity-provenance.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
-import type { NewStepTrail, StoredStepTrail, WorkflowStepTrails } from "../domain/workflow-step-trails.js";
+import type { NewStepTrail, StoredStepTrail, WorkflowStepTrails } from "../domain/workflow/workflow-step-trails.js";
 import type { WorkflowExitKind } from "../domain/workflow/workflow-types.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 

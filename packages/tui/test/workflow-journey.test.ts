@@ -25,7 +25,7 @@ import type { FleetSnapshot } from "../src/types.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../../daemon/src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../../daemon/src/adapters/sqlite-workflow-specs.js";
-import { WorkflowSpecCache } from "../../daemon/src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../../daemon/src/domain/workflow/workflow-spec-cache.js";
 import { testHostRegistryPath, testSharedDocsRigsRoot } from "../../daemon/test/helpers/host-environment.js";
 import { workflowStores } from "../../daemon/test/helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../../daemon/src/adapters/sqlite-workflow-instances.js";

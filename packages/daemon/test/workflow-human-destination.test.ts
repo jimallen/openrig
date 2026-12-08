@@ -16,9 +16,9 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { resolveWorkflowHumanDestination } from "../src/domain/workflow-human-destination.js";
+import { resolveWorkflowHumanDestination } from "../src/domain/workflow/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";

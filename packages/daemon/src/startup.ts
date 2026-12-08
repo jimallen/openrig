@@ -185,7 +185,7 @@ import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
 import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
 import { composeQueueRepositoryFromPorts, sqliteQueuePorts } from "./adapters/sqlite-queue-ports.js";
 import { occupantInvalidatorQueue, occupantInvalidatorWatchdog } from "./adapters/occupant-invalidator-ports.js";
-import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "./domain/workflow/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-workspace.js";
@@ -267,7 +267,7 @@ import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { isBlockerLive } from "./domain/queue-repository.js";
-import { createWorkflowFrontierPredicate } from "./domain/workflow-frontier-guard.js";
+import { createWorkflowFrontierPredicate } from "./domain/workflow/workflow-frontier-guard.js";
 import { SqliteWorkflowInstances } from "./adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "./adapters/sqlite-workflow-step-trails.js";
 import { InboxHandler } from "./domain/inbox-handler.js";
@@ -305,9 +305,9 @@ import {
   findClaudeTranscriptByToken,
   recordManagedWidthReceipt,
 } from "./domain/continuity-policy-materializer.js";
-import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "./domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
-import { resolveWorkflowHumanDestination } from "./domain/workflow-human-destination.js";
+import { resolveWorkflowHumanDestination } from "./domain/workflow/workflow-human-destination.js";
 import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
 import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-consumer.js";
 import { reconcileParkedOwnerJobs } from "./domain/policies/parked-owner-lifecycle.js";
@@ -2640,7 +2640,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   deps.workflowSpecs = workflowSpecs;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
-    | import("./domain/workflow-exception-escalation.js").EnsureStuckExceptionItem
+    | import("./domain/workflow/workflow-exception-escalation.js").EnsureStuckExceptionItem
     | undefined;
   if (queueRepoForWorkflow) {
     workflowRuntime = composeWorkflowRuntime({ workspaceRepository, inventory: seatInventory, sessionNames: sessionRecords.sessionNameLookup,
@@ -3604,7 +3604,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // bring the daemon down.
     if (workflowRuntime && queueRepoForWorkflow) {
       try {
-        const { runWorkflowBootSweep } = await import("./domain/workflow-boot-sweep.js");
+        const { runWorkflowBootSweep } = await import("./domain/workflow/workflow-boot-sweep.js");
         await runWorkflowBootSweep({
           instanceStore: workflowRuntime.instanceStore,
           queueRepo: queueRepoForWorkflow,

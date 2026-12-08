@@ -1,5 +1,5 @@
-import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "../gateway/human-registry.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
 
 export class WorkflowHumanDestinationError extends Error {
   readonly code = "workflow_human_destination_unavailable";

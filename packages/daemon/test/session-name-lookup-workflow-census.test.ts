@@ -18,7 +18,7 @@ function legacyImports(text: string): string[] {
 }
 
 describe("session-name lookup slice F2", () => {
-  it.each(["workflow-projector.ts", "workflow-runtime.ts"])("%s does not import the old SQL resolver", (file) => {
+  it.each(["workflow/workflow-projector.ts", "workflow/workflow-runtime.ts"])("%s does not import the old SQL resolver", (file) => {
     expect(legacyImports(readFileSync(fileURLToPath(new URL(`../src/domain/${file}`, import.meta.url)), "utf8"))).toEqual([]);
   });
   it("detects aliases and namespaces but ignores type-only imports and comments", () => {

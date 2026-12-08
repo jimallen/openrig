@@ -10,14 +10,14 @@
 // surface reconciliation): valid operator edits to spec files win
 // at next read; the cache is never the source of truth.
 
-import { setOff } from "./active-occupant.js";
+import { setOff } from "../active-occupant.js";
 import { createHash } from "node:crypto";
 import { ulid } from "ulid";
-import { RowColumnReader } from "./unreadable-row.js";
+import { RowColumnReader } from "../unreadable-row.js";
 import { parse as parseYaml } from "yaml";
-import { instantOf } from "./time-values.js";
-import type { WorkflowSpec, WorkflowSpecRow } from "./workflow/workflow-types.js";
-import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow/workflow-types.js";
+import { instantOf } from "../time-values.js";
+import type { WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
+import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow-types.js";
 import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
 
 export { RETAINED_STATUS };

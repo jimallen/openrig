@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
-import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 
 describe("SqliteWorkflowSpecs.findByNameVersionIfStored", () => {

@@ -1,6 +1,6 @@
 // workspaces-pocg.9.66 (S20, U9 Slice 3): WorkflowRuntime boundary and commit-port tests.
 // Pins:
-//   1. AST boundary: domain/workflow-runtime.ts invokes zero EventBus.withNotifyEnvelope,
+//   1. AST boundary: domain/workflow/workflow-runtime.ts invokes zero EventBus.withNotifyEnvelope,
 //      zero EventBus.persistWithinTransaction, zero updateWithinTransaction, zero createWithinTransaction,
 //      zero stageWakeIntent, and zero assertTerminalClosureHasIntent identifiers.
 //   2. Unwired port refusal + direct post-commit notifySubscribers pins across instantiate, abort,
@@ -24,7 +24,7 @@ import { SqliteWorkflowRigDirectory } from "../src/adapters/sqlite-workflow-rig-
 import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { nodeWorkflowGuidanceFiles } from "../src/adapters/node-workflow-guidance-files.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
-import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { WorkflowRuntime } from "../src/domain/workflow/workflow-runtime.js";
 import type { WorkflowRuntimeCommitter } from "../src/domain/workflow/workflow-runtime-committer.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import type { PersistedEvent } from "../src/domain/types.js";
@@ -92,8 +92,8 @@ describe("S20 (workspaces-pocg.9.66): WorkflowRuntime persistence boundary", () 
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("AST boundary: domain/workflow-runtime.ts holds zero transaction-seam or in-txn queue write identifiers", () => {
-    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow-runtime.ts");
+  it("AST boundary: domain/workflow/workflow-runtime.ts holds zero transaction-seam or in-txn queue write identifiers", () => {
+    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow/workflow-runtime.ts");
     const source = readFileSync(srcPath, "utf8");
     const sf = ts.createSourceFile(srcPath, source, ts.ScriptTarget.Latest, true);
     const forbidden = new Set([

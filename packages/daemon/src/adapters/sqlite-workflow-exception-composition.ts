@@ -3,7 +3,7 @@ import {
   makeEnsureStuckExceptionItem,
   type EnsureStuckExceptionItem,
   type StuckExceptionDeps,
-} from "../domain/workflow-exception-escalation.js";
+} from "../domain/workflow/workflow-exception-escalation.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 
 export interface StuckExceptionCompositionDeps extends StuckExceptionDeps {

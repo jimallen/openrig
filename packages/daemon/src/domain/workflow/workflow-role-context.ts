@@ -29,7 +29,7 @@ import {
   type SeatInventory,
 } from "../node-inventory.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "./workflow-role-resolver.js";
-import type { WorkflowRigDirectory } from "../workflow-rig-directory.js";
+import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 
 export interface RoleResolutionContext {
   /** The instance's bound rig NAME (never null — an unbound instance

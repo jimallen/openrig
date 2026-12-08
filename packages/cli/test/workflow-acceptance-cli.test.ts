@@ -12,7 +12,7 @@ import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
 import { OutboxHandler } from "../../daemon/src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../../daemon/src/adapters/sqlite-queue-ports.js";
-import type { WorkflowRuntime } from "../../daemon/src/domain/workflow-runtime.js";
+import type { WorkflowRuntime } from "../../daemon/src/domain/workflow/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflow-composition.js";
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";

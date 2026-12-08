@@ -1,4 +1,4 @@
-import type { QitemId } from "./qitem-id.js";
+import type { QitemId } from "../qitem-id.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 
 /**
