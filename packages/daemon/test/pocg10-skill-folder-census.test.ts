@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
@@ -23,9 +24,19 @@ const SKILL = [
 ] as const;
 const OLD = new Set(SKILL.map((name) => join(DOMAIN, `${name}.js`)));
 const OLD_BASE = new Set(SKILL.map((name) => join(DOMAIN, name)));
+const SOURCE_PATH_RE = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${SKILL.join("|")})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
+const RELATIVE_PATH_RE = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
+// Lossless AST prefilter: a TS string/template literal whose decoded value contains "skill-" must either contain
+// literal "skill" or escape at least one character via \u, \x, or line continuation (\ + newline).
+const STRING_ESCAPE_RE = /\\(?:u|x|\r?\n)/;
+
+function mightReferenceOldSkillPath(text: string): boolean {
+  return text.includes("skill") || STRING_ESCAPE_RE.test(text);
+}
 
 /** Inspect literal module references, including import types, dynamic imports and vi.mock. */
 function oldReferences(file: string, text: string): string[] {
+  if (!mightReferenceOldSkillPath(text)) return [];
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const hits: string[] = [];
   function record(node: ts.Node): void {
@@ -43,11 +54,9 @@ function oldReferences(file: string, text: string): string[] {
 
 /** Find source-path text and relative module specifiers in any tracked text format. */
 function oldTextReferences(file: string, text: string): string[] {
-  const names = SKILL.join("|");
-  const sourcePath = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${names})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
-  const relativePath = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
-  const hits = [...text.matchAll(sourcePath)].map((match) => match[0].trim());
-  for (const match of text.matchAll(relativePath)) {
+  if (!text.includes("skill-")) return [];
+  const hits = [...text.matchAll(SOURCE_PATH_RE)].map((match) => match[0].trim());
+  for (const match of text.matchAll(RELATIVE_PATH_RE)) {
     const path = resolve(dirname(file), match[0]);
     const base = path.replace(/\.(?:ts|js)$/, "");
     if (OLD_BASE.has(base)) hits.push(match[0]);
@@ -69,6 +78,7 @@ describe("domain/skill/ bounded context folder census (threat: flat root skill-*
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
     expect(tracked.length).toBeGreaterThan(1000);
     let textFiles = 0;
+    let astParsed = 0;
     const offenders = tracked.flatMap((file) => {
       const bytes = readFileSync(join(ROOT, file));
       if (bytes.includes(0) || !isUtf8(bytes)) return [];
@@ -76,13 +86,16 @@ describe("domain/skill/ bounded context folder census (threat: flat root skill-*
       const text = bytes.toString("utf8");
       const absolute = join(ROOT, file);
       const references = oldTextReferences(absolute, text);
-      if (/\.tsx?$/.test(file)) references.push(...oldReferences(absolute, text));
+      if (/\.tsx?$/.test(file) && mightReferenceOldSkillPath(text)) {
+        astParsed++;
+        references.push(...oldReferences(absolute, text));
+      }
       return references.map((path) => `${relative(ROOT, absolute)}: ${path}`);
     });
-    console.log(`skill old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`);
+    console.log(`skill old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} astParsed=${astParsed} binary=${tracked.length - textFiles}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("detects planted old-path module references and accepts domain/skill/ and adapters/skill-catalog-* paths", () => {
     const fixture = join(DOMAIN, "fixture.ts");
@@ -98,8 +111,12 @@ describe("domain/skill/ bounded context folder census (threat: flat root skill-*
         'import "./skill/skill-audit.js"; import "./skill/skill-catalog.js"; import "./skill/skill-discovery.js"; import "./skill/skill-library-discovery.js"; import "../adapters/skill-catalog-tree-reads.js"; import "../adapters/skill-catalog-git-reads.js";',
       ),
     ).toEqual([]);
-    const escaped = 'import "./skill' + String.fromCharCode(92) + 'u002daudit.js";';
-    expect(oldReferences(fixture, escaped)).toEqual(["./skill-audit.js"]);
+    const escapedDash = 'import "./skill' + String.fromCharCode(92) + 'u002daudit.js";';
+    expect(oldReferences(fixture, escapedDash)).toEqual(["./skill-audit.js"]);
+    const escapedLeadingS = 'import "./' + String.fromCharCode(92) + 'u0073kill-audit.js";';
+    expect(oldReferences(fixture, escapedLeadingS)).toEqual(["./skill-audit.js"]);
+    const hexEscaped = 'import "./' + String.fromCharCode(92) + 'x73kill-audit.js";';
+    expect(oldReferences(fixture, hexEscaped)).toEqual(["./skill-audit.js"]);
   });
 
   it("detects non-TypeScript imports and source paths, and accepts domain/skill/ and adapters/skill-catalog-* paths", () => {
