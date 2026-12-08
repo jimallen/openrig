@@ -29,7 +29,7 @@ import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { shellQuote } from "./shell-quote.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
-import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export { type ResumeResult };

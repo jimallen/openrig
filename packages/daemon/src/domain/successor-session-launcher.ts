@@ -20,7 +20,7 @@ import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { terminatePaneInPlace, type PaneTerminationResult } from "./pane-cutover.js";
+import { terminatePaneInPlace, type PaneTerminationResult } from "./terminal/pane-cutover.js";
 import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";

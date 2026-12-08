@@ -16,7 +16,7 @@ import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-plann
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
-import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";

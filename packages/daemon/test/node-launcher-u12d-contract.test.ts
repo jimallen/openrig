@@ -31,7 +31,7 @@ import {
   type NodeLaunchCommitResult,
   type NodeLauncherStorage,
 } from "../src/domain/node-launcher.js";
-import { paneObservationVerdict } from "../src/domain/pane-binding-observation.js";
+import { paneObservationVerdict } from "../src/domain/terminal/pane-binding-observation.js";
 import { identityOfVerdict, seatId } from "../src/domain/seat/seat.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";

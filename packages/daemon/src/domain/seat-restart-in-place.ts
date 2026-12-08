@@ -12,7 +12,7 @@ import {
   type NativeProcessLister, type NativeProcessRow,
 } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
+import { terminatePaneInPlace, type PaneCutoverTiming } from "./terminal/pane-cutover.js";
 import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";

@@ -20,7 +20,7 @@ import { unresolvedClaudePermissionModes } from "../domain/native-permission-sel
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import { nodeClaudeLspWrapperFsOps, prepareClaudeSeatLspWrapper, resolveClaudeSeatConfigDir, type ClaudeLspWrapperFsOps } from "./claude-lsp-wrapper.js";
 import type { ClaudeManagedLaunch } from "../domain/provider/claude/claude-managed-launch.js";
-import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
 import { programOfNative } from "../domain/runtime.js";

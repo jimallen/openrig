@@ -54,7 +54,7 @@ import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../d
 
 import { listNativeProcessesBestEffort, observeCodexPaneProcess, type NativeProcessRow } from "../domain/native-process-lineage.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "../domain/process-table.js";
-import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/provider/codex/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";

@@ -47,7 +47,7 @@ import { unresolvedClaudePermissionModes } from "../domain/native-permission-sel
 import type { ClaudeManagedLaunch } from "../domain/provider/claude/claude-managed-launch.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import { contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
-import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
 import { DEFAULT_READINESS_TIMEOUT_MS } from "../domain/readiness-timeout.js";
 import { paneTailQuote } from "../domain/launch-failure-report.js";

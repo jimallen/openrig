@@ -15,7 +15,7 @@ import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../domain/restore-plan-preview.js";
 import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { captureSeatFromCurrentState, matchesSnapshotOccupants } from "../domain/rehydrate-eligibility.js";
-import { observeSolePane } from "../domain/pane-binding-observation.js";
+import { observeSolePane } from "../domain/terminal/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { resolveRigSpecForHost } from "../domain/rigspec-schema.js";
 import "./spec-host-selector-context.js";

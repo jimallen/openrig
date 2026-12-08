@@ -35,10 +35,10 @@ import { planFreshLaunch, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
-import { observeSolePane } from "./pane-binding-observation.js";
+import { observeSolePane } from "./terminal/pane-binding-observation.js";
 import { validateNativePermissionSelection, unresolvedClaudePermissionModes } from "./native-permission-selection.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
-import type { PaneCutoverTiming } from "./pane-cutover.js";
+import type { PaneCutoverTiming } from "./terminal/pane-cutover.js";
 import {
   effortPrecedence, emittedEffortFromArgv, readNativeEffort, resolveSeatEffort, unknownLevelWarning,
   type TranscriptTailReader,

@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { joinedPaneEvidence } from "../src/domain/pane-evidence.js";
+import { joinedPaneEvidence } from "../src/domain/terminal/pane-evidence.js";
 
 const SRC = path.resolve(import.meta.dirname, "../src");
 
@@ -42,7 +42,7 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     const pi = fs.readFileSync(path.join(SRC, "adapters/pi-runtime-adapter.ts"), "utf8");
     expect(pi).toMatch(/const paneContent = await this\.joinedPane\(sessionName\);\n[\s\S]{0,800}evidence: redactPaneText\(paneContent\.split/);
     const calls = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/\bjoinedPaneEvidence\(/g) ?? []).map(() => path.relative(SRC, f)));
-    expect(calls.filter((f) => f !== "domain/pane-evidence.ts").sort()).toEqual([
+    expect(calls.filter((f) => f !== "domain/terminal/pane-evidence.ts").sort()).toEqual([
       "adapters/agy-resume.ts", "adapters/agy-resume.ts",
       "adapters/agy-runtime-adapter.ts", "adapters/agy-runtime-adapter.ts",
       "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts",

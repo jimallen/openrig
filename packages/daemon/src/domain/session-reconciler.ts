@@ -12,7 +12,7 @@ import {
   observeSolePane,
   paneObservationVerdict,
   type PaneBindingObservation,
-} from "./pane-binding-observation.js";
+} from "./terminal/pane-binding-observation.js";
 import { identityOfVerdict, seatId, type SeatBindingUpdate, type SeatId, type SeatIdentity } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { PersistedEvent } from "./types.js";
