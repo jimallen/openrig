@@ -9,6 +9,8 @@ import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js
 import type { ResumeResult } from "./claude-resume.js";
 import type { AgySeatResume } from "../domain/seat-resume-ports.js";
 import type { SessionName } from "../domain/session-name.js";
+import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
+import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { paneTailQuote } from "../domain/launch-failure-report.js";
@@ -42,7 +44,7 @@ export interface AgyResumeOptions {
   daemonXdgConfigHome?: string | undefined;
   platform?: string;
   perSeatHome?: boolean;
-  explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
+  explicitSkillSources?: readonly AgyExplicitSkillSource[] | AgyExplicitSkillSourceResolver;
   workspaceRepository?: WorkspaceRepository;
   isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
   pollMs?: number;
@@ -128,11 +130,20 @@ export class AgyResumeAdapter implements AgySeatResume {
           resumeToken: validation.token,
         });
       }
-      const explicitSources = typeof this.options.explicitSkillSources === "function"
+      const rawSources = typeof this.options.explicitSkillSources === "function"
         ? this.options.explicitSkillSources(tmuxSessionName)
         : (this.options.explicitSkillSources ?? []);
-      if (explicitSources.length > 0) {
-        projectAgyExplicitSkills(this.fs, this.paths.stateRoot, seat, explicitSources);
+      const explicitResolved: RigSkillSourcesResolution = Array.isArray(rawSources)
+        ? { ok: true, sources: rawSources }
+        : rawSources as RigSkillSourcesResolution;
+      if (!explicitResolved.ok) {
+        return { ok: false, code: "resume_failed", message: explicitResolved.error };
+      }
+      if (explicitResolved.warning) {
+        console.error(`[openrig] agy skill_sources warning (${tmuxSessionName}): ${explicitResolved.warning}`);
+      }
+      if (explicitResolved.sources.length > 0) {
+        projectAgyExplicitSkills(this.fs, this.paths.stateRoot, seat, explicitResolved.sources);
       }
       const leanResult = this.writeLeanSeatManifests(seat, perSeatHomeActive);
       if (!leanResult.ok) {

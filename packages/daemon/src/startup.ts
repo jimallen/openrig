@@ -414,6 +414,7 @@ import { codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./d
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
+import { agySkillSourceLookup } from "./adapters/agy-skill-source-lookup.js";
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { runningShippedSpecsRoot } from "./domain/builtin-startup-files.js";
 import { redactPaneText } from "./domain/launch-failure-report.js";
@@ -1108,7 +1109,18 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const agyStateRoot = nodePath.join(OPENRIG_HOME, "state", "agy");
   const agyStatusHookPath = nodePath.resolve(import.meta.dirname, "../assets/agy-status-hook.mjs");
   const operatorGeminiConfigDir = nodePath.join(daemonHome, ".gemini", "config");
-  const agyExplicitSkillSources = parseAgySkillSourceDirs(process.env["OPENRIG_AGY_SKILL_SOURCES"]);
+  const agyEnvSkillSources = parseAgySkillSourceDirs(process.env["OPENRIG_AGY_SKILL_SOURCES"]);
+  // workspaces-dlno.5 F1: resolve rig-declared `skill_sources` from the rig's recorded `spec_source`
+  // at preflight/launch/resume time (zero DB column or migration), bounded by mcpTrust + specTreeRoot;
+  // additive OPENRIG_AGY_SKILL_SOURCES still works for tests/operator overrides.
+  const agyExplicitSkillSources = agySkillSourceLookup(db, rigRepo, {
+    trustedSpecRoots: () => mcpTrust.specRoots(),
+    io: pathJudgeIo,
+    recordedExactDepthRoot: () => mcpTrust.exactDepthRoot(),
+    runningInstall: () => mcpTrust.runningInstall(),
+    hostSelector: () => specHostSelector(),
+    envSources: agyEnvSkillSources,
+  });
   const isSharedCwdAgents = (cwdAgentsPath: string): boolean => isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath);
   const agyResume = new AgyResumeAdapter(
     tmuxAdapter,

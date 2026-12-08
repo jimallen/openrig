@@ -133,6 +133,8 @@ export interface RigSpec {
   permissionPolicy?: string | undefined;
   /** #25: per-runtime managed-block destination. Absent = CLAUDE.md. */
   managedBlocks?: import("./managed-blocks.js").RigManagedBlocks | undefined;
+  /** workspaces-dlno.5 F1: explicit skill-source directory paths declared by the rig (resolved against rig.yaml's realpath). */
+  skillSources?: string[] | undefined;
   docs?: RigSpecDoc[] | undefined;
   startup?: StartupBlock | undefined;
   services?: RigServicesSpec | undefined;

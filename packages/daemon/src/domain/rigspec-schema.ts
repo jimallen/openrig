@@ -2,6 +2,7 @@ import { SHIPPED_CULTURE_PREFIX, shippedCultureShapeProblem } from "./culture-fi
 import { relaunchCheckSettingsFrom } from "./relaunch-checks.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides } from "./runner-vocabulary.js";
 import { piSkillsErrors, normalizePiSkills } from "./provider/ports.js";
+import { normalizeRigSkillSources, rigSkillSourcesErrors } from "./rig-skill-sources.js";
 import { claudeConfigDirShapeError } from "./provider/ports.js";
 import type {
   RigServicesSpec,
@@ -139,7 +140,7 @@ function kernelAskInModalErrors(pods: unknown): string[] {
 }
 
 const RIG_KEYS = new Set([
-  "version", "name", "summary", "culture_file", "permission_policy", "managed_blocks", "docs",
+  "version", "name", "summary", "culture_file", "permission_policy", "managed_blocks", "docs", "skill_sources",
   "startup", "services", "workspace", "pods", "edges", "non_interruptive", "project_rig", "question_policy", "hosts",
 ]);
 const POD_KEYS = new Set(["id", "label", "summary", "continuity_policy", "startup", "members", "edges"]);
@@ -231,6 +232,11 @@ export const RigSpecSchema = {
         const pathErr = value.startsWith(SHIPPED_CULTURE_PREFIX) ? shippedCultureShapeProblem(value) : validateSafePath(value, "culture_file");
         if (pathErr) errors.push(pathErr);
       }
+    }
+
+    // skill_sources: optional rig-owned skill source directories (resolved against rig.yaml realpath at launch/resume)
+    if (obj["skill_sources"] !== undefined) {
+      errors.push(...rigSkillSourcesErrors(obj["skill_sources"]));
     }
 
     // docs: optional array of documentation file paths
@@ -383,6 +389,7 @@ export const RigSpecSchema = {
       nonInterruptive: raw["non_interruptive"] as boolean | undefined,
       ...(raw["question_policy"] !== undefined ? { questionPolicy: { autoAnswerAfter: (raw["question_policy"] as { auto_answer_after?: number }).auto_answer_after } } : {}),
       managedBlocks: raw["managed_blocks"] as RigSpec["managedBlocks"],
+      ...(raw["skill_sources"] !== undefined ? { skillSources: normalizeRigSkillSources(raw["skill_sources"]) } : {}),
       docs,
       startup: raw["startup"] ? normalizeStartupBlock(raw["startup"]) : undefined,
       services: raw["services"] ? normalizeServicesBlock(raw["services"], raw["name"] as string) : undefined,

@@ -42,6 +42,8 @@ export async function verifyCodexProfileLoads(
   return verify(...args);
 }
 export { classifyAgyPaneActivity } from "./agy/agy-pane-patterns.js";
+export { validateAgyExplicitSkillSource } from "./agy/agy-seat-home.js";
+export type { AgyExplicitSkillSource } from "./agy/agy-seat-home.js";
 export { validateClaudeActivityHookDelivery } from "./claude/claude-activity-hooks.js";
 export { mcpArgFilePins } from "./codex/codex-mcp-servers.js";
 export type { McpArgFilePin } from "./codex/codex-mcp-servers.js";

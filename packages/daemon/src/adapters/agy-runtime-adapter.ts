@@ -21,7 +21,10 @@ import { classifyLaunchFailurePane, formatLaunchFailureDiagnosis } from "../doma
 import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-patterns.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
+import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
+import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
+import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { yoloEnabled } from "./yolo-mode.js";
@@ -73,7 +76,7 @@ export interface AgyRuntimeAdapterDeps {
   /** Per-seat HOME toggle (defaults to true on supported platforms since workspaces-dlno.5; pass false to opt out). */
   perSeatHome?: boolean;
   /** Explicit Option 3B opt-in skill sources projected into `<seatDir>/workspace/.agents/skills/` (never ambient `~/.gemini/config/skills/`). */
-  explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
+  explicitSkillSources?: readonly AgyExplicitSkillSource[] | AgyExplicitSkillSourceResolver;
   /** Optional node executable override for hook commands (defaults to process.execPath). */
   nodeExecPath?: string;
   /** Optional agy binary override (tests inject; defaults to `agy`). */
@@ -101,7 +104,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private daemonXdgConfigHome: string | undefined;
   private platform: string;
   private perSeatHome?: boolean;
-  private explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
+  private explicitSkillSources?: readonly AgyExplicitSkillSource[] | AgyExplicitSkillSourceResolver;
   private nodeExecPath: string;
   private binary: string | undefined;
   private sleep: (ms: number) => Promise<void>;
@@ -277,12 +280,14 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  private resolveExplicitSkillSources(sessionName?: SessionName): readonly AgyExplicitSkillSource[] {
-    if (!this.explicitSkillSources) return [];
+  private resolveExplicitSkillSources(sessionName?: SessionName, nodeId?: NodeId): RigSkillSourcesResolution {
+    if (!this.explicitSkillSources) return { ok: true, sources: [] };
     if (typeof this.explicitSkillSources === "function") {
-      return sessionName ? this.explicitSkillSources(sessionName) : [];
+      if (!sessionName) return { ok: true, sources: [] };
+      const res = this.explicitSkillSources(sessionName, nodeId);
+      return Array.isArray(res) ? { ok: true, sources: res } : res as RigSkillSourcesResolution;
     }
-    return this.explicitSkillSources;
+    return { ok: true, sources: this.explicitSkillSources };
   }
 
   /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant
@@ -320,9 +325,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       );
       if (!check.ok) return { ok: false, error: check.error };
     }
-    const explicitSources = this.resolveExplicitSkillSources(sessionName);
-    if (explicitSources.length > 0) {
-      const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitSources);
+    const explicitResolved = this.resolveExplicitSkillSources(sessionName, target?.nodeId);
+    if (!explicitResolved.ok) return { ok: false, error: explicitResolved.error };
+    if (explicitResolved.sources.length > 0) {
+      const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitResolved.sources);
       if (!skillCheck.ok) return skillCheck;
     }
     return { ok: true };
@@ -383,9 +389,15 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           });
         }
       }
-      const explicitSources = this.resolveExplicitSkillSources(sessionName);
-      if (explicitSources.length > 0) {
-        projectAgyExplicitSkills(this.fs, this.stateRoot, paths, explicitSources);
+      const explicitResolved = this.resolveExplicitSkillSources(sessionName, binding.nodeId);
+      if (!explicitResolved.ok) {
+        return { ok: false, error: explicitResolved.error };
+      }
+      if (explicitResolved.warning) {
+        console.error(`[openrig] agy skill_sources warning (${sessionName}): ${explicitResolved.warning}`);
+      }
+      if (explicitResolved.sources.length > 0) {
+        projectAgyExplicitSkills(this.fs, this.stateRoot, paths, explicitResolved.sources);
       }
       const leanResult = this.writeLeanSeatManifests(paths, perSeatHomeActive);
       if (!leanResult.ok) {
