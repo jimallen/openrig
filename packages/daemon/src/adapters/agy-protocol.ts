@@ -9,6 +9,14 @@ import {
   type ManagedBlockGitTrackingPort,
 } from "../domain/managed-blocks.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../domain/workspace-repository.js";
+import {
+  AGY_FORBIDDEN_SHARED_CONVERSATION_FILES,
+  AGY_PER_SEAT_HOME_ONBOARDING_JSON,
+  agyConversationMigrationEntries,
+  agyPerSeatHomePaths,
+  buildAgyPerSeatHomeEnv,
+  renderChildHomeRestoreScript,
+} from "../domain/provider/agy/agy-seat-home.js";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
@@ -25,11 +33,16 @@ export interface AgyConfinementFsOps {
   lstat?(path: string): AgyLstatKind;
   mkdir0700?(path: string): void;
   writeFileAtomic?(path: string, content: string, mode?: number): void;
+  writeFileBytesAtomic?(path: string, content: Uint8Array, mode?: number): void;
+  statMode?(path: string): number;
+  chmod?(path: string, mode: number): void;
 }
 
 export interface AgySeatPaths {
   /** Top-level per-seat state folder (<stateRoot>/<sessionName>), NOT passed to --add-dir. */
   seatDir: string;
+  /** Isolated per-seat HOME (<seatDir>/home, mode 0700), OUTSIDE --add-dir and trustedWorkspaces. */
+  homeDir: string;
   /** Isolated workspace folder (<seatDir>/workspace), the ONLY state dir passed to --add-dir & trustedWorkspaces. */
   workspaceDir: string;
   agentsDir: string;
@@ -43,6 +56,8 @@ export interface AgySeatPaths {
   agentsMdPath: string;
   /** Daemon-private sibling dir (<seatDir>/daemon), OUTSIDE --add-dir and trustedWorkspaces. */
   daemonDir: string;
+  /** Daemon-private BASH_ENV script (<seatDir>/daemon/restore-child-home.sh, mode 0600), OUTSIDE --add-dir. */
+  childHomeRestoreScriptPath: string;
   settingsPath: string;
   statusPath: string;
   launchPath: string;
@@ -91,6 +106,7 @@ export function agySeatPaths(stateRoot: string, sessionName: string): AgySeatPat
   const daemonDir = nodePath.join(seatDir, "daemon");
   return {
     seatDir,
+    homeDir: nodePath.join(seatDir, "home"),
     workspaceDir,
     agentsDir,
     skillsDir: nodePath.join(agentsDir, "skills"),
@@ -102,6 +118,7 @@ export function agySeatPaths(stateRoot: string, sessionName: string): AgySeatPat
     mcpConfigPath: nodePath.join(agentsDir, "mcp_config.json"),
     agentsMdPath: nodePath.join(workspaceDir, "AGENTS.md"),
     daemonDir,
+    childHomeRestoreScriptPath: nodePath.join(daemonDir, "restore-child-home.sh"),
     settingsPath: nodePath.join(daemonDir, "settings.json"),
     statusPath: nodePath.join(daemonDir, "status.json"),
     launchPath: nodePath.join(daemonDir, "launch.json"),
@@ -169,6 +186,34 @@ export function writeConfinedFile(
   } else {
     fsOps.writeFile(resolvedFile, content);
   }
+}
+
+/** Write binary `content` strictly inside `root`: refuses any symlinked ancestor or symlink/directory target,
+ *  and writes atomically with `mode` (default 0600). Fails closed when `writeFileBytesAtomic` is unavailable. */
+export function writeConfinedBytes(
+  fsOps: AgyConfinementFsOps,
+  root: string,
+  filePath: string,
+  content: Uint8Array,
+  mode = 0o600,
+): void {
+  const resolvedRoot = nodePath.resolve(root);
+  const resolvedFile = nodePath.resolve(filePath);
+  const rel = nodePath.relative(resolvedRoot, resolvedFile);
+  if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+    throw new Error(`Refused: file "${filePath}" escapes state root "${root}"`);
+  }
+  ensureConfinedDir(fsOps, resolvedRoot, nodePath.dirname(resolvedFile));
+  if (fsOps.lstat) {
+    const kind = fsOps.lstat(resolvedFile);
+    if (kind !== null && kind !== "file") {
+      throw new Error(`Refused: target "${resolvedFile}" is a ${kind}, not a regular file`);
+    }
+  }
+  if (!fsOps.writeFileBytesAtomic) {
+    throw new Error(`Refused: atomic binary write unavailable for confined target "${resolvedFile}"`);
+  }
+  fsOps.writeFileBytesAtomic(resolvedFile, content, mode);
 }
 
 export function buildAgyLaunchState(launchId: string, sessionName: string, nowMs: number): AgyLaunchState {
@@ -555,6 +600,7 @@ export function checkAmbientAgyCliSettings(
 
 export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
+  readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
 }
 
@@ -668,17 +714,273 @@ function readDirNamesSafe(fsOps: AgyAmbientReadFsOps, dirPath: string): string[]
   }
 }
 
+/** Verify every ancestor from `root` down to `targetPath` (excluding the leaf) is a real directory
+ *  (refusing any symlink or non-directory ancestor) and return the leaf's `lstat` kind (or `null` if absent). */
+function inspectConfinedSourceLeaf(
+  fsOps: AgyAmbientReadFsOps,
+  root: string,
+  targetPath: string,
+): AgyLstatKind {
+  if (!fsOps.lstat) {
+    throw new Error("Refused: lstat is required for symlink-safe per-seat HOME operations");
+  }
+  const resolvedRoot = nodePath.resolve(root);
+  const resolvedTarget = nodePath.resolve(targetPath);
+  const rel = nodePath.relative(resolvedRoot, resolvedTarget);
+  if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+    throw new Error(`Refused: source path "${targetPath}" escapes source root "${root}"`);
+  }
+  const rootKind = fsOps.lstat(resolvedRoot);
+  if (rootKind === null) return null;
+  if (rootKind !== "directory") {
+    throw new Error(`Refused: source root "${resolvedRoot}" is a ${rootKind}, not a real directory`);
+  }
+  const parts = rel.split(nodePath.sep).filter(Boolean);
+  let current = resolvedRoot;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    current = nodePath.join(current, parts[i]!);
+    const kind = fsOps.lstat(current);
+    if (kind === null) return null;
+    if (kind !== "directory") {
+      throw new Error(`Refused: source ancestor "${current}" is a ${kind}, not a real directory`);
+    }
+  }
+  return fsOps.lstat(resolvedTarget);
+}
+
+function readBytesChecked(fsOps: AgyAmbientReadFsOps, filePath: string): Uint8Array {
+  if (fsOps.readFileBytes) return fsOps.readFileBytes(filePath);
+  return Buffer.from(fsOps.readFile(filePath), "utf-8");
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/** Prepare the confined per-seat HOME (`<seatDir>/home`, mode 0700), seed the 3 auth/account-scope files
+ *  (0600 atomic, symlink-refusing, refreshed on source change or loosened permissions), write
+ *  `<seatHome>/.gemini/antigravity-cli/cache/onboarding.json` (0600, per dlno.3 — NEVER config.json),
+ *  write `<seatDir>/daemon/restore-child-home.sh` (0600, guarded self-unsetting BASH_ENV restore),
+ *  and return the Option 1A launch/resume environment block. */
+export function prepareAgyPerSeatHome(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  opts: { daemonHome: string; daemonXdgConfigHome?: string },
+): Record<string, string> {
+  if (!fsOps.lstat) {
+    throw new Error("Refused: lstat is required to prepare symlink-free agy per-seat HOME");
+  }
+  const homePaths = agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, opts.daemonHome);
+  ensureConfinedDir(fsOps, stateRoot, homePaths.homeDir);
+  ensureConfinedDir(fsOps, stateRoot, seat.daemonDir);
+  if (fsOps.statMode && fsOps.chmod && (fsOps.statMode(homePaths.homeDir) & 0o077) !== 0) {
+    fsOps.chmod(homePaths.homeDir, 0o700);
+  }
+
+  // 1. Seed the 3 auth/account-scope files (never logged; 0600 atomic; symlink-refusing).
+  for (const seed of homePaths.authSeeds) {
+    const srcKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, seed.sourcePath);
+    if (srcKind === null) continue;
+    if (srcKind !== "file") {
+      throw new Error(`Refused: auth seed source "${seed.sourcePath}" is a ${srcKind}, not a regular file`);
+    }
+    const srcBytes = readBytesChecked(fsOps, seed.sourcePath);
+    ensureConfinedDir(fsOps, stateRoot, nodePath.dirname(seed.targetPath));
+    const dstKind = fsOps.lstat(seed.targetPath);
+    if (dstKind !== null && dstKind !== "file") {
+      throw new Error(`Refused: auth seed target "${seed.targetPath}" is a ${dstKind}, not a regular file`);
+    }
+    const needsRefresh = dstKind === null
+      || !bytesEqual(readBytesChecked(fsOps, seed.targetPath), srcBytes)
+      || (fsOps.statMode !== undefined && (fsOps.statMode(seed.targetPath) & 0o077) !== 0);
+    if (needsRefresh) {
+      writeConfinedBytes(fsOps, stateRoot, seed.targetPath, srcBytes, 0o600);
+    }
+  }
+
+  // 2. Seed interactive PTY onboarding suppression at cache/onboarding.json (dlno.3 verified; never config.json).
+  ensureConfinedDir(fsOps, stateRoot, nodePath.dirname(homePaths.onboardingPath));
+  const onboardingKind = fsOps.lstat(homePaths.onboardingPath);
+  if (onboardingKind !== null && onboardingKind !== "file") {
+    throw new Error(`Refused: onboarding target "${homePaths.onboardingPath}" is a ${onboardingKind}, not a regular file`);
+  }
+  const needsOnboardingWrite = onboardingKind === null
+    || fsOps.readFile(homePaths.onboardingPath) !== AGY_PER_SEAT_HOME_ONBOARDING_JSON
+    || (fsOps.statMode !== undefined && (fsOps.statMode(homePaths.onboardingPath) & 0o077) !== 0);
+  if (needsOnboardingWrite) {
+    writeConfinedFile(fsOps, stateRoot, homePaths.onboardingPath, AGY_PER_SEAT_HOME_ONBOARDING_JSON, 0o600);
+  }
+
+  // 3. Write daemon-private guarded BASH_ENV restore script (mode 0600, outside --add-dir).
+  const restoreScript = renderChildHomeRestoreScript({
+    seatHome: homePaths.homeDir,
+    seatXdgConfigHome: homePaths.xdgConfigHome,
+    daemonHome: opts.daemonHome,
+    daemonXdgConfigHome: opts.daemonXdgConfigHome,
+  });
+  writeConfinedFile(fsOps, stateRoot, homePaths.childHomeRestoreScriptPath, restoreScript, 0o600);
+
+  const gitConfigCandidate = nodePath.join(opts.daemonHome, ".gitconfig");
+  const gitConfigGlobal = fsOps.exists(gitConfigCandidate) ? gitConfigCandidate : undefined;
+  return buildAgyPerSeatHomeEnv({
+    seatHome: homePaths.homeDir,
+    seatXdgConfigHome: homePaths.xdgConfigHome,
+    childHomeRestoreScriptPath: homePaths.childHomeRestoreScriptPath,
+    daemonHome: opts.daemonHome,
+    gitConfigGlobal,
+  });
+}
+
+/** Option 2A lazy one-time per-`<cid>` copy-in on resume:
+ *  Validates `<cid>`, checks whether `<seatHome>` already holds the conversation (no-op if present),
+ *  refuses any symlink/FIFO/device at every source or target ancestor/entry, copies `<cid>.db`, `-wal`, `-shm`,
+ *  `.pb`, `brain/<cid>/`, `annotations/<cid>*`, and `implicit/<cid>*` non-destructively at 0700/0600,
+ *  and NEVER copies or symlinks `conversation_summaries.db` or `history.jsonl`. */
+export function copyAgyConversationIntoSeatHome(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  opts: { daemonHome: string; resumeToken: string },
+): { copied: boolean; filesCopied: number } {
+  if (!fsOps.lstat) {
+    throw new Error("Refused: lstat is required for symlink-safe agy conversation copy-in");
+  }
+  const planned = agyConversationMigrationEntries({
+    resumeToken: opts.resumeToken,
+    daemonHome: opts.daemonHome,
+    seatHome: seat.homeDir,
+  });
+  if (!planned.ok) {
+    throw new Error(`Refused: ${planned.error}`);
+  }
+  const { plan } = planned;
+
+  // One-time check: if the seat already has conversations/<cid>.db or .pb, never overwrite it.
+  for (const sentinel of plan.sentinelTargetPaths) {
+    const sentinelDir = nodePath.dirname(sentinel);
+    const sentinelKind = fsOps.lstat(sentinel);
+    if (sentinelKind !== null) {
+      ensureConfinedDir(fsOps, stateRoot, sentinelDir);
+      if (sentinelKind !== "file") {
+        throw new Error(`Refused: conversation target "${sentinel}" is a ${sentinelKind}, not a regular file`);
+      }
+      return { copied: false, filesCopied: 0 };
+    }
+  }
+
+  const srcCliKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, plan.sourceCliDir);
+  if (srcCliKind === null) return { copied: false, filesCopied: 0 };
+  if (srcCliKind !== "directory") {
+    throw new Error(`Refused: conversation source root "${plan.sourceCliDir}" is a ${srcCliKind}, not a real directory`);
+  }
+
+  let filesCopied = 0;
+
+  const copySingleFile = (srcPath: string, dstPath: string): void => {
+    const kind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, srcPath);
+    if (kind === null) return;
+    if (kind !== "file") {
+      throw new Error(`Refused: conversation source "${srcPath}" is a ${kind}, not a regular file`);
+    }
+    const bytes = readBytesChecked(fsOps, srcPath);
+    writeConfinedBytes(fsOps, stateRoot, dstPath, bytes, 0o600);
+    filesCopied += 1;
+  };
+
+  const copyTree = (srcDir: string, dstDir: string): void => {
+    const dirKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, srcDir);
+    if (dirKind === null) return;
+    if (dirKind !== "directory") {
+      throw new Error(`Refused: conversation source directory "${srcDir}" is a ${dirKind}, not a real directory`);
+    }
+    ensureConfinedDir(fsOps, stateRoot, dstDir);
+    if (!fsOps.readdir) {
+      throw new Error(`Refused: readdir unavailable while copying conversation directory "${srcDir}"`);
+    }
+    for (const entry of [...fsOps.readdir(srcDir)].sort()) {
+      if (!entry || entry === "." || entry === ".." || entry.includes("/") || entry.includes("\\") || entry.includes("\0")) {
+        throw new Error(`Refused: unsafe entry name "${entry}" inside "${srcDir}"`);
+      }
+      if (AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has(entry)) {
+        throw new Error(`Refused: shared file "${entry}" must never be copied into seat home`);
+      }
+      const childSrc = nodePath.join(srcDir, entry);
+      const childDst = nodePath.join(dstDir, entry);
+      const childKind = fsOps.lstat!(childSrc);
+      if (childKind === "file") {
+        const bytes = readBytesChecked(fsOps, childSrc);
+        writeConfinedBytes(fsOps, stateRoot, childDst, bytes, 0o600);
+        filesCopied += 1;
+      } else if (childKind === "directory") {
+        copyTree(childSrc, childDst);
+      } else if (childKind !== null) {
+        throw new Error(`Refused: conversation entry "${childSrc}" is a ${childKind}, not a regular file or directory`);
+      }
+    }
+  };
+
+  for (const rel of plan.exactFileRelPaths) {
+    copySingleFile(nodePath.join(plan.sourceCliDir, rel), nodePath.join(plan.targetCliDir, rel));
+  }
+  for (const rel of plan.directoryRelPaths) {
+    copyTree(nodePath.join(plan.sourceCliDir, rel), nodePath.join(plan.targetCliDir, rel));
+  }
+  for (const { dirRelPath, prefix } of plan.prefixDirs) {
+    const srcSubDir = nodePath.join(plan.sourceCliDir, dirRelPath);
+    const subKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, srcSubDir);
+    if (subKind === null) continue;
+    if (subKind !== "directory") {
+      throw new Error(`Refused: conversation source directory "${srcSubDir}" is a ${subKind}, not a real directory`);
+    }
+    if (!fsOps.readdir) {
+      throw new Error(`Refused: readdir unavailable while scanning "${srcSubDir}"`);
+    }
+    for (const entry of [...fsOps.readdir(srcSubDir)].sort()) {
+      if (!entry.startsWith(prefix) || AGY_FORBIDDEN_SHARED_CONVERSATION_FILES.has(entry)) continue;
+      const entrySrc = nodePath.join(srcSubDir, entry);
+      const entryDst = nodePath.join(plan.targetCliDir, dirRelPath, entry);
+      const entryKind = fsOps.lstat(entrySrc);
+      if (entryKind === "file") {
+        copySingleFile(entrySrc, entryDst);
+      } else if (entryKind === "directory") {
+        copyTree(entrySrc, entryDst);
+      } else if (entryKind !== null) {
+        throw new Error(`Refused: conversation entry "${entrySrc}" is a ${entryKind}, not a regular file or directory`);
+      }
+    }
+  }
+
+  return { copied: filesCopied > 0, filesCopied };
+}
+
 /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
  *  ambient isolation fences (`hooks.json` across `~/.gemini/config/`, `~/.gemini/`, and
  *  `~/.gemini/antigravity-cli/`, `config.json` and `antigravity-cli/settings.json` permission rules,
- *  `global_workflows/`, and `mcp_config.json`) consistently for both launch and resume. */
+ *  `global_workflows/`, and `mcp_config.json`) consistently for both launch and resume.
+ *  When `opts?.perSeatHomeActive` is strictly true (workspaces-dlno.4), the seat runs inside an isolated
+ *  per-seat HOME and never reads operator `~/.gemini/*`, so the ambient refusal fence is lifted. */
 export function prepareAgyLeanSeatManifests(
   fsOps: AgyAmbientReadFsOps,
   stateRoot: string,
   seat: AgySeatPaths,
   operatorGeminiConfigDir: string | undefined,
   errorPrefix: string,
+  opts?: { perSeatHomeActive?: boolean },
 ): AgyAmbientFenceCheck {
+  if (opts?.perSeatHomeActive === true) {
+    // Per-seat HOME is genuinely active: clear any stale ambient excludes from a prior non-isolated launch
+    // and lift the oc6z/dlno.1 operator-~/.gemini refusal fence.
+    writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest([]));
+    return { ok: true };
+  }
   const cfgDir = operatorGeminiConfigDir;
   const seatSkills = new Set(readDirNamesSafe(fsOps, seat.skillsDir));
   const ambientSkills = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "skills")) : [];
@@ -860,6 +1162,8 @@ export interface BuildAgyCommandOptions {
   posture: AgyPermissionPosture;
   resumeToken?: string;
   binary?: string;
+  /** Option 1A per-seat HOME env assignments emitted via `env` when per-seat HOME isolation is active. */
+  perSeatHomeEnv?: Readonly<Record<string, string>>;
 }
 
 /** Resolve agy permission posture cleanly. Unset, `teamPermissionDefault`, and `kernelAuthority`
@@ -879,8 +1183,12 @@ export function resolveAgyPosture(opts: {
 export function buildAgyCommand(opts: BuildAgyCommandOptions): string {
   const bin = opts.binary && opts.binary.trim().length > 0 ? shellQuote(opts.binary) : "agy";
   // Unset SSH_* so agy on Linux does not skip silent host keyring auth when launched from an SSH-started daemon.
+  const envAssignments = opts.perSeatHomeEnv
+    ? Object.entries(opts.perSeatHomeEnv).map(([key, value]) => shellQuote(`${key}=${value}`))
+    : [];
   const parts: string[] = [
     "env", "-u", "SSH_CONNECTION", "-u", "SSH_CLIENT", "-u", "SSH_TTY",
+    ...envAssignments,
     bin,
     "--settings",
     shellQuote(opts.settingsPath),

@@ -39,6 +39,9 @@ export const OMP_STATE_FOLDER = path.join("state", "omp");
 /** Retired runtime state may contain message bodies and remains protected. */
 export const PDA_STATE_FOLDER = path.join("state", "pda");
 
+/** Under the home: the Antigravity (`agy`) seats' state root (per-seat HOME auth seeds, conversations, and daemon-private scripts; workspaces-dlno.4). */
+export const AGY_STATE_FOLDER = path.join("state", "agy");
+
 /** A database file and every sidecar SQLite keeps beside it. */
 function databaseFiles(dbPath: string): string[] {
   return [dbPath, ...DB_SIDECARS.map((suffix) => `${dbPath}${suffix}`)];
@@ -89,7 +92,7 @@ export function instanceCredentialPaths(home: string, locations: InstanceCredent
       ...[...databases].flatMap(databaseFiles),
     ],
     folders: [
-      ...[HOST_TOKENS_FOLDER, CODEX_SEATS_FOLDER, PI_STATE_FOLDER, OMP_STATE_FOLDER, PDA_STATE_FOLDER].map((name) => path.join(openrigHome, name)),
+      ...[HOST_TOKENS_FOLDER, CODEX_SEATS_FOLDER, PI_STATE_FOLDER, OMP_STATE_FOLDER, PDA_STATE_FOLDER, AGY_STATE_FOLDER].map((name) => path.join(openrigHome, name)),
       ...transcripts,
     ],
   };

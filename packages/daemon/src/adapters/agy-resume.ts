@@ -16,15 +16,19 @@ import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
-  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
+  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
+  copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, prepareAgyLeanSeatManifests,
-  resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile, type AgyConfinementFsOps,
+  prepareAgyPerSeatHome, resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
+  type AgyConfinementFsOps,
 } from "./agy-protocol.js";
+import { isAgyPerSeatHomeActive } from "../domain/provider/agy/agy-seat-home.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
+  readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
 }
@@ -32,6 +36,10 @@ export interface AgyResumeFsOps extends AgyConfinementFsOps {
 export interface AgyResumeOptions {
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   operatorGeminiConfigDir?: string;
+  daemonHome?: string;
+  daemonXdgConfigHome?: string;
+  platform?: string;
+  perSeatHome?: boolean;
   workspaceRepository?: WorkspaceRepository;
   isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
   pollMs?: number;
@@ -79,6 +87,13 @@ export class AgyResumeAdapter implements AgySeatResume {
       yolo: yoloEnabled(process.env),
     });
 
+    const perSeatHomeActive = isAgyPerSeatHomeActive({
+      perSeatHome: this.options.perSeatHome,
+      platform: this.options.platform ?? process.platform,
+      daemonHome: this.options.daemonHome,
+    });
+    let perSeatHomeEnv: Record<string, string> | undefined;
+
     try {
       stripShadowingCwdAgentsManagedBlocks(this.fs, {
         cwd,
@@ -91,7 +106,17 @@ export class AgyResumeAdapter implements AgySeatResume {
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.skillsDir);
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.daemonDir);
       writeConfinedFile(this.fs, this.paths.stateRoot, seat.settingsPath, buildAgySettingsJson(cwd, seat.workspaceDir, posture));
-      const leanResult = this.writeLeanSeatManifests(seat);
+      if (perSeatHomeActive) {
+        perSeatHomeEnv = prepareAgyPerSeatHome(this.fs, this.paths.stateRoot, seat, {
+          daemonHome: this.options.daemonHome!,
+          daemonXdgConfigHome: this.options.daemonXdgConfigHome,
+        });
+        copyAgyConversationIntoSeatHome(this.fs, this.paths.stateRoot, seat, {
+          daemonHome: this.options.daemonHome!,
+          resumeToken: validation.token,
+        });
+      }
+      const leanResult = this.writeLeanSeatManifests(seat, perSeatHomeActive);
       if (!leanResult.ok) {
         return { ok: false, code: "resume_failed", message: leanResult.error };
       }
@@ -137,6 +162,7 @@ export class AgyResumeAdapter implements AgySeatResume {
       posture,
       resumeToken: validation.token,
       binary: this.options.binary,
+      perSeatHomeEnv,
     });
 
     const command = this.options.seatLaunchEnvironment
@@ -210,13 +236,17 @@ export class AgyResumeAdapter implements AgySeatResume {
     };
   }
 
-  private writeLeanSeatManifests(seat: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
+  private writeLeanSeatManifests(
+    seat: ReturnType<typeof agySeatPaths>,
+    perSeatHomeActive: boolean,
+  ): { ok: true } | { ok: false; error: string } {
     return prepareAgyLeanSeatManifests(
       this.fs,
       this.paths.stateRoot,
       seat,
       this.options.operatorGeminiConfigDir,
       "Antigravity lean-seat isolation failed",
+      { perSeatHomeActive },
     );
   }
 

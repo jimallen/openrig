@@ -24,12 +24,14 @@ import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-fil
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
-  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
+  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
+  copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
-  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture,
-  stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
+  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, prepareAgyPerSeatHome,
+  resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
+import { isAgyPerSeatHomeActive } from "../domain/provider/agy/agy-seat-home.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
@@ -57,6 +59,14 @@ export interface AgyRuntimeAdapterDeps {
   /** Operator's `~/.gemini/config` directory, scanned read-only at launch so ambient personal
    *  skills/plugins/rules/agents/MCP servers are excluded from lean rig seats. */
   operatorGeminiConfigDir?: string;
+  /** Daemon/operator HOME directory used as the read-only source for per-seat auth seeds and 2A resume copy-in. */
+  daemonHome?: string;
+  /** Daemon's original XDG_CONFIG_HOME (if set), restored inside child shells by restore-child-home.sh. */
+  daemonXdgConfigHome?: string;
+  /** Platform override for tests (defaults to process.platform; per-seat HOME is linux-only in dlno.4). */
+  platform?: string;
+  /** Explicit opt-in for per-seat HOME isolation (defaults to false in dlno.4 until dlno.5 wires 3B skills). */
+  perSeatHome?: boolean;
   /** Optional node executable override for hook commands (defaults to process.execPath). */
   nodeExecPath?: string;
   /** Optional agy binary override (tests inject; defaults to `agy`). */
@@ -80,6 +90,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private stateRoot: string;
   private statusHookPath: string;
   private operatorGeminiConfigDir?: string;
+  private daemonHome?: string;
+  private daemonXdgConfigHome?: string;
+  private platform: string;
+  private perSeatHome: boolean;
   private nodeExecPath: string;
   private binary?: string;
   private sleep: (ms: number) => Promise<void>;
@@ -97,6 +111,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.stateRoot = deps.stateRoot;
     this.statusHookPath = deps.statusHookPath;
     this.operatorGeminiConfigDir = deps.operatorGeminiConfigDir;
+    this.daemonHome = deps.daemonHome;
+    this.daemonXdgConfigHome = deps.daemonXdgConfigHome;
+    this.platform = deps.platform ?? process.platform;
+    this.perSeatHome = deps.perSeatHome === true;
     this.nodeExecPath = deps.nodeExecPath ?? process.execPath;
     this.binary = deps.binary;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -281,12 +299,31 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       teamPermissionDefault: binding.teamPermissionDefault,
     });
 
+    const perSeatHomeActive = isAgyPerSeatHomeActive({
+      perSeatHome: this.perSeatHome,
+      platform: this.platform,
+      daemonHome: this.daemonHome,
+    });
+    let perSeatHomeEnv: Record<string, string> | undefined;
+
     try {
       this.cleanShadowingCwdGuidance(binding);
       ensureConfinedDir(this.fs, this.stateRoot, paths.skillsDir);
       ensureConfinedDir(this.fs, this.stateRoot, paths.daemonDir);
       writeConfinedFile(this.fs, this.stateRoot, paths.settingsPath, buildAgySettingsJson(binding.cwd, paths.workspaceDir, posture));
-      const leanResult = this.writeLeanSeatManifests(paths);
+      if (perSeatHomeActive) {
+        perSeatHomeEnv = prepareAgyPerSeatHome(this.fs, this.stateRoot, paths, {
+          daemonHome: this.daemonHome!,
+          daemonXdgConfigHome: this.daemonXdgConfigHome,
+        });
+        if (opts.resumeToken) {
+          copyAgyConversationIntoSeatHome(this.fs, this.stateRoot, paths, {
+            daemonHome: this.daemonHome!,
+            resumeToken: opts.resumeToken,
+          });
+        }
+      }
+      const leanResult = this.writeLeanSeatManifests(paths, perSeatHomeActive);
       if (!leanResult.ok) {
         return { ok: false, error: leanResult.error };
       }
@@ -328,6 +365,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       posture,
       resumeToken: opts.resumeToken,
       binary: this.binary,
+      perSeatHomeEnv,
     });
 
     const command = this.seatLaunchEnvironment
@@ -386,13 +424,17 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
   /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
    *  ambient isolation fences (hooks.json, config.json permission rules, global_workflows, mcp_config.json). */
-  private writeLeanSeatManifests(paths: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
+  private writeLeanSeatManifests(
+    paths: ReturnType<typeof agySeatPaths>,
+    perSeatHomeActive: boolean,
+  ): { ok: true } | { ok: false; error: string } {
     return prepareAgyLeanSeatManifests(
       this.fs,
       this.stateRoot,
       paths,
       this.operatorGeminiConfigDir,
       "agy lean-seat isolation failed",
+      { perSeatHomeActive },
     );
   }
 
