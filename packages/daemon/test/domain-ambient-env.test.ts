@@ -37,8 +37,157 @@ function stripComments(source: string): string {
 function code(file: string): string {
   return stripComments(readFileSync(file, "utf8"));
 }
-const countProcessEnvReads = (source: string) => (stripComments(source).match(/process\.env/g) ?? []).length;
-const reads = (file: string) => countProcessEnvReads(readFileSync(file, "utf8"));
+const PROCESS_SPECIFIERS = new Set(["node:process", "process"]);
+
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let cur = expr;
+  for (;;) {
+    if (
+      ts.isParenthesizedExpression(cur)
+      || ts.isNonNullExpression(cur)
+      || ts.isAsExpression(cur)
+      || ts.isSatisfiesExpression(cur)
+      || ts.isTypeAssertionExpression(cur)
+    ) {
+      cur = cur.expression;
+    } else {
+      return cur;
+    }
+  }
+}
+
+function propertyKeyName(expr: ts.PropertyName): string | null {
+  if (ts.isIdentifier(expr) || ts.isStringLiteralLike(expr)) return expr.text;
+  if (ts.isComputedPropertyName(expr)) {
+    const inner = unwrapExpression(expr.expression);
+    return ts.isStringLiteralLike(inner) ? inner.text : null;
+  }
+  return null;
+}
+
+function isStringLiteralKey(expr: ts.Expression | undefined, target: string): boolean {
+  if (expr === undefined) return false;
+  const inner = unwrapExpression(expr);
+  return ts.isStringLiteralLike(inner) && inner.text === target;
+}
+
+function isProcessModuleCall(expr: ts.Expression): boolean {
+  const inner = unwrapExpression(expr);
+  if (ts.isAwaitExpression(inner)) return isProcessModuleCall(inner.expression);
+  if (!ts.isCallExpression(inner)) return false;
+  const arg = inner.arguments[0];
+  if (arg === undefined) return false;
+  const unwrappedArg = unwrapExpression(arg);
+  if (!ts.isStringLiteralLike(unwrappedArg) || !PROCESS_SPECIFIERS.has(unwrappedArg.text)) return false;
+  if (inner.expression.kind === ts.SyntaxKind.ImportKeyword) return true;
+  return ts.isIdentifier(inner.expression) && inner.expression.text === "require";
+}
+
+function isProcessExpression(expr: ts.Expression, processAliases: ReadonlySet<string>): boolean {
+  const inner = unwrapExpression(expr);
+  if (ts.isIdentifier(inner)) return inner.text === "process" || processAliases.has(inner.text);
+  if (isProcessModuleCall(inner)) return true;
+  if (ts.isPropertyAccessExpression(inner) && inner.name.text === "process") {
+    const host = unwrapExpression(inner.expression);
+    return ts.isIdentifier(host) && (host.text === "globalThis" || host.text === "global");
+  }
+  if (ts.isElementAccessExpression(inner) && isStringLiteralKey(inner.argumentExpression, "process")) {
+    const host = unwrapExpression(inner.expression);
+    return ts.isIdentifier(host) && (host.text === "globalThis" || host.text === "global");
+  }
+  return false;
+}
+
+/** workspaces-3q47: TypeScript AST scan for ambient process-env reads (replaces regex scan). */
+function countProcessEnvReads(source: string, fileName = "domain.ts"): number {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const processAliases = new Set<string>();
+  let count = 0;
+
+  const collectAliases = (node: ts.Node): void => {
+    if (
+      ts.isImportDeclaration(node)
+      && !node.importClause?.isTypeOnly
+      && ts.isStringLiteral(node.moduleSpecifier)
+      && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
+    ) {
+      const clause = node.importClause;
+      if (clause?.name) processAliases.add(clause.name.text);
+      if (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
+        processAliases.add(clause.namedBindings.name.text);
+      }
+    } else if (
+      ts.isVariableDeclaration(node)
+      && ts.isIdentifier(node.name)
+      && node.initializer !== undefined
+      && isProcessExpression(node.initializer, processAliases)
+    ) {
+      processAliases.add(node.name.text);
+    }
+    ts.forEachChild(node, collectAliases);
+  };
+  collectAliases(sf);
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isTypeNode(node)) return;
+    if (ts.isImportDeclaration(node)) {
+      if (
+        !node.importClause?.isTypeOnly
+        && ts.isStringLiteral(node.moduleSpecifier)
+        && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
+      ) {
+        const bindings = node.importClause?.namedBindings;
+        if (bindings && ts.isNamedImports(bindings)) {
+          for (const spec of bindings.elements) {
+            if (!spec.isTypeOnly && (spec.propertyName ?? spec.name).text === "env") count += 1;
+          }
+        }
+      }
+      return;
+    }
+    if (ts.isExportDeclaration(node)) {
+      if (
+        !node.isTypeOnly
+        && node.moduleSpecifier !== undefined
+        && ts.isStringLiteral(node.moduleSpecifier)
+        && PROCESS_SPECIFIERS.has(node.moduleSpecifier.text)
+        && node.exportClause !== undefined
+        && ts.isNamedExports(node.exportClause)
+      ) {
+        for (const spec of node.exportClause.elements) {
+          if (!spec.isTypeOnly && (spec.propertyName ?? spec.name).text === "env") count += 1;
+        }
+      }
+      return;
+    }
+    if (ts.isPropertyAccessExpression(node) && node.name.text === "env" && isProcessExpression(node.expression, processAliases)) {
+      count += 1;
+    } else if (ts.isElementAccessExpression(node) && isProcessExpression(node.expression, processAliases) && isStringLiteralKey(node.argumentExpression, "env")) {
+      count += 1;
+    } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer !== undefined && isProcessExpression(node.initializer, processAliases)) {
+      for (const el of node.name.elements) {
+        const prop = el.propertyName !== undefined
+          ? propertyKeyName(el.propertyName)
+          : ts.isIdentifier(el.name) ? el.name.text : null;
+        if (prop === "env") count += 1;
+      }
+    } else if (
+      ts.isBinaryExpression(node)
+      && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      && ts.isObjectLiteralExpression(node.left)
+      && isProcessExpression(node.right, processAliases)
+    ) {
+      for (const prop of node.left.properties) {
+        if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "env") count += 1;
+        else if (ts.isPropertyAssignment(prop) && propertyKeyName(prop.name) === "env") count += 1;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return count;
+}
+const reads = (file: string) => countProcessEnvReads(readFileSync(file, "utf8"), file);
 
 it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
   if (process.env.OPENRIG_E2E_REAL_CODEX === "1") return;
@@ -120,6 +269,41 @@ describe("the named domain sites read no process environment", () => {
     expect(countProcessEnvReads("// process.env.OPENRIG_YOLO\n/* process.env.OTHER */")).toBe(0);
     expect(files.length).toBeGreaterThan(200);
     expect(Object.keys(found).length).toBe(Object.keys(READ_SITES).length);
+  });
+
+  describe("workspaces-3q47: AST census positive and negative controls", () => {
+    it("counts process.env property access", () => {
+      expect(countProcessEnvReads("const v = process.env.OPENRIG_YOLO;")).toBe(1);
+    });
+    it("counts process?.env optional chaining", () => {
+      expect(countProcessEnvReads("const v = process?.env?.OPENRIG_YOLO;")).toBe(1);
+    });
+    it('counts process["env"] and template-key element access', () => {
+      expect(countProcessEnvReads('const v = process["env"].OPENRIG_YOLO;')).toBe(1);
+      expect(countProcessEnvReads("const v = process?.['env']?.OPENRIG_YOLO;")).toBe(1);
+      expect(countProcessEnvReads("const v = process[`env`].OPENRIG_YOLO;")).toBe(1);
+    });
+    it("counts destructuring env from process (declaration and assignment)", () => {
+      expect(countProcessEnvReads("const { env } = process;")).toBe(1);
+      expect(countProcessEnvReads("const { env: e } = process;")).toBe(1);
+      expect(countProcessEnvReads('const { ["env"]: e } = process;')).toBe(1);
+      expect(countProcessEnvReads("let env; ({ env } = process);")).toBe(1);
+    });
+    it('counts import { env } from "node:process" and "process"', () => {
+      expect(countProcessEnvReads('import { env } from "node:process";')).toBe(1);
+      expect(countProcessEnvReads('import { env as e } from "process";')).toBe(1);
+      expect(countProcessEnvReads('import proc from "node:process"; const x = proc.env.FOO;')).toBe(1);
+      expect(countProcessEnvReads('import * as proc from "node:process"; const x = proc["env"].FOO;')).toBe(1);
+    });
+    it("counts real process.env read even when surrounded by string literals containing /* and */", () => {
+      expect(countProcessEnvReads('const a = "/*"; const v = process.env.OPENRIG_YOLO; const b = "*/";')).toBe(1);
+    });
+    it("ignores process.env mentions inside line and block comments (negative control)", () => {
+      expect(countProcessEnvReads("// process.env.OPENRIG_YOLO\n/* process?.env; const { env } = process; */\nconst x = 1;")).toBe(0);
+    });
+    it("ignores process.env mentions inside string and template literals (negative control)", () => {
+      expect(countProcessEnvReads('const a = "process.env.OPENRIG_YOLO";\nconst b = \'process["env"]\';\nconst c = `import { env } from "node:process"`;')).toBe(0);
+    });
   });
 
   it("no named site imports the frozen-at-load OPENRIG_HOME constant", () => {
@@ -270,6 +454,56 @@ describe("workspaces-ilu0.1: Codex resume commands and SeatInventoryService igno
       const yoloLast = yolo.detail(rigId("rig-1"), logicalId("dev.two"));
       expect(cleanLast?.recoveryGuidance?.commands).toContain("codex -s workspace-write resume --last");
       expect(yoloLast?.recoveryGuidance?.commands).toContain("codex -s danger-full-access -a never resume --last");
+    } finally {
+      db.close();
+    }
+  });
+
+  function seedInventoryDb() {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    db.exec(`
+      INSERT INTO rigs (id, name, created_at, updated_at)
+        VALUES ('rig-1', 'demo', '2020-01-01 00:00:00', '2020-01-01 00:00:00'),
+               ('rig-2', 'other', '2020-01-01 00:00:00', '2020-01-01 00:00:00');
+      INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, created_at)
+        VALUES ('n1', 'rig-1', 'dev.one', 'worker', 'codex', '/project', '2020-01-01 00:00:01'),
+               ('n2', 'rig-2', 'dev.two', 'worker', 'codex', '/project', '2020-01-01 00:00:02');
+      INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at, resume_token)
+        VALUES ('s1', 'n1', 'dev-one@demo', 'running', 'ready', '2020-01-01 00:00:03', 'tok-1'),
+               ('s2', 'n2', 'dev-two@other', 'running', 'ready', '2020-01-01 00:00:04', 'tok-2');
+    `);
+    return db;
+  }
+
+  it("workspaces-3q47: SeatInventoryService.ofAllRigs() threads injected env through inventoryByRig without leaking ambient process.env", () => {
+    vi.stubEnv("OPENRIG_YOLO", "1");
+    const db = seedInventoryDb();
+    try {
+      const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+      const clean = new SeatInventoryService({ facts, env: {} });
+      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+
+      expect(clean.ofAllRigs().get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(yolo.ofAllRigs().get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s danger-full-access -a never resume 'tok-1'");
+      expect(clean.ofAllRigs().get("rig-2")?.find((n) => n.nodeId === "n2")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-2'");
+      expect(yolo.ofAllRigs().get("rig-2")?.find((n) => n.nodeId === "n2")?.resumeCommand).toBe("codex -s danger-full-access -a never resume 'tok-2'");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("workspaces-3q47: SeatInventoryService.ofRigs() threads injected env through inventoryByRig without leaking ambient process.env", () => {
+    vi.stubEnv("OPENRIG_YOLO", "1");
+    const db = seedInventoryDb();
+    try {
+      const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+      const clean = new SeatInventoryService({ facts, env: {} });
+      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+
+      const rigSet = new Set(["rig-1"]);
+      expect(clean.ofRigs(rigSet).get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(yolo.ofRigs(rigSet).get("rig-1")?.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s danger-full-access -a never resume 'tok-1'");
     } finally {
       db.close();
     }
