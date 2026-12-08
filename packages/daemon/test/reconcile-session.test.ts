@@ -17,7 +17,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain/topology/topology-converge.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -177,7 +177,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     expect(result.ok).toBe(true);
     expect(local.sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%refreshed");
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(localDb, new SessionRegistry(new SqliteSessionRecords(localDb))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(localDb), tmux: spy.adapter }).reconcileAll();
-    const verdict = new SeatIdentityStore(localDb).getForNode(node.id);
+    const verdict = new SqliteSeatReader(localDb).identityForNode(node.id);
     expect(verdict?.verdict).toBe("verified");
     expect(verdict?.evidence.registeredPane).toBe("%refreshed");
     localDb.close();

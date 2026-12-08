@@ -14,7 +14,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -53,8 +53,8 @@ function fixture(seatNames = [A]) {
   }));
   let tick = 0;
   const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)) });
-  const store = new SeatIdentityStore(db);
-  const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
+  const store = new SqliteSeatReader(db);
+  const reason = (node: string) => store.identityForNode(mintNodeId(node))?.reason ?? "(no verdict)";
   const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   return { db, core, rec, store, reason, lost };
 }
@@ -63,11 +63,11 @@ describe("OF-205 (b): a missing session is recorded only when two polls in a row
   it("a crash: the first poll that finds the terminal gone records nothing new, the second records session_missing and seat.lost reports it", async () => {
     const f = fixture();
     await f.rec.reconcileAll();
-    const before = f.store.getForNode(mintNodeId("n0"))!.verdict;
+    const before = f.store.identityForNode(mintNodeId("n0"))!.verdict;
     expect(before).not.toBe("pane_missing");
     f.core.live = [];
     await f.rec.reconcileAll();
-    expect(f.store.getForNode(mintNodeId("n0"))?.verdict, "the first read of a gone terminal leaves the previous verdict standing").toBe(before);
+    expect(f.store.identityForNode(mintNodeId("n0"))?.verdict, "the first read of a gone terminal leaves the previous verdict standing").toBe(before);
     expect(f.lost()).toEqual([]);
     await f.rec.reconcileAll();
     expect(f.reason("n0")).toBe("session_missing");
@@ -122,7 +122,7 @@ describe("OF-205 (b): a missing session is recorded only when two polls in a row
     const f = fixture();
     f.core.live = [];
     await f.rec.reconcileAll();
-    expect(f.store.getForNode(mintNodeId("n0"))).toBeNull();
+    expect(f.store.identityForNode(mintNodeId("n0"))).toBeNull();
   });
 
   it("a missing read of one session name does not count toward another: a new session on the same node starts the count again", async () => {
@@ -143,7 +143,7 @@ describe("OF-205 (b): a missing session is recorded only when two polls in a row
   it("a seat whose read throws starts the count again: a missed poll, a throw, then a missed poll is two first reads, not a pair", async () => {
     const f = fixture();
     await f.rec.reconcileAll();
-    const before = f.store.getForNode(mintNodeId("n0"))!.verdict;
+    const before = f.store.identityForNode(mintNodeId("n0"))!.verdict;
     f.core.live = [];
     await f.rec.reconcileAll();           // first read of the missing session
     f.core.live = [A]; f.core.getBoom = true;

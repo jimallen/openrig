@@ -41,8 +41,8 @@ export async function rebindAndVerifyPaneIdentityOverSqlite(
 export function composeSeatAttentionReconciler(
   deps: ConstructorParameters<typeof SeatAttentionReconciler>[0],
 ): SeatAttentionReconciler {
-  if (deps.rotationStore && !sqliteConnectionOf(deps.rotationStore).isConnectionSharedBy(sqliteConnectionOf(deps.identityVerdicts))) {
-    throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
+  if (deps.rotationStore && !sqliteConnectionOf(deps.rotationStore).isConnectionSharedBy(sqliteConnectionOf(deps.seatReader))) {
+    throw new Error("SeatAttentionReconciler: seat reader must share the same database connection");
   }
   return new SeatAttentionReconciler({ ...deps, listProcesses: deps.listProcesses });
 }

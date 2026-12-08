@@ -41,7 +41,7 @@ import { migrate } from "../src/db/migrate.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -363,8 +363,8 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     let tick = 0;
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
       lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-    const store = new SeatIdentityStore(db);
-    const poll = () => outside(() => rec.reconcileAll()).then(() => store.getForNode(nodeId)?.reason ?? null);
+    const store = new SqliteSeatReader(db);
+    const poll = () => outside(() => rec.reconcileAll()).then(() => store.identityForNode(nodeId)?.reason ?? null);
     await poll();
     const client = seatHost.client;
     const original = client.call.bind(client);

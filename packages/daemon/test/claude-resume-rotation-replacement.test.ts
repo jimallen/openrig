@@ -22,7 +22,7 @@ import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { Hono } from "hono";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { activityRoutes } from "../src/routes/activity.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -214,8 +214,8 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     expect(row()).toMatchObject({ resume_token: rotated, resume_provenance: "hook", resume_rotated_from: token });
     phase = "after";
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
-    const identity = new SeatIdentityStore(db).getForNode(node.id);
-    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses,
+    const identity = new SqliteSeatReader(db).identityForNode(node.id);
+    const clear = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
       sendVerify: () => { return Promise.reject(new Error("unexpected input from clear-attention")); } });
     const admin = new Hono<{ Variables: Record<string, unknown> }>();

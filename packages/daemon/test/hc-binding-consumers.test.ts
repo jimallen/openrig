@@ -28,7 +28,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-capture.js";
@@ -286,7 +286,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeId))).toMatchObject({
       verdict: "verified", sessionName: "hc@rig", evidence: { registeredPane: "t7", observedPid: 10, observedCommand: "claude" },
     });
   });
@@ -298,7 +298,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW }).reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
   });
 
   const tmuxAt = (id: string) => ({
@@ -316,7 +316,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
     expect(result.ok).toBe(true);
     expect(registry.getBindingForNode(mintNodeId(hc.nodeId))).toMatchObject({ attachmentType: "hc", terminalAddress: "t9", tmuxPane: null });
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "verified", evidence: { registeredPane: "t9" } });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "verified", evidence: { registeredPane: "t9" } });
   });
 
   it("rebinding after a relaunch still writes a tmux seat's pane id into tmux_pane", async () => {
@@ -338,7 +338,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, mintNodeId(hc.nodeId)), rotationStore: new SqliteSeatRotationStore(db), tmux: { ...tmuxAt("t9"), listPanes: vi.fn(() => Promise.resolve([])) }, sessionRecords: registry.sessionRecords, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
 
     expect(result.ok).toBe(false);
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidence: { registeredPane: "t7" } });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidence: { registeredPane: "t7" } });
   });
 
   it("a delivery to an hc seat is fenced on its terminal address: a relaunch under a new address is a different target", () => {

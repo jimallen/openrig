@@ -243,15 +243,25 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
     return seat ? currentOccupant(seat) : null;
   }
 
-  /** The raw single-seat identity verdict; a missing table or unreadable row stays unknown. */
-  identityOfNode(nodeId: NodeId): GenerationIdentity | null {
+  /** Defensive single-seat identity observation by node id; a missing row, missing table, or unreadable store stays null (fail-open). */
+  identityForNode(nodeId: NodeId): SeatIdentity | null {
     try {
       const row = this.db.prepare("SELECT * FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId) as Omit<IdentityRow, "logical_id" | "rig_id"> | undefined;
-      if (!row) return null;
-      const identity = identityOf(row);
-      return { verdict: identity.verdict, sessionName: identity.sessionName, registeredPane: identity.evidence.registeredPane,
-        observedPid: identity.evidence.observedPid, observedAt: storedTimeOf(identity.observedAt) };
+      return row ? identityOf(row) : null;
     } catch { return null; }
+  }
+
+  /** The raw single-seat identity verdict; a missing table or unreadable row stays unknown. */
+  identityOfNode(nodeId: NodeId): GenerationIdentity | null {
+    const identity = this.identityForNode(nodeId);
+    if (!identity) return null;
+    return {
+      verdict: identity.verdict,
+      sessionName: identity.sessionName,
+      registeredPane: identity.evidence.registeredPane,
+      observedPid: identity.evidence.observedPid,
+      observedAt: storedTimeOf(identity.observedAt),
+    };
   }
 
   /** Defensive as the store it replaces was: a database without the verdict table (a curated fixture) has no observations, never a crash. */

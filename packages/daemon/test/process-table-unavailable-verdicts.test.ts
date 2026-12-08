@@ -14,7 +14,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import * as lineage from "../src/domain/native-process-lineage.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
@@ -77,7 +77,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
-    const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
+    const verdict = new SqliteSeatReader(db).identityForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
   });
@@ -88,7 +88,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
   it("the same seat with a readable table that lacks its process is still a mismatch (the unavailable path is not a blanket pass)", async () => {
@@ -96,7 +96,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });
 
@@ -112,7 +112,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
       getPanePid: vi.fn(() => Promise.resolve(4242)), getPaneCommand: vi.fn(() => Promise.resolve(command)) };
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id, sessionName: name, runtime,
       expectedResumeToken: "conv-1", ...(strict ? { requireExactResumeLineage: true } : {}) });
-    return { result, verdict: new SeatIdentityStore(db).getForNode(node.id) };
+    return { result, verdict: new SqliteSeatReader(db).identityForNode(node.id) };
   }
 
   it.each([

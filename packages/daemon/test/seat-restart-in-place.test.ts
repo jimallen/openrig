@@ -32,7 +32,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { codexSocketWrapperScript } from "../src/adapters/codex-socket-supervisor-sh.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -530,7 +530,7 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
       const w = world({ shape: "direct_native" });
       const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
       expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
-      expect(new SeatIdentityStore(w.db).getForNode(w.node.id)).toMatchObject({ verdict: "verified" });
+      expect(new SqliteSeatReader(w.db).identityForNode(w.node.id)).toMatchObject({ verdict: "verified" });
     });
 
     it("the folder judged is the one the relaunch is handed, with Linux's ' (deleted)' suffix removed", async () => {

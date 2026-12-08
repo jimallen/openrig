@@ -29,7 +29,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 
 import { PsProjectionService } from "../src/domain/ps-projection.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -200,7 +200,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(result.ok).toBe(verified);
     // OF-32: this fixture's rig records no spec source, so the replay of stored files is announced first.
     expect(result.warnings).toEqual([expect.stringContaining("records no spec source"), "Existing projection warning", expect.stringContaining("Startup submission unverified")]);
-    if (verified) expect(new SeatIdentityStore(db).getForNode(seat.node.id)?.verdict).toBe("verified");
+    if (verified) expect(new SqliteSeatReader(db).identityForNode(seat.node.id)?.verdict).toBe("verified");
     else expect(result).toMatchObject({ code: "runtime_identity_unverified", status: "attention_required" });
   });
 
@@ -222,7 +222,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const current = sessionRegistry.getSessionsForRig(seat.rig.id).find(s => s.status === "running")!;
     expect(current.id).not.toBe(seat.session!.id);
     expect(current.startupStatus).toBe(mode === "valid" ? "ready" : "attention_required");
-    expect(new SeatIdentityStore(db).getForNode(seat.node.id)?.verdict).toBe(mode === "valid" ? "verified" : "mismatch");
+    expect(new SqliteSeatReader(db).identityForNode(seat.node.id)?.verdict).toBe(mode === "valid" ? "verified" : "mismatch");
     expect(alive.has(seat.sessionName)).toBe(true);
     if (mode === "valid") expect(observe).toHaveBeenCalledTimes(2);
   });
@@ -907,7 +907,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       model: "claude-current",
       status: "ready",
     });
-    expect(new SeatIdentityStore(db).getForNode(seat.node.id)).toMatchObject({
+    expect(new SqliteSeatReader(db).identityForNode(seat.node.id)).toMatchObject({
       verdict: "verified",
       evidence: { registeredPane: "%fresh" },
     });

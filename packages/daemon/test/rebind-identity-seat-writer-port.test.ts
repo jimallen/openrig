@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { seatId, type SeatIdentity } from "../src/domain/seat/seat.js";
@@ -71,7 +71,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     expect(f.verdicts[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
     expect(f.verdicts[0]!.verdict).toMatchObject({ evidenceSource: "tmux_session", sessionName: "worker@port-rig", observedAt: "2026-11-25T09:00:00.000Z" });
     expect(f.bindings).toEqual([]);
-    expect(new SeatIdentityStore(f.db).getForNode(f.node.id)).toBeNull();
+    expect(new SqliteSeatReader(f.db).identityForNode(f.node.id)).toBeNull();
   });
 
   it("records the final verdict of a resolved pane through the port too, and hands it no node id", async () => {
@@ -86,6 +86,6 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     expect(last.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
     for (const v of f.verdicts) expect(Object.keys(v.verdict)).not.toContain("nodeId");
     expect(JSON.stringify(f.verdicts)).not.toContain(f.node.id);
-    expect(new SeatIdentityStore(f.db).getForNode(f.node.id)).toBeNull();
+    expect(new SqliteSeatReader(f.db).identityForNode(f.node.id)).toBeNull();
   });
 });

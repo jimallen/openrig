@@ -117,7 +117,6 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
 import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
@@ -218,8 +217,8 @@ interface Row {
 const ROWS: Row[] = [
   { site: "adapters/sqlite-install-repository.ts", text: "PackageInstallService: installRepo must share the same db handle",
     act: (db, other) => composePackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
-  { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
-    act: (db, other) => composeSeatAttentionReconciler(partial<Parameters<typeof composeSeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
+  { site: "adapters/sqlite-seat-attention-reconciler.ts", text: "SeatAttentionReconciler: seat reader must share the same database connection",
+    act: (db, other) => composeSeatAttentionReconciler(partial<Parameters<typeof composeSeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), seatReader: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",

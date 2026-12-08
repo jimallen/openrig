@@ -32,7 +32,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -80,10 +80,10 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     // Observation time far from wall clock, 5 s per sweep, as the daemon's timer would give.
     let tick = 0;
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: hc, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)), lifecycleHeld: (id) => guard.lifecycleHeld(id) });
-    const store = new SeatIdentityStore(db);
+    const store = new SqliteSeatReader(db);
     const seats: Array<{ member: string; name: string; nodeId: string; sessionId: string }> = [];
     /** The seats whose stored identity verdict says `session_missing`: the verdict seat.lost is built on (seat-lost-health.ts isLost; the health source itself is pinned in seat-identity-lifecycle-hold.test.ts). */
-    const lost = () => seats.filter((s) => store.getForNode(mintNodeId(s.nodeId))?.reason === "session_missing").map((s) => s.name);
+    const lost = () => seats.filter((s) => store.identityForNode(mintNodeId(s.nodeId))?.reason === "session_missing").map((s) => s.name);
     for (const member of ["a", "b"]) {
       const name = `${member}@${rigName}`;
       expect(await seeder.createSession(name, scratch.root)).toEqual({ ok: true });
@@ -160,7 +160,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     try {
       await l.seatService.stopSeat({ seatRef: l.seats[0]!.name, reason: "OF-235 row" });
       await l.rec.reconcileAll(); await l.rec.reconcileAll();
-      expect(l.store.getForNode(mintNodeId(l.seats[1]!.nodeId))?.reason).not.toBe("session_missing");
+      expect(l.store.identityForNode(mintNodeId(l.seats[1]!.nodeId))?.reason).not.toBe("session_missing");
     } finally { l.db.close(); }
   }, 60_000);
 });

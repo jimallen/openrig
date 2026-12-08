@@ -1,13 +1,29 @@
-// Test fixture (workspaces-pocg.10.5.5): the SeatIdentityStore lost its write SQL when the last production writer moved to the SeatWriter port, so
-// a test that needs a stored verdict, including one for a node row that does not exist or in a table-less fixture it creates itself, seeds the
-// row here. It is a fixture, not a second writer: it is never imported by src, and a test of what production WRITES goes through the port.
+// Test fixture (workspaces-pocg.10.5.5, updated pocg.10.30): seeds seat_identity_verdicts rows for tests
+// that need a pre-stored verdict (including orphan rows or partial-schema fixtures), and delegates reads to
+// SqliteSeatReader (SeatReader is the sole production reader). Never imported by src.
 import type Database from "better-sqlite3";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
+import { bindSqliteConnection } from "../../src/adapters/sqlite-connection-identity.js";
+import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
+import type { NodeId } from "../../src/domain/node-id.js";
+import type { SeatIdentity } from "../../src/domain/seat/seat.js";
+import type { SeatIdentityReader } from "../../src/domain/seat/seat-reader.js";
 import type { SeatIdentityVerdict } from "../../src/domain/types.js";
 
-export class SeededSeatIdentityStore extends SeatIdentityStore {
+export class SeededSeatIdentityStore implements SeatIdentityReader {
+  private readonly reader: SqliteSeatReader;
+
   constructor(private readonly handle: Database.Database) {
-    super(handle);
+    this.reader = new SqliteSeatReader(handle);
+    bindSqliteConnection(this, handle);
+  }
+
+  identityForNode(nodeId: NodeId): SeatIdentity | null {
+    return this.reader.identityForNode(nodeId);
+  }
+
+  /** Test-fixture convenience alias delegating to SqliteSeatReader.identityForNode. */
+  getForNode(nodeId: NodeId): SeatIdentity | null {
+    return this.reader.identityForNode(nodeId);
   }
 
   /** Upsert one node's verdict, last writer wins per node (what the store's own write did before its removal). */

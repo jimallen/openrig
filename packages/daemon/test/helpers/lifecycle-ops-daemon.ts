@@ -22,7 +22,7 @@ import { RigSpecCodec } from "../../src/domain/rigspec-codec.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
@@ -76,14 +76,14 @@ tmuxRef.current = tmux;
 const db = daemon.db;
 const guard = tmux.deliveryGuard!;
 const reconciler = daemon.deps.seatIdentityReconciler!;
-const verdicts = new SeatIdentityStore(db);
+const verdicts = new SqliteSeatReader(db);
 const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
 const sessions = new SessionRegistry(new SqliteSessionRecords(db));
 
 const nodeOfSeat = (name: string): string | null =>
   (db.prepare("SELECT n.id AS id FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE s.session_name = ? ORDER BY s.created_at DESC LIMIT 1").get(name) as { id: string } | undefined)?.id ?? null;
 const missing = () => (db.prepare("SELECT n.id AS id, s.session_name AS seat FROM nodes n JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1) WHERE s.status IN ('running','detached')").all() as Array<{ id: string; seat: string }>)
-  .filter((row) => verdicts.getForNode(mintNodeId(row.id))?.reason === "session_missing").map((row) => row.seat);
+  .filter((row) => verdicts.identityForNode(mintNodeId(row.id))?.reason === "session_missing").map((row) => row.seat);
 async function pollInGap(phase: string, seat: string) {
   for (let i = 0; i < POLLS; i++) { await outside(() => reconciler.reconcileAll()); note({ kind: "poll", phase, seat, missing: missing() }); }
 }

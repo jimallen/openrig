@@ -41,6 +41,8 @@ export interface SeatReader extends SeatAttachmentQuery {
   seatsOfRig(rig: RigId): readonly Seat[];
   /** SEAT-INV-1's current occupant, or null when the seat is unknown or never ran. */
   currentOccupant(id: SeatId): SeatSession | null;
+  /** The identity observation of one stored seat by node id, or null when unobserved or unreadable (fail-open). */
+  identityForNode(nodeId: NodeId): SeatIdentity | null;
   /** The identity observation of every seat of the rig that has one, by logical id (a seat never observed is absent). One read, no per-seat query. */
   identityOfRig(rig: RigId): ReadonlyMap<LogicalId, SeatIdentity>;
   /** `identityOfRig` for every rig at once (one read), by rig id; a rig whose seats have no observation is absent (U12d-3a: the fleet inventory). */
@@ -57,3 +59,6 @@ export interface SeatLaunchDeclaration {
 
 /** Minimal read port for callers that only query a seat's saved effort choice. */
 export type SeatEffortReads = Pick<SeatReader, "savedEffortOf">;
+
+/** Minimal read port for callers that only read one seat's stored identity observation. */
+export type SeatIdentityReader = Pick<SeatReader, "identityForNode">;

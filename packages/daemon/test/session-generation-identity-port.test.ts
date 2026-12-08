@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { expect, it } from "vitest";
 import { nodeId } from "../src/domain/node-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
 it("returns the original raw identity verdict, including absent and unreadable stores", () => {
@@ -14,10 +14,10 @@ it("returns the original raw identity verdict, including absent and unreadable s
     )`);
     db.prepare("INSERT INTO seat_identity_verdicts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .run("seat", "verified", "pane_process", null, "%42", 10, "codex", 1, "seat@rig", "2026-01-01T00:00:00Z");
-    const legacy = new SeatIdentityStore(db);
+    const legacy = new SqliteSeatReader(db);
     const inventory = inventoryOver(db);
     const expected = () => {
-      const prior = legacy.getForNode(nodeId("seat"))!;
+      const prior = legacy.identityForNode(nodeId("seat"))!;
       return { verdict: prior.verdict, sessionName: prior.sessionName, registeredPane: prior.evidence.registeredPane,
         observedPid: prior.evidence.observedPid, observedAt: storedTimeOf(prior.observedAt) };
     };

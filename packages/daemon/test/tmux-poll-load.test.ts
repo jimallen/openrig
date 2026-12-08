@@ -17,7 +17,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -268,7 +268,7 @@ describe("SeatIdentityReconciler sweep", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);
-    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeIds.gone!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
+    expect(new SqliteSeatReader(db).identityForNode(mintNodeId(nodeIds.gone!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
   });
 });
 

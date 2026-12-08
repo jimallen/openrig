@@ -84,7 +84,6 @@ import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteSeatInventoryFacts, sqliteConnectionForSeatInventory } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
-import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerifyPaneIdentityOverSqlite } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
@@ -134,7 +133,7 @@ import { SeatInventoryService, type SeatInventory } from "../src/domain/node-inv
 import { PsProjectionService, type PsProjectionFacts } from "../src/domain/ps-projection.js";
 import type { SeatInventoryFacts } from "../src/domain/seat/seat-inventory-facts.js";
 import type { SeatWriter } from "../src/domain/seat/seat-writer.js";
-import type { SeatIdentityVerdicts } from "../src/domain/seat-identity-store.js";
+import type { SeatIdentityReader } from "../src/domain/seat/seat-reader.js";
 import type { PersonaLaunchWriter } from "../src/domain/persona-release-drift.js";
 import type { SeatRotationStore } from "../src/domain/seat-attention-reconciler.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "../src/domain/launch-ledger.js";
@@ -424,7 +423,6 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteSeatReader(dbA),
         new SqliteSeatWriter(dbA, new SessionRegistry(new SqliteSessionRecords(dbA))),
         new SqlitePsProjectionFacts(dbA),
-        new SqliteSeatIdentityVerdicts(dbA),
         new SqlitePersonaLaunchWriter(dbA),
         new SqliteSeatRotationStore(dbA),
         new SqliteAppliedLaunchObservations(dbA),
@@ -470,7 +468,6 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteSeatReader(dbB),
         new SqliteSeatWriter(dbB, new SessionRegistry(new SqliteSessionRecords(dbB))),
         new SqlitePsProjectionFacts(dbB),
-        new SqliteSeatIdentityVerdicts(dbB),
         new SqlitePersonaLaunchWriter(dbB),
         new SqliteSeatRotationStore(dbB),
         new SqliteAppliedLaunchObservations(dbB),
@@ -1171,7 +1168,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const unknownInventory = stubOf<SeatInventory>({});
       const unknownServiceInventory = new SeatInventoryService({ facts: unknownSeatInventoryFacts });
       const unknownPsFacts = stubOf<PsProjectionFacts>({});
-      const unknownIdentityVerdicts = stubOf<SeatIdentityVerdicts>({});
+      const unknownSeatReader = stubOf<SeatIdentityReader>({});
       const unknownPersonaLaunchWriter = stubOf<PersonaLaunchWriter>({});
       const unknownRotationStore = stubOf<SeatRotationStore>({});
 
@@ -1411,16 +1408,16 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
 
       expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
         rotationStore: new SqliteSeatRotationStore(db),
-        identityVerdicts: unknownIdentityVerdicts,
-      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
+        seatReader: unknownSeatReader,
+      }))).toThrow("SeatAttentionReconciler: seat reader must share the same database connection");
       expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
         rotationStore: unknownRotationStore,
-        identityVerdicts: new SqliteSeatIdentityVerdicts(db),
-      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
+        seatReader: new SqliteSeatReader(db),
+      }))).toThrow("SeatAttentionReconciler: seat reader must share the same database connection");
       expect(() => composeSeatAttentionReconciler(stubOf<Parameters<typeof composeSeatAttentionReconciler>[0]>({
         rotationStore: unknownRotationStore,
-        identityVerdicts: unknownIdentityVerdicts,
-      }))).toThrow("SeatAttentionReconciler: identity verdicts must share the same database connection");
+        seatReader: unknownSeatReader,
+      }))).toThrow("SeatAttentionReconciler: seat reader must share the same database connection");
     } finally {
       db.close();
     }

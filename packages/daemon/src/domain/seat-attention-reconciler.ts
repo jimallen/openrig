@@ -9,8 +9,8 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf } from "./binding-pane.js";
-import type { SeatIdentityVerdicts } from "./seat-identity-store.js";
-import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";
+import type { SeatIdentityReader } from "./seat/seat-reader.js";
+import { identityOfVerdict, seatId, type SeatId, type SeatIdentity } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { LogicalId } from "./logical-id.js";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, UNAVAILABLE_NATIVE_LISTER } from "./native-process-lineage.js";
@@ -267,7 +267,7 @@ interface ClearAttentionDeps {
   sendVerify?: SendVerifyFn;
   capture?: CaptureFn;
   rotationStore?: SeatRotationStore;
-  identityVerdicts: SeatIdentityVerdicts;
+  seatReader: SeatIdentityReader;
   /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Required: a composition root that forgets it fails to compile. */
   seatWriter: SeatWriter;
   tmux?: PaneIdentityTmux;
@@ -635,9 +635,9 @@ export class SeatAttentionReconciler {
     nodeId: NodeId;
     sessionStatus: string;
     bindingPane: string | null;
-  }, sessionName: string): SeatIdentityVerdict | null {
+  }, sessionName: string): SeatIdentity | null {
     if (!this.deps.rotationStore || session.sessionStatus !== "running") return null;
-    const verdict = this.deps.identityVerdicts.getForNode(session.nodeId);
+    const verdict = this.deps.seatReader.identityForNode(session.nodeId);
     if (!verdict) return null;
     if (verdict.sessionName !== sessionName) return null;
     if (verdict.evidence.registeredPane !== session.bindingPane) return null;

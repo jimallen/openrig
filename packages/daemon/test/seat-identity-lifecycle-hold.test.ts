@@ -25,7 +25,7 @@ import { LIFECYCLE_EXCUSE_BASE_MS, LIFECYCLE_EXCUSE_PER_SEAT_MS, SeatIdentityRec
 import { DEFAULT_READINESS_TIMEOUT_MS } from "../src/domain/readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "../src/domain/resume-settle.js";
 import { STARTUP_TEXT_WAIT_MS } from "../src/domain/startup-orchestrator.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -70,8 +70,8 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),
     ...(opts.readinessMs === undefined ? {} : { readinessTimeoutMs: () => { if (opts.readinessReads) opts.readinessReads.n++; return opts.readinessMs!; } }),
   });
-  const store = new SeatIdentityStore(db);
-  const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
+  const store = new SqliteSeatReader(db);
+  const reason = (node: string) => store.identityForNode(mintNodeId(node))?.reason ?? "(no verdict)";
   const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
     .flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   /** `n` polls, each followed by what seat.lost reports at that moment. */
@@ -290,9 +290,9 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("only a missing session is excused: under the lease, a seat whose terminal is alive still gets its verdict recorded each poll", async () => {
     const f = fixture();
     await f.poll(1);
-    const before = f.store.getForNode(mintNodeId("n0"))!.observedAt;
+    const before = f.store.identityForNode(mintNodeId("n0"))!.observedAt;
     await f.guard.lifecycle([mintNodeId("n0")], async () => { await f.poll(2); });
-    expect(f.store.getForNode(mintNodeId("n0"))!.observedAt, "the verdict written under the lease").not.toBe(before);
+    expect(f.store.identityForNode(mintNodeId("n0"))!.observedAt, "the verdict written under the lease").not.toBe(before);
   });
 
   it("a daemon with no guard wired (lifecycleHeld absent) keeps the two-poll rule, as before", async () => {

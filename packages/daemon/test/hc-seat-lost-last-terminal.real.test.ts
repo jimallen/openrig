@@ -10,7 +10,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -39,14 +39,14 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
 
   it("a live terminal is not lost; after it ends, the next poll says session_missing and seat.lost reports it", async () => {
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: new HcAdapter(core.client), host: hostOfAdapter(new HcAdapter(core.client)) });
-    const store = new SeatIdentityStore(db);
+    const store = new SqliteSeatReader(db);
     const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: () => null }).read();
     await rec.reconcileAll();
-    expect(store.getForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
+    expect(store.identityForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
     expect(lost()).toEqual([]);
 
     await core.client.call("terminal.kill", { terminal: hcTerminalName(SEAT) });
-    const verdict = await waitUntil(async () => { await rec.reconcileAll(); return store.getForNode(mintNodeId("n1")); }, (v) => v?.reason === "session_missing", "session_missing");
+    const verdict = await waitUntil(async () => { await rec.reconcileAll(); return store.identityForNode(mintNodeId("n1")); }, (v) => v?.reason === "session_missing", "session_missing");
     expect(verdict).toMatchObject({ verdict: "pane_missing", evidenceSource: "tmux_session" });
     expect(lost().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []))).toEqual([SEAT]);
   }, 30_000 * MAX_LOAD_SCALE);

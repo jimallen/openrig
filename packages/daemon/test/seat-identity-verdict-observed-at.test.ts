@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
-import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -60,11 +59,8 @@ describe("SeatIdentityVerdict.observedAt keeps the stored text (workspaces-pocg.
     try {
       seedRunningSeat(db);
       storeVerdict(db, stored);
-      const verdicts = new SqliteSeatIdentityVerdicts(db);
-      expect(verdicts.getForNode(nodeId("n1"))?.observedAt).toBe(stored);
-      expect(verdicts.getForRig(rigId("rig-1")).get("n1")?.observedAt).toBe(stored);
-      expect(verdicts.getForAllRigs().get("rig-1")?.get("n1")?.observedAt).toBe(stored);
       const reader = new SqliteSeatReader(db);
+      expect(reader.identityForNode(nodeId("n1"))?.observedAt).toBe(stored);
       expect(reader.identityOfRig(rigId("rig-1")).get(logicalId("dev.impl"))?.observedAt).toBe(stored);
       expect(reader.identityOfAllRigs().get(rigId("rig-1"))?.get(logicalId("dev.impl"))?.observedAt).toBe(stored);
       expect(reader.identityOfNode(nodeId("n1"))?.observedAt.text).toBe(stored);
@@ -76,7 +72,7 @@ describe("SeatIdentityVerdict.observedAt keeps the stored text (workspaces-pocg.
     try {
       seedRunningSeat(db);
       storeVerdict(db, "not a time");
-      expect(new SqliteSeatIdentityVerdicts(db).getForNode(nodeId("n1"))?.verdict).toBe("mismatch");
+      expect(new SqliteSeatReader(db).identityForNode(nodeId("n1"))?.verdict).toBe("mismatch");
       const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
       expect(entry!.identityVerdict).toBeNull();
       expect(entry!.lifecycleState).toBe("running");

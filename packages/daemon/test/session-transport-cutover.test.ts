@@ -67,7 +67,7 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         now = start + 300;
         release();
         expect(await pending).toMatchObject({ ok: false, reason: "session_missing" });
-        const stored = new SeededSeatIdentityStore(db).getForNode(mintNodeId("n"));
+        const stored = new SeededSeatIdentityStore(db).identityForNode(mintNodeId("n"));
         if (change === "current occupant") {
           expect(stored).toMatchObject({ reason: "session_missing", observedAt: new Date(start + 100).toISOString(), evidence: { registeredPane: "%1" } });
           expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!).toMatchObject({

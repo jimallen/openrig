@@ -88,7 +88,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
       generation: generation.generationUuid,
       occupantBootAt: generation.bootAt.text,
       binding: { tmuxSession: mintSessionName(canonicalSession), tmuxPane: "%156" },
-      identity: identities.getForNode(node.id),
+      identity: identities.identityForNode(node.id),
       sidecar: {
         session_id: canonicalId,
         session_name: canonicalSession,

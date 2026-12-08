@@ -90,6 +90,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   claudeHomeSupported(): never { throw new Error("InMemorySeats does not model the Claude-home column"); }
   permissionLaunchOverride(): never { throw new Error("InMemorySeats does not model native permission selections"); }
   mcpServersOn(): never { throw new Error("InMemorySeats does not model MCP selections"); }
+  identityForNode(): never { throw new Error("InMemorySeats does not model node-id identity lookups"); }
 
   // workspaces-pocg.9.25b2: the seat lifecycle's audited commands are SQLite transactions with their events; this fake does not model them, and
   // a domain test that needs one drives the SQLite writer. Each refuses loudly, never a plausible default.

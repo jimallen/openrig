@@ -1,7 +1,7 @@
 import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
-import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { operationalLaunchArgs } from "../src/adapters/kernel-authority.js";
@@ -65,7 +65,7 @@ function fixture(token: string | null = null) {
   };
   const listProcesses = vi.fn((): Promise<NativeProcessRow[]> => Promise.resolve([root, child]));
   const sendVerify = vi.fn(() => { return Promise.reject(new Error("no input allowed")); });
-  const deps = { identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const deps = { seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
   const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses });
   const app = new Hono<{ Variables: Record<string, unknown> }>();
@@ -156,7 +156,7 @@ describe("Claude wrapper manual attention recovery", () => {
     };
     const periodic = setup();
     await periodic.poll.reconcileAll();
-    expect(periodic.store.getForNode(periodic.node.id)?.verdict).toBe("verified");
+    expect(periodic.store.identityForNode(periodic.node.id)?.verdict).toBe("verified");
     // Periodic identity does not erase a separate startup attention marker.
     expect(periodic.startup()).toBe("attention_required");
     // Exercise clear-attention from its own still-active identity mismatch.
@@ -166,7 +166,7 @@ describe("Claude wrapper manual attention recovery", () => {
     expect(result.body.evidence?.kind).toBe("pane_identity_reverified");
     expect(f.startup()).toBe("ready");
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe("verified");
     expect(f.sendVerify).not.toHaveBeenCalled();
   });
 
@@ -187,7 +187,7 @@ describe("Claude wrapper manual attention recovery", () => {
     expect(result.status).toBe(mode === "valid" ? 200 : 422);
     expect(f.startup()).toBe(mode === "valid" ? "ready" : "attention_required");
     // An unreadable process table is unknown, never a mismatch (workspaces-o9o.67); the clear is still refused.
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe(mode === "valid" ? "verified" : mode === "unavailable" ? "process_table_unavailable" : "mismatch");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe(mode === "valid" ? "verified" : mode === "unavailable" ? "process_table_unavailable" : "mismatch");
     if (mode === "valid") {
       expect(result.body.evidence?.kind).toBe("pane_identity_reverified");
       expect(f.listProcesses).toHaveBeenCalledTimes(2);
@@ -203,7 +203,7 @@ describe("Claude wrapper manual attention recovery", () => {
     expect(batch).toHaveBeenCalledTimes(3); // selection/first sample, second sample, final verdict
     expect(f.listProcesses).toHaveBeenCalledTimes(2);
     expect(f.tmux.getPaneCommand).not.toHaveBeenCalled();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe(token === "different-token" ? "mismatch" : "verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe(token === "different-token" ? "mismatch" : "verified");
     expect(f.startup()).toBe("attention_required");
   });
 
@@ -216,7 +216,7 @@ describe("Claude wrapper manual attention recovery", () => {
     Object.assign(f.tmux, { readAllPaneProcesses: batch });
     await f.poll.reconcileAll();
     expect(batch).toHaveBeenCalledTimes(3);
-    expect(f.store.getForNode(f.node.id)?.verdict).not.toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).not.toBe("verified");
     expect(f.startup()).toBe("attention_required");
   });
 
@@ -228,14 +228,14 @@ describe("Claude wrapper manual attention recovery", () => {
     expect(f.startup()).toBe("ready");
     expect(f.listProcesses).toHaveBeenCalledTimes(2);
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe("verified");
     expect(f.listProcesses).toHaveBeenCalledTimes(4);
     expect(f.sendVerify).not.toHaveBeenCalled();
   });
 
   it("periodic tokenless occupancy does not clear startup attention or invent a token", async () => {
     const f = fixture(); await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe("verified");
     expect(f.startup()).toBe("attention_required");
     expect(f.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(f.session.id)).toEqual({ resume_token: null });
     expect(f.sendVerify).not.toHaveBeenCalled();
@@ -246,7 +246,7 @@ describe("Claude wrapper manual attention recovery", () => {
     expect((await f.post()).status).toBe(422);
     expect((await f.verify()).ok).toBe(false);
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe("mismatch");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe("mismatch");
     expect(f.startup()).toBe("attention_required");
   });
 
@@ -297,7 +297,7 @@ describe("Claude wrapper manual attention recovery", () => {
     const rows = [real(`--resume ${id} --name worker@review197`), kid(101, 100, "claude", `claude --session-id ${id}`)];
     f.listProcesses.mockResolvedValue(rows);
     expect((await f.verify(true)).ok).toBe(true);
-    const identity = f.store.getForNode(f.node.id)!;
+    const identity = f.store.identityForNode(f.node.id)!;
     expect(identity.evidence.observedPid).toBe(100);
     const selection = await resolveIdentityVerifiedClaudeRecord({
       sessionName: mintSessionName(f.name), generation: "generation-current", occupantBootAt: "2000-01-01 00:00:00",
@@ -319,7 +319,7 @@ describe("Claude wrapper manual attention recovery", () => {
     expect(result.body.detail).toContain("strict restore reconciler is unavailable");
     expect(f.listProcesses).not.toHaveBeenCalled();
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).toBe("verified");
     expect(f.startup()).toBe("attention_required");
     expect((await f.post()).status).toBe(422);
   });
@@ -334,7 +334,7 @@ describe("Claude wrapper manual attention recovery", () => {
     const f = fixture(); f.listProcesses.mockResolvedValue(rows);
     expect((await f.verify()).ok).toBe(false);
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).not.toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).not.toBe("verified");
     expect(f.startup()).toBe("attention_required");
   });
 
@@ -345,7 +345,7 @@ describe("Claude wrapper manual attention recovery", () => {
   it("keeps unavailable process evidence non-positive", async () => {
     const f = fixture(); f.listProcesses.mockRejectedValue(new Error("ps unavailable"));
     expect((await f.verify()).ok).toBe(false);
-    await f.poll.reconcileAll(); expect(f.store.getForNode(f.node.id)?.verdict).not.toBe("verified");
+    await f.poll.reconcileAll(); expect(f.store.identityForNode(f.node.id)?.verdict).not.toBe("verified");
   });
   it.each(["pane", "pid", "extra pane", "unavailable"])("rejects a final %s change after process proof", async mode => {
     const f = fixture();
@@ -374,7 +374,7 @@ describe("Claude wrapper manual attention recovery", () => {
       return Promise.resolve([root, child]);
     });
     await f.poll.reconcileAll();
-    expect(f.store.getForNode(f.node.id)?.verdict).not.toBe("verified");
+    expect(f.store.identityForNode(f.node.id)?.verdict).not.toBe("verified");
     expect(f.startup()).toBe("attention_required");
   });
 });

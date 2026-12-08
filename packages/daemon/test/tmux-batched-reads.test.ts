@@ -10,7 +10,7 @@ import { TmuxAdapter, type ExecFn } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -153,8 +153,8 @@ describe("SeatIdentityReconciler with the batch", () => {
         getPanePid, getPaneCommand, listPanes, readAllPaneProcesses }, listProcesses }).reconcileAll();
       expect(readAllPaneProcesses).toHaveBeenCalledTimes(1);
       for (const read of [getPanePid, getPaneCommand, listPanes, listProcesses]) expect(read).not.toHaveBeenCalled();
-      const store = new SeatIdentityStore(db);
-      for (const [id] of seats) expect(store.getForNode(mintNodeId(id))?.verdict).toBe("verified");
+      const store = new SqliteSeatReader(db);
+      for (const [id] of seats) expect(store.identityForNode(mintNodeId(id))?.verdict).toBe("verified");
     } finally { db.close(); }
   });
 
@@ -168,7 +168,7 @@ describe("SeatIdentityReconciler with the batch", () => {
         readAllPaneProcesses: () => (kind === "unavailable" ? Promise.reject(Error("unavailable")) : Promise.resolve(new Map())) }, listProcesses }).reconcileAll();
       expect(getPanePid).toHaveBeenCalledTimes(1); expect(getPaneCommand).toHaveBeenCalledTimes(1);
       expect(listProcesses).not.toHaveBeenCalled();
-      expect(new SeatIdentityStore(db).getForNode(mintNodeId("n"))?.verdict).toBe("verified");
+      expect(new SqliteSeatReader(db).identityForNode(mintNodeId("n"))?.verdict).toBe("verified");
     } finally { db.close(); }
   });
 
@@ -181,8 +181,8 @@ describe("SeatIdentityReconciler with the batch", () => {
       ...(batched ? { readAllPaneProcesses: () => real.readAllPaneProcesses() } : {}),
     };
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
-    const store = new SeatIdentityStore(db);
-    const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.getForNode(mintNodeId(n))]));
+    const store = new SqliteSeatReader(db);
+    const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.identityForNode(mintNodeId(n))]));
     db.close();
     return { out, calls };
   }
