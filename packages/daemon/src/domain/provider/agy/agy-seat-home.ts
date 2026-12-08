@@ -76,6 +76,33 @@ export interface AgyExplicitSkillSource {
   readonly skillNames?: readonly string[];
 }
 
+/**
+ * Explicit agy skill projection bounds (workspaces-dlno.5 F1c).
+ * Measured on ~/.agents-release/current/skills (agents main be1388b, 2026-12-08):
+ *   65 skills, 498 regular files, 3,086,215 bytes (2.94 MiB), max subdir depth 4 (file depth 5),
+ *   largest single file 61,540 bytes, 0 symlinks, 0 hard links.
+ * Caps give ~4x file-count, ~5.4x total-byte, ~17x per-file, and 3x depth headroom while failing
+ * closed in preflight (and again on opened copy descriptors) against runaway trees.
+ */
+export const AGY_EXPLICIT_SKILLS_MAX_FILES = 2_000;
+export const AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+export const AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES = 1 * 1024 * 1024;
+export const AGY_EXPLICIT_SKILLS_MAX_DEPTH = 12;
+
+export interface AgyExplicitSkillLimits {
+  readonly maxFiles: number;
+  readonly maxTotalBytes: number;
+  readonly maxFileBytes: number;
+  readonly maxDepth: number;
+}
+
+export const DEFAULT_AGY_EXPLICIT_SKILL_LIMITS: AgyExplicitSkillLimits = {
+  maxFiles: AGY_EXPLICIT_SKILLS_MAX_FILES,
+  maxTotalBytes: AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES,
+  maxFileBytes: AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES,
+  maxDepth: AGY_EXPLICIT_SKILLS_MAX_DEPTH,
+};
+
 function hasControlChars(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);

@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { agySeatPaths } from "../src/adapters/agy-protocol.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { resolveRigSkillSourceDirs } from "../src/domain/rig-skill-sources.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -82,6 +83,7 @@ function makeRealAgyFsOps(): AgyAdapterFsOps {
       fs.writeFileSync(p, c, { mode });
       fs.chmodSync(p, mode);
     },
+    guardedRead: nodeGuardedReadOps,
   };
 }
 
@@ -196,9 +198,13 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
     expect(RigSpecSchema.validate({ ...base, skill_sources: ["../../skills\n"] }).valid).toBe(false);
     expect(RigSpecSchema.validate({ ...base, skill_sources: ["../../skills", "../../skills"] }).valid).toBe(false);
     expect(RigSpecSchema.validate({ ...base, skill_sources: ["/abs/../etc"] }).valid).toBe(false);
+    // F1a: absolute skill_sources entries are refused outright in schema (even without "..")
+    expect(RigSpecSchema.validate({ ...base, skill_sources: ["/any/dir"] }).valid).toBe(false);
+    expect(RigSpecSchema.validate({ ...base, skill_sources: ["/home/op/.gemini/config/skills"] }).valid).toBe(false);
+    expect(RigSpecSchema.validate({ ...base, skill_sources: ["C:\\skills"] }).valid).toBe(false);
   });
 
-  it("resolveRigSkillSourceDirs confines relative paths to specTreeRoot and refuses escapes", () => {
+  it("resolveRigSkillSourceDirs confines relative paths to specTreeRoot and refuses escapes and absolute paths (F1a)", () => {
     const root = makeTempDir("dlno5-f1-confine-");
     const releaseDir = path.join(root, "release");
     const rigDir = path.join(releaseDir, "rigs", "jims-team");
@@ -222,6 +228,94 @@ describe("workspaces-dlno.5 F1: rig.yaml skill_sources declaration and agy defau
     const escapeSymlink = resolveRigSkillSourceDirs(["../../link-out"], rigDir, fsOps);
     expect(escapeSymlink.ok).toBe(false);
     if (!escapeSymlink.ok) expect(escapeSymlink.error).toContain("outside spec tree root");
+
+    // F1a: absolute entries are refused outright even when pointing to an existing dir (outside OR inside specTreeRoot)
+    const absOutside = resolveRigSkillSourceDirs([outsideDir], rigDir, fsOps);
+    expect(absOutside.ok).toBe(false);
+    if (!absOutside.ok) expect(absOutside.error).toMatch(/absolute/i);
+
+    const absInside = resolveRigSkillSourceDirs([skillsDir], rigDir, fsOps);
+    expect(absInside.ok).toBe(false);
+    if (!absInside.ok) expect(absInside.error).toMatch(/absolute/i);
+  });
+
+  it("F1a end-to-end: rig.yaml declaring an absolute skill_sources path (e.g. ambient ~/.gemini/config/skills) is refused in preflight and launch and never copied", async () => {
+    const f = buildReleaseFixture();
+    try {
+      const ambientSkillsDir = path.join(f.daemonHome, ".gemini", "config", "skills");
+      const rigYaml = fs.readFileSync(f.rigYamlPath, "utf8").replace('"../../skills"', JSON.stringify(ambientSkillsDir));
+      fs.writeFileSync(f.rigYamlPath, rigYaml, "utf8");
+
+      const lookup = agySkillSourceLookup(f.db, f.rigRepo, {
+        trustedSpecRoots: () => [f.root],
+        io: PERMISSIVE_JUDGE_IO,
+        recordedExactDepthRoot: () => path.join(f.root, "shared-docs", "rigs"),
+        envSources: [],
+      });
+      const { tmux, sendShellCommand } = makeFakeTmux();
+      const adapter = new AgyRuntimeAdapter({
+        tmux,
+        fsOps: makeRealAgyFsOps(),
+        stateRoot: f.stateRoot,
+        statusHookPath: "/nonexistent/hook.mjs",
+        daemonHome: f.daemonHome,
+        platform: "linux",
+        explicitSkillSources: lookup,
+        sleep: () => Promise.resolve(),
+        readinessPollMs: 1,
+        readinessAttempts: 2,
+      });
+
+      const preflight = adapter.preflightFreshLaunch(
+        { nodeId: f.nodeId, tmuxSession: f.sessionName, cwd: f.seatCwd },
+        { name: f.sessionName },
+      );
+      expect(preflight.ok).toBe(false);
+
+      const launched = await adapter.launchHarness(
+        {
+          id: "b-1",
+          nodeId: f.nodeId,
+          attachmentType: "tmux",
+          tmuxSession: f.sessionName,
+          tmuxWindow: null,
+          tmuxPane: "%1",
+          updatedAt: timeTextOf(""),
+          cwd: f.seatCwd,
+        },
+        { name: f.sessionName },
+      );
+      expect(launched.ok).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+
+      const resume = new AgyResumeAdapter(
+        tmux,
+        makeRealAgyFsOps(),
+        { stateRoot: f.stateRoot, statusHookPath: "/nonexistent/hook.mjs" },
+        {
+          daemonHome: f.daemonHome,
+          platform: "linux",
+          explicitSkillSources: lookup,
+          sleep: () => Promise.resolve(),
+          pollMs: 1,
+          maxWaitMs: 50,
+        },
+      );
+      const resumed = await resume.resume(
+        f.sessionName,
+        "agy_id",
+        "11111111-2222-4333-8444-555555555555",
+        f.seatCwd,
+        "floor",
+      );
+      expect(resumed.ok).toBe(false);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+
+      const seat = agySeatPaths(f.stateRoot, f.sessionName);
+      expect(fs.existsSync(path.join(seat.skillsDir, "ambient-personal-skill", "SKILL.md"))).toBe(false);
+    } finally {
+      f.db.close();
+    }
   });
 
   it("default agy launch with zero OPENRIG_AGY_SKILL_SOURCES delivers house-doctrine from rig.yaml skill_sources (and excludes ambient skills)", async () => {

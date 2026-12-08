@@ -9,9 +9,14 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
-import { agySeatPaths, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
+import { agySeatPaths, preflightAgyExplicitSkills, projectAgyExplicitSkills, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import {
+  AGY_EXPLICIT_SKILLS_MAX_DEPTH,
+  AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES,
+  AGY_EXPLICIT_SKILLS_MAX_FILES,
+  AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES,
   agyPerSeatHomePaths,
   defaultAgyPerSeatHomeEnabled,
   isAgyPerSeatHomeActive,
@@ -53,6 +58,7 @@ function makeRealFsOps(): AgyAdapterFsOps {
     removeFile: (p) => fs.unlinkSync(p),
     statMode: (p) => fs.statSync(p).mode,
     chmod: (p, mode) => fs.chmodSync(p, mode),
+    guardedRead: nodeGuardedReadOps,
   };
 }
 
@@ -366,5 +372,192 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     expect(fs.existsSync(seat.skillsManifestPath)).toBe(false);
     expect(fs.existsSync(path.join(seat.homeDir, ".gemini", "config", "skills"))).toBe(false);
     expect(fs.readFileSync(path.join(seat.skillsDir, "house-doctrine", "SKILL.md"), "utf-8")).toBe("# Resume Doctrine\n");
+  });
+
+  it("F1b: refuses hardlinked regular file (nlink > 1) inside a declared skill in preflight and launch, never copying outside content", async () => {
+    const f = createFixture();
+    const outsideSecret = path.join(f.root, "outside-hardlink-secret.txt");
+    writeFileDeep(outsideSecret, "TOP_SECRET_HARDLINK_PAYLOAD\n");
+
+    const hardlinkSkillsRoot = path.join(f.root, "hardlink-skills");
+    writeFileDeep(path.join(hardlinkSkillsRoot, "house-doctrine", "SKILL.md"), "# House Doctrine\n");
+    fs.mkdirSync(path.join(hardlinkSkillsRoot, "house-doctrine", "references"), { recursive: true, mode: 0o700 });
+    fs.linkSync(outsideSecret, path.join(hardlinkSkillsRoot, "house-doctrine", "references", "leaked.md"));
+
+    const { tmux, sentCommands } = makeTmux();
+    const adapter = new AgyRuntimeAdapter({
+      tmux,
+      fsOps: makeRealFsOps(),
+      stateRoot: f.stateRoot,
+      statusHookPath: path.join(f.root, "agy-status-hook.mjs"),
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+      daemonHome: f.daemonHome,
+      platform: "linux",
+      explicitSkillSources: [{ sourceRoot: hardlinkSkillsRoot }],
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding(f.cwd, "hardlink-seat@openrig");
+
+    const preflight = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    expect(preflight.ok).toBe(false);
+    if (!preflight.ok) expect(preflight.error).toMatch(/hard link/i);
+
+    const launched = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(launched.ok).toBe(false);
+    if (!launched.ok) expect(launched.error).toMatch(/hard link/i);
+    expect(sentCommands).toHaveLength(0);
+
+    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "references", "leaked.md"))).toBe(false);
+
+    // Copy-time descriptor re-check: file has nlink === 1 during preflight, then becomes hardlinked
+    // right before the copy-time openNoFollow -> copy-time fstat(fd) MUST refuse with zero writes.
+    const toctouRoot = path.join(f.root, "toctou-hardlink-skills");
+    const targetFile = path.join(toctouRoot, "house-doctrine", "SKILL.md");
+    const hardlinkAlias = path.join(f.root, "toctou-outside-alias.md");
+    writeFileDeep(targetFile, "# Clean at preflight\n");
+
+    const seatToctou = agySeatPaths(f.stateRoot, "toctou-seat@openrig");
+    let openCount = 0;
+    const baseOps = makeRealFsOps();
+    const toctouOps: AgyAdapterFsOps = {
+      ...baseOps,
+      guardedRead: {
+        ...nodeGuardedReadOps,
+        openNoFollow: (p: string) => {
+          openCount += 1;
+          // 1st open is preflight inspectAgySkillFileOnFd; 2nd open is copy-time readAgySkillFileOnFd.
+          if (openCount === 2 && !fs.existsSync(hardlinkAlias)) {
+            fs.linkSync(p, hardlinkAlias);
+          }
+          return nodeGuardedReadOps.openNoFollow(p);
+        },
+      },
+    };
+    expect(() => projectAgyExplicitSkills(toctouOps, f.stateRoot, seatToctou, [{ sourceRoot: toctouRoot }])).toThrow(/hard links at copy time/i);
+    expect(openCount).toBe(2);
+    expect(fs.existsSync(path.join(seatToctou.skillsDir, "house-doctrine", "SKILL.md"))).toBe(false);
+
+    // Fail-closed when guardedRead is omitted for explicit skill sources
+    const unguardedOps: AgyAdapterFsOps = { ...baseOps, guardedRead: undefined };
+    const unguardedPreflight = preflightAgyExplicitSkills(unguardedOps, f.stateRoot, seatToctou, [{ sourceRoot: toctouRoot }]);
+    expect(unguardedPreflight.ok).toBe(false);
+    if (!unguardedPreflight.ok) expect(unguardedPreflight.error).toMatch(/guardedRead/i);
+  });
+
+  it("F1c: refuses explicit skill trees exceeding file-count cap, total byte cap, per-file byte cap, or depth cap in preflight with zero files copied", async () => {
+    const f = createFixture();
+    const { tmux, sentCommands } = makeTmux();
+
+    // Verify exported default caps carry clear headroom over the measured house skills tree
+    // (65 skills, 498 files, 3,086,215 bytes, max subdir depth 4, largest file 61,540 bytes).
+    expect(AGY_EXPLICIT_SKILLS_MAX_FILES).toBe(2_000);
+    expect(AGY_EXPLICIT_SKILLS_MAX_TOTAL_BYTES).toBe(16 * 1024 * 1024);
+    expect(AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES).toBe(1 * 1024 * 1024);
+    expect(AGY_EXPLICIT_SKILLS_MAX_DEPTH).toBe(12);
+
+    // 1. File-count cap (>2000 files, e.g. 2001 files) refused in preflight & launch
+    const manyFilesRoot = path.join(f.root, "many-files-skills");
+    const manySkillDir = path.join(manyFilesRoot, "flood-skill");
+    writeFileDeep(path.join(manySkillDir, "SKILL.md"), "# Flood\n");
+    const refsDir = path.join(manySkillDir, "refs");
+    fs.mkdirSync(refsDir, { recursive: true, mode: 0o700 });
+    for (let i = 0; i < 2000; i += 1) {
+      fs.writeFileSync(path.join(refsDir, `f-${i}.txt`), "x");
+    }
+
+    const countAdapter = new AgyRuntimeAdapter({
+      tmux,
+      fsOps: makeRealFsOps(),
+      stateRoot: f.stateRoot,
+      statusHookPath: path.join(f.root, "agy-status-hook.mjs"),
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+      daemonHome: f.daemonHome,
+      platform: "linux",
+      explicitSkillSources: [{ sourceRoot: manyFilesRoot }],
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const countBinding = makeBinding(f.cwd, "count-cap@openrig");
+    const countPreflight = countAdapter.preflightFreshLaunch(countBinding, { name: countBinding.tmuxSession! });
+    expect(countPreflight.ok).toBe(false);
+    if (!countPreflight.ok) expect(countPreflight.error).toMatch(/maximum file count|file count/i);
+
+    const countLaunched = await countAdapter.launchHarness(countBinding, { name: countBinding.tmuxSession! });
+    expect(countLaunched.ok).toBe(false);
+    expect(sentCommands).toHaveLength(0);
+    const countSeat = agySeatPaths(f.stateRoot, countBinding.tmuxSession!);
+    expect(fs.existsSync(path.join(countSeat.skillsDir, "flood-skill"))).toBe(false);
+
+    // 2. Total byte cap (>16 MiB across files each under 1 MiB) refused in preflight & launch
+    const manyBytesRoot = path.join(f.root, "many-bytes-skills");
+    const bigSkillDir = path.join(manyBytesRoot, "heavy-skill");
+    writeFileDeep(path.join(bigSkillDir, "SKILL.md"), "# Heavy\n");
+    const blobsDir = path.join(bigSkillDir, "blobs");
+    fs.mkdirSync(blobsDir, { recursive: true, mode: 0o700 });
+    for (let i = 0; i < 17; i += 1) {
+      const p = path.join(blobsDir, `blob-${i}.bin`);
+      fs.writeFileSync(p, "");
+      fs.truncateSync(p, 1_000_000); // 17 * 1,000,000 = 17,000,000 B > 16 MiB (16,777,216 B)
+    }
+
+    const bytesAdapter = new AgyRuntimeAdapter({
+      tmux,
+      fsOps: makeRealFsOps(),
+      stateRoot: f.stateRoot,
+      statusHookPath: path.join(f.root, "agy-status-hook.mjs"),
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir,
+      daemonHome: f.daemonHome,
+      platform: "linux",
+      explicitSkillSources: [{ sourceRoot: manyBytesRoot }],
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const bytesBinding = makeBinding(f.cwd, "bytes-cap@openrig");
+    const bytesPreflight = bytesAdapter.preflightFreshLaunch(bytesBinding, { name: bytesBinding.tmuxSession! });
+    expect(bytesPreflight.ok).toBe(false);
+    if (!bytesPreflight.ok) expect(bytesPreflight.error).toMatch(/maximum total size|total size|byte/i);
+
+    const bytesLaunched = await bytesAdapter.launchHarness(bytesBinding, { name: bytesBinding.tmuxSession! });
+    expect(bytesLaunched.ok).toBe(false);
+    expect(sentCommands).toHaveLength(0);
+    const bytesSeat = agySeatPaths(f.stateRoot, bytesBinding.tmuxSession!);
+    expect(fs.existsSync(path.join(bytesSeat.skillsDir, "heavy-skill"))).toBe(false);
+
+    // 3. Single per-file byte cap (>1 MiB) refused in preflight
+    const singleBigRoot = path.join(f.root, "single-big-skills");
+    writeFileDeep(path.join(singleBigRoot, "one-big", "SKILL.md"), "# One Big\n");
+    const bigFile = path.join(singleBigRoot, "one-big", "oversize.bin");
+    fs.writeFileSync(bigFile, "");
+    fs.truncateSync(bigFile, AGY_EXPLICIT_SKILLS_MAX_FILE_BYTES + 1);
+    const singleBigPreflight = preflightAgyExplicitSkills(
+      makeRealFsOps(),
+      f.stateRoot,
+      agySeatPaths(f.stateRoot, "single-big@openrig"),
+      [{ sourceRoot: singleBigRoot }],
+    );
+    expect(singleBigPreflight.ok).toBe(false);
+    if (!singleBigPreflight.ok) expect(singleBigPreflight.error).toMatch(/per-file limit/i);
+
+    // 4. Directory depth cap (>12 nested subdirs) refused in preflight
+    const deepRoot = path.join(f.root, "deep-skills");
+    writeFileDeep(path.join(deepRoot, "deep-skill", "SKILL.md"), "# Deep\n");
+    let nested = path.join(deepRoot, "deep-skill");
+    for (let d = 0; d < AGY_EXPLICIT_SKILLS_MAX_DEPTH + 1; d += 1) {
+      nested = path.join(nested, `d${d}`);
+    }
+    writeFileDeep(path.join(nested, "leaf.md"), "too deep\n");
+    const deepPreflight = preflightAgyExplicitSkills(
+      makeRealFsOps(),
+      f.stateRoot,
+      agySeatPaths(f.stateRoot, "deep-seat@openrig"),
+      [{ sourceRoot: deepRoot }],
+    );
+    expect(deepPreflight.ok).toBe(false);
+    if (!deepPreflight.ok) expect(deepPreflight.error).toMatch(/maximum directory depth/i);
   });
 });

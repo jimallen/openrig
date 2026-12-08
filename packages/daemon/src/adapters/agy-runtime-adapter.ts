@@ -22,6 +22,7 @@ import { classifyAgyReadinessTimeout } from "../domain/provider/agy/agy-pane-pat
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { GuardedReadOps } from "../domain/credential-file.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
 import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
@@ -52,6 +53,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   realpath?(path: string): string;
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
+  guardedRead?: GuardedReadOps;
 }
 
 export type AgyTmuxSurface = Pick<TmuxAdapter, "sendShellCommand" | "hasSession" | "getPaneCommand" | "capturePaneContent"> & Partial<Pick<TmuxAdapter, "launchAnchor">>;

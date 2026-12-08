@@ -27,7 +27,14 @@ function holdsControlCharacter(text: string): boolean {
   return false;
 }
 
-/** Validate top-level `skill_sources` in rig.yaml (empty array = valid). */
+function isAbsoluteSkillSourceEntry(entry: string): boolean {
+  return nodePath.isAbsolute(entry)
+    || entry.startsWith("/")
+    || entry.startsWith("\\")
+    || /^[A-Za-z]:[\\/]/.test(entry);
+}
+
+/** Validate top-level `skill_sources` in rig.yaml (empty array = valid; relative paths only — absolute paths refused). */
 export function rigSkillSourcesErrors(raw: unknown): string[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
@@ -61,12 +68,9 @@ export function rigSkillSourcesErrors(raw: unknown): string[] {
       errors.push(`skill_sources[${i}]: must be at most ${MAX_RIG_SKILL_SOURCE_BYTES} bytes`);
       continue;
     }
-    if (nodePath.isAbsolute(entry)) {
-      const check = validateAgyExplicitSkillSource({ sourceRoot: entry });
-      if (!check.ok) {
-        errors.push(`skill_sources[${i}]: ${check.error}`);
-        continue;
-      }
+    if (isAbsoluteSkillSourceEntry(entry)) {
+      errors.push(`skill_sources[${i}]: must be a relative path confined to the spec tree (absolute paths are refused)`);
+      continue;
     }
     if (seen.has(entry)) {
       errors.push(`skill_sources[${i}]: duplicate entry ${JSON.stringify(entry)}`);
@@ -100,10 +104,10 @@ export type RigSkillSourcesResolution =
 
 /**
  * Resolve declared `skill_sources` entries against `realSpecDir` (`path.dirname(realpath(rig.yaml))`).
- * Relative paths (such as `../../skills` in `rigs/jims-team/rig.yaml`) are confined inside `specTreeRoot`
+ * Every entry MUST be a relative path (such as `../../skills` in `rigs/jims-team/rig.yaml`); absolute paths
+ * are refused outright (workspaces-dlno.5 F1a). Relative paths are confined inside `specTreeRoot`
  * (the nearest ancestor with both `agents/` and `rigs/` children, else `realSpecDir`) — identical to
  * `agent_ref: local:...` in `domain/agent-ref-guard.ts`. Both lexical and realpath targets must stay inside.
- * Explicit absolute paths are validated through `validateAgyExplicitSkillSource`.
  */
 export function resolveRigSkillSourceDirs(
   declared: readonly string[],
@@ -119,27 +123,25 @@ export function resolveRigSkillSourceDirs(
     if (typeof entry !== "string" || entry.trim().length === 0 || entry !== entry.trim() || holdsControlCharacter(entry)) {
       return { ok: false, error: `Refused: rig skill_sources entry ${JSON.stringify(entry)} is invalid` };
     }
-    let resolvedRoot: string;
-    if (nodePath.isAbsolute(entry)) {
-      const check = validateAgyExplicitSkillSource({ sourceRoot: entry });
-      if (!check.ok) return check;
-      resolvedRoot = entry;
-    } else {
-      const lexical = nodePath.resolve(realBase, entry);
-      const target = realOrSame(fs, lexical);
-      if (!isInside(confinementRoot, lexical) || !isInside(confinementRoot, target)) {
-        return {
-          ok: false,
-          error: `Refused: rig skill_sources entry ${JSON.stringify(entry)} resolves to "${target}", outside spec tree root "${confinementRoot}"`,
-        };
-      }
-      const check = validateAgyExplicitSkillSource({ sourceRoot: target });
-      if (!check.ok) return check;
-      resolvedRoot = target;
+    if (isAbsoluteSkillSourceEntry(entry)) {
+      return {
+        ok: false,
+        error: `Refused: rig skill_sources entry ${JSON.stringify(entry)} must be a relative path confined to the spec tree (absolute paths are refused)`,
+      };
     }
-    if (!seenRoots.has(resolvedRoot)) {
-      seenRoots.add(resolvedRoot);
-      sources.push({ sourceRoot: resolvedRoot });
+    const lexical = nodePath.resolve(realBase, entry);
+    const target = realOrSame(fs, lexical);
+    if (!isInside(confinementRoot, lexical) || !isInside(confinementRoot, target)) {
+      return {
+        ok: false,
+        error: `Refused: rig skill_sources entry ${JSON.stringify(entry)} resolves to "${target}", outside spec tree root "${confinementRoot}"`,
+      };
+    }
+    const check = validateAgyExplicitSkillSource({ sourceRoot: target });
+    if (!check.ok) return check;
+    if (!seenRoots.has(target)) {
+      seenRoots.add(target);
+      sources.push({ sourceRoot: target });
     }
   }
 
@@ -199,6 +201,9 @@ export function resolveSeatRigSkillSources(input: {
   if (!read.ok) {
     if (read.kind === "unrecorded") {
       return { ok: true, sources: mergeSkillSources([], envSources) };
+    }
+    if (read.kind === "unavailable" && read.message.includes("it no longer validates") && /skill_sources[[:]/.test(read.message)) {
+      return { ok: false, error: `Refused: ${read.message}` };
     }
     return {
       ok: true,

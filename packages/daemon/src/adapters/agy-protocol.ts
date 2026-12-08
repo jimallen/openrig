@@ -3,6 +3,7 @@
 // Pure helpers (filesystem ops injected) so unit tests exercise every security boundary deterministically.
 
 import nodePath from "node:path";
+import type { GuardedReadOps } from "../domain/credential-file.js";
 import {
   isWorkspaceFileGitTracked,
   stripManagedBlocksChecked,
@@ -12,6 +13,7 @@ import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../domain/workspace-repository
 import {
   AGY_FORBIDDEN_SHARED_CONVERSATION_FILES,
   AGY_PER_SEAT_HOME_ONBOARDING_JSON,
+  DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
   agyConversationMigrationEntries,
   agyPerSeatHomePaths,
   buildAgyPerSeatHomeEnv,
@@ -20,6 +22,7 @@ import {
   renderChildHomeRestoreScript,
   validateAgyExplicitSkillSource,
   validateAgySkillEntryContainment,
+  type AgyExplicitSkillLimits,
   type AgyExplicitSkillSource,
 } from "../domain/provider/agy/agy-seat-home.js";
 import { shellQuote } from "./shell-quote.js";
@@ -624,6 +627,8 @@ export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
   realpath?(path: string): string;
+  /** Descriptor-based O_NOFOLLOW|O_NONBLOCK reader required for explicit agy skill preflight and copy (nlink/size/identity checks). */
+  guardedRead?: GuardedReadOps;
 }
 
 export interface AgyCwdCleanupFsOps extends Pick<AgyConfinementFsOps, "exists" | "writeFile" | "lstat"> {
@@ -889,23 +894,154 @@ export function preflightAgyPerSeatHome(
 interface ValidatedAgySkillFile {
   readonly skillName: string;
   readonly relativePath: string;
+  readonly nominalPath: string;
   readonly sourceRealPath: string;
 }
 
+function inspectAgySkillFileOnFd(
+  guardedRead: GuardedReadOps,
+  fileLabel: string,
+  sourceRealPath: string,
+  limits: AgyExplicitSkillLimits,
+  runningTotalBytes: number,
+): number {
+  let fd: number;
+  try {
+    fd = guardedRead.openNoFollow(sourceRealPath);
+  } catch (err) {
+    throw new Error(
+      `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) could not be opened safely (${err instanceof Error ? err.message : String(err)})`,
+      { cause: err },
+    );
+  }
+  try {
+    const st = guardedRead.fstat(fd);
+    if (!st.isFile) {
+      throw new Error(`Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) is not a regular file`);
+    }
+    if (st.nlink > 1) {
+      throw new Error(
+        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${st.nlink} hard links; hard-linked files are refused`,
+      );
+    }
+    if (st.size > limits.maxFileBytes) {
+      throw new Error(
+        `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) is ${st.size} bytes, exceeding the ${limits.maxFileBytes}-byte per-file limit`,
+      );
+    }
+    if (runningTotalBytes + st.size > limits.maxTotalBytes) {
+      throw new Error(
+        `Refused: explicit agy skills exceed maximum total size (${limits.maxTotalBytes} bytes) at "${fileLabel}"`,
+      );
+    }
+    return st.size;
+  } finally {
+    guardedRead.close(fd);
+  }
+}
+
+function assertCopyFdSingleLink(nlink: number, fileLabel: string, sourceRealPath: string): void {
+  if (nlink > 1) {
+    throw new Error(
+      `Refused: explicit agy skill file "${fileLabel}" (${sourceRealPath}) has ${nlink} hard links at copy time; hard-linked files are refused`,
+    );
+  }
+}
+
+function readAgySkillFileOnFd(
+  guardedRead: GuardedReadOps,
+  item: ValidatedAgySkillFile,
+  limits: AgyExplicitSkillLimits,
+  copiedBytes: number,
+): Uint8Array {
+  const fileLabel = `${item.skillName}/${item.relativePath}`;
+  let fd: number;
+  try {
+    fd = guardedRead.openNoFollow(item.sourceRealPath);
+  } catch (err) {
+    throw new Error(
+      `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) could not be opened safely at copy time (${err instanceof Error ? err.message : String(err)})`,
+      { cause: err },
+    );
+  }
+  try {
+    const st = guardedRead.fstat(fd);
+    if (!st.isFile) {
+      throw new Error(`Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) is not a regular file at copy time`);
+    }
+    assertCopyFdSingleLink(st.nlink, fileLabel, item.sourceRealPath);
+    if (st.size > limits.maxFileBytes) {
+      throw new Error(
+        `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) is ${st.size} bytes, exceeding the ${limits.maxFileBytes}-byte per-file limit at copy time`,
+      );
+    }
+    const remaining = limits.maxTotalBytes - copiedBytes;
+    if (st.size > remaining) {
+      throw new Error(
+        `Refused: explicit agy skills exceed maximum total size (${limits.maxTotalBytes} bytes) at "${fileLabel}" at copy time`,
+      );
+    }
+    const maxRead = Math.min(limits.maxFileBytes, remaining);
+    const chunks: Uint8Array[] = [];
+    let totalRead = 0;
+    const chunkSize = Math.max(1, Math.min(64 * 1024, maxRead + 1));
+    const scratch = Buffer.alloc(chunkSize);
+    for (;;) {
+      const want = Math.min(scratch.length, maxRead - totalRead + 1);
+      const got = guardedRead.read(fd, scratch, 0, want);
+      if (got === 0) break;
+      totalRead += got;
+      if (totalRead > maxRead) {
+        const limitLabel = maxRead === limits.maxFileBytes
+          ? `${limits.maxFileBytes}-byte per-file limit`
+          : `maximum total size (${limits.maxTotalBytes} bytes)`;
+        throw new Error(
+          `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) grew past the ${limitLabel} while being copied`,
+        );
+      }
+      chunks.push(Buffer.from(scratch.subarray(0, got)));
+    }
+    const stAfter = guardedRead.fstat(fd);
+    assertCopyFdSingleLink(stAfter.nlink, fileLabel, item.sourceRealPath);
+    let same = false;
+    try {
+      const againReal = guardedRead.realpath(item.nominalPath);
+      const identity = guardedRead.pathIdentity(againReal);
+      same = againReal === item.sourceRealPath && identity.dev === st.dev && identity.ino === st.ino;
+    } catch {
+      same = false;
+    }
+    if (!same) {
+      throw new Error(
+        `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) changed while being copied`,
+      );
+    }
+    return chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
+  } finally {
+    guardedRead.close(fd);
+  }
+}
+
 function collectValidatedAgySkillFiles(
-  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir">,
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir" | "guardedRead">,
   stateRoot: string,
   seat: AgySeatPaths | null,
   sources: readonly AgyExplicitSkillSource[],
+  limits: AgyExplicitSkillLimits = DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
 ): ValidatedAgySkillFile[] {
   if (sources.length === 0) return [];
   if (!fsOps.lstat || !fsOps.realpath || !fsOps.readdir) {
     throw new Error("Refused: lstat, realpath, and readdir are required for explicit agy skill projection");
   }
+  if (!fsOps.guardedRead) {
+    throw new Error("Refused: guardedRead (O_NOFOLLOW/fstat descriptor reader) is required for explicit agy skill projection");
+  }
+  const guardedRead = fsOps.guardedRead;
   if (seat) {
     checkConfinedExistingDir(fsOps, stateRoot, seat.skillsDir);
   }
   const files: ValidatedAgySkillFile[] = [];
+  let totalBytes = 0;
 
   for (const rawSource of sources) {
     const validated = validateAgyExplicitSkillSource(rawSource);
@@ -988,7 +1124,7 @@ function collectValidatedAgySkillFiles(
       }
 
       const visitedRealDirs = new Set<string>([skillRealDir]);
-      const walk = (nominalDir: string, relPrefix: string): void => {
+      const walk = (nominalDir: string, relPrefix: string, depth: number): void => {
         for (const entry of [...fsOps.readdir!(nominalDir)].sort()) {
           if (!isSafeAgySkillName(entry)) {
             throw new Error(`Refused: unsafe entry name "${entry}" inside explicit agy skill "${skillName}"`);
@@ -1014,12 +1150,31 @@ function collectValidatedAgySkillFiles(
 
           const kind = fsOps.lstat!(childReal);
           if (kind === "directory") {
+            const nextDepth = depth + 1;
+            if (nextDepth > limits.maxDepth) {
+              throw new Error(
+                `Refused: explicit agy skill "${skillName}/${childRel}" exceeds maximum directory depth (${limits.maxDepth})`,
+              );
+            }
             if (visitedRealDirs.has(childReal)) {
               throw new Error(`Refused: cyclic directory link at "${childNominal}" inside explicit agy skill "${skillName}"`);
             }
             visitedRealDirs.add(childReal);
-            walk(childNominal, childRel);
+            walk(childNominal, childRel, nextDepth);
           } else if (kind === "file") {
+            if (files.length + 1 > limits.maxFiles) {
+              throw new Error(
+                `Refused: explicit agy skills exceed maximum file count (${limits.maxFiles}) at "${skillName}/${childRel}"`,
+              );
+            }
+            const fileSize = inspectAgySkillFileOnFd(
+              guardedRead,
+              `${skillName}/${childRel}`,
+              childReal,
+              limits,
+              totalBytes,
+            );
+            totalBytes += fileSize;
             if (seat) {
               const targetPath = nodePath.join(seat.skillsDir, skillName, childRel);
               checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(targetPath));
@@ -1028,28 +1183,30 @@ function collectValidatedAgySkillFiles(
                 throw new Error(`Refused: explicit agy skill target "${targetPath}" is a ${dstKind}, not a regular file`);
               }
             }
-            files.push({ skillName, relativePath: childRel, sourceRealPath: childReal });
+            files.push({ skillName, relativePath: childRel, nominalPath: childNominal, sourceRealPath: childReal });
           } else {
             throw new Error(`Refused: explicit agy skill entry "${childNominal}" resolves to unsupported file type ${String(kind)}`);
           }
         }
       };
-      walk(skillNominalDir, "");
+      walk(skillNominalDir, "", 0);
     }
   }
   return files;
 }
 
 /** Read-only preflight for Option 3B explicit agy skill projection (workspaces-dlno.5 + workspaces-2j5m).
- *  Validates every declared source root, skill entry, symlink containment (h07j), and target path without writing. */
+ *  Validates every declared source root, skill entry, symlink containment (h07j), single hard-link
+ *  descriptor check (nlink === 1), file-count / byte / depth caps, and target path without writing. */
 export function preflightAgyExplicitSkills(
-  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir">,
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir" | "guardedRead">,
   stateRoot: string,
   seat: AgySeatPaths | null,
   sources: readonly AgyExplicitSkillSource[],
+  limits: AgyExplicitSkillLimits = DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
 ): { ok: true } | { ok: false; error: string } {
   try {
-    collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources);
+    collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -1057,22 +1214,36 @@ export function preflightAgyExplicitSkills(
 }
 
 /** Option 3B explicit agy skill projection (workspaces-dlno.5): validates every declared skill directory
- *  and nested entry against h07j physical containment inside its declared source root (refusing any escaping
- *  symlink fail-closed), then copies regular files (zero symlinks) at mode 0600 into
- *  `<seatDir>/workspace/.agents/skills/<skillName>/...`. Never touches `<seatHome>/.gemini/config/skills/`. */
+ *  and nested entry against h07j physical containment inside its declared source root (refusing escaping
+ *  symlinks, hard-linked files nlink > 1, and trees over file-count/byte/depth caps fail-closed), then
+ *  re-checks nlink/kind/size/identity on a fresh O_NOFOLLOW descriptor for every file at copy time before
+ *  writing regular files (zero symlinks) at mode 0600 into `<seatDir>/workspace/.agents/skills/<skillName>/...`.
+ *  Never touches `<seatHome>/.gemini/config/skills/`. */
 export function projectAgyExplicitSkills(
   fsOps: AgyAmbientReadFsOps,
   stateRoot: string,
   seat: AgySeatPaths,
   sources: readonly AgyExplicitSkillSource[],
+  limits: AgyExplicitSkillLimits = DEFAULT_AGY_EXPLICIT_SKILL_LIMITS,
 ): { projected: string[] } {
-  const validatedFiles = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources);
-  const projectedSkills = new Set<string>();
+  const validatedFiles = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources, limits);
+  if (validatedFiles.length === 0) return { projected: [] };
+  const guardedRead = fsOps.guardedRead!;
+  const verifiedWrites: Array<{ skillName: string; targetPath: string; bytes: Uint8Array }> = [];
+  let copiedBytes = 0;
   for (const item of validatedFiles) {
-    const targetPath = nodePath.join(seat.skillsDir, item.skillName, item.relativePath);
-    const bytes = readBytesChecked(fsOps, item.sourceRealPath);
-    writeConfinedBytes(fsOps, stateRoot, targetPath, bytes, 0o600);
-    projectedSkills.add(item.skillName);
+    const bytes = readAgySkillFileOnFd(guardedRead, item, limits, copiedBytes);
+    copiedBytes += bytes.length;
+    verifiedWrites.push({
+      skillName: item.skillName,
+      targetPath: nodePath.join(seat.skillsDir, item.skillName, item.relativePath),
+      bytes,
+    });
+  }
+  const projectedSkills = new Set<string>();
+  for (const entry of verifiedWrites) {
+    writeConfinedBytes(fsOps, stateRoot, entry.targetPath, entry.bytes, 0o600);
+    projectedSkills.add(entry.skillName);
   }
   return { projected: [...projectedSkills].sort() };
 }

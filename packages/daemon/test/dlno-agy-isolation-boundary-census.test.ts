@@ -80,6 +80,8 @@ describe("workspaces-dlno.4 agy isolation boundary census (threat: disabling the
     expect(startupSrc).toMatch(/new AgyRuntimeAdapter\([\s\S]*?daemonHome/);
     expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?explicitSkillSources/);
     expect(startupSrc).toMatch(/new AgyRuntimeAdapter\([\s\S]*?explicitSkillSources/);
+    expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?guardedRead:\s*nodeGuardedReadOps/);
+    expect(startupSrc).toMatch(/new AgyRuntimeAdapter\([\s\S]*?guardedRead:\s*nodeGuardedReadOps/);
   });
 
   it("protects AGY_STATE_FOLDER ('state/agy') in instanceCredentialPaths", () => {

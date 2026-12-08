@@ -8,6 +8,7 @@ import type { AgyTmuxSurface } from "./agy-runtime-adapter.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
 import type { AgySeatResume } from "../domain/seat-resume-ports.js";
+import type { GuardedReadOps } from "../domain/credential-file.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { RigSkillSourcesResolution } from "../domain/rig-skill-sources.js";
 import type { AgyExplicitSkillSourceResolver } from "./agy-skill-source-lookup.js";
@@ -35,6 +36,7 @@ export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
   realpath?(path: string): string;
+  guardedRead?: GuardedReadOps;
 }
 
 export interface AgyResumeOptions {
