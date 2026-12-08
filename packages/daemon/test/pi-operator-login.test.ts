@@ -8,7 +8,7 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linkPiOperatorLogin, realPiOperatorLoginFs, type PiOperatorLoginFs } from "../src/adapters/pi-operator-login.js";
-import { PI_CREDENTIAL_TABLE_PI_VERSION, PI_FULLY_DEFINED_CREDENTIAL_ENV, piCredentialLaunchGate, piCredentialSource, piVersionNumber } from "../src/adapters/pi-readiness.js";
+import { PI_CREDENTIAL_TABLE_PI_VERSIONS, PI_CREDENTIAL_TABLES, piCredentialLaunchGate, piCredentialSource, piVersionNumber } from "../src/adapters/pi-readiness.js";
 import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, PI_PROVIDER_ENV_VARS, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
 import { durableLaunchFailureSuffix } from "../src/domain/launch-failure-report.js";
@@ -58,6 +58,14 @@ const PINNED_TABLE: Record<string, string[]> = {
   "xiaomi-token-plan-cn": ["XIAOMI_TOKEN_PLAN_CN_API_KEY"],
   "xiaomi-token-plan-ams": ["XIAOMI_TOKEN_PLAN_AMS_API_KEY"],
   "xiaomi-token-plan-sgp": ["XIAOMI_TOKEN_PLAN_SGP_API_KEY"],
+};
+// Pi 1.8.0 (workspaces-3pjo), written out the same way: three qwen token-plan providers read a plan name first, one provider is new.
+const PINNED_TABLE_1_8_0: Record<string, string[]> = {
+  ...PINNED_TABLE,
+  "qwen-token-plan": ["QWEN_TOKEN_PLAN_TEAM_API_KEY", "QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-cn": ["QWEN_TOKEN_PLAN_TEAM_CN_API_KEY", "QWEN_TOKEN_PLAN_CN_API_KEY"],
+  "qwen-token-plan-individual": ["QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY", "QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-individual-cn": ["QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY", "QWEN_TOKEN_PLAN_CN_API_KEY"],
 };
 const OAUTH = { "openai-codex": { type: "oauth", access: "dummy-access", refresh: "dummy-refresh", expires: 4102444800000 } };
 
@@ -400,7 +408,7 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     }
   });
   it("review F1: openai-codex reads no environment: a stub with no passthrough is refused, and no variable rescues it", () => {
-    expect(PI_FULLY_DEFINED_CREDENTIAL_ENV["openai-codex"]).toEqual([]);
+    for (const table of Object.values(PI_CREDENTIAL_TABLES)) expect(table["openai-codex"]).toEqual([]);
     for (const env of [{}, { OPENAI_API_KEY: "dummy", OPENAI_CODEX_OAUTH_TOKEN: "dummy" }]) {
       const g = piCredentialLaunchGate(none, "none", "/a", env);
       expect(g.action).toBe("refuse");
@@ -421,20 +429,22 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     }
   });
   it("review G12: the WHOLE table is pinned: every provider -> its names (a wrong, missing or extra name for any provider fails here)", () => {
-    expect(PI_FULLY_DEFINED_CREDENTIAL_ENV).toEqual(PINNED_TABLE);
-    expect(Object.keys(PINNED_TABLE).length, "positive control: the pin is the whole table").toBe(Object.keys(PI_FULLY_DEFINED_CREDENTIAL_ENV).length);
+    expect(PI_CREDENTIAL_TABLES).toEqual({ "1.4.0": PINNED_TABLE, "1.8.0": PINNED_TABLE_1_8_0 });
+    expect(Object.keys(PINNED_TABLE).length, "positive control: the 1.4.0 pin is the whole measured population").toBe(40);
+    expect(Object.keys(PINNED_TABLE_1_8_0).length, "positive control: 1.8.0 adds exactly one provider").toBe(41);
   });
-  it("the Pi version gate: refuses only on the measured version; any other version, or none readable, withholds the refusal and says the table needs re-measuring", () => {
+  it("the Pi version gate: refuses only on a measured version; any other version, or none readable, withholds the refusal and says the table needs measuring", () => {
     const calls: number[] = [];
     const gate = (version: string | undefined) => piCredentialLaunchGate(none, "none", "/a", {}, () => { calls.push(1); return version; });
-    expect(PI_CREDENTIAL_TABLE_PI_VERSION).toBe("1.4.0");
+    expect(PI_CREDENTIAL_TABLE_PI_VERSIONS).toEqual(["1.4.0", "1.8.0"]);
     expect(gate("1.4.0").action).toBe("refuse");
+    expect(gate("1.8.0").action).toBe("refuse");
     for (const other of ["1.4.1", "1.5.0", "1.3.0", "2.0.0", undefined]) {
       const g = gate(other);
       expect(g.action, String(other)).toBe("exempt");
-      expect((g as { message: string }).message).toMatch(/refusal table was measured on Pi 1\.4\.0 and this seat's Pi is .*not refused.*re-measuring/);
+      expect((g as { message: string }).message).toMatch(/refusal tables were measured on Pi 1\.4\.0 and 1\.8\.0 and this seat's Pi is .*not refused.*needs measuring/);
     }
-    expect(calls.length, "the version is read once per verdict, only when a refusal is the verdict").toBe(6);
+    expect(calls.length, "the version is read once per verdict, only when a refusal may be the verdict").toBe(7);
     calls.length = 0;
     piCredentialLaunchGate({ kind: "stored-sign-in", provider: "openai-codex" }, "none", "/a", {}, () => { calls.push(1); return "1.4.0"; });
     piCredentialLaunchGate(none, "present", "/a", {}, () => { calls.push(1); return "1.4.0"; });
@@ -449,10 +459,13 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
     for (const bad of ["", "pi", "1.4", "banana", "1.4.0 and more"]) expect(piVersionNumber(bad), bad).toBeUndefined();
   });
   it("review F1 census: the table agrees with OpenRig's own forwarded keys, and leaves out the ambient-credential providers", () => {
-    for (const [provider, name] of Object.entries(PI_PROVIDER_ENV_VARS)) expect(PI_FULLY_DEFINED_CREDENTIAL_ENV[provider], provider).toContain(name);
-    expect(Object.keys(PI_FULLY_DEFINED_CREDENTIAL_ENV)).not.toContain("google-vertex");
-    expect(Object.keys(PI_FULLY_DEFINED_CREDENTIAL_ENV)).not.toContain("amazon-bedrock");
-    expect(Object.keys(PI_FULLY_DEFINED_CREDENTIAL_ENV).length, "positive control: the table is the measured population").toBeGreaterThanOrEqual(40);
+    expect(Object.keys(PI_CREDENTIAL_TABLES).length, "positive control: both measured tables are checked").toBe(2);
+    for (const [version, table] of Object.entries(PI_CREDENTIAL_TABLES)) {
+      for (const [provider, name] of Object.entries(PI_PROVIDER_ENV_VARS)) expect(table[provider], `${version} ${provider}`).toContain(name);
+      expect(Object.keys(table), version).not.toContain("google-vertex");
+      expect(Object.keys(table), version).not.toContain("amazon-bedrock");
+      expect(Object.keys(table).length, `positive control: ${version} is the measured population`).toBeGreaterThanOrEqual(40);
+    }
   });
   it.each([["present", /a Pi extension is configured/], ["unknown", /could not be read/]] as const)("none with extensions %s is exempt and says so", (ext, re) => {
     const g = piCredentialLaunchGate(none, ext, "/a");
@@ -603,12 +616,23 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
     } finally { if (saved === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved; }
   });
 
-  it("the Pi version: a Pi that is not 1.4.0 is not refused and the log says the table needs re-measuring; an unreadable version is the same", async () => {
+  it("the Pi version: a Pi that is neither 1.4.0 nor 1.8.0 is not refused and the log says the table needs measuring; an unreadable version is the same", async () => {
     fs.writeFileSync(seatAuth(), "{}");
     for (const version of ["1.5.0", undefined]) {
       const r = await withFakePi(version, () => run(baseArgs(`LV-${version}`)));
       expect(r.errors, String(version)).not.toMatch(/No Pi credential/);
-      expect(r.logs, String(version)).toMatch(/refusal table was measured on Pi 1\.4\.0 and this seat's Pi is (1\.5\.0|of unknown version), so the launch is not refused/);
+      expect(r.logs, String(version)).toMatch(/refusal tables were measured on Pi 1\.4\.0 and 1\.8\.0 and this seat's Pi is (1\.5\.0|of unknown version), so the launch is not refused/);
+    }
+  });
+
+  it("workspaces-3pjo: the real runner refuses on Pi 1.8.0 as on 1.4.0 (exit 78, pi never started)", async () => {
+    fs.writeFileSync(seatAuth(), "{}");
+    for (const version of ["1.4.0", "1.8.0"]) {
+      const r = await withFakePi(version, () => run(baseArgs(`LR-${version}`)));
+      expect(r.code, version).toBe(78);
+      expect(r.errors, version).toMatch(/No Pi credential for provider openai-codex/);
+      expect(recorded().exited?.code, version).toBe(78);
+      expect(r.logs, version).not.toMatch(/starting pi --mode rpc/);
     }
   });
 
@@ -663,4 +687,47 @@ describe("the real runner process with a fake pi (dummy login, nothing real)", (
     expect(r.out).toMatch(/No Pi credential for provider openai-codex/);
     expect(r.started).toBe(false);
   }, 130_000);
+});
+
+describe("workspaces-3pjo: each refusal table is the one measured on the seat's Pi version (1.4.0 and 1.8.0)", () => {
+  const none = (provider: string) => ({ kind: "none" as const, provider, envVar: undefined });
+  const gate = (provider: string, version: string | undefined, env: Record<string, string> = {}, calls: number[] = []) =>
+    piCredentialLaunchGate(none(provider), "none", "/a", env, () => { calls.push(1); return version; });
+  const message = (g: ReturnType<typeof piCredentialLaunchGate>) => (g as { message: string }).message;
+
+  it("Pi 1.8.0 is a measured version: a seat with no credential is refused, as on 1.4.0 (openai-codex, openrouter, anthropic)", () => {
+    for (const provider of ["openai-codex", "openrouter", "anthropic"]) {
+      expect(gate(provider, "1.8.0").action, provider).toBe("refuse");
+      expect(gate(provider, "1.4.0").action, provider).toBe("refuse");
+    }
+  });
+  it("Pi 1.8.0's new provider qwen-token-plan-individual-cn is refused on 1.8.0 and never on 1.4.0, which has no such provider", () => {
+    expect(gate("qwen-token-plan-individual-cn", "1.8.0").action).toBe("refuse");
+    expect(message(gate("qwen-token-plan-individual-cn", "1.8.0"))).toMatch(/pass QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY or QWEN_TOKEN_PLAN_CN_API_KEY through/);
+    expect(gate("qwen-token-plan-individual-cn", "1.4.0")).toEqual({ action: "proceed" });
+  });
+  it("a name only Pi 1.8.0 reads exempts on 1.8.0 and not on 1.4.0, where Pi would not read it", () => {
+    for (const [provider, name] of [["qwen-token-plan", "QWEN_TOKEN_PLAN_TEAM_API_KEY"], ["qwen-token-plan-cn", "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY"],
+      ["qwen-token-plan-individual", "QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY"]] as const) {
+      const on180 = gate(provider, "1.8.0", { [name]: "dummy" });
+      expect(on180.action, provider).toBe("exempt");
+      expect(message(on180), provider).toMatch(new RegExp(`${name} is present in the seat's environment`));
+      expect(gate(provider, "1.4.0", { [name]: "dummy" }).action, provider).toBe("refuse");
+      expect(gate(provider, "1.8.0").action, `${provider} with no name`).toBe("refuse");
+    }
+  });
+  it("an unmeasured version is exempt, and the message names every measured version and this seat's", () => {
+    for (const other of ["1.4.1", "1.7.9", "1.9.0", "2.0.0", undefined]) {
+      const g = gate("openrouter", other);
+      expect(g.action, String(other)).toBe("exempt");
+      expect(message(g), String(other)).toMatch(new RegExp(`measured on Pi 1\\.4\\.0 and 1\\.8\\.0 and this seat's Pi is ${other === undefined ? "of unknown version" : other.replace(/\./g, "\\.")}, so the launch is not refused`));
+    }
+  });
+  it("a name every measured Pi reads exempts without reading the version; a name only one reads costs one version read", () => {
+    const calls: number[] = [];
+    expect(gate("qwen-token-plan", "1.8.0", { QWEN_TOKEN_PLAN_API_KEY: "x" }, calls).action).toBe("exempt");
+    expect(calls).toEqual([]);
+    expect(gate("qwen-token-plan", "1.8.0", { QWEN_TOKEN_PLAN_TEAM_API_KEY: "x" }, calls).action).toBe("exempt");
+    expect(calls).toEqual([1]);
+  });
 });

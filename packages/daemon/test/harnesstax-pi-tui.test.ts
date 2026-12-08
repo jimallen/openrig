@@ -10,7 +10,8 @@ import ts from "typescript";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/provider/pi/pi-launch-mode.js";
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
-import { PI_CREDENTIAL_TABLE_PI_VERSION } from "../src/adapters/pi-readiness.js";
+import { PI_CREDENTIAL_TABLE_PI_VERSIONS } from "../src/adapters/pi-readiness.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import {
   createPiTuiActivitySyncState,
   createPiTuiUsageSyncState,
@@ -502,7 +503,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const fakePi = nodePath.join(fakeBin, "pi");
     fs.writeFileSync(
       fakePi,
-      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log(${JSON.stringify(PI_CREDENTIAL_TABLE_PI_VERSION)}); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
+      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log(${JSON.stringify(PI_CREDENTIAL_TABLE_PI_VERSIONS.at(-1))}); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
       { mode: 0o755 },
     );
     const sName = "credgate@demo";
@@ -539,6 +540,41 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const sidecar = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
     expect(sidecar?.exited?.code).toBe(78);
   }, 60_000);
+
+  it("workspaces-3pjo: an unmeasured Pi version is exempt from the credential refusal and the TUI runner says so before spawning pi (parity with pi-runner)", async () => {
+    const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-3pjo-exempt-"));
+    dirs.push(tmp);
+    const stateRoot = nodePath.join(tmp, "state", "pi");
+    const fakeBin = nodePath.join(tmp, "bin");
+    const spawnMarker = nodePath.join(tmp, "pi-was-spawned");
+    fs.mkdirSync(fakeBin, { recursive: true });
+    fs.writeFileSync(
+      nodePath.join(fakeBin, "pi"),
+      `#!/usr/bin/env node\nif (process.argv.includes("--version")) { console.log("9.9.9"); process.exit(0); }\nrequire("node:fs").writeFileSync(${JSON.stringify(spawnMarker)}, "spawned");\n`,
+      { mode: 0o755 },
+    );
+    const sName = "credexempt@demo";
+    const cleanEnv: Record<string, string | undefined> = { PATH: `${fakeBin}:${process.env.PATH ?? ""}`, HOME: tmp, TERM: "xterm-256color" };
+    const out: string[] = [];
+    const child = spawn(
+      process.execPath,
+      [TUI_RUNNER_DIST, "--session-name", sName, "--state-root", stateRoot, "--cwd", tmp, "--launch-id", "ce-1",
+        "--model", "openrouter/anthropic/claude-opus-4-6", "--approve", "--assets-dir", piAssetsDir()],
+      { cwd: PACKAGE_DIR, env: cleanEnv, stdio: ["ignore", "pipe", "pipe"] },
+    );
+    child.stdout.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    child.stderr.on("data", (d: Buffer) => out.push(d.toString("utf8")));
+    const bound = waitBound(30_000);
+    while (!fs.existsSync(spawnMarker) && child.exitCode === null) {
+      if (bound.expired()) { child.kill("SIGKILL"); throw waitTimedOut("the TUI runner neither spawned pi nor exited", bound, out.join("")); }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    child.kill("SIGKILL");
+    const text = out.join("");
+    expect(text).not.toContain("[pi-runner] ERROR launch:");
+    expect(text).toMatch(new RegExp(`\\[pi-tui-runner\\] seat ${sName}: .*this seat's Pi is 9\\.9\\.9, so the launch is not refused`));
+    expect(fs.existsSync(spawnMarker), "the launch continued to pi").toBe(true);
+  }, 120_000);
 
   it("openrig-tui-bridge fails closed ({ action: 'handled' }) when seat-gate.log faults", async () => {
     const tmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-u7b-failclosed-"));

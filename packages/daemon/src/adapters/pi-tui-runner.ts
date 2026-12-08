@@ -710,6 +710,8 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     writeExitedSidecar(paths.runnerStatePath, args.launchId, 78);
     return 78;
   }
+  // workspaces-3pjo: an exempt launch says why, before pi takes the pane (parity with pi-runner.ts's credentialGateNote).
+  if (credGate.action === "exempt") console.log(sanitizeForPane(`[pi-tui-runner] seat ${args.sessionName}: ${credGate.message}`));
 
   // Seat gate startup crash reconciliation (parity with pi-runner.ts): settle any
   // open intents left in seat-gate.log against the persisted session file before spawning pi.

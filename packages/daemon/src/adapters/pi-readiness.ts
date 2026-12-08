@@ -4,9 +4,6 @@ import { PI_PROVIDER_ENV_VARS, providerFromModel } from "./pi-runner-protocol.js
 
 export { piVersionNotice } from "../domain/provider/pi/pi-version-notice.js";
 
-/** The Pi version the credential table below was measured on. A launch is refused only when the seat's Pi reports exactly this. */
-export const PI_CREDENTIAL_TABLE_PI_VERSION = "1.4.0";
-
 /** "1.4.0" from `pi --version` output (the same shapes piVersionNotice accepts), or undefined. */
 export function piVersionNumber(output: string): string | undefined {
   return /^(?:pi\s+)?v?(\d{1,6}\.\d{1,6}\.\d{1,6})(?:[-+][\w.-]{1,40})?$/i.exec(output.trim())?.[1];
@@ -147,11 +144,12 @@ export function piCredentialNotice(opts: {
  *  `openai-codex` has an oauth method only (providers/openai-codex.js): a stored sign-in or a models.json key, no environment.
  *  Deliberately NOT in the table: `google-vertex` (an api key variable, but also Application Default Credentials found through a file
  *  check) and `amazon-bedrock` (AWS profile, roles and container credentials: ambient) and every provider the table does not name
- *  (custom providers such as ollama, extension providers, anything newer than 1.4.0). For those the evidence is incomplete, so the
+ *  (custom providers such as ollama, extension providers, a provider the measured Pi did not have). For those the evidence is incomplete, so the
  *  verdict is never "refuse". Pi reads these from its own process environment, which is exactly the child environment the runner
  *  builds (baseline, the mapped provider key, and the member's env_passthrough names). The refusal also requires the installed Pi to
- *  be the measured version ({@link PI_CREDENTIAL_TABLE_PI_VERSION}). */
-export const PI_FULLY_DEFINED_CREDENTIAL_ENV: Readonly<Record<string, readonly string[]>> = {
+ *  be a measured version: {@link PI_CREDENTIAL_TABLES} keys each table by the Pi it was measured on. */
+type PiCredentialTable = Readonly<Record<string, readonly string[]>>;
+const PI_1_4_0_CREDENTIAL_ENV: PiCredentialTable = {
   "github-copilot": ["COPILOT_GITHUB_TOKEN"],
   anthropic: ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE"],
   "openai-codex": [],
@@ -194,8 +192,30 @@ export const PI_FULLY_DEFINED_CREDENTIAL_ENV: Readonly<Record<string, readonly s
   "xiaomi-token-plan-sgp": ["XIAOMI_TOKEN_PLAN_SGP_API_KEY"],
 };
 
+/** workspaces-3pjo: Pi 1.8.0, measured the same way (scripts/measure-pi-credential-env.mjs; pi-ai/dist/env-api-keys.js sha256
+ *  08f297d487f11a3d...): 43 builtin providers, google-vertex and amazon-bedrock still ambient and out, 37 unchanged, 0 removed. Three
+ *  qwen token-plan providers read a plan-specific name before the shared one, and qwen-token-plan-individual-cn is new. */
+const PI_1_8_0_CREDENTIAL_ENV: PiCredentialTable = {
+  ...PI_1_4_0_CREDENTIAL_ENV,
+  "qwen-token-plan": ["QWEN_TOKEN_PLAN_TEAM_API_KEY", "QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-cn": ["QWEN_TOKEN_PLAN_TEAM_CN_API_KEY", "QWEN_TOKEN_PLAN_CN_API_KEY"],
+  "qwen-token-plan-individual": ["QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY", "QWEN_TOKEN_PLAN_API_KEY"],
+  "qwen-token-plan-individual-cn": ["QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY", "QWEN_TOKEN_PLAN_CN_API_KEY"],
+};
+
+/** Each refusal table, keyed by the exact Pi version it was measured on. A launch is refused only when the seat's Pi reports one of
+ *  these versions, against that version's table: a host still on 1.4.0 keeps its guard while another moves to 1.8.0. A new Pi is
+ *  added here only after it is measured; until then it is exempt and says so. */
+export const PI_CREDENTIAL_TABLES: Readonly<Record<string, PiCredentialTable>> = {
+  "1.4.0": PI_1_4_0_CREDENTIAL_ENV,
+  "1.8.0": PI_1_8_0_CREDENTIAL_ENV,
+};
+export const PI_CREDENTIAL_TABLE_PI_VERSIONS: readonly string[] = Object.keys(PI_CREDENTIAL_TABLES);
+/** The table a pure caller (no version reader) is judged against: the newest measured. */
+const PI_NEWEST_CREDENTIAL_TABLE = PI_1_8_0_CREDENTIAL_ENV;
+
 /** OF-279: what a launch does with {@link piCredentialSource}. Only a definite "none" for a provider in
- *  {@link PI_FULLY_DEFINED_CREDENTIAL_ENV}, with none of that provider's Pi environment variables present in the child environment
+ *  {@link PI_CREDENTIAL_TABLES}, with none of that provider's Pi environment variables present in the child environment
  *  (a passthrough name counts), refuses. A provider outside the table, or one with such a variable present, is not refused: the
  *  advisory notice stays (or a precise note says the key is in the environment). "unknown" (no provider named, an odd or unreadable
  *  file, a non-literal key) keeps the notice too, since the seat may hold a login the metadata cannot show. A seat with a configured
@@ -215,26 +235,41 @@ const PI_CREDENTIAL_ENV_NOTE: Readonly<Record<string, string>> = {
 export function piCredentialLaunchGate(source: PiCredentialSource, extensions: PiCredentialEvidence["extensions"], agentDir: string,
   env: Readonly<Record<string, string | undefined>> = {}, piVersion?: () => string | undefined): PiCredentialLaunchGate {
   if (source.kind !== "none") return { action: "proceed" };
-  const piEnv = Object.hasOwn(PI_FULLY_DEFINED_CREDENTIAL_ENV, source.provider) ? PI_FULLY_DEFINED_CREDENTIAL_ENV[source.provider] : undefined;
-  if (piEnv === undefined) return { action: "proceed" };
-  const present = piEnv.find((name) => !!env[name]?.trim());
-  if (present !== undefined) {
-    return { action: "exempt", message: `No stored sign-in or models.json key was found for Pi provider ${source.provider}, but ${present} is present in the seat's environment (for example through env_passthrough), which Pi reads for this provider; validity is unverified. Launch continues.` };
-  }
+  const provider = source.provider;
+  // The names each measured Pi that has this provider reads for it; none has it: a provider the tables do not name, never refused.
+  const [first, ...others] = Object.values(PI_CREDENTIAL_TABLES).flatMap((table) => {
+    const names = Object.hasOwn(table, provider) ? table[provider] : undefined;
+    return names === undefined ? [] : [names];
+  });
+  if (first === undefined) return { action: "proceed" };
+  const exemptByEnv = (name: string): PiCredentialLaunchGate => ({ action: "exempt", message: `No stored sign-in or models.json key was found for Pi provider ${provider}, but ${name} is present in the seat's environment (for example through env_passthrough), which Pi reads for this provider; validity is unverified. Launch continues.` });
+  // A name every measured Pi reads for this provider exempts without asking which Pi this is.
+  const readByEvery = first.filter((name) => others.every((names) => names.includes(name)));
+  const presentForEvery = readByEvery.find((name) => !!env[name]?.trim());
+  if (presentForEvery !== undefined) return exemptByEnv(presentForEvery);
   if (extensions !== "none") {
-    return { action: "exempt", message: `No stored sign-in or provider key was found for Pi provider ${source.provider}, but ${extensions === "present" ? "a Pi extension is configured" : "this seat's Pi extension configuration could not be read"} and may supply the credential, so the launch is not refused.` };
+    return { action: "exempt", message: `No stored sign-in or provider key was found for Pi provider ${provider}, but ${extensions === "present" ? "a Pi extension is configured" : "this seat's Pi extension configuration could not be read"} and may supply the credential, so the launch is not refused.` };
   }
-  // The table is true of the Pi it was measured on. Read the version only now, when a refusal is the verdict (one `pi --version`, in the
-  // caller); any other version, or none readable, withholds the refusal and says the table needs re-measuring. Omitted: not checked (pure callers).
+  // A table is true of the Pi it was measured on. Read the version only now, when a refusal may be the verdict (one `pi --version`, in
+  // the caller); an unmeasured version, or none readable, withholds the refusal and says the table needs measuring. Omitted (pure
+  // callers): judged against the newest table.
+  let table = PI_NEWEST_CREDENTIAL_TABLE;
   if (piVersion !== undefined) {
     const version = piVersion();
-    if (version !== PI_CREDENTIAL_TABLE_PI_VERSION) {
-      return { action: "exempt", message: `No stored sign-in or provider key was found for Pi provider ${source.provider}, but the refusal table was measured on Pi ${PI_CREDENTIAL_TABLE_PI_VERSION} and this seat's Pi is ${version ?? "of unknown version"}, so the launch is not refused. The table needs re-measuring for this Pi (scripts/measure-pi-credential-env.mjs; docs/reference/pi-operator-login.md).` };
+    const measured = version !== undefined && Object.hasOwn(PI_CREDENTIAL_TABLES, version) ? PI_CREDENTIAL_TABLES[version] : undefined;
+    if (measured === undefined) {
+      return { action: "exempt", message: `No stored sign-in or provider key was found for Pi provider ${provider}, but the refusal tables were measured on Pi ${PI_CREDENTIAL_TABLE_PI_VERSIONS.join(" and ")} and this seat's Pi is ${version ?? "of unknown version"}, so the launch is not refused. The table needs measuring for this Pi (scripts/measure-pi-credential-env.mjs; docs/reference/pi-operator-login.md).` };
     }
+    table = measured;
   }
-  const viaEnv = piEnv.length > 0 ? `, or pass ${piEnv.join(" or ")} through the member's env_passthrough${PI_CREDENTIAL_ENV_NOTE[source.provider] ?? ""}` : "";
-  const own = source.envVar ? `set ${source.envVar} in the daemon environment and add its name to recovery.provider_auth_env_allowlist` : `sign in for this seat (run Pi once with PI_CODING_AGENT_DIR=${agentDir} and /login ${source.provider})`;
-  return { action: "refuse", message: `No Pi credential for provider ${source.provider} in this managed seat; the launch is refused before Pi starts. Fix: set pi.operator_login_dir to the operator's Pi agent folder (${setOff("rig config set pi.operator_login_dir <folder>")}) and relaunch the seat${viaEnv}, or ${own}.` };
+  // This Pi has no such builtin provider (qwen-token-plan-individual-cn on 1.4.0): the table cannot say "none".
+  const piEnv = Object.hasOwn(table, provider) ? table[provider] : undefined;
+  if (piEnv === undefined) return { action: "proceed" };
+  const present = piEnv.find((name) => !!env[name]?.trim());
+  if (present !== undefined) return exemptByEnv(present);
+  const viaEnv = piEnv.length > 0 ? `, or pass ${piEnv.join(" or ")} through the member's env_passthrough${PI_CREDENTIAL_ENV_NOTE[provider] ?? ""}` : "";
+  const own = source.envVar ? `set ${source.envVar} in the daemon environment and add its name to recovery.provider_auth_env_allowlist` : `sign in for this seat (run Pi once with PI_CODING_AGENT_DIR=${agentDir} and /login ${provider})`;
+  return { action: "refuse", message: `No Pi credential for provider ${provider} in this managed seat; the launch is refused before Pi starts. Fix: set pi.operator_login_dir to the operator's Pi agent folder (${setOff("rig config set pi.operator_login_dir <folder>")}) and relaunch the seat${viaEnv}, or ${own}.` };
 }
 
 /** OPR.0.7.0.2 K4: what metadata shows about Pi's OpenRouter credential at one moment. Pi records no

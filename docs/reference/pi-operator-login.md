@@ -47,8 +47,8 @@ refuses the launch.
 
 The runner refuses a launch before Pi starts (exit 78, one line on the pane naming the provider and the fixes) only when all of these hold:
 
-- the provider the spec names (the part of `model` before the first `/`) is in a table of providers whose every credential source in Pi
-  1.4.0 is an environment variable this check can see by name, besides the stored sign-in and `models.json` key it also reads. The
+- the provider the spec names (the part of `model` before the first `/`) is in a table of providers whose every credential source in that
+  Pi version is an environment variable this check can see by name, besides the stored sign-in and `models.json` key it also reads. The
   table is **re-derived by behaviour**, not read off one file: `scripts/measure-pi-credential-env.mjs <pi-ai dist dir>` loads Pi's builtin
   providers and finds, for each, the sets of environment names that make its api-key resolver return a credential. That found two things
   `env-api-keys.js` alone does not show: anthropic's workload identity federation (`ANTHROPIC_FEDERATION_RULE_ID`,
@@ -59,10 +59,15 @@ The runner refuses a launch before Pi starts (exit 78, one line on the pane nami
 - the seat has no stored sign-in or key for it in `auth.json` or `models.json`;
 - none of that provider's names is present in the seat's environment. A name passed through `env_passthrough` counts;
 - no Pi extension is configured (or the extension configuration could not be read);
-- **the seat's Pi is the version the table was measured on (1.4.0).** Only when a refusal is the verdict, the runner runs one bounded
-  `pi --version` (3 s, the environment and PATH the real Pi gets). Any other version, or none readable, withholds the refusal and the log
-  says the table needs re-measuring for that Pi (run the script above and update the table). After a Pi upgrade, re-measure and bump
-  `PI_CREDENTIAL_TABLE_PI_VERSION`.
+- **the seat's Pi is a version a table was measured on (1.4.0 or 1.8.0), and the check uses that version's table.** `PI_CREDENTIAL_TABLES`
+  keys each table by its Pi, so a host still on 1.4.0 keeps its guard while another runs 1.8.0. Pi 1.8.0 (workspaces-3pjo, `env-api-keys.js`
+  sha256 `08f297d4…`): 43 builtin providers, the same two ambient ones left out, 37 unchanged; `qwen-token-plan`, `qwen-token-plan-cn` and
+  `qwen-token-plan-individual` read a plan name (`QWEN_TOKEN_PLAN_TEAM_API_KEY`, `QWEN_TOKEN_PLAN_TEAM_CN_API_KEY`,
+  `QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY`) before the shared one, and `qwen-token-plan-individual-cn` is new. When a refusal may be the verdict,
+  the runner runs one bounded `pi --version` (3 s, the environment and PATH the real Pi gets); a name every measured Pi reads for the
+  provider exempts without it. Any other version, or none readable, withholds the refusal, and both runners (`pi-runner` and
+  `pi-tui-runner`) log that the table needs measuring for that Pi. After a Pi upgrade, run the script above and add the new version's table
+  to `PI_CREDENTIAL_TABLES`.
 
 Everything else keeps the advisory notice and the launch continues: a provider the table does not name (custom providers such as ollama,
 extension providers, anything newer than the measured Pi), `google-vertex` (an api key variable, but also Application Default Credentials

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OF-279: re-measure the Pi credential table (PI_FULLY_DEFINED_CREDENTIAL_ENV in packages/daemon/src/adapters/pi-readiness.ts).
+// OF-279: measure a Pi version's credential table (PI_CREDENTIAL_TABLES in packages/daemon/src/adapters/pi-readiness.ts, one table per Pi version).
 //   node scripts/measure-pi-credential-env.mjs <path to an installed Pi's node_modules/@earendil-works/pi-ai/dist>
 // Loads Pi's builtin providers and, for each, finds the minimal sets of environment names that make its api-key resolver return a
 // credential (dummy values, no file checks, no network, nothing read from any login). A provider with no set is oauth-only
