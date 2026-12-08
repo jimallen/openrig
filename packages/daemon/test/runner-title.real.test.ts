@@ -90,7 +90,13 @@ const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const cmd = JSON.parse(line);
   if (cmd.type === "get_state") out({ type: "response", id: cmd.id, success: true, data: { sessionFile: ${JSON.stringify(sessionFile)}, sessionId: "offline" } });
-  if (cmd.type === "prompt") { if (String(cmd.message).includes("flood")) for (let i = 0; i < 300; i++) process.stderr.write("flood line " + i + "\\n"); process.stderr.write("\\x1b]2;hijacked-by-pi-stderr\\x07 pi-stderr-oops\\n"); out({ type: "agent_start" }); setTimeout(() => out({ type: "agent_end", messages: [], willRetry: false }), 300); }
+  if (cmd.type === "prompt") {
+    let chunk = "";
+    if (String(cmd.message).includes("flood")) for (let i = 0; i < 300; i++) chunk += "flood line " + i + "\\n";
+    chunk += "\\x1b]2;hijacked-by-pi-stderr\\x07 pi-stderr-oops\\n";
+    out({ type: "agent_start" });
+    process.stderr.write(chunk, () => { setTimeout(() => out({ type: "agent_end", messages: [], willRetry: false }), 300); });
+  }
 });\n`, { mode: 0o700 });
     }
     seedPiFixtureCredential(path.join(temp, "state"), sessionName, "openai-codex");
@@ -115,7 +121,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const sent = await scratch.client().call<{ started: boolean | null }>("terminal.send", { terminal: "verify-qa", text: "run one" }, { timeoutMs: 20_000 });
     expect(sent.started).toBe(true);
     await until(() => get("verify-qa"), (t) => t.status?.state === "idle" && t.turn === 1, "the turn to end idle");
-    expect(await screen("verify-qa"), "positive control: Pi's stderr line did reach the pane").toContain("pi-stderr-oops");
+    const afterTurn = await until(() => screen("verify-qa"), (t) => t.includes("pi-stderr-oops"), "Pi's stderr line to drain to the pane", 15_000);
+    expect(afterTurn, "positive control: Pi's stderr line did reach the pane").toContain("pi-stderr-oops");
     expect((await get("verify-qa")).title, "a turn's output, Pi's stderr carrying an OSC 2 included, does not retitle the seat").toBe("verify-qa");
 
     // Text the runner echoes cannot retitle the seat: only the runner's own title record reaches the core.
@@ -139,7 +146,14 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const sent = await scratch.client().call<{ started: boolean | null }>("terminal.send", { terminal: "ot-pane", text: "flood the pane" }, { timeoutMs: 20_000 });
     expect(sent.started).toBe(true);
     await until(() => get("ot-pane"), (t) => t.status?.state === "idle" && t.turn === 1, "the flooding turn to end idle");
-    const pane = await screen("ot-pane");
+    // workspaces-rzy7: stdout (agent_end -> idle/turn=1) and stderr (300 flood lines + trailing marker) cross separate
+    // pipes; wait until both streams have drained into hc's terminal before checking the viewport.
+    const pane = await until(
+      () => screen("ot-pane"),
+      (t) => t.includes("flood line 299") && t.includes("pi-stderr-oops"),
+      "the flood (line 299) and trailing stderr line to drain to the pane",
+      15_000,
+    );
     expect(pane, "positive control: the flood reached the pane").toContain("flood line 299");
     const rows = pane.split("\n");
     expect(rows.map((l) => l.trim()), "the banner line has scrolled off the screen").not.toContain("── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──");
