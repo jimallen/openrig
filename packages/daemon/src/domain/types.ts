@@ -211,6 +211,9 @@ export type RigEvent =
   // a request that waited behind it, or a restart that never recorded a result, is refused rather than repeated.
   | { type: "seat.restart_in_place_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed" | "socket_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
   | { type: "seat.handover_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
+  // workspaces-21u5: a handover that failed after the retiree's process was replaced. Written by the daemon, because the caller may be gone with
+  // that process (a seat handing itself over). `terminalAddress` is the live terminal the seat's binding now names (hc), null when it did not move.
+  | { type: "seat.handover_failed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; code: string; message: string; reason: string; operator: string | null; terminalAddress: string | null }
   | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string;
       /** kox5 F1 re-review: why the restart failed, when its socket wrapper recorded it; null otherwise. */
       cause: "cwd_failed" | "app_server_failed" | "unknown" | null; causeDetail: string | null }

@@ -104,8 +104,26 @@ export interface HandoverCommitInput {
   sourceOutcome?: HandoverSourceOutcome; codeMode?: boolean;
   handoverAt: Instant;
 }
+/**
+ * workspaces-21u5: a handover that failed after the retiree's process was replaced. The seat keeps its occupant record (nothing committed), and
+ * the record says the handover failed. On hc the respawn ran the seat's terminal again under a new address, so the binding follows the live
+ * terminal: left on the killed one, the seat reads as gone and a fresh launch refuses to stop the process actually in it. On tmux the respawn
+ * keeps the pane id, so the binding stays as it is. No observed terminal: the binding stays, and the record says so.
+ */
+export function decideFailedHandoverBinding(facts: { hostKind: HostKind; sessionName: SessionName; observedPane: string | null }): SeatBindingTarget | null {
+  return facts.hostKind === "hc" && facts.observedPane ? { attachmentType: "hc", tmuxSession: facts.sessionName, terminalAddress: facts.observedPane } : null;
+}
+
+export interface HandoverFailureInput {
+  rigId: RigId; logicalId: LogicalId; nodeId: NodeId; sessionName: SessionName;
+  code: string; message: string; reason: string; operator: string | null;
+  binding: SeatBindingTarget | null;
+  failedAt: Instant;
+}
 export interface SeatHandoverTransitions {
   commitHandover(input: HandoverCommitInput): { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
+  /** workspaces-21u5: records a failure after the replacement started, in one transaction: the result, the binding the core decided, the event. */
+  recordHandoverFailure(input: HandoverFailureInput): { event: PersistedEvent };
 }
 export interface HandoverPersistenceDependencies {
   rigRepo: RigRepository; sessionRegistry: SessionRegistry; sessionRecords: SessionRecords;

@@ -2,7 +2,7 @@ import { committedHandoverRole } from "../domain/seat-handover-persistence.js";
 import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "../domain/session-registry.js";
 import { SqliteAppliedLaunchObservations } from "./sqlite-applied-launch-observations.js";
-import { handoverResultOf, type HandoverCommitInput, type HandoverPersistenceDependencies, type SeatBindingTarget, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
+import { handoverResultOf, type HandoverCommitInput, type HandoverFailureInput, type HandoverPersistenceDependencies, type SeatBindingTarget, type SeatHandoverTransitions } from "../domain/seat-handover-persistence.js";
 import { seatId, type SeatBindingExact } from "../domain/seat/seat.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "./sqlite-seat-writer.js";
@@ -143,5 +143,20 @@ export class SqliteSeatHandoverTransitions implements SeatHandoverTransitions {
       return { newSessionId: newSession.id, previousSessionIdsSuperseded, event, successorTokenRefusal };
     });
     return tx();
+  }
+  recordHandoverFailure(input: HandoverFailureInput) {
+    return this.db.transaction(() => {
+      if (input.binding) {
+        const bound = this.seatWriter.replaceBinding(seatId(input.rigId, input.logicalId), toExactSeatBinding(input.binding));
+        if (bound.kind === "refused" || bound.kind === "no-seat") throw new Error(bound.kind === "refused" ? bound.reason : `Seat ${input.logicalId} no longer exists`);
+      }
+      this.db.prepare("UPDATE nodes SET handover_result = 'failed', handover_at = ? WHERE id = ?").run(input.failedAt, input.nodeId);
+      const event = appendEventInTransaction(this.db, {
+        type: "seat.handover_failed", rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, sessionName: input.sessionName,
+        code: input.code, message: input.message, reason: input.reason, operator: input.operator,
+        terminalAddress: input.binding?.attachmentType === "hc" ? input.binding.terminalAddress : null,
+      });
+      return { event };
+    })();
   }
 }

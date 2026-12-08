@@ -70,14 +70,16 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
   afterAll(() => core.stop());
 
-  async function fixture(options: { gate: "gate" | "no-gate"; backoffMs?: number; queued?: string }) {
+  async function fixture(options: { gate: "gate" | "no-gate"; backoffMs?: number; queued?: string; inspect?: boolean }) {
     const dir = mkdtempSync(join(core.root, "w-"));
     mkdirSync(join(dir, "seen"));
     writeFileSync(join(dir, "seat.py"), SEAT_PROGRAM);
     writeFileSync(join(dir, "seat.log"), "");
     writeFileSync(join(dir, "hop.log"), "");
     const n = ++serial;
-    const seat = `dev${n}@hand-rig-${n}`;
+    // workspaces-21u5: the inspect fixture names its seat as production does (a flat rig's canonical name), so a fresh-launch plan reads the
+    // live occupant as the seat's current one rather than a historical session.
+    const seat = options.inspect ? `r00-hand-rig-${n}-dev${n}` : `dev${n}@hand-rig-${n}`;
     const db = join(dir, "d.sqlite");
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
@@ -89,15 +91,17 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
     const address = hcTerminalName(seat);
-    const retiree = await core.client.call<{ id: string }>("terminal.run", { argv: ["/usr/bin/python3", "-I", join(dir, "seat.py"), dir, "retiree", "gate"], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
-    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: retiree.id });
+    const retiree = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/python3", "-I", join(dir, "seat.py"), dir, "retiree", "gate"], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: retiree.address });
     const tenure = sessions.mintOccupantTenure(node.id, "fresh").generationUuid;
+    // A stored startup context, as every launched seat has, so a fresh-launch plan reaches its occupant checks.
+    if (options.inspect) handle.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'stub')").run(node.id);
     handle.close();
     await until(() => existsSync(join(dir, "ready.retiree")), Boolean, "the retiree's first paint");
     const lines = (file: string) => readFileSync(join(dir, file), "utf8").split("\n").filter(Boolean);
     const env: NodeJS.ProcessEnv = {
       ...SESSION_DAEMON_ENV(core), HPD_DB: db, HPD_DIR: dir, HPD_SEAT: seat, HPD_SEAT_COMMAND: `exec /usr/bin/python3 -I ${join(dir, "seat.py")} ${dir} successor ${options.gate}`,
-      ...(options.backoffMs ? { HPD_BACKOFF_MS: String(options.backoffMs) } : {}), ...(options.queued ? { HPD_QUEUED_DURING_LAUNCH: options.queued } : {}),
+      ...(options.backoffMs ? { HPD_BACKOFF_MS: String(options.backoffMs) } : {}), ...(options.queued ? { HPD_QUEUED_DURING_LAUNCH: options.queued } : {}), ...(options.inspect ? { HPD_AFTER: "inspect" } : {}),
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
@@ -112,7 +116,12 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
       return { status: Number(status), body: JSON.parse(body!) as Record<string, unknown> };
     };
     const query = <T>(sql: string, ...args: unknown[]): T => { const h = createDb(db); try { return h.prepare(sql).all(...args) as T; } finally { h.close(); } };
-    return { dir, seat, nodeId: node.id, tenure, route, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
+    const noted = async (kind: string) => {
+      await until(() => lines("hop.log"), (l) => l.some((x) => x.startsWith(`${kind} `)), `the ${kind} answer`, 60_000);
+      const [, status, body] = new RegExp(`^${kind} (\\d+) (.*)$`).exec(lines("hop.log").find((x) => x.startsWith(`${kind} `))!)!;
+      return { status: Number(status), body: JSON.parse(body!) as Record<string, unknown> };
+    };
+    return { dir, seat, nodeId: node.id, tenure, route, noted, query, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log") };
   }
 
   type Row = Record<string, unknown>;
@@ -140,6 +149,27 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     await new Promise((r) => setTimeout(r, 3_000));
     expect(f.hopLog().filter((l) => l.startsWith("claimed "))).toHaveLength(1);
     expect(f.seatLog()).toHaveLength(1);
+  }, 90_000 * MAX_LOAD_SCALE);
+
+  // workspaces-21u5 (stu exec-cos@eztrack, 2026-12-08): a handover that fails after the in-place respawn left the seat pane_pid_gone with no
+  // handover result, and `rig seat launch --fresh --stop --plan` refused unmanaged_session_collision. A self-handover's caller dies at the respawn,
+  // so the seat itself is the only place that failure can be read.
+  it("a handover that fails after the respawn leaves a seat that names the failure and that a fresh launch with --stop accepts", async () => {
+    const f = await fixture({ gate: "no-gate", inspect: true });
+    expect((await f.route()).body).toMatchObject({ code: "context_delivery_failed" });
+    const status = (await f.noted("status")).body as { handover_result: string | null; session_reason: string | null };
+    const plan = await f.noted("plan");
+    const [live] = f.query<Array<{ tmux_pane: string }>>("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?", f.seat);
+    const failed = f.query<Array<{ payload: string }>>("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'", f.nodeId);
+    expect({
+      handoverResult: status.handover_result, sessionReason: status.session_reason, planStatus: plan.status, planLaunchable: plan.body["launchable"], planCode: plan.body["code"] ?? null, planBlockers: plan.body["blockers"] ?? [],
+      failedEvents: failed.map((row) => JSON.parse(row.payload) as Record<string, unknown>),
+      bindingAddress: f.query<Array<{ terminal_address: string | null }>>("SELECT terminal_address FROM bindings WHERE node_id = ?", f.nodeId)[0]?.terminal_address,
+    }).toEqual({
+      handoverResult: "failed", sessionReason: null, planStatus: 200, planLaunchable: true, planCode: null, planBlockers: [],
+      failedEvents: [expect.objectContaining({ code: "context_delivery_failed", terminalAddress: live!.tmux_pane })],
+      bindingAddress: live!.tmux_pane,
+    });
   }, 90_000 * MAX_LOAD_SCALE);
 
   it("a message queued during the launch reaches the successor after its packet, and never blocks it", async () => {

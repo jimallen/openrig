@@ -1400,10 +1400,14 @@ describe("SeatHandoverService", () => {
     expect(hasSession).not.toHaveBeenCalled();
     // The seat's binding is unchanged — commit never ran.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
-    const beforeRows = JSON.parse(before) as Record<string, unknown> & { events: unknown[] };
-    const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: Array<{ type: string }> };
-    expect(afterRows.events.map(event => event.type)).toEqual(["seat.handover_started"]);
-    expect({ ...afterRows, events: beforeRows.events }).toEqual(beforeRows);
+    const beforeRows = JSON.parse(before) as Record<string, unknown> & { events: unknown[]; nodes: Array<Record<string, unknown>> };
+    const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: Array<{ type: string; payload: string }>; nodes: Array<Record<string, unknown>> };
+    // workspaces-21u5: the retiree was terminated before the respawn failed, so the failure is written on the seat; on tmux the binding stays.
+    expect(afterRows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
+    expect(JSON.parse(afterRows.events[1]!.payload)).toMatchObject({ code: "successor_create_failed", terminalAddress: null });
+    expect(afterRows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
+    const unchangedNodes = afterRows.nodes.map((row) => row["id"] === node.id ? { ...row, handover_result: beforeRows.nodes.find((b) => b["id"] === node.id)!["handover_result"], handover_at: beforeRows.nodes.find((b) => b["id"] === node.id)!["handover_at"] } : row);
+    expect({ ...afterRows, events: beforeRows.events, nodes: unchangedNodes }).toEqual(beforeRows);
   });
 
   // OF-124: the seat's folder is gone, so respawn-pane would put the successor in $HOME. Refused through the real
