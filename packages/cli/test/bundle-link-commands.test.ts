@@ -78,7 +78,7 @@ describe("bundle link command dispatch", () => {
     else f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install" ? { status: 403, data: body } : { status: 200, data: {} }));
     await new Command().addCommand(upCommand(deps)).parseAsync(["up", link, "--json"], { from: "user" });
     expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject(body);
-    expect(process.exitCode).toBe(2);
+    expect(process.exitCode).toBe(1);
   });
 
   it.each(["up", "install"])("%s prints target conflicts as readable lines and keeps JSON structured", async verb => {
