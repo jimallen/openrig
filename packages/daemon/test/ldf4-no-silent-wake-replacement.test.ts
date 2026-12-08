@@ -330,6 +330,19 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     });
     queueRepo.recordNudgeAttempt(handed.created.qitemId, "failed:tmux transient");
 
+    const heldItem = await queueRepo.create({
+      sourceSession: ORCH_SEAT,
+      destinationSession: WORKER_SEAT,
+      body: "current blocked row",
+      nudge: false,
+    });
+    queueRepo.update({
+      qitemId: heldItem.qitemId,
+      actorSession: WORKER_SEAT,
+      state: "blocked",
+      blockedOn: "external:owned-window",
+    });
+
     // Planned handover: SAME nodeId, NEW occupant generation!
     sessionRegistry.mintOccupantTenure(sameNodeId, "handover", `gen-${sameNodeId}-2`);
 
@@ -380,9 +393,13 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     );
     expect(rigParked.parked).toBe(true);
     expect(rigParked.seats[0]?.obligations.openCount).toBe(3);
-    // N1: diagnoseSeatParked strips internal destinationTarget so GET /api/activity/parked JSON stays unchanged.
+    expect(rigParked.seats[0]?.obligations.heldCount).toBe(1);
+    // N1: diagnoseSeatParked strips internal destinationTarget on BOTH items and held so GET /api/activity/parked JSON stays unchanged.
     for (const item of rigParked.seats[0]!.obligations.items) {
       expect("destinationTarget" in item).toBe(false);
+    }
+    for (const held of rigParked.seats[0]!.obligations.held) {
+      expect("destinationTarget" in held).toBe(false);
     }
 
     // 4. runWakeLadderTick retries the failed baton AND passes expectedNodeId: sameNodeId into maybeNudge/transport!
@@ -517,6 +534,27 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     expect(selfRow?.tags).toContain(STUCK_SWEEP_PRIOR_SEAT_TAG);
 
     // Flush microtasks and confirm 0 wakes were sent to the replacement worker@demo or orphan sink
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(sentWakes.filter((w) => w.session === WORKER_SEAT || w.session === STUCK_SWEEP_ORPHAN_SINK)).toEqual([]);
+
+    // Second consecutive tick: idempotent — refreshes the same human@kernel finding, never duplicates it
+    const sweep2 = await runStuckSweep({
+      queueRepo,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      hostRegistryPath: () => "/nonexistent/hosts.yaml",
+      now: new Date(Date.now() + 2 * 60 * 60_000 + 10 * 60_000),
+      unclaimedAgeMinutes: 5,
+      resolveOrchestrator: () => null,
+    });
+    const selfFinding2 = sweep2.findings.find((f) => f.qitemId === selfItem.qitemId);
+    expect(selfFinding2).toBeDefined();
+    expect(selfFinding2?.findingQitemId).toBe(selfFinding!.findingQitemId);
+    expect(selfFinding2?.action).toBe("refreshed");
+    const sinkFindings = queueRepo.list({
+      destinationSession: STUCK_SWEEP_ORPHAN_SINK,
+      state: ["pending", "in-progress", "blocked"],
+    });
+    expect(sinkFindings.map((r) => r.qitemId)).toEqual([selfFinding!.findingQitemId]);
     await new Promise<void>((resolve) => setTimeout(resolve, 20));
     expect(sentWakes.filter((w) => w.session === WORKER_SEAT || w.session === STUCK_SWEEP_ORPHAN_SINK)).toEqual([]);
 
