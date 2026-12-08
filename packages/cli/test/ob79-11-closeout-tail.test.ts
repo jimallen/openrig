@@ -45,8 +45,10 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
       responses: {
         "GET /healthz": {
           status,
+          ...(status === 307 ? { headers: { location: "/healthz-target" } } : {}),
           body: status === 200 ? GUIDED_OK : GUIDED_REFUSAL,
         },
+        "GET /healthz-target": { status: 200, body: { ok: true } },
         "POST /api/compaction/trigger": { status: 200, body: { ok: true } },
       },
     });
@@ -85,8 +87,10 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
       responses: {
         "GET /healthz": {
           status,
+          ...(status === 307 ? { headers: { location: "/healthz-target" } } : {}),
           body: status === 200 ? GUIDED_OK : GUIDED_REFUSAL,
         },
+        "GET /healthz-target": { status: 200, body: { ok: true } },
         "GET /api/context-packs/library": { status: 200, body: [] },
       },
     });
@@ -104,8 +108,10 @@ describe("workspaces-ob79.11: 1A∩1B overlap files human /healthz + guided-2xx 
       responses: {
         "GET /healthz": {
           status,
+          ...(status === 307 ? { headers: { location: "/healthz-target" } } : {}),
           body: status === 200 ? GUIDED_OK : GUIDED_REFUSAL,
         },
+        "GET /healthz-target": { status: 200, body: { ok: true } },
         "GET /api/kernel/status": { status: 200, body: { kernel_state: "ready" } },
       },
     });

@@ -101,8 +101,11 @@ export function createNodeLaunchdStartRoute(home: string): (options: StartOption
       probeHealth: async (state, timeoutMs) => {
         let body: unknown;
         const url = `http://${formatDaemonHostForUrl(state.host ?? DEFAULT_HOST)}:${state.port}/healthz`;
-        const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin, { redirectPolicy: null }).homeFetch(), url, {}, { // workspaces-8m9u: the one chokepoint; health probe keeps no redirect policy (workspaces-g2ss)
-          timeoutMs, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => { body = await response.json(); } });
+        const res = await fetchWithTimeout(new DaemonClient(new URL(url).origin).homeFetch(), url, {}, { // workspaces-8m9u + workspaces-ob79.12: one chokepoint; default guidedRedirectPolicy refuses guided redirects
+          timeoutMs, timeoutMessage: "launchd daemon health probe timed out", consumeResponse: async (response) => {
+            if (response.ok) body = await response.json();
+            else await response.body?.cancel();
+          } });
         return res.ok && typeof body === "object" && body !== null && "pid" in body && body.pid === state.pid;
       },
       now: () => performance.now(),

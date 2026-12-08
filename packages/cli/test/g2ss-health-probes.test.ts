@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type RedirectPolicy } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, type RedirectPolicy } from "@openrig/daemon/credential-transport";
 import { SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 
 interface RecordedVerifiedCall {
@@ -74,8 +74,14 @@ function makePrivateHome(port: number): string {
   return home;
 }
 
-describe("daemon.ts realDeps().fetch health probe (verified home path, no redirect policy)", () => {
-  it("follows a guided 302 redirect on /healthz", async () => {
+async function expectGuidedPolicy(policy: RedirectPolicy | undefined): Promise<void> {
+  expect(policy).toBeDefined();
+  expect(await policy!.stopAt(new Response('{"error":"refused","what_to_do":"Reconnect."}', { status: 302 }))).toBe(true);
+  expect(await policy!.stopAt(new Response('{"error":"redirect"}', { status: 302 }))).toBe(false);
+}
+
+describe("daemon.ts realDeps().fetch health probe (verified home path, guidedRedirectPolicy — workspaces-ob79.12)", () => {
+  it("stops at a guided 302 redirect on /healthz without following Location", async () => {
     const seen: string[] = [];
     const srv = await withServer((req, res) => {
       seen.push(req.url ?? "");
@@ -90,10 +96,11 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, no redire
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
       const result = await realDeps().fetch(`${srv.url}/healthz`);
-      expect(result.ok).toBe(true);
-      expect(await result.json?.()).toEqual({ status: "ok" });
-      expect(seen).toEqual(["/healthz", "/healthz-target"]);
-      expect(verifiedCalls.at(-1)?.policy).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(result.status).toBe(302);
+      expect(await result.json?.()).toEqual({ error: "refused", what_to_do: "Reconnect." });
+      expect(seen).toEqual(["/healthz"]);
+      expect(verifiedCalls.at(-1)?.policy).toBe(guidedRedirectPolicy);
     } finally {
       await srv.close();
     }
@@ -122,7 +129,7 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, no redire
     }
   });
 
-  it("keeps verified home transport and strips credentials across redirects to a foreign daemon", async () => {
+  it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
     const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
@@ -135,7 +142,7 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, no redire
     const home = await withServer((req, res) => {
       homeHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(302, { location: `${foreign.url}/foreign-healthz`, "content-type": "application/json" });
-      res.end('{"error":"refused","what_to_do":"Reconnect."}');
+      res.end('{"error":"redirect"}');
     });
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
@@ -145,7 +152,7 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, no redire
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
       const call = verifiedCalls.at(-1)!;
-      expect(call.policy).toBeUndefined();
+      await expectGuidedPolicy(call.policy);
       // Proves the probe's actual verifiedHomeFetch strips seat credentials on cross-origin redirect to a foreign daemon.
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
@@ -160,8 +167,8 @@ describe("daemon.ts realDeps().fetch health probe (verified home path, no redire
   });
 });
 
-describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home path, no redirect policy)", () => {
-  it("follows a guided 302 redirect on /healthz", async () => {
+describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home path, guidedRedirectPolicy — workspaces-ob79.12)", () => {
+  it("stops at a guided 302 redirect on /healthz without following Location", async () => {
     const seen: string[] = [];
     const srv = await withServer((req, res) => {
       seen.push(req.url ?? "");
@@ -176,10 +183,10 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
       const result = await realDeps().fetchOwnedStartup!(`${srv.url}/healthz`);
-      expect(result.ok).toBe(true);
-      expect(await result.json?.()).toEqual({ pid: 42 });
-      expect(seen).toEqual(["/healthz", "/healthz-target"]);
-      expect(verifiedCalls.at(-1)?.policy).toBeUndefined();
+      expect(result.ok).toBe(false);
+      expect(await result.json?.()).toEqual({ error: "refused", what_to_do: "Reconnect." });
+      expect(seen).toEqual(["/healthz"]);
+      expect(verifiedCalls.at(-1)?.policy).toBe(guidedRedirectPolicy);
     } finally {
       await srv.close();
     }
@@ -208,7 +215,7 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     }
   });
 
-  it("keeps verified home transport and strips credentials across redirects to a foreign daemon", async () => {
+  it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
     const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
@@ -221,7 +228,7 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
     const home = await withServer((req, res) => {
       homeHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(302, { location: `${foreign.url}/foreign-healthz`, "content-type": "application/json" });
-      res.end('{"error":"refused","what_to_do":"Reconnect."}');
+      res.end('{"error":"redirect"}');
     });
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
@@ -231,7 +238,7 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
       const call = verifiedCalls.at(-1)!;
-      expect(call.policy).toBeUndefined();
+      await expectGuidedPolicy(call.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
       const stripped = await call.transport(`${home.url}/healthz`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-seat" } });
@@ -245,7 +252,7 @@ describe("daemon.ts realDeps().fetchOwnedStartup health probe (verified home pat
   });
 });
 
-describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect policy)", () => {
+describe("host.ts /healthz ownDaemonBind probe (verified home path, guidedRedirectPolicy — workspaces-ob79.12)", () => {
   async function runHostLs(port: number): Promise<string[]> {
     const home = makePrivateHome(port);
     vi.stubEnv("OPENRIG_HOME", home);
@@ -268,7 +275,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
     }
   }
 
-  it("follows a guided 302 redirect on host.ts /healthz independently of realDeps().fetch", async () => {
+  it("stops at a guided 302 redirect on host.ts /healthz without following Location", async () => {
     const seen: string[] = [];
     let healthCalls = 0;
     const srv = await withServer((req, res) => {
@@ -289,9 +296,9 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
     });
     try {
       const lines = await runHostLs(srv.port);
-      expect(seen).toEqual(["/healthz", "/healthz", "/bind-target"]);
-      expect(lines.some((line) => line.includes("127.0.0.1"))).toBe(true);
-      expect(verifiedCalls.at(-1)?.policy).toBeUndefined();
+      expect(seen).toEqual(["/healthz", "/healthz"]);
+      expect(lines.some((line) => line.includes("loopback-only"))).toBe(false);
+      await expectGuidedPolicy(verifiedCalls.at(-1)?.policy);
     } finally {
       await srv.close();
     }
@@ -325,7 +332,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
     }
   });
 
-  it("keeps verified home transport and strips credentials across redirects to a foreign daemon", async () => {
+  it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
     const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
@@ -345,7 +352,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
         return;
       }
       res.writeHead(302, { location: `${foreign.url}/foreign-bind`, "content-type": "application/json" });
-      res.end('{"error":"refused","what_to_do":"Reconnect."}');
+      res.end('{"error":"redirect"}');
     });
     try {
       const lines = await runHostLs(home.port);
@@ -357,7 +364,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(2);
       const hostCall = verifiedCalls.at(-1)!;
-      expect(hostCall.policy).toBeUndefined();
+      await expectGuidedPolicy(hostCall.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
       const stripped = await hostCall.transport(`${home.url}/healthz`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-seat" } });
@@ -371,7 +378,7 @@ describe("host.ts /healthz ownDaemonBind probe (verified home path, no redirect 
   });
 });
 
-describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home path, no redirect policy)", () => {
+describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home path, guidedRedirectPolicy — workspaces-ob79.12)", () => {
   async function runLaunchdProbe(port: number) {
     const home = mkdtempSync(join(tmpdir(), "g2ss-launchd-probe-"));
     const dbPath = join(home, "openrig.db");
@@ -405,13 +412,20 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
     }
   }
 
-  it("follows a guided 302 redirect on launchd startup /healthz", async () => {
+  it("stops at a guided 302 redirect on launchd startup /healthz without following Location", async () => {
     const seen: string[] = [];
+    let healthCalls = 0;
     const srv = await withServer((req, res) => {
       seen.push(req.url ?? "");
       if (req.url === "/healthz") {
-        res.writeHead(302, { location: "/launchd-healthz", "content-type": "application/json" });
-        res.end('{"error":"refused","what_to_do":"Reconnect."}');
+        healthCalls++;
+        if (healthCalls === 1) {
+          res.writeHead(302, { location: "/launchd-healthz", "content-type": "application/json" });
+          res.end('{"error":"refused","what_to_do":"Reconnect."}');
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ pid: process.pid }));
       } else {
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ pid: process.pid }));
@@ -420,8 +434,8 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
     try {
       const state = await runLaunchdProbe(srv.port);
       expect(state?.pid).toBe(process.pid);
-      expect(seen).toEqual(["/healthz", "/launchd-healthz"]);
-      expect(verifiedCalls.at(-1)?.policy).toBeUndefined();
+      expect(seen).toEqual(["/healthz", "/healthz"]);
+      await expectGuidedPolicy(verifiedCalls.at(-1)?.policy);
     } finally {
       await srv.close();
     }
@@ -448,7 +462,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
     }
   });
 
-  it("keeps verified home transport and strips credentials across redirects to a foreign daemon", async () => {
+  it("keeps verified home transport and strips credentials across unguided redirects to a foreign daemon", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", ["synthetic", "probe-token"].join("-"));
     vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", ["synthetic", "seat-cred"].join("-"));
     const homeHeaders: Array<{ auth: string | undefined; seat: string | string[] | undefined }> = [];
@@ -461,7 +475,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
     const home = await withServer((req, res) => {
       homeHeaders.push({ auth: req.headers.authorization, seat: req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()] });
       res.writeHead(302, { location: `${foreign.url}/foreign-launchd`, "content-type": "application/json" });
-      res.end('{"error":"refused","what_to_do":"Reconnect."}');
+      res.end('{"error":"redirect"}');
     });
     try {
       const state = await runLaunchdProbe(home.port);
@@ -470,7 +484,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
       expect(foreignHeaders).toEqual([{ auth: undefined, seat: undefined }]);
       expect(verifiedCalls.length).toBeGreaterThanOrEqual(1);
       const call = verifiedCalls.at(-1)!;
-      expect(call.policy).toBeUndefined();
+      await expectGuidedPolicy(call.policy);
       homeHeaders.length = 0;
       foreignHeaders.length = 0;
       const stripped = await call.transport(`${home.url}/healthz`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-seat" } });
