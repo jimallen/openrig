@@ -10,6 +10,7 @@ import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.j
 import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { deployedAgentsReleaseRoot } from "../src/adapters/agents-release-root.js";
+import { createNodeBundleIo } from "../src/adapters/node-bundle-io.js";
 
 // The cap is pinned as a LITERAL: a test that reads the constant from the module it tests moves with a mutant.
 const CAP = 65536;
@@ -615,18 +616,87 @@ describe("census pins: every production filesystem the resolver is given carries
 
   it("the four production constructions of a resolver filesystem spread guardedAgentRefFsOps", () => {
     // startup.ts: resolverFsOps (bundle install/bootstrap) and the PodRigInstantiator fsOps (up, add, grow, expand);
-    // routes/rigspec.ts: the preflight route; routes/bundles.ts: bundle create.
+    // routes/rigspec.ts: the preflight route; adapters/node-bundle-fs-ops.ts (wired via node-bundle-io.ts -> routes/bundles.ts): bundle create.
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,/);
     expect(src("startup.ts")).toMatch(/composePodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps,/);
     expect(src("adapters/sqlite-running-name-composition.ts")).toMatch(/new PodRigInstantiator\(\{[\s\S]*?fsOps: deps\.fsOps,/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps,/);
-    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,/);
+    expect(src("adapters/node-bundle-fs-ops.ts")).toMatch(/export function createNodePodAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,/);
+    expect(src("adapters/node-bundle-fs-ops.ts")).toMatch(/podAssembler:\s*createNodePodAssemblerFsOps,/);
+    expect(src("adapters/node-bundle-io.ts")).toMatch(/fsOps:\s*createNodeBundleFsOps\(\),/);
+    expect(src("routes/bundles.ts")).toMatch(/new PodBundleAssembler\(\{\s*fsOps:\s*bundleIo\.fsOps\.podAssembler\(/);
   });
 
   it("workspaces-o9o.53: each of the four hands the resolver the deployed agents release, from the adapter", () => {
     expect(src("startup.ts")).toMatch(/const resolverFsOps = \{\s*\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("startup.ts")).toMatch(/composePodRigInstantiator\(\{[\s\S]*?fsOps: \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
     expect(src("routes/rigspec.ts")).toMatch(/const fsOps = \{ \.\.\.guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
-    expect(src("routes/bundles.ts")).toMatch(/function podAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
+    expect(src("adapters/node-bundle-fs-ops.ts")).toMatch(/export function createNodePodAssemblerFsOps\([\s\S]*?\.\.\.guardedAgentRefFsOps,\s*agentsReleaseRoot: deployedAgentsReleaseRoot\(\),/);
+  });
+
+  it("behavioural (pocg.32.2): production createNodeBundleIo().fsOps.podAssembler enforces guardedAgentRefFsOps on resolveAgentRef", () => {
+    const bundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => root });
+    const prodFs = bundleIo.fsOps.podAssembler(undefined);
+
+    // 1. local:../outside traversal refused
+    persona(nodePath.join(root, "outside"), "outside");
+    fs.mkdirSync(nodePath.join(root, "rig"));
+    refusedWith(resolveAgentRef("local:../outside", nodePath.join(root, "rig"), prodFs), "ref_refused", /outside .*use path:\/absolute\/dir/);
+
+    // 2. symlink escape inside rig refused after realpath
+    fs.mkdirSync(nodePath.join(root, "rig", "agents"), { recursive: true });
+    fs.symlinkSync(nodePath.join(root, "outside"), nodePath.join(root, "rig", "agents", "escape"));
+    refusedWith(resolveAgentRef("local:agents/escape", nodePath.join(root, "rig"), prodFs), "ref_refused", /outside .*use path:\/absolute\/dir/);
+
+    // 3. hard-linked agent.yaml refused by readGuardedPersonaFile
+    const linked = persona(nodePath.join(root, "linked-p"), "linked-p");
+    fs.linkSync(nodePath.join(linked, "agent.yaml"), nodePath.join(root, "linked-alias.yaml"));
+    refusedWith(resolveAgentRef(`path:${linked}`, "/unused", prodFs), "ref_refused", /has 2 hard links/);
+
+    // 4. oversized agent.yaml (> 64 KiB cap) refused by readGuardedPersonaFile
+    const big = persona(nodePath.join(root, "big-p"), "big-p");
+    const manifestPath = nodePath.join(big, "agent.yaml");
+    const text = fs.readFileSync(manifestPath, "utf-8");
+    fs.writeFileSync(manifestPath, text + "#".repeat(CAP + 1 - Buffer.byteLength(text)));
+    refusedWith(resolveAgentRef(`path:${big}`, "/unused", prodFs), "ref_refused", new RegExp(`over the ${CAP}-byte limit`));
+  });
+
+  it("behavioural (pocg.32.2 / o9o.53): production createNodeBundleIo().fsOps.podAssembler hands deployedAgentsReleaseRoot() to resolveAgentRef", () => {
+    const home = nodePath.join(root, "prod-home");
+    const releases = nodePath.join(home, ".agents-release");
+    const shaDir = nodePath.join(releases, "aaaa111");
+    persona(nodePath.join(shaDir, "agents", "rsi-steward"), "rsi-steward");
+    fs.mkdirSync(nodePath.join(shaDir, "rigs", "kernel"), { recursive: true });
+    const seal = (dir: string): void => {
+      const st = fs.lstatSync(dir);
+      if (st.isSymbolicLink()) return;
+      fs.chmodSync(dir, st.mode & 0o755);
+      if (st.isDirectory()) for (const e of fs.readdirSync(dir)) seal(nodePath.join(dir, e));
+    };
+    seal(home);
+    fs.symlinkSync(shaDir, nodePath.join(releases, "current"));
+
+    const above = (p: string) => { const rel = nodePath.relative(root, nodePath.resolve(p)); return rel.startsWith("..") || nodePath.isAbsolute(rel); };
+    const judgeIo: PathJudgeIo = {
+      ...NODE_PATH_JUDGE_IO,
+      tempRoots: () => [],
+      lstat: (p) => (above(p) ? fs.statSync(root) : fs.lstatSync(p)),
+      stat: (p) => (above(p) ? fs.statSync(root) : fs.statSync(p)),
+    };
+
+    const before = process.env["HOME"];
+    process.env["HOME"] = home;
+    try {
+      const bundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => root });
+      const prodFs = bundleIo.fsOps.podAssembler(judgeIo);
+      expect(prodFs.agentsReleaseRoot).toBe(nodePath.join(home, ".agents-release", "current"));
+      const r = resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"), prodFs);
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+      if (r.ok) {
+        expect(r.resolved.sourcePath).toBe(nodePath.join(home, ".agents-release", "current", "agents", "rsi-steward"));
+      }
+    } finally {
+      if (before === undefined) delete process.env["HOME"]; else process.env["HOME"] = before;
+    }
   });
 });
