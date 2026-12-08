@@ -556,3 +556,80 @@ describe("workspaces-3bz: which ref sync and init take as upstream", () => {
     expect(chooseUpstreamRef("origin/main", { origin: OTHER })).toEqual({ ok: true, ref: "origin/main" });
   });
 });
+
+// workspaces-pocg.32.6 (U6): one hop past the domain. A domain value-import of a top-level src module or of src/lib reaches
+// whatever that module imports; when it imports an infrastructure module, the domain does too. Threat line: one hop, value
+// imports only; deeper paths, createRequire and new Function are out of scope (local/architecture/hexagonal-boundary.md).
+describe("one hop: the domain may not reach an infrastructure module through a top-level module or src/lib", () => {
+  const plant = (files: Record<string, string>): string => {
+    const root = mkdtempSync(path.join(tmpdir(), "one-hop-boundary-"));
+    for (const [rel, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      writeFileSync(path.join(root, rel), text);
+    }
+    return root;
+  };
+  const reached = (files: Record<string, string>): string[] => {
+    const root = plant(files);
+    try {
+      return scanDomain(root).violations.filter((v) => v.rule === "domain-reaches-infrastructure").map(violationKey);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it("a domain file reaching node:fs through a top-level module is a violation", () => {
+    expect(reached({
+      "src/compat.ts": 'import { readFileSync } from "node:fs";\nexport const read = (p: string) => readFileSync(p, "utf8");\n',
+      "src/domain/probe.ts": 'import { read } from "../compat.js";\nexport const x = read;\n',
+    })).toEqual(["src/domain/probe.ts src/compat.js value"]);
+  });
+
+  it("the same through src/lib, from a nested domain folder, and through a re-export or a dynamic import in the module", () => {
+    expect(reached({
+      "src/lib/spawn.ts": 'export { spawn } from "node:child_process";\n',
+      "src/lib/later.ts": 'export const os = () => import("os");\n',
+      "src/domain/deep/probe.ts": 'import { spawn } from "../../lib/spawn.js";\nimport { os } from "../../lib/later.js";\nexport const x = [spawn, os];\n',
+    })).toEqual(["src/domain/deep/probe.ts src/lib/later.js value", "src/domain/deep/probe.ts src/lib/spawn.js value"]);
+  });
+
+  it("the message names the module reached and how to fix it", () => {
+    const root = plant({
+      "src/compat.ts": 'import * as fs from "node:fs";\nimport os from "node:os";\nexport const a = [fs, os];\n',
+      "src/domain/probe.ts": '\nimport { a } from "../compat.js";\nexport const x = a;\n',
+    });
+    try {
+      const text = describeComparison(compareToBaseline(scanDomain(root).violations, []));
+      expect(text).toContain("packages/daemon/src/domain/probe.ts:2 imports src/compat.js, which imports node:fs, node:os");
+      expect(text).toContain("the domain reaches an infrastructure module through a top-level module or src/lib");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("not a violation: a type-only import of the module, a module free of infrastructure, a module whose infrastructure import is type-only, and a folder outside the threat line", () => {
+    expect(reached({
+      "src/compat.ts": 'import { readFileSync } from "node:fs";\nexport type Reader = typeof readFileSync;\n',
+      "src/pure.ts": 'import path from "node:path";\nexport const j = path.join;\n',
+      "src/typed.ts": 'import type { Stats } from "node:fs";\nexport const isStats = (s: Stats) => s.isFile();\n',
+      "src/terminal/io.ts": 'import { readFileSync } from "node:fs";\nexport const r = readFileSync;\n',
+      "src/domain/probe.ts": [
+        'import type { Reader } from "../compat.js";',
+        'import { j } from "../pure.js";',
+        'import { isStats } from "../typed.js";',
+        'import { r } from "../terminal/io.js";',
+        "export const x: [Reader | null, unknown, unknown, unknown] = [null, j, isStats, r];",
+      ].join("\n"),
+    })).toEqual([]);
+  });
+
+  it("fails closed: a top-level or src/lib import that resolves to no compiled file is a violation (it cannot be shown free of I/O)", () => {
+    expect(reached({ "src/domain/probe.ts": 'import { gone } from "../missing.js";\nexport const x = gone;\n' }))
+      .toEqual(["src/domain/probe.ts src/missing.js value"]);
+  });
+
+  it("positive control: the real tree reaches the top-level modules it is known to import, and none reaches infrastructure", () => {
+    expect(scan.violations.filter((v) => v.rule === "domain-reaches-infrastructure").map(violationKey)).toEqual([]);
+    for (const known of ["src/build-info.ts", "src/lib/pane-envelope.ts", "src/shared-docs-root.ts", "src/transport-budget.ts"]) expect(scan.perimeter, known).toContain(known);
+  });
+});

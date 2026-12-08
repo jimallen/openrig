@@ -52,6 +52,14 @@ A file in `packages/daemon/src/domain/` must not import:
    and locally shadowed constructors are not counted; out of scope is deliberate obfuscation (`eval`, dynamic import strings, code
    generation). HTTP status/body mapping for domain errors (`DeliveryGuardError`, `UnreadableRowError`) belongs at the HTTP edge
    (`src/middleware/json-body-error.ts` and `src/routes/`).
+6. **an infrastructure module one hop away** (rule `domain-reaches-infrastructure`, workspaces-pocg.32.6, baseline 0): a
+   domain value-import of a top-level daemon module (`src/x.ts`) or of anything under `src/lib/`, whose own value imports
+   include a module of rule 3. The violation is recorded against the module the domain imports (`src/compat.js`, as the
+   specifier names it, kind `value`), and the message names the infrastructure modules it reaches. A type-only import of
+   the module, and a module whose infrastructure import is type-only, do not count. A top-level or `src/lib` import that
+   resolves to no compiled file fails closed: the scan cannot show it free of I/O. Measured at `14205b91c`: the domain
+   value-imports four such modules (`src/build-info.ts`, `src/shared-docs-root.ts`, `src/transport-budget.ts`,
+   `src/lib/pane-envelope.ts`), none of which imports infrastructure.
 
 "Import" means every form that loads or names a module: a static `import` (side-effect `import "x"` included), `import
 type`, an import whose specifiers are all inline `type`, `export ... from` and `export * from`, `import x = require("x")`,
@@ -109,14 +117,14 @@ over synthetic probes.
   no check.
 - **The rest of the daemon**: `src/routes`, `src/server.ts`, `src/startup.ts`, `src/index.ts`, `src/adapters`,
   `src/db`, `src/lib`, `src/terminal` and the `*-surface.ts` files are not checked for what THEY import (the routes
-  rule below covers only who imports the routes). `src/lib` is not classified: the domain
-  may import it, and nothing checks that it stays free of I/O.
-- **Indirect paths, known and not counted.** The rule reads a domain file's own imports, not what the modules it imports
-  reach. Two such paths exist at `eb2fe398`:
-  - `src/openrig-compat.ts` (a top-level daemon module, neither domain nor adapter) value-imports `node:fs` and `node:os`,
-    and 14 domain files value-import it, so they reach both modules through it;
-  - (the second path this list held, `src/domain/project-classifier.ts` type-importing a route, is closed: see the routes rule.)
-  Neither is a violation today.
+  rule below covers only who imports the routes), except as far as rule 6 reads a top-level module or `src/lib` module
+  the domain imports.
+- **Indirect paths beyond one hop.** Rule 6 reads one hop: the domain file's import of a top-level or `src/lib` module,
+  and that module's own imports. Not counted: a module in any other folder (`src/terminal/`, `src/registry/`, ...), the
+  second hop (a top-level module importing another module that does I/O), and a computed `import()` or `require()` inside
+  the module one hop away. The two paths this list held at `eb2fe398` are closed: no domain file imports
+  `src/openrig-compat.ts` at `14205b91c`, and `src/domain/project-classifier.ts` no longer type-imports a route (see the
+  routes rule).
 - **Modules allowed for now.** At `eb2fe398` the domain also imports `node:worker_threads` (1 statement), `node:perf_hooks`
   (4) and `tar` (1, which reads and writes files). `hono` (previously allowed at `eb2fe398`) is now forbidden domain-wide
   under rule 3 above (`workspaces-ktio`, baseline 0).

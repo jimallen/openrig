@@ -163,6 +163,7 @@ export type BoundaryRule =
   | "domain-imports-adapter"
   | "domain-imports-db"
   | "domain-imports-infrastructure"
+  | "domain-reaches-infrastructure"
   | "domain-uses-global-fetch"
   | "domain-constructs-http-message"
   | "domain-imports-routes"
@@ -269,7 +270,12 @@ export function classifyEdge(file: string, specifier: string): { target: string;
   return INFRASTRUCTURE_MODULES.has(bare) ? { target: bare, rule: "domain-imports-infrastructure" } : null;
 }
 
-export interface Violation { file: string; target: string; kind: ImportKind; rule: BoundaryRule; lines: number[]; forms: ImportForm[] }
+export interface Violation {
+  file: string; target: string; kind: ImportKind; rule: BoundaryRule; lines: number[]; forms: ImportForm[];
+  /** domain-reaches-infrastructure only: the infrastructure modules the module imported by `target` imports; empty when
+   *  `target` resolves to no compiled file (the scan cannot show it free of I/O, so it fails closed). */
+  reaches?: string[];
+}
 export const violationKey = (v: { file: string; target: string; kind: ImportKind }): string => `${v.file} ${v.target} ${v.kind}`;
 
 /** The violations in one domain file's source. */
@@ -335,21 +341,70 @@ export function listDomainFiles(daemonRoot = DAEMON_ROOT): string[] {
   return compiledDomainFiles(daemonRoot);
 }
 
-export interface DomainScan { files: string[]; violations: Violation[]; unresolved: Array<UnresolvedImport & { file: string }>; statements: number }
+/**
+ * workspaces-pocg.32.6: the one-hop perimeter. A top-level src module (`src/x.ts`) or anything under src/lib is shared code
+ * the domain may import; what that module imports, the domain reaches. Threat line: one hop, value imports only; a deeper
+ * path, createRequire and new Function are out of scope (local/architecture/hexagonal-boundary.md, "does not cover").
+ */
+export const isPerimeterPath = (p: string): boolean => /^src\/[^/]+$/.test(p) || p === "src/lib" || p.startsWith("src/lib/");
+
+/** The compiled file a relative import target (relative to packages/daemon, as classifyEdge writes it) names, or null. */
+export function resolveCompiledTarget(target: string, compiled: ReadonlySet<string>): string | null {
+  const stem = target.replace(/\.(?:[cm]?js|jsx)$/, "");
+  const ext = target.slice(stem.length);
+  const candidates = ext === ".mjs" ? [`${stem}.mts`]
+    : ext === ".cjs" ? [`${stem}.cts`]
+      : ext === ".js" || ext === ".jsx" ? [`${stem}.ts`, `${stem}.tsx`, `${stem}.d.ts`, target]
+        : [target, `${target}.ts`, `${target}.tsx`, `${target}/index.ts`, `${target}/index.tsx`];
+  return candidates.find((c) => compiled.has(c)) ?? null;
+}
+
+export interface DomainScan {
+  files: string[]; violations: Violation[]; unresolved: Array<UnresolvedImport & { file: string }>; statements: number;
+  /** The perimeter modules (top-level src, src/lib) some domain file value-imports, resolved to compiled files, sorted. */
+  perimeter: string[];
+}
 
 export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
   const files = listDomainFiles(daemonRoot);
+  const compiled = new Set(compiledFilesUnder("src", daemonRoot));
+  const reachedBy = new Map<string, string[]>();
+  const reachesOf = (module: string): string[] => {
+    const known = reachedBy.get(module);
+    if (known) return known;
+    const { edges } = scanImports(module, readFileSync(path.join(daemonRoot, module), "utf8"));
+    const infra = [...new Set(edges.filter((e) => e.kind === "value" && !e.specifier.startsWith("."))
+      .map((e) => normaliseBareSpecifier(e.specifier)).filter((m) => INFRASTRUCTURE_MODULES.has(m)))].sort();
+    reachedBy.set(module, infra);
+    return infra;
+  };
   const violations: Violation[] = [];
   const unresolved: Array<UnresolvedImport & { file: string }> = [];
+  const perimeter = new Set<string>();
   let statements = 0;
   for (const file of files) {
-    const result = violationsInSource(file, readFileSync(path.join(daemonRoot, file), "utf8"));
-    violations.push(...result.violations);
-    statements += result.violations.reduce((n, v) => n + v.lines.length, 0);
+    const source = readFileSync(path.join(daemonRoot, file), "utf8");
+    const result = violationsInSource(file, source);
+    const hops = new Map<string, Violation>();
+    for (const edge of scanImports(file, source).edges) {
+      if (edge.kind !== "value" || !edge.specifier.startsWith(".") || classifyEdge(file, edge.specifier)) continue;
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), edge.specifier));
+      const module = resolveCompiledTarget(target, compiled);
+      if (module === null ? !isPerimeterPath(target) : !isPerimeterPath(module)) continue;
+      if (module !== null) perimeter.add(module);
+      const reaches = module === null ? [] : reachesOf(module);
+      if (module !== null && reaches.length === 0) continue;
+      const v = hops.get(target) ?? { file, target, kind: "value" as const, rule: "domain-reaches-infrastructure" as const, lines: [], forms: [], reaches };
+      v.lines.push(edge.line);
+      if (!v.forms.includes(edge.form)) v.forms.push(edge.form);
+      hops.set(target, v);
+    }
+    violations.push(...result.violations, ...hops.values());
+    statements += [...result.violations, ...hops.values()].reduce((n, v) => n + v.lines.length, 0);
     unresolved.push(...result.unresolved.map((u) => ({ ...u, file })));
   }
   violations.sort((a, b) => violationKey(a).localeCompare(violationKey(b)));
-  return { files, violations, unresolved, statements };
+  return { files, violations, unresolved, statements, perimeter: [...perimeter].sort() };
 }
 
 export const ADAPTERS_DIR = "src/adapters";
@@ -459,6 +514,7 @@ const RULE_TEXT: Record<BoundaryRule, string> = {
   "domain-imports-adapter": "the domain imports an adapter (src/adapters or src/middleware)",
   "domain-imports-db": "the domain imports src/db",
   "domain-imports-infrastructure": "the domain imports an infrastructure module",
+  "domain-reaches-infrastructure": "the domain reaches an infrastructure module through a top-level module or src/lib (move the I/O behind a port, or import a module free of it)",
   "domain-uses-global-fetch": "the domain does HTTP through the global fetch",
   "domain-constructs-http-message": "the domain constructs an HTTP Response or Request (map HTTP responses at the route/middleware edge)",
   "domain-imports-routes": "the domain imports the routes (src/routes): declare the concept in the domain and let the route import it",
@@ -470,7 +526,9 @@ export function describeComparison(c: Comparison): string {
   if (c.added.length > 0) {
     out.push(`${c.added.length} NEW hexagonal-boundary violation(s) (rule: ${RULE_DOC}):`);
     for (const v of c.added) {
-      out.push(v.target === GLOBAL_FETCH
+      out.push(v.rule === "domain-reaches-infrastructure"
+        ? `  packages/daemon/${v.file}:${v.lines.join(",")} imports ${v.target}, ${v.reaches && v.reaches.length > 0 ? `which imports ${v.reaches.join(", ")}` : "which resolves to no compiled file"} - ${RULE_TEXT[v.rule]}`
+        : v.target === GLOBAL_FETCH
         ? `  packages/daemon/${v.file}:${v.lines.join(",")} uses the global fetch - ${RULE_TEXT[v.rule]}`
         : v.target === GLOBAL_RESPONSE || v.target === GLOBAL_REQUEST
           ? `  packages/daemon/${v.file}:${v.lines.join(",")} constructs ${v.target.slice("global:".length)} - ${RULE_TEXT[v.rule]}`
