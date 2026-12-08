@@ -163,7 +163,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, baton.qitemId), "a readable open recovery owns the continuation").toEqual({ qitemId: readableOpen.qitemId, state: "pending" });
   });
 
-  it("the damaged-row lookup reads the partial tag index, like the readable one (migration 099)", async () => {
+  it("the damaged-row lookup reads the partial index of rows whose tags are not valid JSON (migration 150)", async () => {
     const baton = await spentBaton("worker@r");
     const prepare = db.prepare.bind(db);
     const seen: string[] = [];
@@ -171,7 +171,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
     try { findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, baton.qitemId); } finally { spy.mockRestore(); }
     expect(seen).toHaveLength(1);
     const plan = (db.prepare(`EXPLAIN QUERY PLAN ${seen[0]}`).all(recoveryTag(baton.qitemId)) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
-    expect(plan).toContain("idx_queue_items_recovery_tags");
+    expect(plan).toContain("idx_queue_items_unreadable_tags");
   });
 
   it("a CLOSED damaged recovery stops holding once the original changes after it (like a readable closed one)", async () => {
