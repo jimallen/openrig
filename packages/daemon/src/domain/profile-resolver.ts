@@ -1,7 +1,8 @@
 import nodePath from "node:path";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
-import type { ProfileSpec, LifecycleDefaults, RigSpec, RigSpecPod, RigSpecPodMember, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource } from "./types.js";
+import type { ProfileSpec, LifecycleDefaults, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource } from "./profile-spec-types.js";
+import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import type { AgentSpec } from "./agent-manifest.js";
 import type { StartupBlock } from "./startup-block.js";
 import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";

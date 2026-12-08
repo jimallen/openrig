@@ -1,5 +1,6 @@
 import { parse as parseYaml } from "yaml";
-import type { LifecycleDefaults, ProfileSpec, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource, PluginSource, ValidationResult } from "./types.js";
+import type { LifecycleDefaults, ProfileSpec, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource, PluginSource } from "./profile-spec-types.js";
+import type { ValidationResult } from "./types.js";
 import type { StartupBlock } from "./startup-block.js";
 import {
   validateStartupBlock as sharedValidateStartupBlock,
