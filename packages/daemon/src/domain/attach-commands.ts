@@ -2,7 +2,7 @@
 // switch-client print them); they were in src/adapters/tmux-server.ts, so two domain files imported an adapter for string building. The one thing
 // the daemon must tell this module is which tmux server it runs on: the composition root records it once at startup (setDaemonTmuxServer, from
 // the adapter's tmuxServerArgs, which is the part that reads the file system). That recorded value is process state the domain holds, as it was.
-import { hcTerminalName } from "./hc-terminal-name.js";
+import { hcTerminalName } from "./terminal/hc-terminal-name.js";
 
 let daemonServerArgs: string[] = [];
 

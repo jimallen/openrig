@@ -7,8 +7,8 @@ import { nodeId } from "../domain/node-id.js";
 /** Label holding a seat's canonical name; hc's own name cannot hold it (`verify-qa@eztrack` is refused). */
 export const SEAT_LABEL = "openrig.seat";
 
-export { hcTerminalName } from "../domain/hc-terminal-name.js";
-import { hcTerminalName } from "../domain/hc-terminal-name.js";
+export { hcTerminalName } from "../domain/terminal/hc-terminal-name.js";
+import { hcTerminalName } from "../domain/terminal/hc-terminal-name.js";
 
 /** A terminal that is a seat's: it carries the seat label and the name that seat's terminal has, so a label alone is not enough
  *  (and, workspaces-oqvx verify-qa F1, neither is a name alone). */

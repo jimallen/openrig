@@ -37,9 +37,9 @@ import { renderSessionNameAmbiguity, sessionNameNodeIds, type SessionNameLookup,
 import type { SessionRecords } from "./session-records.js";
 import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./hc-delivery-outcome.js";
+import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./terminal/hc-delivery-outcome.js";
 import { probePresence } from "./session-liveness.js";
-import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./hc-delivery-token.js";
+import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./terminal/hc-delivery-token.js";
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";
 import type { SeatHistory } from "./seat-messaging/seat-history-port.js";

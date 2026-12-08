@@ -70,12 +70,13 @@ describe("the hc surface pulls in nothing heavy", () => {
 
   it("reaches fourteen small files and only Node built-ins (the core watch is not among them)", () => {
     const { files, external } = closure(join(SRC, "hc-surface.ts"));
-    // workspaces-pocg.3: the hc wire facts (domain/hc-protocol), the terminal-name recipe (domain/hc-terminal-name), the version rule
-    // (domain/hc-version) and the Herdr app port (domain/terminal/herdr-app-port) moved from adapters into the domain; the adapter files re-export them.
+    // workspaces-pocg.3 / workspaces-pocg.10.15: the hc wire facts (domain/terminal/hc-protocol), the terminal-name recipe (domain/terminal/hc-terminal-name),
+    // the version rule (domain/terminal/hc-version) and the Herdr app port (domain/terminal/herdr-app-port) live in domain/terminal; the adapter files re-export them.
     expect(files).toEqual([
       "adapters/hc-client.ts", "adapters/hc-placement.ts", "adapters/hc-remote-control-env.ts", "adapters/hc-seat.ts", "adapters/hc-version.ts",
-      "domain/hc-protocol.ts", "domain/hc-terminal-name.ts", "domain/hc-version.ts", "domain/node-id.ts", "domain/parent-session-env.ts",
-      "domain/seat-identity/respawn-credential-issuer.ts", "domain/seat-identity/seat-credential.ts", "domain/terminal/herdr-app-port.ts",
+      "domain/node-id.ts", "domain/parent-session-env.ts",
+      "domain/seat-identity/respawn-credential-issuer.ts", "domain/seat-identity/seat-credential.ts",
+      "domain/terminal/hc-protocol.ts", "domain/terminal/hc-terminal-name.ts", "domain/terminal/hc-version.ts", "domain/terminal/herdr-app-port.ts",
       "hc-surface.ts",
     ]);
     // node:fs since workspaces-o9o.165: readThisInstanceCore reads this instance's core.json (rig doctor and the core watch).
@@ -83,9 +84,9 @@ describe("the hc surface pulls in nothing heavy", () => {
   });
 
   it("the version rule is a leaf: it imports nothing, so judging a version never pulls in a client or a watch", () => {
-    // The rule itself lives in the domain (workspaces-pocg.3) and is the leaf; the adapter path is a one-line re-export of it.
-    expect(closure(join(SRC, "domain/hc-version.ts"))).toEqual({ files: ["domain/hc-version.ts"], external: [] });
-    expect(closure(join(SRC, "adapters/hc-version.ts"))).toEqual({ files: ["adapters/hc-version.ts", "domain/hc-version.ts"], external: [] });
+    // The rule itself lives in domain/terminal/ (workspaces-pocg.3 / pocg.10.15) and is the leaf; the adapter path is a one-line re-export of it.
+    expect(closure(join(SRC, "domain/terminal/hc-version.ts"))).toEqual({ files: ["domain/terminal/hc-version.ts"], external: [] });
+    expect(closure(join(SRC, "adapters/hc-version.ts"))).toEqual({ files: ["adapters/hc-version.ts", "domain/terminal/hc-version.ts"], external: [] });
   });
 
   it("the closure walker sees a relative and a bare import (control)", () => {

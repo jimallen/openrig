@@ -3,7 +3,7 @@ import { createConnection, type Socket } from "node:net";
 import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
-import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/hc-protocol.js";
+import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/terminal/hc-protocol.js";
 export { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello };
 
 const DEFAULT_TIMEOUT_MS = 10_000;

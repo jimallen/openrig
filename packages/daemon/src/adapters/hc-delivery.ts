@@ -5,7 +5,7 @@ import { hcTerminalName } from "./hc-seat.js";
 import type { BlockedPolicy, HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
 import { HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, type HeldSendState } from "./hc-held-sends.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
-import { type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand } from "../domain/hc-delivery-outcome.js";
+import { type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand } from "../domain/terminal/hc-delivery-outcome.js";
 export { PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand };
 export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause };
 
