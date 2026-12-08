@@ -238,7 +238,12 @@ export interface WorkflowStuckExceptionCandidate { qitemId: QitemId; tags: strin
 export interface FleetRigQueueRow {
   destinationSession: string; state: string; updatedAt: StoredTime | null; blockedOn: string | null;
 }
-export interface IdleGateCandidate { qitemId: QitemId; tags: string | null; tier: string | null }
+export interface IdleGateCandidate {
+  qitemId: QitemId;
+  tags: string | null;
+  tier: string | null;
+  destinationTarget?: TargetNode;
+}
 export interface IdleGateItemFacts { state: string; blockedOn: string; claimedAt: StoredTime; blockerState: string }
 
 export interface ReviewFrontierPacket {
@@ -400,6 +405,8 @@ export interface QueueItems {
    *  excludes rows recorded for a different destination node (`destination_node_recorded = 1 AND destination_node_id IS NOT NULL
    *  AND destination_node_id NOT IN ownedNodeIds`), while retaining rows for `ownedNodeIds`, `noLocalNode`, and unrecorded legacy rows. */
   activeIdsForDestinations(sessionNames: readonly string[], ownedNodeIds?: readonly NodeId[]): QitemId[];
+  /** Recorded destination `TargetNode` provenance for the requested qitem IDs (internal read, kept off public `QueueItem` JSON). */
+  destinationTargetsByIds(ids: readonly QitemId[]): ReadonlyMap<QitemId, TargetNode>;
   /** Stored creation times for selected member IDs, omitting missing rows. */
   sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[];
   /** The latest readable update instant for selected members, or null when none is readable. */
@@ -486,8 +493,14 @@ export interface QueueItems {
   messageOf(qitemId: QitemId): QueueMessage | null;
   /** Active queue item IDs, newest creation instant first and ID descending on ties, bounded by limit. */
   activeIdsNewestFirst(limit: number): QitemId[];
-  /** Active items for these destinations, newest first; an empty input returns no rows. */
-  currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[];
+  /** Active items for these destinations, newest first; an empty input returns no rows.
+   *  When `liveNodeBySession` is supplied, excludes rows whose recorded TargetNode is a prior/replaced
+   *  node for that session (`isPriorNodeDestination`), applying `limit` after filtering. */
+  currentInProgressForSessions(
+    sessionNames: string[],
+    limit?: number,
+    liveNodeBySession?: ReadonlyMap<string, NodeId>,
+  ): CurrentQueueItem[];
   /** Throws if the queue item store cannot be queried; an empty store is valid. */
   assertStoreQueryable(): void;
   /** Open dependents, newest first, with the 101st retained to signal truncation. */

@@ -313,6 +313,7 @@ import { makeParkedOwnerConsumerPolicy } from "./domain/policies/parked-owner-co
 import { reconcileParkedOwnerJobs } from "./domain/policies/parked-owner-lifecycle.js";
 import { listRunningSeatsOfRig, SqliteParkedOwnerRigSource } from "./adapters/sqlite-parked-owner-rigs.js";
 import { diagnoseRigParked } from "./domain/parked-query.js";
+import { isPriorNodeDestination } from "./domain/queue/queue-destination-node.js";
 import { SpecReviewService } from "./domain/spec-review-service.js";
 import { SpecLibraryService } from "./domain/spec-library-service.js";
 // Phase 3a slice 3.3 — plugin discovery service.
@@ -3322,7 +3323,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: (id) => workflowRuntime?.reconcileStuckExceptions(id) ?? 0,
         }),
-        composeIdleGateQitemPolicy({ db, queueItems: queuePorts.items, queueTransitions: queuePorts.transitions, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
+        composeIdleGateQitemPolicy({ db, queueItems: queuePorts.items, queueTransitions: queuePorts.transitions, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService, seatDirectory }),
         // OPR.0.5.6.24 F-14: the parked-owner consumer — the WHOLE shipped
         // parked diagnosis (diagnoseRigParked over the arbitrated oracle +
         // destination-scoped obligations + wake status; the same derivation
@@ -3336,16 +3337,19 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             const parkedDeps = {
               getSeatState: (seatNodeId: NodeId) => seatActivityService.getSeatState(seatNodeId),
               getStructuralActivity: (session: SessionName) => seatStructuralActivityService.getStructuralActivity(session),
-              listOpenObligations: (destinationSession: string, limit: number) => ({
-                rows: queueRepoInstance
-                  .list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit })
-                  .map((r) => ({
+              listOpenObligations: (destinationSession: string, limit: number) => {
+                const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit });
+                const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));
+                return {
+                  rows: listed.map((r) => ({
                     qitemId: r.qitemId,
                     state: r.state as "pending" | "in-progress" | "blocked",
                     summary: r.summary ?? null,
+                    destinationTarget: destTargets.get(r.qitemId),
                   })),
-                limit,
-              }),
+                  limit,
+                };
+              },
               getParkWake: (qitemId: QitemId) => queueRepoInstance.getParkWakeStatus(qitemId),
             };
             const diagnosis = diagnoseRigParked(
@@ -3391,10 +3395,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             },
             recordNudgeResult: (qitemId: QitemId, result: string) =>
               queueRepoInstance.recordNudgeAttempt(qitemId, result),
-            listOpenIds: (destinationSession: string) =>
-              queueRepoInstance
-                .list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 })
-                .map((r) => r.qitemId),
+            listOpenIds: (destinationSession: string) => {
+              const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
+              const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));
+              return listed
+                .filter((r) => {
+                  const target = destTargets.get(r.qitemId) ?? queueRepoInstance.destinationTargetOf(r.qitemId);
+                  return !isPriorNodeDestination(queueRepoInstance.classifyDestinationTarget(r.destinationSession, target));
+                })
+                .map((r) => r.qitemId);
+            },
           },
           occupantGeneration: (sessionName) => sessionRecords.currentGenerationOfSessionName(sessionName),
         }),

@@ -420,6 +420,7 @@ function makeInMemoryQueueRig() {
     openDependentsOf: () => [],
     waitingItemOf: () => null,
     nodeHandoverAt: () => null,
+    destinationTargetsByIds: () => new Map(),
   };
 
   const transitionLog: QueueTransitions = {

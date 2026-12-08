@@ -6,8 +6,10 @@ import type { AgentActivity } from "./agent-activity.js";
 import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.js";
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
 import { findQueueRecovery, recoveryTag } from "./queue/queue-recovery.js";
+import { classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "./queue/queue-destination-node.js";
 import type { WaitingView } from "./queue/queue-waiting.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
+import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
 // silently park: today one failed nudge is recorded and nothing follows (the measured
 // dominant 0.5.3 failure class — a perfect surviving packet, a recipient never woken).
@@ -229,7 +231,9 @@ export interface WakeLadderDeps {
   /** Attempt a wake to `target` for `qitemId`; returns the outcome in the queue nudge
    *  grammar (verified | delivered-ack-pending | indeterminate:* | failed:*). Default
    *  rides maybeNudge — the wake is the envelope pointer, never the content. */
-  attemptWake?: (qitemId: QitemId, target: string) => Promise<string>;
+  attemptWake?: (qitemId: QitemId, target: string, expectedNodeId?: NodeId) => Promise<string>;
+  /** Optional SeatDirectory override for prior-node checks (defaults to queueRepo.classifyDestinationTarget). */
+  seatDirectory?: SeatDirectory;
   resolveOrchestrator?: (session: string) => string | null;
   retryIntervalSeconds?: number;
   retryCap?: number;
@@ -690,14 +694,14 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       deps.resolveOrchestrator ?? ((session: string) => deps.queueRepo.waitingRecoveryOwner.resolve(session));
     const attemptWake =
       deps.attemptWake ??
-      (async (qitemId: QitemId, target: string): Promise<string> => {
+      (async (qitemId: QitemId, target: string, expectedNodeId?: NodeId): Promise<string> => {
         // The row is the record: a wake the pump has is reported, never sent again.
         const pumped = deps.queueRepo.pumpedWake(qitemId);
         if (pumped) {
           deps.queueRepo.recordNudgeAttempt(qitemId, pumped.nudgeResult);
           return pumped.nudgeResult;
         }
-        await deps.queueRepo.maybeNudge(qitemId, target, true);
+        await deps.queueRepo.maybeNudge(qitemId, target, true, undefined, undefined, expectedNodeId);
         return deps.queueRepo.getById(qitemId)?.lastNudgeWireResult ?? "indeterminate:no transport available";
       });
 
@@ -738,6 +742,18 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     // one-shot-entry finding). Retry cap and exhaustion stay bounded by the
     // ladder's own derived markers; the consumer never retries.
     const parkedOwnerFailureRows = deps.queueRepo.itemReads.parkedOwnerWakeFailureCandidates().map(qitem_id => ({ qitem_id }));
+    const destTargets = deps.queueRepo.destinationTargetsByIds([
+      ...batonRows.map((r) => r.qitem_id),
+      ...parkedOwnerFailureRows.map((r) => r.qitem_id),
+    ]);
+    const targetOf = (qitemId: QitemId) => destTargets.get(qitemId) ?? deps.queueRepo.destinationTargetOf(qitemId);
+    const isPriorNodeRow = (row: QueueItem): boolean => {
+      const target = targetOf(row.qitemId);
+      const status = deps.seatDirectory
+        ? classifyDestinationNodeViaDirectory(deps.seatDirectory, row.destinationSession, target)
+        : deps.queueRepo.classifyDestinationTarget(row.destinationSession, target);
+      return isPriorNodeDestination(status);
+    };
 
     interface Member {
       row: QueueItem;
@@ -766,6 +782,8 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     for (const { qitem_id } of [...batonRows, ...parkedOwnerFailureRows]) {
       const row = readRow(qitem_id);
       if (!row) continue;
+      // workspaces-ldf4.3: never silently retry/wake a replacement seat for a removed/replaced node's qitem.
+      if (isPriorNodeRow(row)) continue;
       const usagePool = usagePoolBySeat.get(row.destinationSession);
       // OPR.0.5.6.24: the usage-limit PARK mutation applies only to pending
       // batons — a claimed in-progress row is someone's live work and is never
@@ -860,7 +878,9 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         }
         if (budgetFor(row.destinationSession) >= cap) continue; // destination-bounded (F3)
         windowBudget.set(row.destinationSession, budgetFor(row.destinationSession) + 1);
-        const outcome = await attemptWake(row.qitemId, row.destinationSession);
+        const rowTarget = targetOf(row.qitemId);
+        const expectedNodeId = rowTarget.kind === "node" ? rowTarget.nodeId : undefined;
+        const outcome = await attemptWake(row.qitemId, row.destinationSession, expectedNodeId);
         appendMarker(
           deps.queueRepo,
           row,
@@ -1057,6 +1077,11 @@ async function advancePromptRefusals(
   for (const { qitemId, destinationSession } of candidates) {
     const primary = readCandidate(qitemId, destinationSession);
     if (!primary) continue;
+    const primaryTarget = deps.queueRepo.destinationTargetOf(primary.qitemId);
+    const primaryStatus = deps.seatDirectory
+      ? classifyDestinationNodeViaDirectory(deps.seatDirectory, primary.destinationSession, primaryTarget)
+      : deps.queueRepo.classifyDestinationTarget(primary.destinationSession, primaryTarget);
+    if (isPriorNodeDestination(primaryStatus)) continue;
     // The shared no-route change is prospective, never a revival of old ladders.
     if (readLadder(deps.queueRepo.transitionLog, qitemId).exhausted) continue;
     for (const episode of openPromptRefusals(deps.queueRepo.listTransitions(qitemId).map((t) => ({ ...t, ts: t.tsText })))) {

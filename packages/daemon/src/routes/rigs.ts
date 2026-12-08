@@ -28,6 +28,7 @@ import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { composeRigStatus, type SeatLifecycleInput } from "../domain/rig-status-compose.js";
 import { createRestoreCheckService } from "./restore-check.js";
+import type { NodeId } from "../domain/node-id.js";
 import type { KernelState } from "../domain/kernel-boot-tracker.js";
 import type { RecoveryPlan } from "../domain/restore-check-service.js";
 import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
@@ -40,7 +41,6 @@ import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
-import type { SessionName } from "../domain/session-name.js";
 
 export const rigsRoutes = createRouteApp();
 
@@ -54,10 +54,14 @@ const BODY_EXCERPT_MAX_CHARS = 80;
 
 export function loadCurrentQitemsForSessions(
   items: Pick<QueueItems, "currentInProgressForSessions">,
-  sessionNames: string[]
+  sessionNames: string[],
+  liveNodeBySession?: ReadonlyMap<string, NodeId>,
 ): Map<string, CurrentQitemSummary[]> {
   const out = new Map<string, CurrentQitemSummary[]>();
-  for (const row of items.currentInProgressForSessions(sessionNames)) {
+  const rows = liveNodeBySession
+    ? items.currentInProgressForSessions(sessionNames, undefined, liveNodeBySession)
+    : items.currentInProgressForSessions(sessionNames);
+  for (const row of rows) {
     const list = out.get(row.destinationSession) ?? [];
     if (list.length < MAX_QITEMS_PER_NODE) {
       list.push({
@@ -471,11 +475,14 @@ rigsRoutes.get("/:id/graph", async (c) => {
   // virtue of the existing idx_queue_items_destination_state index. The
   // helper is exported so it can be unit-tested without spinning up the
   // full route stack.
+  const liveNodeBySession = new Map<string, NodeId>();
+  for (const n of inventoryWithActivity) {
+    if (n.canonicalSessionName) liveNodeBySession.set(n.canonicalSessionName, n.nodeId);
+  }
   const currentQitemsBySession = loadCurrentQitemsForSessions(
     queueItems,
-    inventoryWithActivity
-      .map((n) => n.canonicalSessionName)
-      .filter((s): s is SessionName => Boolean(s))
+    [...liveNodeBySession.keys()],
+    liveNodeBySession,
   );
 
   const projectedPods = c.get("podRepo").getPodsForRig(rigId);

@@ -10,6 +10,7 @@ import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
+import { classifyDestinationNodeViaDirectory, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
@@ -911,6 +912,24 @@ export class QueueRepository {
     return targetNodeAtAdmission(this.seatDirectory, seat);
   }
 
+  /** Read recorded destination `TargetNode` provenance for the requested qitem IDs (internal read, off public `QueueItem` JSON). */
+  destinationTargetsByIds(ids: readonly QitemId[]): ReadonlyMap<QitemId, TargetNode> {
+    return this.items.destinationTargetsByIds(ids);
+  }
+
+  /** Read recorded destination `TargetNode` provenance for a single qitem ID. */
+  destinationTargetOf(qitemId: QitemId): TargetNode {
+    return this.items.destinationTargetsByIds([qitemId]).get(qitemId) ?? targetNode.unrecorded("missing row");
+  }
+
+  /** Classify a queue item's recorded `TargetNode` against this repository's attached `SeatDirectory`. */
+  classifyDestinationTarget(destinationSession: string, target: TargetNode): DestinationNodeStatus {
+    if (!this.seatDirectory) {
+      return target.kind === "unrecorded" ? "unrecorded" : target.kind === "noLocalNode" ? "no_local_node" : "current";
+    }
+    return classifyDestinationNodeViaDirectory(this.seatDirectory, destinationSession, target);
+  }
+
   /** The one transition-write classifier. It consumes structured state/action facts only. */
   private classifyOwnerNotification(input: {
     action: "create" | "update";
@@ -1511,10 +1530,19 @@ export class QueueRepository {
     nudgeOpt: boolean | undefined,
     sourceSession?: string,
     bodyOverride?: string,
+    expectedNodeId?: import("./node-id.js").NodeId,
   ): Promise<void> {
     if (nudgeOpt === false) return;
     if (!this.transport) return;
-    const outcome = await this.performWakeSend(qitemId, destinationSession, sourceSession, bodyOverride);
+    const outcome = await this.performWakeSend(
+      qitemId,
+      destinationSession,
+      sourceSession,
+      bodyOverride,
+      undefined,
+      undefined,
+      expectedNodeId,
+    );
     this.recordNudgeAttempt(qitemId, outcome.nudgeResult);
   }
 

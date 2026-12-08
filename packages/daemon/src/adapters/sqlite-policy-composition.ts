@@ -29,6 +29,7 @@ export function composeIdleGateQitemPolicy(deps: IdleGateQitemCompositionDeps): 
     queueTransitions: deps.queueTransitions,
     watchdogJobs: deps.watchdogJobs,
     seatActivity: deps.seatActivity,
+    ...(deps.seatDirectory ? { seatDirectory: deps.seatDirectory } : {}),
   });
 }
 

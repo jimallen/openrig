@@ -21,6 +21,8 @@ import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
 import { operatorFacingActivity } from "./background-job-lift.js";
+import { classifyDestinationNode, isPriorNodeDestination } from "./queue/queue-destination-node.js";
+import type { TargetNode } from "./seat-messaging/target-node.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the
@@ -30,6 +32,7 @@ export interface ObligationRow {
   qitemId: QitemId;
   state: "pending" | "in-progress" | "blocked";
   summary?: string | null;
+  destinationTarget?: TargetNode;
 }
 
 export interface ParkWakeDiagnosis {
@@ -130,12 +133,21 @@ export function diagnoseSeatParked(
   const state = arbitrated ? operatorFacingActivity(arbitrated, deps.getStructuralActivity(seat.sessionName)) : null;
   const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${PARKED_OBLIGATION_LIMIT}`;
   const read = deps.listOpenObligations(seat.sessionName, PARKED_OBLIGATION_LIMIT);
-  const held: HeldObligation[] = read.rows.filter((r) => r.state === "blocked").map((row) => {
+  const ownedRows = read.rows.filter((row) => {
+    if (!row.destinationTarget) return true;
+    const status = classifyDestinationNode(
+      row.destinationTarget,
+      seat.seatNodeId,
+      row.destinationTarget.kind === "node" && row.destinationTarget.nodeId === seat.seatNodeId,
+    );
+    return !isPriorNodeDestination(status);
+  });
+  const held: HeldObligation[] = ownedRows.filter((r) => r.state === "blocked").map((row) => {
     const wake = parseWake(deps.getParkWake?.(row.qitemId));
     return { ...row, state: "blocked", wake, healthy: wake?.live === true && (!wake.unconsumed || wake.recoveryOwner === "queue-stuck-sweep") };
   });
   const unhealthyHeld = held.filter((row) => !row.healthy);
-  const open = read.rows.filter((r) => r.state !== "blocked");
+  const open = ownedRows.filter((r) => r.state !== "blocked");
   const complete = read.rows.length < read.limit;
 
   const obligations: SeatParkedDiagnosis["obligations"] = {

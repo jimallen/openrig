@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
 import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
-import type { NodeId } from "../domain/node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import type { TargetNode } from "../domain/seat-messaging/target-node.js";
+import { classifyDestinationNode, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
+import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -46,6 +47,13 @@ function encodeDestinationTarget(target: TargetNode): { nodeId: string | null; r
   if (target.kind === "node") return { nodeId: target.nodeId, recorded: 1 };
   if (target.kind === "noLocalNode") return { nodeId: null, recorded: 1 };
   return { nodeId: null, recorded: 0 };
+}
+
+function decodeDestinationTarget(row: { destination_node_id?: string | null; destination_node_recorded?: number }): TargetNode {
+  if (row.destination_node_recorded === 1) {
+    return row.destination_node_id ? targetNode.node(mintNodeId(row.destination_node_id)) : targetNode.noLocalNode();
+  }
+  return targetNode.unrecorded("legacy row");
 }
 
 const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
@@ -623,6 +631,20 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   idleGateCandidates(destination: string): IdleGateCandidate[] {
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, tags, tier, destination_node_id, destination_node_recorded FROM queue_items
+        WHERE destination_session = ? AND state IN ('pending','blocked')
+        ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as Array<{
+        qitem_id: string; tags: string | null; tier: string | null;
+        destination_node_id: string | null; destination_node_recorded: number;
+      }>;
+      return rows.map(r => ({
+        qitemId: mintQitemId(r.qitem_id),
+        tags: r.tags,
+        tier: r.tier,
+        destinationTarget: decodeDestinationTarget(r),
+      }));
+    }
     const rows = this.db.prepare(`SELECT qitem_id, tags, tier FROM queue_items
       WHERE destination_session = ? AND state IN ('pending','blocked')
       ORDER BY stored_instant_ms(ts_created) ASC NULLS FIRST, qitem_id ASC`).all(destination) as Array<{ qitem_id: string; tags: string | null; tier: string | null }>;
@@ -1079,16 +1101,37 @@ export class SqliteQueueItems implements QueueItems {
     return rows.map((row) => mintQitemId(row.qitem_id));
   }
 
-  currentInProgressForSessions(sessionNames: string[], limit?: number): CurrentQueueItem[] {
+  currentInProgressForSessions(
+    sessionNames: string[],
+    limit?: number,
+    liveNodeBySession?: ReadonlyMap<string, NodeId>,
+  ): CurrentQueueItem[] {
     if (sessionNames.length === 0) return [];
     const placeholders = sessionNames.map(() => "?").join(",");
+    const filterByNode = Boolean(liveNodeBySession && liveNodeBySession.size > 0 && this.hasDestinationNodeColumns);
+    const destNodeCols = this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "";
+    const limitSql = !filterByNode && limit !== undefined ? " LIMIT ?" : "";
+    const params: unknown[] = !filterByNode && limit !== undefined ? [...sessionNames, limit] : sessionNames;
     const rows = this.db.prepare(
-      `SELECT qitem_id, destination_session, body, tier
+      `SELECT qitem_id, destination_session, body, tier${destNodeCols}
        FROM queue_items
        WHERE state = 'in-progress' AND destination_session IN (${placeholders})
-       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC${limit === undefined ? "" : " LIMIT ?"}`
-    ).all(...sessionNames, ...(limit === undefined ? [] : [limit])) as Array<{ qitem_id: string; destination_session: string; body: string; tier: string | null }>;
-    return rows.map((row) => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session, body: row.body, tier: row.tier }));
+       ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC${limitSql}`
+    ).all(...params) as Array<{
+      qitem_id: string; destination_session: string; body: string; tier: string | null;
+      destination_node_id?: string | null; destination_node_recorded?: number;
+    }>;
+    const filtered = filterByNode
+      ? rows.filter((row) => {
+          const liveNodeId = liveNodeBySession!.get(row.destination_session);
+          if (!liveNodeId) return true;
+          const target = decodeDestinationTarget(row);
+          const status = classifyDestinationNode(target, liveNodeId, target.kind === "node" && target.nodeId === liveNodeId);
+          return !isPriorNodeDestination(status);
+        })
+      : rows;
+    const bounded = filterByNode && limit !== undefined ? filtered.slice(0, limit) : filtered;
+    return bounded.map((row) => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session, body: row.body, tier: row.tier }));
   }
 
   assertStoreQueryable(): void {
@@ -1119,5 +1162,27 @@ export class SqliteQueueItems implements QueueItems {
       .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
       .get(nodeId) as { handoverAt: string | null } | undefined;
     return row?.handoverAt == null ? null : storedTimeOf(row.handoverAt);
+  }
+
+  destinationTargetsByIds(ids: readonly QitemId[]): ReadonlyMap<QitemId, TargetNode> {
+    const out = new Map<QitemId, TargetNode>();
+    if (ids.length === 0) return out;
+    if (!this.hasDestinationNodeColumns) {
+      for (const id of ids) out.set(id, targetNode.unrecorded("legacy row"));
+      return out;
+    }
+    const unique = [...new Set(ids)];
+    const CHUNK = 500;
+    for (let i = 0; i < unique.length; i += CHUNK) {
+      const slice = unique.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => "?").join(",");
+      const rows = this.db
+        .prepare(`SELECT qitem_id, destination_node_id, destination_node_recorded FROM queue_items WHERE qitem_id IN (${placeholders})`)
+        .all(...slice) as Array<{ qitem_id: string; destination_node_id: string | null; destination_node_recorded: number }>;
+      for (const r of rows) {
+        out.set(mintQitemId(r.qitem_id), decodeDestinationTarget(r));
+      }
+    }
+    return out;
   }
 }

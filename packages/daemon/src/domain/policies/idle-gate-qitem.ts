@@ -23,7 +23,9 @@ import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems } from "../queue-items.js";
+import { classifyDestinationNode, classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "../queue/queue-destination-node.js";
 import type { QueueTransitions } from "../queue-transition-log.js";
+import type { SeatDirectory } from "../seat-messaging/pump-ports.js";
 import type { WatchdogJobs } from "../watchdog-jobs.js";
 
 export interface IdleGateQitemDeps {
@@ -36,6 +38,8 @@ export interface IdleGateQitemDeps {
    * a lightweight seam without constructing a second oracle.
    */
   seatActivity: Pick<SeatActivityService, "getSeatStateBySession">;
+  /** Optional SeatDirectory for classifying prior-node gate rows even before reading seat activity. */
+  seatDirectory?: SeatDirectory;
 }
 
 
@@ -61,13 +65,17 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // these states, so it is excluded BY CONSTRUCTION → never fires
       // (AC: not-claimable → no wake).
       const rows = deps.queueItems.idleGateCandidates(seat);
-      const gated = rows
+      const directoryFiltered = deps.seatDirectory
+        ? rows.filter((r) => !r.destinationTarget || !isPriorNodeDestination(classifyDestinationNodeViaDirectory(deps.seatDirectory!, seat, r.destinationTarget)))
+        : rows;
+      const candidateGates = directoryFiltered
         .map((r) => ({
           qitemId: r.qitemId,
           roles: effectiveGateRoles({ tags: parseTags(r.tags), tier: r.tier }),
+          destinationTarget: r.destinationTarget,
         }))
         .filter((r) => r.roles.length > 0);
-      if (gated.length === 0) {
+      if (candidateGates.length === 0) {
         return { action: "skip", reason: "no_pending_gate" };
       }
 
@@ -85,6 +93,20 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
             activityReason: "no_activity_signal",
           },
         };
+      }
+      // Exclude prior-node ("removed" / "replaced") gate rows against the live seat's nodeId
+      // from the shared activity oracle so a replacement seat is never woken for a dead node's gate.
+      const gated = candidateGates.filter((r) => {
+        if (!r.destinationTarget) return true;
+        const status = classifyDestinationNode(
+          r.destinationTarget,
+          activity.seatNodeId,
+          r.destinationTarget.kind === "node" && r.destinationTarget.nodeId === activity.seatNodeId,
+        );
+        return !isPriorNodeDestination(status);
+      });
+      if (gated.length === 0) {
+        return { action: "skip", reason: "no_pending_gate" };
       }
       if (activity.needsInput.count > 0) {
         // A live picker / approval prompt — never drive it with a wake.

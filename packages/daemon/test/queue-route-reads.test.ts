@@ -76,8 +76,8 @@ describe("queue route reads require the queue aggregate", () => {
       const json = await response.json() as { currentQitems?: Array<{ qitemId: string }>; nodes?: Array<{ data: { currentQitems?: Array<{ qitemId: string }> } }> };
       const items = surface === "detail" ? json.currentQitems : json.nodes?.flatMap((n) => n.data.currentQitems ?? []);
       expect(items).toEqual([expect.objectContaining({ qitemId: "q-from-port" })]);
-      if (surface === "detail") expect(reader).toHaveBeenCalledWith(["dev-impl@queue-reader"], 3);
-      else expect(reader).toHaveBeenCalledWith(["dev-impl@queue-reader"]);
+      if (surface === "detail") expect(reader).toHaveBeenCalledWith(["dev-impl@queue-reader"], 3, new Map([["dev-impl@queue-reader", node.id]]));
+      else expect(reader).toHaveBeenCalledWith(["dev-impl@queue-reader"], undefined, new Map([["dev-impl@queue-reader", node.id]]));
     } finally { reader.mockRestore(); }
   });
 
@@ -94,7 +94,7 @@ describe("queue route reads require the queue aggregate", () => {
       expect(response.status).toBe(200);
       const body = await response.json() as { currentQitems: Array<{ qitemId: string; bodyExcerpt: string }> };
       expect(body.currentQitems.map((item) => item.qitemId)).toEqual(["a", "b", "c"]);
-      expect(read).toHaveBeenCalledWith(["dev-impl@queue-cap"], 3);
+      expect(read).toHaveBeenCalledWith(["dev-impl@queue-cap"], 3, new Map([["dev-impl@queue-cap", node.id]]));
       expect(body.currentQitems[0]?.bodyExcerpt).toBe(`${"x".repeat(80)}…`);
     } finally { read.mockRestore(); }
   });

@@ -198,16 +198,18 @@ nodesRoutes.get("/:logicalId", async (c) => {
 
   // W3: detail is a single explicit seat, so this read-only filesystem
   // observation is allowed here. It is deliberately absent from the list path.
+  const node = rig.nodes.find((n) => n.logicalId === logicalId);
   const observer = c.get("permissionDriftObserver");
   if (observer) {
-    const node = rig.nodes.find((n) => n.logicalId === logicalId);
     if (node) detail.permissionDrift = observer.diagnose(node.id);
   }
 
   // PL-019 item 5: surface in-progress qitems on node-detail when the
   // node has a session name (matches /graph payload's enrichment shape).
   if (detail.canonicalSessionName) {
-    const rows = items.currentInProgressForSessions([detail.canonicalSessionName], 3);
+    const rows = node
+      ? items.currentInProgressForSessions([detail.canonicalSessionName], 3, new Map([[detail.canonicalSessionName, node.id]]))
+      : items.currentInProgressForSessions([detail.canonicalSessionName], 3);
     Object.assign(detail, {
       currentQitems: rows.map((r) => ({
         qitemId: r.qitemId,

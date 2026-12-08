@@ -1,4 +1,5 @@
 import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
+import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, type DestinationNodeStatus } from "./queue-destination-node.js";
 import { queueWaitNotice } from "./queue-wait-backoff.js";
 import { BOOKKEEPING_ACTORS, actionableSince } from "./queue-waiting.js";
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
@@ -33,6 +34,7 @@ import type { CredentialFileReader } from "../credential-file.js";
 import { isUnreadableRowError } from "../unreadable-row.js";
 import { namedRows } from "../named-rows.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { SeatDirectory } from "../seat-messaging/pump-ports.js";
 import { storedInstantMs, storedTimeOf } from "../time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
@@ -43,6 +45,9 @@ export const STUCK_SWEEP_CUSTODY_WINDOW_HOURS = 24;
 
 /** Stamp tag on every routed finding row: the sweep's self-exclusion mark. */
 export const STUCK_SWEEP_FINDING_TAG = "stuck-sweep-finding";
+
+/** Tag stamped on findings for orphaned prior-seat qitems (removed/replaced destination node). */
+export const STUCK_SWEEP_PRIOR_SEAT_TAG = "prior-seat";
 
 // S01 ladder marker vocabulary (the seam contract). S01 writes these transition-note
 // prefixes; the sweep derives "live ladder" from the latest marker. An attempt/rung is
@@ -150,6 +155,8 @@ export interface StuckSweepDeps {
   isRegisteredHost?: (hostId: string) => boolean;
   /** workspaces-o9o.151: reads hosts.yaml under the credential rule (bearer files too, before workspaces-06u5) (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  /** Optional SeatDirectory override for classifying prior-node rows (defaults to queueRepo.classifyDestinationTarget). */
+  seatDirectory?: SeatDirectory;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
   hostRegistryPath: () => string;
 }
@@ -271,6 +278,8 @@ interface Candidate {
   evidenceMs: number | null;
   why: string;
   verificationTargets?: string[];
+  priorSeat?: boolean;
+  suppressWake?: boolean;
 }
 
 function isFindingRow(item: QueueItem): boolean {
@@ -621,11 +630,36 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       });
     }
 
+    const destTargets = deps.queueRepo.destinationTargetsByIds(candidates.map((c) => c.row.qitemId));
+    const rowDestStatus = (row: QueueItem): DestinationNodeStatus => {
+      const target = destTargets.get(row.qitemId) ?? deps.queueRepo.destinationTargetOf(row.qitemId);
+      return deps.seatDirectory
+        ? classifyDestinationNodeViaDirectory(deps.seatDirectory, row.destinationSession, target)
+        : deps.queueRepo.classifyDestinationTarget(row.destinationSession, target);
+    };
+    const applyPriorSeatRouting = (candidate: Candidate): Candidate => {
+      const status = rowDestStatus(candidate.row);
+      if (!isPriorNodeDestination(status)) return candidate;
+      const dest = candidate.row.destinationSession;
+      const orch = resolveOrch(dest);
+      const safeRoute = (orch && orch !== dest)
+        ? orch
+        : (candidate.row.sourceSession !== dest ? candidate.row.sourceSession : null);
+      return {
+        ...candidate,
+        route: safeRoute ?? dest,
+        priorSeat: true,
+        suppressWake: safeRoute === null,
+        why: `${candidate.why} [prior-seat (${status}): run rig queue fallback or cancel]`,
+      };
+    };
+
     // Route: idempotent per (row, kind). An existing open finding refreshes its age; a
     // new one is created durable + waking (the create path's default nudge).
     const findings: StuckSweepFindingAction[] = [];
     const liveDedupTags = new Set<string>();
-    for (const c of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
+    for (const rawCandidate of [...new Map(candidates.map(c => [c.row.qitemId, c])).values()]) {
+      const c = applyPriorSeatRouting(rawCandidate);
       const dedupTag = findingDedupTag(c.kind, c.row.qitemId);
       const shared = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, c.row.qitemId);
       if (shared) {
@@ -652,7 +686,13 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           body: evidenceBody(deps.queueRepo.transitionLog, c),
           summary: `Stuck sweep: ${c.verificationTargets ? "successor-verification-required" : c.kind} on ${c.row.qitemId} (${c.ageMinutes} min)`,
           evidenceRef: `rig queue show ${c.row.qitemId}`,
-          tags: [STUCK_SWEEP_FINDING_TAG, dedupTag, recoveryTag(c.row.qitemId)],
+          tags: [
+            STUCK_SWEEP_FINDING_TAG,
+            dedupTag,
+            recoveryTag(c.row.qitemId),
+            ...(c.priorSeat ? [STUCK_SWEEP_PRIOR_SEAT_TAG] : []),
+          ],
+          ...(c.suppressWake ? { nudge: false } : {}),
         });
         findings.push({ kind: c.kind, qitemId: c.row.qitemId, findingQitemId: created.qitemId, action: "created" });
       }

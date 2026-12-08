@@ -505,7 +505,12 @@ activityRoutes.get("/parked", (c) => {
   const oracle = c.get("seatActivityService");
   const queueRepo = c.get("queueRepo") as
     | {
-        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{ qitemId: QitemId; state: string; summary?: string | null }>;
+        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{
+          qitemId: QitemId;
+          state: string;
+          summary?: string | null;
+        }>;
+        destinationTargetsByIds?: (ids: readonly QitemId[]) => ReadonlyMap<QitemId, import("../domain/seat-messaging/target-node.js").TargetNode>;
         getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
@@ -523,12 +528,19 @@ activityRoutes.get("/parked", (c) => {
   const deps = {
     getSeatState: (id: NodeId) => oracle.getSeatState(id),
     getStructuralActivity: (session: SessionName) => structural?.getStructuralActivity(session) ?? null,
-    listOpenObligations: (destination: string, limit: number) => ({
-      rows: queueRepo
-        .list({ destinationSession: destination, state: ["pending", "in-progress", "blocked"], limit })
-        .map((r) => ({ qitemId: r.qitemId, state: r.state as "pending" | "in-progress" | "blocked", summary: r.summary ?? null })),
-      limit,
-    }),
+    listOpenObligations: (destination: string, limit: number) => {
+      const listed = queueRepo.list({ destinationSession: destination, state: ["pending", "in-progress", "blocked"], limit });
+      const destTargets = queueRepo.destinationTargetsByIds?.(listed.map((r) => r.qitemId));
+      return {
+        rows: listed.map((r) => ({
+          qitemId: r.qitemId,
+          state: r.state as "pending" | "in-progress" | "blocked",
+          summary: r.summary ?? null,
+          destinationTarget: destTargets?.get(r.qitemId),
+        })),
+        limit,
+      };
+    },
     getParkWake: (qitemId: QitemId) => queueRepo.getParkWakeStatus(qitemId),
   };
 
