@@ -1,10 +1,19 @@
 import type Database from "better-sqlite3";
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
-import type { PsProjectionFacts, PsRigSummaryRow } from "../domain/ps-projection.js";
+import type { PsProjectionFacts, PsRigSummary } from "../domain/ps-projection.js";
 import { archiveWhereClause, type RigArchiveFilter } from "../domain/rig-repository.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+
+interface PsRigSummarySqlRow {
+  rig_id: RigId;
+  name: string;
+  archived_at: string | null;
+  node_count: number;
+  latest_snapshot_at: string | null;
+  auto_periodic_count: number;
+}
 
 /** Production SQLite adapter for PsProjectionService reads. */
 export class SqlitePsProjectionFacts implements PsProjectionFacts {
@@ -12,7 +21,7 @@ export class SqlitePsProjectionFacts implements PsProjectionFacts {
     bindSqliteConnection(this, db);
   }
 
-  listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[] {
+  listRigSummaries(filter?: RigArchiveFilter): PsRigSummary[] {
     const cond = archiveWhereClause("r.archived_at", filter);
     const where = cond ? `WHERE ${cond}` : "";
     const rows = this.db.prepare(`
@@ -26,18 +35,14 @@ export class SqlitePsProjectionFacts implements PsProjectionFacts {
       FROM rigs r
       ${where}
       ORDER BY r.name
-    `).all() as Array<{
-      rig_id: RigId;
-      name: string;
-      archived_at: string | null;
-      node_count: number;
-      latest_snapshot_at: string | null;
-      auto_periodic_count: number;
-    }>;
+    `).all() as PsRigSummarySqlRow[];
     return rows.map((row) => ({
-      ...row,
-      archived_at: row.archived_at === null ? null : storedTimeOf(row.archived_at),
-      latest_snapshot_at: row.latest_snapshot_at === null ? null : storedTimeOf(row.latest_snapshot_at),
+      rigId: row.rig_id,
+      name: row.name,
+      archivedAt: row.archived_at === null ? null : storedTimeOf(row.archived_at),
+      nodeCount: row.node_count,
+      latestSnapshotAt: row.latest_snapshot_at === null ? null : storedTimeOf(row.latest_snapshot_at),
+      autoPeriodicCount: row.auto_periodic_count,
     }));
   }
 

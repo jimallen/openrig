@@ -53,9 +53,9 @@ function countIdentifierCalls(relPath: string, calleeName: string): number {
 
 describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Ceremony Read Rows", () => {
   it("pins all 5 Slice 5 port row fields to TimeText and verifies adapter boundary minting", () => {
-    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapRunRow", "created_at")).toBe("TimeText");
-    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapRunRow", "applied_at")).toBe("TimeText | null");
-    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapActionRow", "created_at")).toBe("TimeText");
+    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapRunRecord", "createdAt")).toBe("TimeText");
+    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapRunRecord", "appliedAt")).toBe("TimeText | null");
+    expect(readInterfaceProp("../src/domain/bootstrap-repository.ts", "BootstrapActionRecord", "createdAt")).toBe("TimeText");
     expect(readInterfaceProp("../src/domain/health/ceremony-evidence.ts", "CeremonyWorkflowReceipt", "at")).toBe("TimeText");
     expect(readInterfaceProp("../src/domain/native-endpoints.ts", "NativeEndpointRow", "registeredAt")).toBe("TimeText");
 
@@ -84,15 +84,15 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
         .run(`act-${c.id}`, c.id, c.createdAt);
 
       const rawRun = records.findRun(c.id);
-      expect(rawRun?.created_at, c.id).toBe(c.createdAt);
-      expect(rawRun?.applied_at, c.id).toBe(c.appliedAt);
+      expect(rawRun?.createdAt, c.id).toBe(c.createdAt);
+      expect(rawRun?.appliedAt, c.id).toBe(c.appliedAt);
 
       const run = repo.getRun(c.id);
       expect(run?.createdAt, c.id).toBe(c.createdAt);
       expect(run?.appliedAt, c.id).toBe(c.appliedAt);
 
       const rawAction = records.findAction(`act-${c.id}`);
-      expect(rawAction?.created_at, c.id).toBe(c.createdAt);
+      expect(rawAction?.createdAt, c.id).toBe(c.createdAt);
 
       const actions = repo.getRunActions(c.id);
       expect(actions[0]?.createdAt, c.id).toBe(c.createdAt);
@@ -102,8 +102,8 @@ describe("workspaces-pocg.27 Slice 5: Bootstrap, Native Endpoints & Health Cerem
     expect(listed).toHaveLength(cases.length);
     for (const c of cases) {
       const hit = listed.find((r) => r.id === c.id);
-      expect(hit?.created_at, c.id).toBe(c.createdAt);
-      expect(hit?.applied_at, c.id).toBe(c.appliedAt);
+      expect(hit?.createdAt, c.id).toBe(c.createdAt);
+      expect(hit?.appliedAt, c.id).toBe(c.appliedAt);
     }
   });
 

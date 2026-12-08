@@ -179,17 +179,17 @@ export function isEffectivelyRunning(node: NodeInventoryEntry): boolean {
   return true;
 }
 
-export interface PsRigSummaryRow {
-  rig_id: RigId;
+export interface PsRigSummary {
+  rigId: RigId;
   name: string;
-  archived_at: StoredTime | null;
-  node_count: number;
-  latest_snapshot_at: StoredTime | null;
-  auto_periodic_count: number;
+  archivedAt: StoredTime | null;
+  nodeCount: number;
+  latestSnapshotAt: StoredTime | null;
+  autoPeriodicCount: number;
 }
 
 export interface PsProjectionFacts {
-  listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[];
+  listRigSummaries(filter?: RigArchiveFilter): PsRigSummary[];
   listLatestSessionCreatedAt(filter?: RigArchiveFilter): Map<NodeId, string | null>;
 }
 
@@ -248,7 +248,7 @@ export class PsProjectionService {
       // Derive rig-level lifecycleState by folding per-node states. FS-1 W1.2:
       // inventory for ALL rigs was built in ONE batched pass above (previously one
       // getNodeInventory query-set per rig — the rig-level N+1); index it here.
-      const inventory = inventoryByRig.get(r.rig_id) ?? [];
+      const inventory = inventoryByRig.get(r.rigId) ?? [];
 
       // Count the same current registrations used for lifecycle and activity.
       // Registry IDs stay monotonic through clock rollback within one daemon;
@@ -262,8 +262,8 @@ export class PsProjectionService {
       }
 
       const status: PsEntry["status"] =
-        r.node_count === 0 ? "stopped"
-        : effectiveRunningCount === r.node_count ? "running"
+        r.nodeCount === 0 ? "stopped"
+        : effectiveRunningCount === r.nodeCount ? "running"
         : effectiveRunningCount > 0 ? "partial"
         : "stopped";
 
@@ -320,22 +320,22 @@ export class PsProjectionService {
       }
 
       return {
-        rigId: r.rig_id,
+        rigId: r.rigId,
         name: r.name,
         rigName: r.name,
-        nodeCount: r.node_count,
+        nodeCount: r.nodeCount,
         runningCount: effectiveRunningCount,
         activeCount,
         hasWorkCount,
         status,
         lifecycleState,
         uptime: earliestRunningAt ? formatDuration(now - new Date(earliestRunningAt + "Z").getTime()) : null,
-        latestSnapshot: r.latest_snapshot_at?.at ? formatAge(now - Date.parse(r.latest_snapshot_at.at)) : null,
-        archivedAt: r.archived_at?.text ?? null,
-        isArchived: r.archived_at !== null,
+        latestSnapshot: r.latestSnapshotAt?.at ? formatAge(now - Date.parse(r.latestSnapshotAt.at)) : null,
+        archivedAt: r.archivedAt?.text ?? null,
+        isArchived: r.archivedAt !== null,
         periodicSnapshotActive: this.periodicSnapshotActive,
         periodicSnapshotIntervalSeconds: this.periodicSnapshotIntervalSeconds,
-        autoPeriodicSnapshotCount: r.auto_periodic_count,
+        autoPeriodicSnapshotCount: r.autoPeriodicCount,
         attentionCount,
       };
     });

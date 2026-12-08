@@ -3,34 +3,34 @@ import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, Action
 import type { RigId } from "./rig-id.js";
 import type { Instant, TimeText } from "./time-values.js";
 
-export interface BootstrapRunRow {
+export interface BootstrapRunRecord {
   id: string;
-  source_kind: string;
-  source_ref: string;
+  sourceKind: string;
+  sourceRef: string;
   status: string;
-  rig_id: RigId | null;
-  created_at: TimeText;
-  applied_at: TimeText | null;
+  rigId: RigId | null;
+  createdAt: TimeText;
+  appliedAt: TimeText | null;
 }
 
-export interface BootstrapActionRow {
+export interface BootstrapActionRecord {
   id: string;
-  bootstrap_id: string;
+  bootstrapId: string;
   seq: number;
-  action_kind: string;
-  subject_type: string | null;
-  subject_name: string | null;
+  actionKind: string;
+  subjectType: string | null;
+  subjectName: string | null;
   provider: string | null;
-  command_preview: string | null;
+  commandPreview: string | null;
   status: string;
-  detail_json: string | null;
-  created_at: TimeText;
+  detailJson: string | null;
+  createdAt: TimeText;
 }
 
 export interface BootstrapRecords {
   insertRun(id: string, sourceKind: string, sourceRef: string): void;
-  findRun(id: string): BootstrapRunRow | undefined;
-  listRuns(): BootstrapRunRow[];
+  findRun(id: string): BootstrapRunRecord | undefined;
+  listRuns(): BootstrapRunRecord[];
   updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void;
   insertAction(
     id: string,
@@ -42,8 +42,8 @@ export interface BootstrapRecords {
     status: ActionStatus,
     opts?: { provider?: string; commandPreview?: string; detailJson?: string },
   ): void;
-  listRunActions(bootstrapId: string): BootstrapActionRow[];
-  findAction(id: string): BootstrapActionRow | undefined;
+  listRunActions(bootstrapId: string): BootstrapActionRecord[];
+  findAction(id: string): BootstrapActionRecord | undefined;
 }
 
 export class BootstrapRepository {
@@ -60,12 +60,12 @@ export class BootstrapRepository {
   }
 
   getRun(id: string): BootstrapRun | null {
-    const row = this.records.findRun(id);
-    return row ? this.rowToRun(row) : null;
+    const record = this.records.findRun(id);
+    return record ? this.toRun(record) : null;
   }
 
   listRuns(): BootstrapRun[] {
-    return this.records.listRuns().map((r) => this.rowToRun(r));
+    return this.records.listRuns().map((r) => this.toRun(r));
   }
 
   updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void {
@@ -87,39 +87,26 @@ export class BootstrapRepository {
   }
 
   getRunActions(bootstrapId: string): BootstrapAction[] {
-    return this.records.listRunActions(bootstrapId).map((r) => this.rowToAction(r));
+    return this.records.listRunActions(bootstrapId).map((r) => this.toAction(r));
   }
 
   private getAction(id: string): BootstrapAction | null {
-    const row = this.records.findAction(id);
-    return row ? this.rowToAction(row) : null;
+    const record = this.records.findAction(id);
+    return record ? this.toAction(record) : null;
   }
 
-  private rowToRun(row: BootstrapRunRow): BootstrapRun {
+  private toRun(record: BootstrapRunRecord): BootstrapRun {
     return {
-      id: row.id,
-      sourceKind: row.source_kind,
-      sourceRef: row.source_ref,
-      status: row.status as BootstrapStatus,
-      rigId: row.rig_id,
-      createdAt: row.created_at,
-      appliedAt: row.applied_at,
+      ...record,
+      status: record.status as BootstrapStatus,
     };
   }
 
-  private rowToAction(row: BootstrapActionRow): BootstrapAction {
+  private toAction(record: BootstrapActionRecord): BootstrapAction {
     return {
-      id: row.id,
-      bootstrapId: row.bootstrap_id,
-      seq: row.seq,
-      actionKind: row.action_kind as ActionKind,
-      subjectType: row.subject_type,
-      subjectName: row.subject_name,
-      provider: row.provider,
-      commandPreview: row.command_preview,
-      status: row.status as ActionStatus,
-      detailJson: row.detail_json,
-      createdAt: row.created_at,
+      ...record,
+      actionKind: record.actionKind as ActionKind,
+      status: record.status as ActionStatus,
     };
   }
 }

@@ -1,7 +1,6 @@
-// workspaces-pocg.31 (Hex T2g): Mechanical AST census + shrinking ratchet pinning that no domain
-// type/port/service carries a SQL-column (snake_case) row DTO shape.
-// Landed in Slice R1 (retiring execution-view.ts, outbox-handler.ts, review/gather.ts, whoami-service.ts;
-// 11 remaining SQL-column DTO files); shrinks to 0 and deletes DOMAIN_SQL_ROW_DTO_RATCHET in Slice R4.
+// workspaces-pocg.31 (Hex T2g): Mechanical AST census pinning that ZERO domain types/ports/services
+// under packages/daemon/src/domain/ carry SQL-column (snake_case) row DTO shapes.
+// Ratchet retired to 0 and deleted in Slice R4.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -20,6 +19,8 @@ import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activi
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -93,18 +94,6 @@ const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<str
     WorkflowExceptionRoutingSpec: 1,
     WorkflowSpec: 4,
   },
-};
-
-/**
- * Remaining domain/ files and exact SQL-column snake_case property counts still carrying
- * persistence-row DTO shapes (workspaces-pocg.31).
- * Both the file set AND each type's count may ONLY shrink as slices R2..R4 land;
- * Slice R4 deletes this ratchet and asserts zero SQL-column DTOs outright.
- */
-const DOMAIN_SQL_ROW_DTO_RATCHET: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  // Slice R4 (2 files waiting on pocg.30 merge)
-  "bootstrap-repository.ts": { BootstrapRunRow: 5, BootstrapActionRow: 7 },
-  "ps-projection.ts": { PsRigSummaryRow: 5 },
 };
 
 function walkDomainTsFiles(dir: string): string[] {
@@ -197,7 +186,7 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
     ).toEqual({});
   });
 
-  it("scans the full domain/ population (>= 700 files) and pins SQL-column snake_case DTOs to the shrinking R3 ratchet (2 files)", () => {
+  it("scans the full domain/ population (>= 700 files) and asserts ZERO SQL-column snake_case DTOs outright", () => {
     const files = walkDomainTsFiles(DOMAIN_DIR);
     expect(files.length).toBeGreaterThanOrEqual(700);
 
@@ -218,12 +207,8 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
     // External wire allowlist stays tight and exact: no silent growth or drift.
     expect(observedWireCounts).toEqual(EXTERNAL_WIRE_SNAKE_CONTRACTS);
 
-    // SQL-column DTO ratchet stays tight: no new files, no stale entries, no regressions.
-    const unexpectedFiles = Object.keys(observedSqlCounts).filter((f) => !(f in DOMAIN_SQL_ROW_DTO_RATCHET));
-    const staleFiles = Object.keys(DOMAIN_SQL_ROW_DTO_RATCHET).filter((f) => !(f in observedSqlCounts));
-    expect(unexpectedFiles, "unexpected domain files carrying SQL-column snake_case DTOs").toEqual([]);
-    expect(staleFiles, "stale ratchet entries (shrink DOMAIN_SQL_ROW_DTO_RATCHET when a slice retires them)").toEqual([]);
-    expect(observedSqlCounts).toEqual(DOMAIN_SQL_ROW_DTO_RATCHET);
+    // Zero SQL-column DTOs anywhere in domain/ (ratchet deleted in R4).
+    expect(observedSqlCounts, "domain/ must carry zero SQL-column snake_case DTOs").toEqual({});
   });
 
   it("R1 adapter mapping parity: SqliteWhoamiRecords translates SQL columns into pure camelCase domain types", () => {
@@ -549,6 +534,88 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
       expect("node_id" in snap!).toBe(false);
       expect("socket_path" in snap!).toBe(false);
       expect("name_envelope" in snap!).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("R4 adapter mapping parity: SqliteBootstrapRecords and SqlitePsProjectionFacts return pure camelCase domain types", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const rig = mintRigId("rig-r4");
+      const node = mintNodeId("node-r4");
+      const log = mintLogicalId("dev.alpha");
+
+      db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES (?, ?, ?)").run(rig, "rig-r4", "2026-12-08 01:00:00");
+      db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)").run(
+        node, rig, log, "worker", "claude-code", "/tmp/r4",
+      );
+      db.prepare(
+        "INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, ?, 'auto-periodic', 'complete', '{}', ?)",
+      ).run("snap-r4", rig, "2026-12-08 01:05:00");
+
+      db.prepare(
+        `INSERT INTO bootstrap_runs (id, source_kind, source_ref, status, rig_id, created_at, applied_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).run("boot-r4", "local", "spec.yaml", "completed", rig, "2026-12-08T01:00:00.000Z", "2026-12-08T01:02:00.000Z");
+      db.prepare(
+        `INSERT INTO bootstrap_actions (id, bootstrap_id, seq, action_kind, subject_type, subject_name, provider, command_preview, status, detail_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        "act-r4", "boot-r4", 1, "runtime_check", "runtime", "claude-code", "anthropic", "claude --version", "completed", '{"ok":true}', "2026-12-08T01:01:00.000Z",
+      );
+
+      const bootRecords = new SqliteBootstrapRecords(db);
+      const run = bootRecords.findRun("boot-r4");
+      expect(run).toEqual({
+        id: "boot-r4",
+        sourceKind: "local",
+        sourceRef: "spec.yaml",
+        status: "completed",
+        rigId: rig,
+        createdAt: "2026-12-08T01:00:00.000Z",
+        appliedAt: "2026-12-08T01:02:00.000Z",
+      });
+      expect("source_kind" in run!).toBe(false);
+      expect("rig_id" in run!).toBe(false);
+      expect("created_at" in run!).toBe(false);
+      expect(bootRecords.listRuns()).toEqual([run]);
+
+      const action = bootRecords.findAction("act-r4");
+      expect(action).toEqual({
+        id: "act-r4",
+        bootstrapId: "boot-r4",
+        seq: 1,
+        actionKind: "runtime_check",
+        subjectType: "runtime",
+        subjectName: "claude-code",
+        provider: "anthropic",
+        commandPreview: "claude --version",
+        status: "completed",
+        detailJson: '{"ok":true}',
+        createdAt: "2026-12-08T01:01:00.000Z",
+      });
+      expect("bootstrap_id" in action!).toBe(false);
+      expect("action_kind" in action!).toBe(false);
+      expect("detail_json" in action!).toBe(false);
+      expect(bootRecords.listRunActions("boot-r4")).toEqual([action]);
+
+      const psFacts = new SqlitePsProjectionFacts(db);
+      const summaries = psFacts.listRigSummaries({ includeArchived: true });
+      expect(summaries).toEqual([
+        {
+          rigId: rig,
+          name: "rig-r4",
+          archivedAt: { at: "2026-12-08T01:00:00.000Z", text: "2026-12-08 01:00:00" },
+          nodeCount: 1,
+          latestSnapshotAt: { at: "2026-12-08T01:05:00.000Z", text: "2026-12-08 01:05:00" },
+          autoPeriodicCount: 1,
+        },
+      ]);
+      expect("rig_id" in summaries[0]!).toBe(false);
+      expect("node_count" in summaries[0]!).toBe(false);
+      expect("auto_periodic_count" in summaries[0]!).toBe(false);
     } finally {
       db.close();
     }

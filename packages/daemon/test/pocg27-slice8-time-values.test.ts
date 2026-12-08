@@ -65,8 +65,8 @@ function readPropertyType(relPath: string, interfaceName: string, propPath: read
 
 describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInventoryEntry.lastSwap", () => {
   it("pins all 5 Slice 8 port/projection fields (plus ArbitratedSeatState.lastSwap.at) to StoredTime / TimeText / Instant", () => {
-    expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummaryRow", ["archived_at"])).toBe("StoredTime | null");
-    expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummaryRow", ["latest_snapshot_at"])).toBe("StoredTime | null");
+    expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummary", ["archivedAt"])).toBe("StoredTime | null");
+    expect(readPropertyType("../src/domain/ps-projection.ts", "PsRigSummary", ["latestSnapshotAt"])).toBe("StoredTime | null");
     expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["bindingUpdatedAt"])).toBe("TimeText | null");
     expect(readPropertyType("../src/domain/seat-startup-facts.ts", "EligibleSession", ["startupCompletedAt"])).toBe("TimeText | null");
     expect(readPropertyType("../src/domain/types.ts", "NodeInventoryEntry", ["activityState", "lastSwap", "at"])).toBe("Instant");
@@ -95,14 +95,14 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     const rows = facts.listRigSummaries({ includeArchived: true });
     const rowByName = new Map(rows.map((r) => [r.name, r]));
 
-    expect(rowByName.get("rig-utc")?.archived_at).toEqual({ at: parseInstant("2026-10-14T04:20:00.000Z"), text: "2026-10-14 04:20:00" });
-    expect(rowByName.get("rig-utc")?.latest_snapshot_at).toEqual({ at: parseInstant("2026-10-14T04:25:00.000Z"), text: "2026-10-14 04:25:00" });
+    expect(rowByName.get("rig-utc")?.archivedAt).toEqual({ at: parseInstant("2026-10-14T04:20:00.000Z"), text: "2026-10-14 04:20:00" });
+    expect(rowByName.get("rig-utc")?.latestSnapshotAt).toEqual({ at: parseInstant("2026-10-14T04:25:00.000Z"), text: "2026-10-14 04:25:00" });
 
-    expect(rowByName.get("rig-iso")?.archived_at).toBeNull();
-    expect(rowByName.get("rig-iso")?.latest_snapshot_at).toEqual({ at: parseInstant("2026-10-14T04:25:00.000Z"), text: "2026-10-14T04:25:00.000Z" });
+    expect(rowByName.get("rig-iso")?.archivedAt).toBeNull();
+    expect(rowByName.get("rig-iso")?.latestSnapshotAt).toEqual({ at: parseInstant("2026-10-14T04:25:00.000Z"), text: "2026-10-14T04:25:00.000Z" });
 
-    expect(rowByName.get("rig-dmg")?.archived_at).toEqual({ at: null, text: "not-a-date" });
-    expect(rowByName.get("rig-dmg")?.latest_snapshot_at).toEqual({ at: null, text: "corrupted-snapshot-ts" });
+    expect(rowByName.get("rig-dmg")?.archivedAt).toEqual({ at: null, text: "not-a-date" });
+    expect(rowByName.get("rig-dmg")?.latestSnapshotAt).toEqual({ at: null, text: "corrupted-snapshot-ts" });
 
     const entries = ps.getEntries({ includeArchived: true });
     const entryByName = new Map(entries.map((e) => [e.name, e]));
