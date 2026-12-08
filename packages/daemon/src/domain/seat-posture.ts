@@ -29,7 +29,7 @@ export type SeatPostureSource = "runtime_hook" | "hc_status";
 
 export interface SeatPosture {
   kind: SeatPostureKind;
-  /** The evidence behind `kind`: the seat's newest runtime hook, or (busy only) the hc terminal status. */
+  /** The evidence behind `kind`: the seat's newest runtime hook, or the hc terminal status. */
   source: SeatPostureSource | null;
   /** When the evidence was observed: the newest hook's eventAt, or for hc_status the time the status began. Null when none. */
   at: string | null;
@@ -176,8 +176,12 @@ export function deriveSeatPosture(
 // does not go stale during a silent tool call. Measured on a private core (test/seat-hc-status.real.test.ts): `working` at every poll
 // through the call, `status_ms` unmoving, `status_ms` the epoch time the status began (the start of the run; later tool starts in the
 // run do not move it), and a dead runner leaves a `finished` terminal, never a live one reading `working`.
-// It refines only what the hooks could not settle (unknown-open-turn) and only for runtimes whose status OpenRig itself writes.
-// Claude and Codex seats get the hook posture alone.
+//
+// workspaces-oqvx / workspaces-bode / workspaces-yys2 — Codex (0.166.0+) also writes its own OSC 7501 status to hc: `working` through
+// a silent tool call, `blocked` at an approval prompt, back to `working` on approval, and `idle`/`done`/`error` at turn end. Because
+// Codex installs no per-tool end hook, an approved PermissionRequest stays the latest hook until Stop; a live hc status begun strictly
+// after the hook (`sinceMs > hookAtMs`) clears `needs_input` to `busy` (`working`) or `idle` (`idle`/`done`/`error`), while a stale
+// pre-prompt or still-`blocked` read keeps `needs_input`.
 
 /** The slice of an hc terminal the posture reads. `sinceMs` is hc's `status_ms`: when the current status began, epoch ms. */
 export interface SeatTerminalStatus {
@@ -192,24 +196,49 @@ export type SeatTerminalStatusReader = (sessionName: string) => Promise<SeatTerm
 /** Runtimes whose runner writes OSC 7501 itself, so a `working` read means the runner has an open run. */
 export const OPENRIG_WRITES_HC_STATUS: ReadonlySet<string> = new Set(["pi"]);
 
+/** Runtimes whose own OSC 7501 status models approval prompts (`blocked` -> `working`/`idle`/`done`/`error`) and clears a hook-reported `needs_input`. */
+export const HC_STATUS_CLEARS_NEEDS_INPUT: ReadonlySet<string> = new Set(["codex"]);
+
+const HC_STATUS_IDLE_STATES: ReadonlySet<string> = new Set(["idle", "done", "error"]);
+
 export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalStatus | null | undefined, now: Date): SeatPosture {
-  if (posture.kind !== "unknown-open-turn" || !status || !status.live || status.status !== "working") return posture;
+  if (!status || !status.live) return posture;
   const since = status.sinceMs;
   if (since === null || !Number.isFinite(since) || since > now.getTime() + FUTURE_SLACK_MS) return posture;
   const at = new Date(since).toISOString();
-  const runLine: Parts = [text("busy: working since "), slot("at"), text(" (hc status)")];
-  // hc says a RUN is open, not which call (status_ms is the run's start). An open call is named as unended, never as running (verify-qa F1).
-  const facts: ToolFacts = { tool: posture.tool, toolStartedAt: posture.toolStartedAt, toolConfirmed: posture.toolConfirmed, otherOpenCalls: posture.otherOpenCalls };
-  return { kind: "busy", source: "hc_status", at, ...facts,
-    ...worded(facts.tool ? [...runLine, text("; "), ...unendedClause(facts, now.getTime())] : runLine, at, facts.toolStartedAt, now.getTime()) };
+  const workingPosture = (): SeatPosture => {
+    const runLine: Parts = [text("busy: working since "), slot("at"), text(" (hc status)")];
+    // hc says a RUN is open, not which call (status_ms is the run's start). An open call is named as unended, never as running (verify-qa F1).
+    const facts: ToolFacts = { tool: posture.tool, toolStartedAt: posture.toolStartedAt, toolConfirmed: posture.toolConfirmed, otherOpenCalls: posture.otherOpenCalls };
+    return { kind: "busy", source: "hc_status", at, ...facts,
+      ...worded(facts.tool ? [...runLine, text("; "), ...unendedClause(facts, now.getTime())] : runLine, at, facts.toolStartedAt, now.getTime()) };
+  };
+  if (posture.kind === "unknown-open-turn") {
+    return status.status === "working" ? workingPosture() : posture;
+  }
+  if (posture.kind === "needs_input") {
+    // Only a status transition strictly AFTER the hook fired proves the prompt was answered; a pre-prompt or cached `working` keeps `needs_input`.
+    const hookAtMs = posture.at ? Date.parse(posture.at) : Number.NaN;
+    if (!Number.isFinite(hookAtMs) || since <= hookAtMs) return posture;
+    if (status.status === "working") return workingPosture();
+    if (status.status !== null && HC_STATUS_IDLE_STATES.has(status.status)) {
+      return { kind: "idle", source: "hc_status", at, ...NO_TOOL,
+        ...worded([text(`idle: ${status.status} since `), slot("at"), text(" (hc status)")], at, null, now.getTime()) };
+    }
+    return posture;
+  }
+  return posture;
 }
 
-/** `posture`, refined by the seat's terminal status when the hooks left an open turn and the runtime's status is OpenRig's own.
+/** `posture`, refined by the seat's terminal status when the hooks left an open turn (Pi or Codex) or an answered approval prompt (Codex).
  *  Any failure of the read leaves `posture` exactly as it was. */
 export async function refineSeatPosture(
   posture: SeatPosture, seatRuntime: string | null, sessionName: string, reader: SeatTerminalStatusReader | undefined, now: Date,
 ): Promise<SeatPosture> {
-  if (!reader || posture.kind !== "unknown-open-turn" || seatRuntime === null || !OPENRIG_WRITES_HC_STATUS.has(seatRuntime)) return posture;
+  if (!reader || seatRuntime === null) return posture;
+  const canRefineOpenTurn = posture.kind === "unknown-open-turn" && (OPENRIG_WRITES_HC_STATUS.has(seatRuntime) || HC_STATUS_CLEARS_NEEDS_INPUT.has(seatRuntime));
+  const canClearNeedsInput = posture.kind === "needs_input" && HC_STATUS_CLEARS_NEEDS_INPUT.has(seatRuntime);
+  if (!canRefineOpenTurn && !canClearNeedsInput) return posture;
   try {
     return withTerminalStatus(posture, await reader(sessionName), now);
   } catch {

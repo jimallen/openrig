@@ -218,7 +218,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     expect(asked).toBe(0);
   });
 
-  it.each(["claude-code", "codex", "omp", "pda", "terminal", null])("a %s seat is never asked: only a runtime whose status OpenRig writes is", async (runtime) => {
+  it.each(["claude-code", "omp", "pda", "terminal", null])("a %s seat is never asked: only runtimes with authoritative hc status are", async (runtime) => {
     let asked = 0;
     const p = deriveSeatPosture(stale, runtime, at(66));
     expect(p.kind).toBe("unknown-open-turn");
@@ -436,5 +436,113 @@ describe("the running tool and how long it has run (workspaces-o9o.4)", () => {
 
   it("formatToolAge: seconds under a minute, then minutes and hours as the posture age", () => {
     expect([0, 999, 59_999, 60_000, 119 * MIN, 120 * MIN, -5_000].map(formatToolAge)).toEqual(["0 s", "0 s", "59 s", "1 min", "119 min", "2 h", "0 s"]);
+  });
+});
+
+// workspaces-yys2 (seen in qy9c live proof, handoffs/workspaces-qy9c-live.md): Codex installs no per-tool end hook, so after
+// an approval its latest hook remains PermissionRequest (needs_input) until Stop while hc status moves to working (or done/idle/error).
+describe("workspaces-yys2: Codex hc terminal status clears an answered PermissionRequest and settles an open turn", () => {
+  const codexPrompt = (over: Partial<AgentActivity> = {}) =>
+    deriveSeatPosture(
+      hook({ runtime: "codex", state: "needs_input", reason: "permission_request", rawEvent: "PermissionRequest", rawSubtype: "Bash", ...over }),
+      "codex",
+      at(1),
+    );
+  const AFTER = T0 + 9_000;
+
+  it("after approval, hc working strictly after the PermissionRequest clears needs_input to busy (hc status)", async () => {
+    const prompt = codexPrompt();
+    expect(prompt).toMatchObject({ kind: "needs_input", source: "runtime_hook", line: "needs input: Bash since 16:04Z" });
+    const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve({ live: true, status: "working", sinceMs: AFTER }), at(1));
+    expect(refined).toEqual({
+      kind: "busy",
+      source: "hc_status",
+      at: new Date(AFTER).toISOString(),
+      tool: null,
+      toolStartedAt: null,
+      toolConfirmed: false,
+      otherOpenCalls: 0,
+      line: "busy: working since 16:04Z (hc status)",
+      lineParts: [{ text: "busy: working since " }, { instant: "at" }, { text: " (hc status)" }],
+    });
+  });
+
+  it.each(["done", "idle", "error"] as const)("after the turn finishes, hc %s strictly after the PermissionRequest clears needs_input to idle (hc status)", async (hcState) => {
+    const prompt = codexPrompt();
+    const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve({ live: true, status: hcState, sinceMs: AFTER }), at(1));
+    expect(refined).toEqual({
+      kind: "idle",
+      source: "hc_status",
+      at: new Date(AFTER).toISOString(),
+      tool: null,
+      toolStartedAt: null,
+      toolConfirmed: false,
+      otherOpenCalls: 0,
+      line: `idle: ${hcState} since 16:04Z (hc status)`,
+      lineParts: [{ text: `idle: ${hcState} since ` }, { instant: "at" }, { text: " (hc status)" }],
+    });
+  });
+
+  it.each([
+    ["pre-prompt working (sinceMs < hookAtMs)", { live: true, status: "working", sinceMs: T0 - 2_000 }],
+    ["same-ms working (sinceMs === hookAtMs)", { live: true, status: "working", sinceMs: T0 }],
+    ["pre-prompt done (sinceMs < hookAtMs)", { live: true, status: "done", sinceMs: T0 - 1_000 }],
+    ["still blocked", { live: true, status: "blocked", sinceMs: AFTER }],
+    ["finished terminal", { live: false, status: "working", sinceMs: AFTER }],
+    ["unreported status", { live: true, status: null, sinceMs: AFTER }],
+    ["missing sinceMs", { live: true, status: "working", sinceMs: null }],
+    ["non-finite sinceMs", { live: true, status: "working", sinceMs: Number.NaN }],
+    ["future-skewed sinceMs", { live: true, status: "working", sinceMs: at(1).getTime() + 120_000 }],
+    ["unrecognized status", { live: true, status: "mystery", sinceMs: AFTER }],
+  ] as Array<[string, SeatTerminalStatus]>)("keeps needs_input when hc status is %s", async (_label, status) => {
+    const prompt = codexPrompt();
+    expect(await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve(status), at(1))).toEqual(prompt);
+  });
+
+  it("keeps needs_input when the hook has no timestamp, or the reader returns null / rejects", async () => {
+    const noAt: SeatPosture = { ...codexPrompt(), at: null };
+    expect(withTerminalStatus(noAt, { live: true, status: "working", sinceMs: AFTER }, at(1))).toEqual(noAt);
+    const prompt = codexPrompt();
+    expect(await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve(null), at(1))).toEqual(prompt);
+    expect(await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.reject(new Error("down")), at(1))).toEqual(prompt);
+  });
+
+  it("settles a Codex unknown-open-turn when hc reports working", async () => {
+    const open = deriveSeatPosture(hook({ runtime: "codex", state: "unknown", reason: "stale_runtime_hook", stale: true, rawEvent: "UserPromptSubmit", rawSubtype: null }), "codex", at(10));
+    expect(open.kind).toBe("unknown-open-turn");
+    const refined = await refineSeatPosture(open, "codex", "p-cx@qy9c", () => Promise.resolve({ live: true, status: "working", sinceMs: T0 }), at(10));
+    expect(refined).toMatchObject({ kind: "busy", source: "hc_status", line: "busy: working since 16:04Z (hc status)" });
+  });
+
+  it("Codex busy, idle and unknown postures never ask the reader; Claude needs_input never asks the reader", async () => {
+    let asked = 0;
+    const reader = () => { asked++; return Promise.resolve({ live: true, status: "working", sinceMs: AFTER }); };
+    const codexSkipped = [
+      deriveSeatPosture(hook({ runtime: "codex", rawEvent: "UserPromptSubmit", rawSubtype: null }), "codex", at(1)),
+      deriveSeatPosture(hook({ runtime: "codex", state: "idle", rawEvent: "Stop", rawSubtype: null }), "codex", at(1)),
+      deriveSeatPosture(null, "codex", at(1)),
+    ];
+    for (const p of codexSkipped) expect(await refineSeatPosture(p, "codex", "p-cx@qy9c", reader, at(1))).toEqual(p);
+    const claudePrompt = deriveSeatPosture(hook({ runtime: "claude-code", state: "needs_input", rawEvent: "PermissionRequest", rawSubtype: "Bash" }), "claude-code", at(1));
+    expect(await refineSeatPosture(claudePrompt, "claude-code", "c@r", reader, at(1))).toEqual(claudePrompt);
+    expect(asked).toBe(0);
+  });
+
+  it("through AgentActivityStore and attachAgentActivity: approved Codex seat reads busy (hc status), not needs input: Bash", async () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+    const rig = repo.createRig("qy9c");
+    const node = repo.addNode(rig.id, mintLogicalId("p.cx"), { role: "worker", runtime: "codex" });
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("p-cx@qy9c")).id, "running");
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
+    store.recordHookEvent({ sessionName: "p-cx@qy9c", runtime: "codex", hookEvent: "PermissionRequest", subtype: "Bash", occurredAt: new Date(T0).toISOString() });
+    const rows = await attachAgentActivity(
+      [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("p-cx@qy9c"), runtime: "codex", attachmentType: "hc", logicalId: mintLogicalId("p.cx"), sessionStatus: "running" })],
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(1),
+        seatTerminalStatus: () => Promise.resolve({ live: true, status: "working", sinceMs: AFTER }) },
+    );
+    expect(rows[0]!.seatPosture).toMatchObject({ kind: "busy", source: "hc_status", line: "busy: working since 16:04Z (hc status)" });
   });
 });

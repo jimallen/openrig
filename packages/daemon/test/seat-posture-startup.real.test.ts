@@ -96,4 +96,52 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/); // workspaces-o9o.4: run-level hc, the call unended
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", source: "hc_status" });
   }, 120_000 * MAX_LOAD_SCALE);
+
+  it("workspaces-yys2: a Codex seat whose PermissionRequest was approved (hc now working) reads busy from hc status, not needs input: Bash", async () => {
+    const codexSeat = "p-cx@sps-codex";
+    const codexDir = mkdtempSync(join(core.root, "cx-"));
+    mkdirSync(join(codexDir, "h"), { recursive: true });
+    const codexDb = join(codexDir, "d.sqlite");
+    const handle = createDb(codexDb);
+    migrate(handle, ALL_MIGRATIONS);
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
+    const rig = repo.createRig("sps-codex");
+    const node = repo.addNode(rig.id, mintLogicalId("p.cx"), { role: "worker", runtime: "codex", cwd: codexDir });
+    const session = sessions.registerSession(node.id, mintSessionName(codexSeat));
+    forceSessionStatus(sessions, session.id, "running");
+
+    const terminal = await core.client.call<{ id: string }>("terminal.run", {
+      argv: ["/bin/sh", "-c", "printf '\\033]7501;state=blocked:kind=permission:app=codex\\033\\\\'; sleep 1; printf '\\033]7501;state=working:app=codex\\033\\\\'; sleep 600"],
+      name: hcTerminalName(codexSeat), labels: { "openrig.seat": codexSeat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: codexDir,
+    });
+    const got = await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: codexSeat, terminalAddress: got.address ?? terminal.id });
+    const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
+    await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) }), (t) => t.status?.state === "blocked", "codex seat to read blocked");
+    const hookAt = new Date().toISOString();
+    expect(store.recordHookEvent({ sessionName: codexSeat, runtime: "codex", hookEvent: "PermissionRequest", subtype: "Bash", occurredAt: hookAt, generation }).ok).toBe(true);
+    handle.close();
+
+    await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) }), (t) => t.status?.state === "working", "codex seat to read working after approval");
+    const out = join(codexDir, "answers.json");
+    const env: NodeJS.ProcessEnv = {
+      ...core.env, PATH: `${dirname(HC)}:/usr/bin:/bin`, TMPDIR: join(codexDir, "h"), OPENRIG_HOME: join(codexDir, "h", "openrig"),
+      SPS_DB: codexDb, SPS_OUT: out, SPS_SEAT: codexSeat, SPS_RIG: rig.id,
+    };
+    const stderr: string[] = [];
+    const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
+    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    try {
+      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "codex daemon's answers", 90_000);
+      if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    }
+    const answers = JSON.parse(readFileSync(out, "utf8")) as Answers;
+    expect(answers.viaTransport, "rig send posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
+    expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\)$/);
+    expect(answers.viaRoute, "node list posture clears needs_input once hc reports working").toMatchObject({ kind: "busy", source: "hc_status" });
+  }, 120_000 * MAX_LOAD_SCALE);
 });
