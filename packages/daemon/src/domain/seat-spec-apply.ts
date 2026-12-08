@@ -8,7 +8,7 @@
 // file and no database (the service does), and it prints no environment VALUE: an env_passthrough entry is a variable NAME,
 // and nothing here ever holds a value.
 import type { Runtime } from "./runtime.js";
-import type { PiSkillOverride } from "./pi-skills.js";
+import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { RigSpecPodMember } from "./types.js";
 import { PI_ENV_PASSTHROUGH_MAX, piEnvPassthroughRefusal } from "./runner-vocabulary.js";
 

@@ -3,7 +3,7 @@
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
 import { normalizeMcpServers, serializeMcpServer, type CodexMcpServers } from "./provider/codex/codex-mcp-servers.js";
 import { normalizePiModelOverrides } from "./runner-vocabulary.js";
-import { normalizePiSkills, type PiSkillOverride } from "./pi-skills.js";
+import { normalizePiSkills, type PiSkillOverride } from "./provider/pi/pi-skills.js";
 
 /** Reserved host tokens that may never appear as a `hosts:` key or match a selector. */
 export const RESERVED_SPEC_HOST_KEYS: ReadonlySet<string> = new Set([...RESERVED_HOST_IDS, "localhost"]);

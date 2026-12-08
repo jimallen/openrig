@@ -44,7 +44,7 @@ import {
 } from "./pi-runner-protocol.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
-import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
+import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
 import { resolvePiExtensions, type PiExtensionSpec } from "../domain/provider/pi/pi-extension-policy.js";
 import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js";

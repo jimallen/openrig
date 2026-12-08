@@ -41,7 +41,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ContinuityPolicyMaterializer } from "../src/domain/continuity-policy-materializer.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import { normalizePiSkills } from "../src/domain/pi-skills.js";
+import { normalizePiSkills } from "../src/domain/provider/pi/pi-skills.js";
 import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { HarnessLaunchResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";

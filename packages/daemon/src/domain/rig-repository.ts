@@ -9,7 +9,7 @@ import type { Rig, Node, Edge, RigWithRelations, SessionSourceSpec } from "./typ
 import type { ResolvedSeatSpec, RigRepositoryRecords } from "./rig-repository-records.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
-import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./pi-skills.js";
+import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";

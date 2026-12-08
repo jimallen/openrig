@@ -6,7 +6,7 @@ import type { Rig, Node, Edge, RigWithRelations, SessionSourceSpec } from "./typ
 import type { Snapshot } from "./snapshot-repository.js";
 import type { RigArchiveFilter, NodeOptions } from "./rig-repository.js";
 import type { PiModelOverrides } from "./runner-vocabulary.js";
-import type { PiSkillOverride } from "./pi-skills.js";
+import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

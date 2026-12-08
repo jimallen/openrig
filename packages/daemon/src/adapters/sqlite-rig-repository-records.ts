@@ -14,7 +14,7 @@ import type { SessionName } from "../domain/session-name.js";
 import type { ClaudeRetainedFields } from "../domain/seat/seat-writer.js";
 import type { TaskRef } from "../domain/seat-tasks/seat-tasks.js";
 import type { PiModelOverrides } from "../domain/runner-vocabulary.js";
-import type { PiSkillOverride } from "../domain/pi-skills.js";
+import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import type { SessionSourceSpec } from "../domain/types.js";
 
 interface SnapshotRow { id: string; rig_id: RigId; kind: string; status: string; data: string; created_at: string }

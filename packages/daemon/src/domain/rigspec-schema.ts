@@ -1,7 +1,7 @@
 import { SHIPPED_CULTURE_PREFIX, shippedCultureShapeProblem } from "./culture-file-ref.js";
 import { relaunchCheckSettingsFrom } from "./relaunch-checks.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors, normalizePiModelOverrides } from "./runner-vocabulary.js";
-import { piSkillsErrors, normalizePiSkills } from "./pi-skills.js";
+import { piSkillsErrors, normalizePiSkills } from "./provider/pi/pi-skills.js";
 import { claudeConfigDirShapeError } from "./provider/claude/claude-config-dir.js";
 import type {
   RigServicesSpec,

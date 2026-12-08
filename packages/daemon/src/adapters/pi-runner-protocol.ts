@@ -27,7 +27,7 @@ import {
   piSkillsErrors,
   normalizePiSkills,
   type PiSkillOverride,
-} from "../domain/pi-skills.js";
+} from "../domain/provider/pi/pi-skills.js";
 export {
   PI_SKILLS_MAX,
   PI_SKILL_ENTRY_MAX_BYTES,

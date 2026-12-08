@@ -6,7 +6,7 @@
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { PiModelOverrides } from "./pi-runner-protocol.js";
-import type { PiSkillOverride } from "../domain/pi-skills.js";
+import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SessionName } from "../domain/session-name.js";
 

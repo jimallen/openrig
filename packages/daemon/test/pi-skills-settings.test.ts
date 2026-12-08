@@ -9,7 +9,7 @@ import { RigSpecSchema, validatePiRetainedMemberFields } from "../src/domain/rig
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { selectSpecHostOverlay } from "../src/domain/rigspec-host-overlay.js";
-import { normalizePiSkills, type PiSkillOverride } from "../src/domain/pi-skills.js";
+import { normalizePiSkills, type PiSkillOverride } from "../src/domain/provider/pi/pi-skills.js";
 import { PiRuntimeAdapter, type PiAdapterFsOps } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "../src/adapters/pi-settings.js";

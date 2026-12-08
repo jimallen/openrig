@@ -7,7 +7,7 @@ import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant, TimeText } from "./time-values.js";
 import type { RigServicesSpec } from "./rig-services-types.js";
-import type { PiSkillOverride } from "./pi-skills.js";
+import type { PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";

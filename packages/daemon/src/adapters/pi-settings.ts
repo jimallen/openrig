@@ -32,7 +32,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { PI_SETTINGS_POLICY, type CredentialFileRead } from "../domain/credential-file.js";
-import { normalizePiSkills, type PiSkillOverride } from "../domain/pi-skills.js";
+import { normalizePiSkills, type PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import { readCredentialFile } from "./node-credential-file-reader.js";
 import { agentDirRefusal, hasUnsafeInteger, type AgentDirRefusalWording } from "./pi-model-overrides.js";
 import { parsePiModelsJson } from "./pi-readiness.js";

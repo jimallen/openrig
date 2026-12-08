@@ -24,7 +24,7 @@ import {
 import { resolvePiExtensions } from "../domain/provider/pi/pi-extension-policy.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
-import type { PiSkillOverride } from "../domain/pi-skills.js";
+import type { PiSkillOverride } from "../domain/provider/pi/pi-skills.js";
 import { linkPiOperatorLogin, piSeatCredentialRefusal } from "./pi-operator-login.js";
 
 export function piAssetsDir(fromDir = import.meta.dirname): string {
