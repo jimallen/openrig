@@ -227,8 +227,6 @@ export interface QueueItem {
   lastNudgeWireResult: string | null;
   lastHeartbeat: string | null;
   resolution: string | null;
-  /** workspaces-ldf4.2: admission/fallback TargetNode provenance persisted on queue_items (migration 149). */
-  destinationTarget: TargetNode;
   /** PL-007 Workspace Primitive — typed repo scope for the qitem. Validated
    *  by the route layer against the source rig's RigSpec.workspace.repos[].
    *  Null when the task is unambiguously the rig's default_repo or
@@ -1130,6 +1128,9 @@ export class QueueRepository {
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
     if (wakeId.startsWith(resumePrefix)) {
       const expected = Number(wakeId.slice(resumePrefix.length));
+      if (this.transitionLog.hasFallbackRoutedAfter(qitemId, expected)) {
+        return `queue item ${auditPointer} was fallback-routed after this wake`;
+      }
       const latest = this.transitionLog.latestPendingEntryOf(qitemId);
       return expected === latest ? null : `queue item ${auditPointer} left the transition this wake was for`;
     }
@@ -1143,6 +1144,9 @@ export class QueueRepository {
       return latest !== undefined && latest > expected
         ? `queue item ${auditPointer} left the transition this wake was for`
         : null;
+    }
+    if (this.transitionLog.hasFallbackRoutedAfter(qitemId, 0)) {
+      return `queue item ${auditPointer} was fallback-routed after this wake`;
     }
     return null;
   }
@@ -4103,7 +4107,6 @@ export class QueueRepository {
       lastNudgeWireResult: row.lastNudgeResult,
       lastHeartbeat: (row.lastHeartbeat?.text ?? null),
       resolution: row.resolution,
-      destinationTarget: row.destinationTarget,
       // PL-007: target_repo present only when migration 038 has applied;
       // older test fixtures supply legacy rows where target_repo is undefined.
       targetRepo: row.targetRepo ?? null,

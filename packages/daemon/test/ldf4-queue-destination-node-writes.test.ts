@@ -416,7 +416,7 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
       destination_node_id: null,
       destination_node_recorded: 0,
     });
-    expect(noDirItem.destinationTarget.kind).toBe("unrecorded");
+    expect("destinationTarget" in noDirItem).toBe(false);
 
     // Ambiguous live seat (two nodes bound to the same session name)
     const rig = rigRepo.createRig("ambig-rig");
@@ -488,6 +488,39 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     const tally = await noTransportRepo.drainPendingWakeIntents();
     expect(tally.delivered).toBe(1);
     expect(drained).toEqual([{ session: "seat-c@double-fb-rig", expectedNodeId: nodeC }]);
+  });
+
+  it("3d. routeToFallback supersedes an undrained initial create(nudge:true) wake intent so only the fallback node is woken", async () => {
+    const rig = rigRepo.createRig("initial-fb-rig");
+    createRunningSeat(rig.id, "seat.a", "seat-a@initial-fb-rig");
+    const nodeB = createRunningSeat(rig.id, "seat.b", "seat-b@initial-fb-rig");
+
+    const noTransportRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)), { validateRig: () => true });
+    const ports = testOutboxPorts(db);
+    noTransportRepo.attachOutbox(ports.outbox, ports.seatDirectory);
+
+    const item = await noTransportRepo.create({
+      sourceSession: "sender@initial-fb-rig",
+      destinationSession: "seat-a@initial-fb-rig",
+      body: "initial wake before fallback",
+      nudge: true,
+    });
+    noTransportRepo.routeToFallback(item.qitemId, "seat-b@initial-fb-rig", "seat removed before initial wake drained");
+    expect(readDestCols(item.qitemId).destination_node_id).toBe(nodeB);
+
+    // Flush the no-transport post-commit microtasks before attaching transport so both intents remain pending for drain.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    const drained: Array<{ session: string; expectedNodeId?: NodeId }> = [];
+    noTransportRepo.attachTransport({
+      send: (session, _text, opts) => {
+        drained.push({ session, expectedNodeId: opts?.expectedNodeId });
+        return Promise.resolve({ ok: true, verified: true });
+      },
+    });
+    const tally = await noTransportRepo.drainPendingWakeIntents();
+    expect(tally.delivered).toBe(1);
+    expect(drained).toEqual([{ session: "seat-b@initial-fb-rig", expectedNodeId: nodeB }]);
   });
 
   it("4. AST boundary census: every INSERT INTO queue_items and recordFallbackRoute in sqlite-queue-items.ts writes destination_node_id and destination_node_recorded (threat: node-blind queue writes reopen qat8 split-brain)", () => {

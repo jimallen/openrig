@@ -63,7 +63,6 @@ interface QueueListFacts {
   lastHeartbeat: StoredTime | null;
   resolution: string | null;
   targetRepo: string | null;
-  destinationTarget: TargetNode;
 }
 
 export type QueueListRecord = QueueListFacts & (

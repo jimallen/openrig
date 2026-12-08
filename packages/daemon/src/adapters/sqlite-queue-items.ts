@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
 import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
-import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
+import type { NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
+import type { TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -40,21 +40,12 @@ interface QueueItemRow {
   last_heartbeat: string | null;
   resolution: string | null;
   target_repo: string | null;
-  destination_node_id?: string | null;
-  destination_node_recorded?: number;
 }
 
 function encodeDestinationTarget(target: TargetNode): { nodeId: string | null; recorded: number } {
   if (target.kind === "node") return { nodeId: target.nodeId, recorded: 1 };
   if (target.kind === "noLocalNode") return { nodeId: null, recorded: 1 };
   return { nodeId: null, recorded: 0 };
-}
-
-function decodeDestinationTarget(row: { destination_node_id?: string | null; destination_node_recorded?: number }): TargetNode {
-  if (row.destination_node_recorded === 1) {
-    return row.destination_node_id ? targetNode.node(mintNodeId(row.destination_node_id)) : targetNode.noLocalNode();
-  }
-  return targetNode.unrecorded("legacy row");
 }
 
 const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
@@ -87,7 +78,6 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
     closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
     claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
     lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
-    destinationTarget: decodeDestinationTarget(row),
   };
   if (projection === "compact") return { ...facts, projection };
   return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
@@ -204,8 +194,7 @@ export class SqliteQueueItems implements QueueItems {
     return projection === "full" ? "*" : compactQueueColumns
       + (this.columns.has("target_repo") ? ", target_repo" : "")
       + (this.columns.has("summary") ? ", summary" : "")
-      + (this.columns.has("human_intent") ? ", human_intent" : "")
-      + (this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "");
+      + (this.columns.has("human_intent") ? ", human_intent" : "");
   }
 
   overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
