@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ConfigStore } from "../config-store.js";
 import { formatDaemonHostForUrl } from "../client.js";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { NO_HOME_DAEMON_URL, resolveHomeDaemon } from "../home-daemon-address.js";
 import { DEFAULT_HOST } from "../daemon-lifecycle.js";
 import { printJsonRefusal } from "../daemon-refusal.js";
@@ -93,10 +94,16 @@ export function crashCartDaemonTarget(
   const openrigUrl = target.kind === "none"
     ? NO_HOME_DAEMON_URL
     : target.kind === "configured" ? `http://${formatDaemonHostForUrl(target.host)}:${target.port}` : target.url;
+  // workspaces-095g (ob79.12 F2): apply guidedRedirectPolicy so a guided 3xx on /healthz stops
+  // and surfaces as a refusal instead of following Location and falsely reporting state:"up".
+  const policyFetch = redirectPolicyFetch(
+    (input, init) => fetchImpl(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url, init),
+    guidedRedirectPolicy,
+  );
   const guarded = (url: string, init?: { signal?: AbortSignal }): Promise<Response> =>
     url.startsWith(NO_HOME_DAEMON_URL)
       ? Promise.reject(Object.assign(new Error(target.kind === "none" ? target.reason : "no daemon"), { code: "ECONNREFUSED" }))
-      : fetchImpl(url, init);
+      : policyFetch(url, init);
   return { openrigUrl, fetch: guarded };
 }
 

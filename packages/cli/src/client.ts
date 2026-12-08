@@ -365,9 +365,14 @@ export class DaemonClient {
       try {
         const target = await Promise.race([
           (async () => {
-            // workspaces-06u5: /healthz needs no token, so the probe carries no credential and uses the plain transport.
-            const res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal });
-            return res.ok ? (await res.json() as { selfHostId?: unknown }).selfHostId : undefined;
+            // workspaces-06u5 + workspaces-095g (ob79.12 O1): /healthz needs no token and never follows redirects
+            // when proving loopback locality, so a redirected endpoint cannot supply selfHostId as local identity.
+            const res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal, redirect: "manual" });
+            if (!res.ok) {
+              void res.body?.cancel().catch(() => {});
+              return undefined;
+            }
+            return (await res.json() as { selfHostId?: unknown }).selfHostId;
           })(),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), Math.min(this.timeoutMs, 1000)); }),
         ]);
