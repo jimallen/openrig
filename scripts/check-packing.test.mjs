@@ -7,6 +7,7 @@ test("npm pack of @openrig/cli includes scripts/check-abi.mjs in tarball", () =>
   const output = execSync("npm pack --dry-run --json 2>/dev/null", {
     cwd: "packages/cli",
     encoding: "utf-8",
+    maxBuffer: 32 * 1024 * 1024,
   });
   const entries = JSON.parse(output);
   const files = entries[0]?.files?.map((f) => f.path) ?? [];
