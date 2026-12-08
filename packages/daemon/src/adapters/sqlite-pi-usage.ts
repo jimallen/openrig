@@ -1,8 +1,8 @@
-// workspaces-pocg.9 U6b: the SQLite side of Pi's usage ledger port (domain/pi-usage-ledger.ts): pi_usage_entries (migration 107) and
+// workspaces-pocg.9 U6b: the SQLite side of Pi's usage ledger port (domain/provider/pi/pi-usage-ledger.ts): pi_usage_entries (migration 107) and
 // pi_usage_charges (migration 108). The writes and the SQL are the old store's, unchanged; the reads are the questions the cost view asks.
 import type { Database } from "better-sqlite3";
-import type { PiUsageFactKind, PiUsageOrigin } from "../domain/pi-usage-facts.js";
-import type { PiLedgerCharge, PiLedgerFact, PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/pi-usage-ledger.js";
+import type { PiUsageFactKind, PiUsageOrigin } from "../domain/provider/pi/pi-usage-facts.js";
+import type { PiLedgerCharge, PiLedgerFact, PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../domain/provider/pi/pi-usage-ledger.js";
 import type { NodeId } from "../domain/node-id.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 

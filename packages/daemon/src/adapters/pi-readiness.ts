@@ -2,7 +2,7 @@ import { setOff } from "../domain/active-occupant.js";
 import path from "node:path";
 import { PI_PROVIDER_ENV_VARS, providerFromModel } from "./pi-runner-protocol.js";
 
-export { piVersionNotice } from "../domain/pi-version-notice.js";
+export { piVersionNotice } from "../domain/provider/pi/pi-version-notice.js";
 
 /** The Pi version the credential table below was measured on. A launch is refused only when the seat's Pi reports exactly this. */
 export const PI_CREDENTIAL_TABLE_PI_VERSION = "1.4.0";

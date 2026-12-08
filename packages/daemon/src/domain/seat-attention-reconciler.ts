@@ -19,7 +19,7 @@ import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
-import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./pi-seat-identity.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/pi/pi-seat-identity.js";
 import { instantOf } from "./time-values.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;

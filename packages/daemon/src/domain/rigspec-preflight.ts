@@ -4,7 +4,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "./runtime-probe-failure.js";
-import { piVersionNotice } from "./pi-version-notice.js";
+import { piVersionNotice } from "./provider/pi/pi-version-notice.js";
 import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";

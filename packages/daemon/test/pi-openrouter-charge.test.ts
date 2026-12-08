@@ -16,7 +16,7 @@ import { buildPiRunnerCommand } from "../src/adapters/pi-runner-protocol.js";
 import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCredentialSource, type PiCredentialEvidence, type PiCredentialSource } from "../src/adapters/pi-readiness.js";
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
-import { validPiProviderCharge } from "../src/domain/pi-usage-ledger.js";
+import { validPiProviderCharge } from "../src/domain/provider/pi/pi-usage-ledger.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

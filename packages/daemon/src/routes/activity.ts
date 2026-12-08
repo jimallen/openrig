@@ -12,7 +12,7 @@ import { isRetiredRuntime } from "../domain/runtime.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { claudeHookFromLaunchedProcess, watchProcessTable, type ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
-import { piLedgerChargeOf, piLedgerFactOf, validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/pi-usage-ledger.js";
+import { piLedgerChargeOf, piLedgerFactOf, validPiProviderCharge, validPiUsageFact, type PiUsage } from "../domain/provider/pi/pi-usage-ledger.js";
 import { QUESTION_KEY_PATTERN, QUESTION_WAIT_MAX_BODY_BYTES, SeatQuestionRefusal } from "../domain/seat-question-policy.js";
 import { ACTIVITY_HOOK_MAX_BODY_BYTES, USAGE_MAX_BODY_BYTES, USAGE_MAX_FACTS } from "../domain/usage-post-limits.js";
 import type { QitemId } from "../domain/qitem-id.js";

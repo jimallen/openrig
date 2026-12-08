@@ -5,7 +5,7 @@
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { usageSeriesRowView, type UsageSamples } from "../domain/usage-samples.js";
-import type { PiUsage } from "../domain/pi-usage-ledger.js";
+import type { PiUsage } from "../domain/provider/pi/pi-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
 import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource } from "../domain/finite-telemetry.js";
 import { timeTextOf } from "../domain/time-values.js";

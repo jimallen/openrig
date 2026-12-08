@@ -34,7 +34,7 @@ import { SEAT_GATE_VERSION, splitMarkedBlock } from "./seat-gate-marker.js";
 import { SeatGateStore, seatGateLogPath, userMessageText, type GateIntent } from "./seat-gate-store.js";
 import { credentialTaint, judgeChargeProvenance, piCredentialEvidence, piCredentialLaunchGate, piCredentialNotice, piCredentialSource, piVersionNumber, type PiCredentialEvidence } from "./pi-readiness.js";
 import { linkPiOperatorLogin, piSeatCredentialRefusal, piSeatMetadataReader } from "./pi-operator-login.js";
-import { extractPiUsageFacts, parsePiSessionHeader, tiesPiForkHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/pi-usage-facts.js";
+import { extractPiUsageFacts, parsePiSessionHeader, tiesPiForkHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/provider/pi/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, type ChargeProvenance } from "./pi-openrouter-charge.js";
 import {
@@ -46,7 +46,7 @@ import { applyPiModelOverrides } from "./pi-model-overrides.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
 import { classifyPiAssistantMessage } from "../domain/model-error-loop-rule.js";
-import { resolvePiExtensions, type PiExtensionSpec } from "../domain/pi-extension-policy.js";
+import { resolvePiExtensions, type PiExtensionSpec } from "../domain/provider/pi/pi-extension-policy.js";
 import { ModelErrorLoopTracker, isFinalAgentEnd } from "./pi-model-error-loop.js";
 import { PI_INCOMPLETE_CONTINUE_PROMPT, PI_TRANSPORT_CONTINUE_PROMPT, hasTransportFailureDiagnostic, transportRecoveryFor, type TransportRecoveryKind } from "./pi-transport-recovery.js";
 

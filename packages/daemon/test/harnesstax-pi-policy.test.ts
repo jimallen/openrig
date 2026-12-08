@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { classifyPiAssistantMessage, isProviderPolicyRefusal } from "../src/domain/model-error-loop-rule.js";
-import { PI_HARNESS_GUARD_POLICY_FILENAME, piHarnessGuardPolicyPath, resolvePiExtensions } from "../src/domain/pi-extension-policy.js";
+import { PI_HARNESS_GUARD_POLICY_FILENAME, piHarnessGuardPolicyPath, resolvePiExtensions } from "../src/domain/provider/pi/pi-extension-policy.js";
 import { ModelErrorLoopTracker } from "../src/adapters/pi-model-error-loop.js";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { PI_INCOMPLETE_CONTINUE_PROMPT, PI_TRANSPORT_CONTINUE_PROMPT, transportRecoveryFor } from "../src/adapters/pi-transport-recovery.js";
 
-describe("HarnessTax 2A — independent Pi extension resolution (domain/pi-extension-policy)", () => {
+describe("HarnessTax 2A — independent Pi extension resolution (domain/provider/pi/pi-extension-policy)", () => {
   const specs = [
     { id: "rig-body-guard", path: "/ext/rig-body-guard.cjs", required: true, missingReason: "security guard missing" },
     { id: "killed-command-note", path: "/ext/killed-command-note.cjs", required: true, missingReason: "killed note missing" },

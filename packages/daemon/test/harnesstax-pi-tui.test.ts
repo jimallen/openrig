@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 import { Hono } from "hono";
 import ts from "typescript";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/pi-launch-mode.js";
+import { DEFAULT_DAEMON_PI_LAUNCH_MODE, resolvePiLaunchMode } from "../src/domain/provider/pi/pi-launch-mode.js";
 import { buildPiTuiChildPlan, piAssetsDir, piRigBodyGuardPath, piTuiBridgeExtensionPath } from "../src/adapters/pi-tui-launch.js";
 import { PI_CREDENTIAL_TABLE_PI_VERSION } from "../src/adapters/pi-readiness.js";
 import {

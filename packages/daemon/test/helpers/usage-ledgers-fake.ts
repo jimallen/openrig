@@ -1,6 +1,6 @@
 // workspaces-pocg.9 U6b: in-memory Pi and pda usage ledgers for the domain tests of the cost view. They answer the read questions from a description,
 // run no SQL, and record every question asked. The write side is not modelled: no domain code writes through these ports in these rows.
-import type { PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../../src/domain/pi-usage-ledger.js";
+import type { PiOpenRouterRequest, PiUsage, PiUsageEntry } from "../../src/domain/provider/pi/pi-usage-ledger.js";
 
 export interface FakePi {
   entries?: PiUsageEntry[];

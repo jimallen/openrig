@@ -52,7 +52,7 @@ import { launchPrecedence } from "./rig-edge-service.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { classifySessionLiveness, isEmptyAgentShell, probePresence, type SessionPresence } from "./session-liveness.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
-import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./pi-seat-identity.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/pi/pi-seat-identity.js";
 
 // L3: result shape for runtime-truth reconciliation. A reconciliation that
 // does NOT meet all four evidence preconditions is a no-op with a missing

@@ -12,7 +12,7 @@ import {
   type RunnerIo,
 } from "../src/adapters/pi-runner.js";
 import { PI_RUNNER_READY_MARKER, PI_RUNNER_EXIT_MARKER, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
-import { extractPiUsageFacts } from "../src/domain/pi-usage-facts.js";
+import { extractPiUsageFacts } from "../src/domain/provider/pi/pi-usage-facts.js";
 import { openRouterChargeTarget } from "../src/domain/openrouter-charge.js";
 
 const SESSION = "devpi-a@some-rig";

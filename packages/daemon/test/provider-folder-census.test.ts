@@ -1,4 +1,4 @@
-// workspaces-pocg.10.2: provider launch/config modules have one home and no old-path shims.
+// workspaces-pocg.10.2 & workspaces-pocg.10.12: provider launch/config modules have one home and no old-path shims.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync } from "node:fs";
@@ -10,7 +10,8 @@ const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
 const CLAUDE = ["claude-activity-hooks", "claude-code-mode", "claude-config-dir", "claude-managed-launch", "claude-resume-type", "native-claude-setting"];
 const CODEX = ["codex-app-server-conversation", "codex-config-write-policy", "codex-daemon-support", "codex-git-add-dirs", "codex-hook-trust", "codex-mcp-servers", "codex-network-default", "codex-pane-patterns", "codex-profile-preflight", "codex-seat-home", "codex-team-workspace", "running-codex-launch"];
-const MOVED = [...CLAUDE, ...CODEX];
+const PI = ["pi-extension-policy", "pi-launch-mode", "pi-seat-identity", "pi-usage-facts", "pi-usage-ledger", "pi-version-notice"];
+const MOVED = [...CLAUDE, ...CODEX, ...PI];
 const OLD = new Set(MOVED.map((name) => join(DOMAIN, `${name}.js`)));
 const OLD_BASE = new Set(MOVED.map((name) => join(DOMAIN, name)));
 
@@ -47,8 +48,8 @@ function oldTextReferences(file: string, text: string): string[] {
 
 describe("provider launch/config modules have one home", () => {
   it("moves each group-A module and leaves no root module or shim", () => {
-    expect(MOVED).toHaveLength(18);
-    for (const [folder, names] of [["claude", CLAUDE], ["codex", CODEX]] as const) for (const name of names) {
+    expect(MOVED).toHaveLength(24);
+    for (const [folder, names] of [["claude", CLAUDE], ["codex", CODEX], ["pi", PI]] as const) for (const name of names) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), name).toBe(false);
       expect(existsSync(join(DOMAIN, "provider", folder, `${name}.ts`)), name).toBe(true);
     }
@@ -57,6 +58,8 @@ describe("provider launch/config modules have one home", () => {
     const fixture = join(DOMAIN, "fixture.ts");
     expect(oldReferences(fixture, 'import "./claude-code-mode.js"; export * from "./codex-seat-home.js"; type T = import("./claude-config-dir.js").T; void import("./codex-pane-patterns.js"); vi.mock("./codex-mcp-servers.js");')).toHaveLength(5);
     expect(oldReferences(fixture, 'import "./provider/claude/claude-code-mode.js";')).toEqual([]);
+    expect(oldReferences(fixture, 'import "./pi-launch-mode.js"; type U = import("./pi-usage-ledger.js").PiUsage;')).toEqual(["./pi-launch-mode.js", "./pi-usage-ledger.js"]);
+    expect(oldReferences(fixture, 'import "./provider/pi/pi-launch-mode.js"; type U = import("./provider/pi/pi-usage-ledger.js").PiUsage;')).toEqual([]);
     const escaped = 'import "./claude' + String.fromCharCode(92) + 'u002dcode-mode.js";';
     expect(oldReferences(fixture, escaped)).toEqual(["./claude-code-mode.js"]);
   });
@@ -64,10 +67,16 @@ describe("provider launch/config modules have one home", () => {
     const fixture = join(ROOT, "scripts", "probe.mjs");
     const oldImport = '../packages/daemon/src/' + 'domain/' + 'claude-code-mode.js';
     const oldSource = 'packages/daemon/src/' + 'domain/' + 'claude-code-mode.ts';
+    const oldPiImport = '../packages/daemon/src/' + 'domain/' + 'pi-launch-mode.js';
+    const oldPiSource = 'packages/daemon/src/' + 'domain/' + 'pi-usage-ledger.ts';
     expect(oldTextReferences(fixture, `import "${oldImport}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `readFileSync("${oldSource}");`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/provider/claude/claude-code-mode.js";')).toEqual([]);
+    expect(oldTextReferences(fixture, `import "${oldPiImport}";`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `readFileSync("${oldPiSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/provider/pi/pi-launch-mode.js";')).toEqual([]);
+    expect(oldTextReferences(fixture, 'readFileSync("packages/daemon/src/domain/provider/pi/pi-usage-ledger.ts");')).toEqual([]);
   });
   it("has no tracked text reference to an old path", () => {
     const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);

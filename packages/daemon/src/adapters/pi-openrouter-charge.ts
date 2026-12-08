@@ -14,7 +14,7 @@
 // stored it (or already had it); an unacknowledged one is posted again on its own bounded schedule, without
 // another lookup. Work never waits on any of this.
 import { OPENROUTER_GENERATION_URL, openRouterChargeTarget, parseOpenRouterGeneration, type PiProviderCharge } from "../domain/openrouter-charge.js";
-import type { PiUsageFact } from "../domain/pi-usage-facts.js";
+import type { PiUsageFact } from "../domain/provider/pi/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
 
 /** Whether a request's credential is established (from pi-readiness judgeChargeProvenance). */

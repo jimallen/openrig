@@ -7,7 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
-import type { PiLedgerFact } from "../src/domain/pi-usage-ledger.js";
+import type { PiLedgerFact } from "../src/domain/provider/pi/pi-usage-ledger.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
 const dbs: Database.Database[] = [];

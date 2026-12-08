@@ -52,7 +52,7 @@ import { OpenRouterChargeLookup, openRouterGenerationFetcher, type ChargeProvena
 import { interpretChargesReply, interpretUsageFactsReply } from "./pi-runner.js";
 import { buildPiTuiChildPlan, preparePiTuiSeatAgentDir } from "./pi-tui-launch.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "../domain/pi-skills.js";
-import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/pi-usage-facts.js";
+import { extractPiUsageFacts, parsePiSessionHeader, type PiSessionBoundary, type PiUsageFact } from "../domain/provider/pi/pi-usage-facts.js";
 import { chunkUsagePost } from "../domain/usage-post-limits.js";
 
 export interface PiTuiRunnerArgs {

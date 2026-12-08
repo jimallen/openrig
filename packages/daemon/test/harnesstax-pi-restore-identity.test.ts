@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
-import { piLiveIdentityMatchesResume, type PiSeatIdentityReader, type PiSeatLiveIdentity } from "../src/domain/pi-seat-identity.js";
+import { piLiveIdentityMatchesResume, type PiSeatIdentityReader, type PiSeatLiveIdentity } from "../src/domain/provider/pi/pi-seat-identity.js";
 import { classifyPaneRuntimeMatch, SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";

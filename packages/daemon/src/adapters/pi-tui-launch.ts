@@ -21,7 +21,7 @@ import {
   piEnvPassthroughRefusal,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
-import { resolvePiExtensions } from "../domain/pi-extension-policy.js";
+import { resolvePiExtensions } from "../domain/provider/pi/pi-extension-policy.js";
 import { applyPiModelOverrides } from "./pi-model-overrides.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings } from "./pi-settings.js";
 import type { PiSkillOverride } from "../domain/pi-skills.js";

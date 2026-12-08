@@ -66,8 +66,8 @@ function readInterfaceMethodParam(relPath: string, interfaceName: string, method
 
 describe("workspaces-pocg.27 Slice 7b: PiUsage Ledger & ContextUsageSources", () => {
   it("pins all 4 Slice 7b port parameters and fields to Instant / TimeText", () => {
-    expect(readInterfaceMethodParam("../src/domain/pi-usage-ledger.ts", "PiUsage", "record", "recordedAt")).toBe("Instant");
-    expect(readInterfaceMethodParam("../src/domain/pi-usage-ledger.ts", "PiUsage", "recordCharges", "recordedAt")).toBe("Instant");
+    expect(readInterfaceMethodParam("../src/domain/provider/pi/pi-usage-ledger.ts", "PiUsage", "record", "recordedAt")).toBe("Instant");
+    expect(readInterfaceMethodParam("../src/domain/provider/pi/pi-usage-ledger.ts", "PiUsage", "recordCharges", "recordedAt")).toBe("Instant");
     expect(readInterfaceProp("../src/domain/context-usage-sources.ts", "SidecarRaw", "sampled_at")).toBe("TimeText");
     expect(readInterfaceProp("../src/domain/context-usage-sources.ts", "CodexTokenCountEvent", "timestamp")).toBe("TimeText");
   });

@@ -197,7 +197,7 @@ import { paneComposerParsersFromAdapters, runnerSendReadinessFromAdapters, type 
 import { piSeatPaths } from "./adapters/pi-runner-protocol.js";
 import { agySeatPaths } from "./adapters/agy-protocol.js";
 import { isCwdAgentsSharedByOtherRuntime } from "./domain/managed-blocks.js";
-import { resolvePiLaunchMode } from "./domain/pi-launch-mode.js";
+import { resolvePiLaunchMode } from "./domain/provider/pi/pi-launch-mode.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";

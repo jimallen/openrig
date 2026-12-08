@@ -3,7 +3,7 @@
 // pi-openrouter-charge.test.ts.
 import { describe, expect, it } from "vitest";
 import { computeCostView, type PiProviderChargeView, type PiSeatCost, type SeatCost } from "../src/domain/usage-series.js";
-import type { PiOpenRouterRequest, PiUsageEntry } from "../src/domain/pi-usage-ledger.js";
+import type { PiOpenRouterRequest, PiUsageEntry } from "../src/domain/provider/pi/pi-usage-ledger.js";
 import { fakeUsageSamples } from "./helpers/usage-samples-fake.js";
 import { fakePiUsage } from "./helpers/usage-ledgers-fake.js";
 import { storedTimeOf } from "../src/domain/time-values.js";

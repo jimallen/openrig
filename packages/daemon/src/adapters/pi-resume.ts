@@ -24,7 +24,7 @@ import {
   type PiSkillOverride,
 } from "./pi-runner-protocol.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
-import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
+import type { PiLaunchMode } from "../domain/provider/pi/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { shellQuote } from "./shell-quote.js";

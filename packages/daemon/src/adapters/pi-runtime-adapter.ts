@@ -22,7 +22,7 @@ import type {
 } from "../domain/runtime-adapter.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
 import { instantOf } from "../domain/time-values.js";
-import type { PiSeatLiveIdentity } from "../domain/pi-seat-identity.js";
+import type { PiSeatLiveIdentity } from "../domain/provider/pi/pi-seat-identity.js";
 import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
@@ -40,7 +40,7 @@ import {
   type PiModelOverrides, type PiSkillOverride,
 } from "./pi-runner-protocol.js";
 import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
-import type { PiLaunchMode } from "../domain/pi-launch-mode.js";
+import type { PiLaunchMode } from "../domain/provider/pi/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { shellQuote } from "./shell-quote.js";
 import { renderPiSeatMcpConfig } from "../domain/seat-mcp-render.js";

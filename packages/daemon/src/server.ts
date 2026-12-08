@@ -220,7 +220,7 @@ export interface AppDeps {
   schemaVersion?: import("./domain/schema-version.js").SchemaVersionReader;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
   telemetryHistory?: (queue?: import("./domain/finite-telemetry.js").QueueTransitionTelemetry) => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
-  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage };
+  telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/provider/pi/pi-usage-ledger.js").PiUsage };
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   /** The seat handover service's persistence ports, composed over the daemon's store (workspaces-pocg.9.25a). */
@@ -531,7 +531,7 @@ export interface AppDeps {
   /** workspaces-pocg.9.3 (R1): the activity routes' questions about a seat's sessions and its rig, and the usage ledgers they post to (built per request, as the
    *  telemetry routes build theirs), so the routes read no raw database handle. Built at the composition root over the rig repository's connection. */
   seatLookup: import("./domain/seat-lookup.js").SeatLookup;
-  piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage;
+  piUsage: () => import("./domain/provider/pi/pi-usage-ledger.js").PiUsage;
   serviceOrchestrator?: import("./domain/service-orchestrator.js").ServiceOrchestrator;
   composeAdapter?: import("./adapters/compose-services-adapter.js").ComposeServicesAdapter;
   uiDistDir?: string | null;

@@ -7,7 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { activityRoutes } from "../src/routes/activity.js";
-import { validPiUsageFact } from "../src/domain/pi-usage-ledger.js";
+import { validPiUsageFact } from "../src/domain/provider/pi/pi-usage-ledger.js";
 import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { setContextValue } from "./helpers/context.js";
 
