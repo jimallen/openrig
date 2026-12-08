@@ -39,7 +39,7 @@ let minted = 0;
 const mintQitemId = (): QitemId => qitemId(`qitem-port-${++minted}`);
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const NEW: NewWorkflowInstance = {
-  instanceId: "inst-1", workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", createdAt: instantOf(AT),
+  instanceId: "inst-1", workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", createdByProvenance: null, createdAt: instantOf(AT),
   initialFrontier: [], currentStepId: "s1", boundRig: "rig-a", lifecycle: null,
 };
 const CHANGE: FrontierChange = {
@@ -130,7 +130,7 @@ describe("SqliteWorkflowInstances on the full schema", () => {
     const live = mintQitemId(), closed = mintQitemId();
     port.insert({ ...NEW, instanceId: "old", createdAt: instantOf(new Date("2026-11-24T09:00:00.000Z")) });
     port.insert({ ...NEW, instanceId: "new", initialFrontier: [live] });
-    new SqliteWorkflowStepTrails(db).append({ trailId: "t1", instanceId: "old", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "handoff", closureEvidence: null, actorSession: "a@rig", nextQitemId: null, priorQitemId: closed });
+    new SqliteWorkflowStepTrails(db).append({ trailId: "t1", instanceId: "old", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "handoff", closureEvidence: null, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: closed });
     expect(port.findInstancesTouchingPackets([live, closed]).map((r) => r.instanceId)).toEqual(["new", "old"]);
     expect(port.findInstancesTouchingPackets([])).toEqual([]);
     expect(port.findInstancesTouchingPackets([mintQitemId()])).toEqual([]);
@@ -141,8 +141,8 @@ describe("SqliteWorkflowInstances on the full schema", () => {
     const packet = mintQitemId();
     port.insertFrontierBinding({ instanceId: "inst-1", packetId: packet, stepId: "s1", branchDrive: 0, hopCount: 0, hopsBaseline: 0, createdAt: instantOf(AT) });
     const trails = new SqliteWorkflowStepTrails(db);
-    trails.append({ trailId: "t2", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: parseInstant("2026-11-24T10:00:02.000Z"), closureReason: "done", closureEvidence: { evidence_ref: "e" }, actorSession: "a@rig", nextQitemId: null, priorQitemId: packet });
-    trails.append({ trailId: "t1", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: parseInstant("2026-11-24T10:00:01.000Z"), closureReason: "failed", closureEvidence: null, actorSession: "a@rig", nextQitemId: null, priorQitemId: packet });
+    trails.append({ trailId: "t2", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: parseInstant("2026-11-24T10:00:02.000Z"), closureReason: "done", closureEvidence: { evidence_ref: "e" }, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: packet });
+    trails.append({ trailId: "t1", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: parseInstant("2026-11-24T10:00:01.000Z"), closureReason: "failed", closureEvidence: null, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: packet });
     const facts = port.readLifecycleObligationFacts("inst-1");
     expect(facts.closures.map((c) => c.closureReason)).toEqual(["failed", "done"]);
     expect(facts.packets).toEqual([{ stepId: "s1", packetId: packet, queueState: null }]);
@@ -199,7 +199,7 @@ describe("SqliteWorkflowStepTrails", () => {
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); db.pragma("foreign_keys = OFF"); port = new SqliteWorkflowStepTrails(db); new SqliteWorkflowInstances(db).insert(NEW); });
   afterEach(() => db.close());
 
-  const entry = (trailId: string, closedAtText: string) => ({ trailId, instanceId: "inst-1", stepId: "s1", stepRole: "r", closedAt: parseInstant(closedAtText), closureReason: "handoff" as const, closureEvidence: { a: 1 }, actorSession: "a@rig", nextQitemId: null, priorQitemId: mintQitemId() });
+  const entry = (trailId: string, closedAtText: string) => ({ trailId, instanceId: "inst-1", stepId: "s1", stepRole: "r", closedAt: parseInstant(closedAtText), closureReason: "handoff" as const, closureEvidence: { a: 1 }, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: mintQitemId() });
 
   it("lists newest first with a limit, oldest first in append order even when the closed time goes back, and counts", () => {
     port.append(entry("t1", "2026-11-24T10:00:05.000Z"));
@@ -365,6 +365,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
       workflowName: "wf",
       workflowVersion: "2.0.0",
       createdBySession: "owner@rig",
+      createdByProvenance: null,
       createdAt: { at: instantOf(AT), text: AT.toISOString() },
       status: "active",
       currentFrontier: [],
@@ -573,7 +574,7 @@ describe("time fields at the ports", () => {
       const port = new SqliteWorkflowInstances(db);
       port.insert(NEW);
       const trails = new SqliteWorkflowStepTrails(db);
-      trails.append({ trailId: "t1", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: null, actorSession: "a@rig", nextQitemId: null, priorQitemId: mintQitemId() });
+      trails.append({ trailId: "t1", instanceId: "inst-1", stepId: "s0", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: null, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: mintQitemId() });
       db.prepare("UPDATE workflow_step_trails SET closed_at = ?").run(text);
       expectStored(trails.listNewestFirst("inst-1", 5)[0]?.closedAt ?? null, text);
       expectStored(trails.listInAppendOrder("inst-1")[0]?.closedAt ?? null, text);
@@ -607,7 +608,7 @@ describe("time fields at the ports", () => {
     store.bindFrontierPacket({ instanceId: "inst-1", packetId: live, stepId: "s1" });
     store.recordFailureOccurrence({ instanceId: "inst-1", failedPacketId: live, stepId: "s1" });
     store.resolveFailureOccurrence("inst-1", live, mintQitemId());
-    new SqliteWorkflowStepTrails(db).append({ trailId: "t1", instanceId: "inst-1", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: { evidence_ref: "e1" }, actorSession: "a@rig", nextQitemId: null, priorQitemId: mintQitemId() });
+    new SqliteWorkflowStepTrails(db).append({ trailId: "t1", instanceId: "inst-1", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: { evidence_ref: "e1" }, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: mintQitemId() });
     db.prepare("UPDATE workflow_instances SET created_at = ?, completed_at = ?").run(DMG, DMG);
     db.prepare("UPDATE workflow_frontier_bindings SET created_at = ?").run(DMG);
     db.prepare("UPDATE workflow_failure_occurrences SET failed_at = ?, resolved_at = ?").run(DMG, DMG);

@@ -38,7 +38,7 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const BINDING = { identity: { mission: "m", project: "p" }, revisionHistory: [{ operationKey: "op-1", note: "one" }] };
 const instance = (id: string, createdAt: Date, lifecycle: NewWorkflowInstance["lifecycle"], extra: Partial<NewWorkflowInstance> = {}): NewWorkflowInstance => ({
-  instanceId: id, workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", createdAt: instantOf(createdAt),
+  instanceId: id, workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig", createdByProvenance: null, createdAt: instantOf(createdAt),
   initialFrontier: [], currentStepId: "s1", boundRig: null, lifecycle, ...extra,
 });
 const bound = (key: string, binding: Record<string, unknown> = BINDING): NewWorkflowInstance["lifecycle"] => ({ operationKey: key, compiledInputDigest: "d", binding });
@@ -139,7 +139,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
     const trails = new SqliteWorkflowStepTrails(db);
     port.insert(instance("i", AT, null));
     const entry = (id: string, stepId: string, reason: "done" | "handoff" | "failed" | "waiting"): Parameters<SqliteWorkflowStepTrails["append"]>[0] => ({
-      trailId: id, instanceId: "i", stepId, stepRole: "r", closedAt: instantOf(AT), closureReason: reason, closureEvidence: null, actorSession: "a@rig", nextQitemId: null, priorQitemId: qitemId("p-" + id),
+      trailId: id, instanceId: "i", stepId, stepRole: "r", closedAt: instantOf(AT), closureReason: reason, closureEvidence: null, actorSession: "a@rig", identityProvenance: null, nextQitemId: null, priorQitemId: qitemId("p-" + id),
     });
     trails.append(entry("t1", "s-done", "done"));
     trails.append(entry("t2", "s-hand", "handoff"));
@@ -154,7 +154,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   it("listPriorPacketSteps maps each closed packet to the step that closed it", () => {
     const trails = new SqliteWorkflowStepTrails(db);
     port.insert(instance("i", AT, null));
-    trails.append({ trailId: "t1", instanceId: "i", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: null, actorSession: "a@rig", nextQitemId: qitemId("n1"), priorQitemId: qitemId("p1") });
+    trails.append({ trailId: "t1", instanceId: "i", stepId: "s1", stepRole: "r", closedAt: instantOf(AT), closureReason: "done", closureEvidence: null, actorSession: "a@rig", identityProvenance: null, nextQitemId: qitemId("n1"), priorQitemId: qitemId("p1") });
     expect(trails.listPriorPacketSteps("i")).toEqual([{ priorQitemId: "p1", stepId: "s1" }]);
     expect(trails.listPriorPacketSteps("other")).toEqual([]);
   });

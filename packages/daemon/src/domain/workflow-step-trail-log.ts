@@ -9,6 +9,7 @@
 // QueueTransitionLog.
 
 import { ulid } from "ulid";
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { StoredStepTrail, WorkflowStepTrails } from "./workflow-step-trails.js";
 import type { Instant } from "./time-values.js";
 import type { WorkflowExitKind, WorkflowStepTrailEntry } from "./workflow-types.js";
@@ -22,6 +23,7 @@ export interface WorkflowStepTrailRecordInput {
   closureReason: WorkflowExitKind;
   closureEvidence?: Record<string, unknown> | null;
   actorSession: string;
+  identityProvenance?: IdentityProvenance | null;
   /** null for terminal closures (`done`, `failed`, `waiting`). */
   nextQitemId?: QitemId | null;
   priorQitemId: QitemId;
@@ -50,6 +52,7 @@ export class WorkflowStepTrailLog {
       closureReason: input.closureReason,
       closureEvidence: input.closureEvidence ?? null,
       actorSession: input.actorSession,
+      identityProvenance: input.identityProvenance ?? null,
       nextQitemId: input.nextQitemId ?? null,
       priorQitemId: input.priorQitemId,
     };

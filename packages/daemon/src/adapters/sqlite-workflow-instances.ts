@@ -2,6 +2,7 @@
 // 052), workflow_frontier_bindings and workflow_failure_occurrences (079), plus the reads of workflow_step_trails and queue_items that are asked from an instance.
 // It stores and finds; every judgement (the named error for a refused write, which instance is the slice's primary) stays in the domain.
 import type Database from "better-sqlite3";
+import { IDENTITY_PROVENANCES, isIdentityProvenance } from "../domain/identity-provenance.js";
 import { RowColumnReader, UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import type {
@@ -33,6 +34,8 @@ interface InstanceRow {
   workflow_name: string;
   workflow_version: string;
   created_by_session: string;
+  /** workspaces-81xl (migration 148): nullable provenance stamp; absent on pre-148 schemas -> null. */
+  created_by_provenance?: string | null;
   created_at: string;
   status: string;
   current_frontier_json: string;
@@ -116,6 +119,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
   private readonly hasResumeColumns: boolean;
   private readonly hasBoundRigColumn: boolean;
   private readonly hasLifecycleColumns: boolean;
+  private readonly hasCreatedByProvenanceColumn: boolean;
   readonly frontierBindingsAvailable: boolean;
   readonly failureOccurrencesAvailable: boolean;
 
@@ -125,6 +129,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     this.hasResumeColumns = detectInstanceColumn(db, "resume_count");
     this.hasBoundRigColumn = detectInstanceColumn(db, "bound_rig");
     this.hasLifecycleColumns = detectInstanceColumn(db, "lifecycle_operation_key");
+    this.hasCreatedByProvenanceColumn = detectInstanceColumn(db, "created_by_provenance");
     this.frontierBindingsAvailable = tableExists(db, "workflow_frontier_bindings");
     this.failureOccurrencesAvailable = tableExists(db, "workflow_failure_occurrences");
   }
@@ -135,6 +140,9 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     const boundRigVal = this.hasBoundRigColumn ? ", ?" : "";
     const lifecycleCols = this.hasLifecycleColumns ? ", lifecycle_operation_key, compiled_input_digest, lifecycle_binding_json" : "";
     const lifecycleVals = this.hasLifecycleColumns ? ", ?, ?, ?" : "";
+    const hasProvenance = this.hasCreatedByProvenanceColumn || detectInstanceColumn(this.db, "created_by_provenance");
+    const provenanceCol = hasProvenance ? ", created_by_provenance" : "";
+    const provenanceVal = hasProvenance ? ", ?" : "";
     const params: unknown[] = [
       instance.instanceId,
       instance.workflowName,
@@ -152,12 +160,13 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         instance.lifecycle ? JSON.stringify(instance.lifecycle.binding) : null,
       );
     }
+    if (hasProvenance) params.push(instance.createdByProvenance);
     this.db
       .prepare(
         `INSERT INTO workflow_instances (
            instance_id, workflow_name, workflow_version, created_by_session,
-           created_at, status, current_frontier_json, current_step_id, hop_count${boundRigCol}${lifecycleCols}
-         ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0${boundRigVal}${lifecycleVals})`,
+           created_at, status, current_frontier_json, current_step_id, hop_count${boundRigCol}${lifecycleCols}${provenanceCol}
+         ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0${boundRigVal}${lifecycleVals}${provenanceVal})`,
       )
       .run(...params);
   }
@@ -473,13 +482,15 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
     return cols.some((col) => col.name === "identity_provenance");
   }
 
+  private hasStepTrailProvenance(): boolean {
+    const cols = this.db.prepare("PRAGMA table_info(workflow_step_trails)").all() as Array<{ name: string }>;
+    return cols.some((col) => col.name === "identity_provenance");
+  }
+
   readLifecycleObligationFacts(instanceId: string): LifecycleObligationFacts {
-    const withProvenance = this.hasQueueTransitionProvenance();
-    const trails = this.db
-      .prepare(
-        withProvenance
-          ? `SELECT t.step_id, t.closure_reason, t.closure_evidence_json, t.actor_session, t.closed_at,
-               (SELECT qt.identity_provenance
+    const withTrailProvenance = this.hasStepTrailProvenance();
+    const withQueueProvenance = this.hasQueueTransitionProvenance();
+    const queueSubquery = `(SELECT qt.identity_provenance
                 FROM queue_transitions qt
                 WHERE qt.qitem_id = t.prior_qitem_id
                   AND qt.actor_session = t.actor_session
@@ -489,10 +500,19 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
                     OR (t.closure_reason = 'waiting' AND qt.state = 'blocked')
                     OR (t.closure_reason = 'failed' AND qt.state IN ('done', 'canceled'))
                   )
-                ORDER BY qt.transition_id DESC LIMIT 1) AS identity_provenance
-             FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`
-          : `SELECT step_id, closure_reason, closure_evidence_json, actor_session, closed_at, NULL AS identity_provenance
-             FROM workflow_step_trails WHERE instance_id = ? ORDER BY closed_at, trail_id`,
+                ORDER BY qt.transition_id DESC LIMIT 1)`;
+    const provenanceExpr = withTrailProvenance && withQueueProvenance
+      ? `COALESCE(t.identity_provenance, ${queueSubquery})`
+      : withTrailProvenance
+        ? "t.identity_provenance"
+        : withQueueProvenance
+          ? queueSubquery
+          : "NULL";
+    const trails = this.db
+      .prepare(
+        `SELECT t.step_id, t.closure_reason, t.closure_evidence_json, t.actor_session, t.closed_at,
+                ${provenanceExpr} AS identity_provenance
+           FROM workflow_step_trails t WHERE t.instance_id = ? ORDER BY t.closed_at, t.trail_id`,
       )
       .all(instanceId) as Array<{
         step_id: string;
@@ -515,7 +535,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         closureEvidenceJson: t.closure_evidence_json,
         actorSession: t.actor_session,
         closedAt: storedTimeOf(t.closed_at),
-        ...(t.identity_provenance !== null ? { identityProvenance: t.identity_provenance } : {}),
+        ...(t.identity_provenance !== null && isIdentityProvenance(t.identity_provenance) ? { identityProvenance: t.identity_provenance } : {}),
       })),
       packets: packets.map((p) => ({ stepId: p.step_id, packetId: p.packet_id, queueState: p.state })),
     };
@@ -533,12 +553,14 @@ function rowToInstance(row: InstanceRow, damage: DamagePolicy): StoredWorkflowIn
   const currentFrontier = frontierIsList ? frontierParsed.map((id) => qitemId(id)) : null;
   const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
   const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
+  const createdByProvenance = columns.oneOf("created_by_provenance", IDENTITY_PROVENANCES, row.created_by_provenance);
   if (damage === "refuse") columns.refuseIfDamaged();
   return {
     instanceId: row.instance_id,
     workflowName: row.workflow_name,
     workflowVersion: row.workflow_version,
     createdBySession: row.created_by_session,
+    createdByProvenance,
     createdAt: storedTimeOf(row.created_at),
     status: row.status as WorkflowInstanceStatus,
     currentFrontier: currentFrontier ?? [],

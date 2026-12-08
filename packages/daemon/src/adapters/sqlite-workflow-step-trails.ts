@@ -1,6 +1,7 @@
 // workspaces-pocg.9 U9a: the SQLite side of the workflow step trail port (domain/workflow-step-trails.ts): the append-only workflow_step_trails table. It has no
 // update and no delete method, so the domain boundary that keeps a trail append-only is also the adapter's.
 import type Database from "better-sqlite3";
+import { IDENTITY_PROVENANCES } from "../domain/identity-provenance.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
@@ -17,36 +18,57 @@ interface TrailRow {
   closure_reason: string;
   closure_evidence_json: string | null;
   actor_session: string;
+  /** workspaces-81xl (migration 148): nullable provenance stamp; absent on pre-148 schemas -> null. */
+  identity_provenance?: string | null;
   next_qitem_id: QitemId | null;
   prior_qitem_id: QitemId;
 }
 
+function detectTrailColumn(db: Database.Database, columnName: string): boolean {
+  try {
+    return db
+      .prepare("PRAGMA table_info(workflow_step_trails)")
+      .all()
+      .some((row) => typeof row === "object" && row !== null && "name" in row && row.name === columnName);
+  } catch {
+    return false;
+  }
+}
+
 export class SqliteWorkflowStepTrails implements WorkflowStepTrails {
+  private readonly hasIdentityProvenanceColumn: boolean;
+
   constructor(private readonly db: Database.Database) {
     bindSqliteConnection(this, db);
+    this.hasIdentityProvenanceColumn = detectTrailColumn(db, "identity_provenance");
   }
 
   append(entry: NewStepTrail): void {
+    const hasProvenance = this.hasIdentityProvenanceColumn || detectTrailColumn(this.db, "identity_provenance");
+    const provCol = hasProvenance ? ", identity_provenance" : "";
+    const provVal = hasProvenance ? ", ?" : "";
+    const params: unknown[] = [
+      entry.trailId,
+      entry.instanceId,
+      entry.stepId,
+      entry.stepRole,
+      entry.closedAt,
+      entry.closureReason,
+      entry.closureEvidence ? JSON.stringify(entry.closureEvidence) : null,
+      entry.actorSession,
+      entry.nextQitemId,
+      entry.priorQitemId,
+    ];
+    if (hasProvenance) params.push(entry.identityProvenance);
     this.db
       .prepare(
         `INSERT INTO workflow_step_trails (
            trail_id, instance_id, step_id, step_role, closed_at,
            closure_reason, closure_evidence_json, actor_session,
-           next_qitem_id, prior_qitem_id
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           next_qitem_id, prior_qitem_id${provCol}
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?${provVal})`,
       )
-      .run(
-        entry.trailId,
-        entry.instanceId,
-        entry.stepId,
-        entry.stepRole,
-        entry.closedAt,
-        entry.closureReason,
-        entry.closureEvidence ? JSON.stringify(entry.closureEvidence) : null,
-        entry.actorSession,
-        entry.nextQitemId,
-        entry.priorQitemId,
-      );
+      .run(...params);
   }
 
   listNewestFirst(instanceId: string, limit: number): StoredStepTrail[] {
@@ -87,6 +109,7 @@ function rowToEntry(row: TrailRow): StoredStepTrail {
   // never reads as "no evidence" and never a bare SyntaxError.
   const columns = new RowColumnReader("workflow_step_trails", String(row.trail_id));
   const closureEvidence = columns.json<Record<string, unknown>>("closure_evidence_json", row.closure_evidence_json);
+  const identityProvenance = columns.oneOf("identity_provenance", IDENTITY_PROVENANCES, row.identity_provenance);
   columns.refuseIfDamaged();
   return {
     trailId: row.trail_id,
@@ -97,6 +120,7 @@ function rowToEntry(row: TrailRow): StoredStepTrail {
     closureReason: row.closure_reason as WorkflowExitKind,
     closureEvidence,
     actorSession: row.actor_session,
+    identityProvenance,
     nextQitemId: row.next_qitem_id,
     priorQitemId: row.prior_qitem_id,
   };

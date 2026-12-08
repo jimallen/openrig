@@ -18,6 +18,7 @@ import type { WorkflowInstanceStore } from "../domain/workflow-instance-store.js
 import type { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow-keepalive-arming.js";
+import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
@@ -46,7 +47,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
   private closePacket(plan: {
     readonly currentPacketId: QitemId;
     readonly actorSession: string;
-    readonly identityProvenance: string | null;
+    readonly identityProvenance: IdentityProvenance | null;
     readonly closePacket: ProjectedPacketClose;
   }) {
     return this.queueRepo.updateWithinTransaction({
@@ -69,7 +70,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
 
   private parkGatePacket(
     actorSession: string,
-    identityProvenance: string | null,
+    identityProvenance: IdentityProvenance | null,
     qitemId: QitemId,
     gatePark: { readonly blockedOn: string; readonly transitionNote: string },
   ) {
@@ -100,6 +101,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         summary: exc.summary,
         evidenceRef: exc.evidenceRef,
         chainOfRecord: exc.chainOfRecord,
+        identityProvenance: exc.identityProvenance,
       });
     let createdException;
     try {
@@ -115,7 +117,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       createdException.qitemId,
       exc.sourceSession,
       createdException.destinationSession,
-      null,
+      exc.identityProvenance,
       createdException.nudge,
     );
     return {
@@ -188,6 +190,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         closureReason: plan.trailEntry.closureReason,
         closureEvidence: plan.trailEntry.closureEvidence,
         actorSession: plan.actorSession,
+        identityProvenance: plan.identityProvenance,
         nextQitemId: plan.trailEntry.nextQitemId,
         priorQitemId: plan.currentPacketId,
       });
@@ -379,6 +382,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
         closureReason: plan.trailEntry.closureReason,
         closureEvidence: plan.trailEntry.closureEvidence,
         actorSession: plan.actorSession,
+        identityProvenance: plan.identityProvenance,
         nextQitemId: plan.trailEntry.nextQitemId,
         priorQitemId: plan.currentPacketId,
       });

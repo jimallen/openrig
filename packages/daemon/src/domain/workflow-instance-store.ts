@@ -7,6 +7,7 @@
 // without filesystem reconciliation: the store is read directly.
 
 import { ulid } from "ulid";
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { QitemId } from "./qitem-id.js";
 import { instantOf, type Instant } from "./time-values.js";
 import type { PersistedEvent } from "./types.js";
@@ -25,6 +26,7 @@ export interface CreateWorkflowInstanceInput {
   workflowName: string;
   workflowVersion: string;
   createdBySession: string;
+  createdByProvenance?: IdentityProvenance | null;
   initialFrontier?: QitemId[];
   /** R2: durable current-step binding set at instantiate time. */
   currentStepId?: string;
@@ -83,6 +85,7 @@ export class WorkflowInstanceStore {
       workflowName: input.workflowName,
       workflowVersion: input.workflowVersion,
       createdBySession: input.createdBySession,
+      createdByProvenance: input.createdByProvenance ?? null,
       createdAt: instantOf(this.now()),
       initialFrontier: input.initialFrontier ?? [],
       currentStepId: input.currentStepId ?? null,

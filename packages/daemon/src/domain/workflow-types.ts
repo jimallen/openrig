@@ -1,3 +1,4 @@
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { QitemId } from "./qitem-id.js";
 // PL-004 Phase D: Workflow Runtime shared types.
 //
@@ -206,6 +207,8 @@ export interface WorkflowInstance {
   workflowName: string;
   workflowVersion: string;
   createdBySession: string;
+  /** workspaces-81xl (migration 148): how createdBySession was established; null = pre-148 legacy or daemon-initiated. */
+  createdByProvenance: IdentityProvenance | null;
   createdAt: string;
   status: WorkflowInstanceStatus;
   /** qitem_ids that are currently active step packets. */
@@ -298,6 +301,8 @@ export interface WorkflowStepTrailEntry {
   closureReason: WorkflowExitKind;
   closureEvidence: Record<string, unknown> | null;
   actorSession: string;
+  /** workspaces-81xl (migration 148): how actorSession was established; null = pre-148 legacy or daemon-initiated. */
+  identityProvenance: IdentityProvenance | null;
   nextQitemId: QitemId | null;
   priorQitemId: QitemId;
 }

@@ -60,6 +60,7 @@ function fakeInstance(overrides: Partial<WorkflowInstance> = {}): WorkflowInstan
     workflowName: "wf",
     workflowVersion: "1",
     createdBySession: "ops@rig",
+    createdByProvenance: null,
     createdAt: T0.toISOString(),
     status: "active",
     currentFrontier: [mintQitemId("q-1")],

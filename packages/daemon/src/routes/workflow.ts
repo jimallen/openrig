@@ -14,6 +14,7 @@ import { WorkflowSpecError } from "../domain/workflow-spec-cache.js";
 import { WorkflowHumanDestinationError } from "../domain/workflow-human-destination.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
 import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { Context } from "hono";
@@ -38,9 +39,29 @@ import type { Context } from "hono";
 export function workflowRoutes(): Hono {
   const app = createRouteApp();
 
-  function actor(c: Context, route: SeatActingRoute, claim: string | undefined) {
-    if (enforcesSeatCredential(c, route)) return requireActingIdentity(c, { verb: route, route, bodyClaim: claim });
-    return claim ? { ok: true as const, session: claim } : null;
+  function resolveWorkflowActor(
+    c: Context,
+    route: SeatActingRoute,
+    claim: string | undefined,
+  ): { ok: true; session: string; identityProvenance: IdentityProvenance } | { ok: false; response: Response } | null {
+    // workspaces-x4ek / imsb / 81xl: a request carrying a relay marker must name a foreign seat of the relaying host
+    // before anything reads the actor or derives relay:v1 provenance.
+    const relayRefused = relayedActorRefusal(c);
+    if (relayRefused) return { ok: false, response: relayRefused };
+    if (enforcesSeatCredential(c, route)) {
+      const enforced = requireActingIdentity(c, { verb: route, route, bodyClaim: claim });
+      if (!enforced.ok) return enforced;
+      return { ok: true, session: enforced.session, identityProvenance: resolveRecordedProvenance(c, enforced) };
+    }
+    if (!claim) return null;
+    // workspaces-81xl (Y1): preserve label-mode body actor selection verbatim; only stamp transport/relay
+    // provenance when the transport header established that exact same actor (preserving workspaces-imsb),
+    // otherwise stamp claimed:v1 so a disagreeing body claim is never laundered into another seat's header.
+    const sender = requireSenderIdentity(c, { verb: route, bodyClaim: claim });
+    const identityProvenance = sender.ok && sender.session === claim
+      ? resolveRecordedProvenance(c, sender)
+      : resolveRecordedProvenance(c, { provenance: "claimed:v1" });
+    return { ok: true, session: claim, identityProvenance };
   }
 
   function getRuntime(c: Context): WorkflowRuntime {
@@ -175,7 +196,7 @@ export function workflowRoutes(): Hono {
     if (!body.missionPath) return c.json({ error: "missionPath is required" }, 400);
     if (!body.operationKey) return c.json({ error: "operationKey is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
-    const identity = actor(c, "workflow.instantiate-lifecycle", body.createdBySession);
+    const identity = resolveWorkflowActor(c, "workflow.instantiate-lifecycle", body.createdBySession);
     if (!identity) return c.json({ error: "createdBySession is required" }, 400);
     if (!identity.ok) return identity.response;
     try {
@@ -184,6 +205,7 @@ export function workflowRoutes(): Hono {
         operationKey: body.operationKey,
         rootObjective: body.rootObjective,
         createdBySession: identity.session,
+        identityProvenance: identity.identityProvenance,
         entryOwnerSession: body.entryOwnerSession,
         targetRig: body.targetRig,
       });
@@ -215,9 +237,23 @@ export function workflowRoutes(): Hono {
       actorSession: "",
       reason: "",
     }));
-    const identity = enforcesSeatCredential(c, "workflow.revision") ? actor(c, "workflow.revision", body.actorSession) : null;
+    const relayRefused = relayedActorRefusal(c);
+    if (relayRefused) return relayRefused;
+    const identity = enforcesSeatCredential(c, "workflow.revision")
+      ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
+      : body.actorSession && body.actorSession.trim()
+        ? resolveWorkflowActor(c, "workflow.revision", body.actorSession)
+        : null;
     if (identity && !identity.ok) return identity.response;
-    try { return c.json(getRuntime(c).reviseGraph({ ...body, ...(identity ? { actorSession: identity.session } : {}), instanceId: c.req.param("instance_id") })); }
+    try {
+      return c.json(getRuntime(c).reviseGraph({
+        ...body,
+        ...(identity ? { actorSession: identity.session } : {}),
+        // workspaces-81xl: always overwrite identityProvenance after spreading body so a caller cannot spoof it.
+        identityProvenance: identity ? identity.identityProvenance : null,
+        instanceId: c.req.param("instance_id"),
+      }));
+    }
     catch (err) { return errorResponse(c, err); }
   });
 
@@ -232,7 +268,7 @@ export function workflowRoutes(): Hono {
       }>(c);
     if (!body.specPath) return c.json({ error: "specPath is required" }, 400);
     if (!body.rootObjective) return c.json({ error: "rootObjective is required" }, 400);
-    const identity = actor(c, "workflow.instantiate", body.createdBySession);
+    const identity = resolveWorkflowActor(c, "workflow.instantiate", body.createdBySession);
     if (!identity) return c.json({ error: "createdBySession is required" }, 400);
     if (!identity.ok) return identity.response;
     try {
@@ -240,6 +276,7 @@ export function workflowRoutes(): Hono {
         specPath: body.specPath,
         rootObjective: body.rootObjective,
         createdBySession: identity.session,
+        identityProvenance: identity.identityProvenance,
         entryOwnerSession: body.entryOwnerSession,
         targetRig: body.targetRig,
       });
@@ -263,17 +300,9 @@ export function workflowRoutes(): Hono {
     if (!body.instanceId) return c.json({ error: "instanceId is required" }, 400);
     if (!body.currentPacketId) return c.json({ error: "currentPacketId is required" }, 400);
     if (!body.exit) return c.json({ error: "exit is required" }, 400);
-    // workspaces-imsb (F2): a request carrying a relay marker must name a foreign seat of the relaying host
-    // (domain/seat-identity/relayed-actor.ts) before anything reads the actor or derives relay:v1 provenance.
-    const relayRefused = relayedActorRefusal(c);
-    if (relayRefused) return relayRefused;
-    const identity = actor(c, "workflow.project", body.actorSession);
+    const identity = resolveWorkflowActor(c, "workflow.project", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
-    const provenanceSource = "provenance" in identity
-      ? identity
-      : requireSenderIdentity(c, { verb: "workflow.project", bodyClaim: identity.session });
-    const identityProvenance = provenanceSource.ok ? resolveRecordedProvenance(c, provenanceSource) : null;
     try {
       const result = await getRuntime(c).project({
         instanceId: body.instanceId,
@@ -283,7 +312,7 @@ export function workflowRoutes(): Hono {
         blockedOn: body.blockedOn,
         closureEvidence: body.closureEvidence,
         actorSession: identity.session,
-        identityProvenance,
+        identityProvenance: identity.identityProvenance,
         nextOwnerSession: body.nextOwnerSession,
       });
       return c.json(result);
@@ -368,7 +397,7 @@ export function workflowRoutes(): Hono {
     const instanceId = c.req.param("instance_id");
     const body = await jsonBody<{ packetId?: QitemId; toSession?: string; actorSession?: string; reason?: string }>(c);
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
-    const identity = actor(c, "workflow.route", body.actorSession);
+    const identity = resolveWorkflowActor(c, "workflow.route", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
     try {
@@ -377,6 +406,7 @@ export function workflowRoutes(): Hono {
         packetId: body.packetId,
         toSession: body.toSession,
         actorSession: identity.session,
+        identityProvenance: identity.identityProvenance,
         reason: body.reason,
       });
       return c.json(result);
@@ -388,7 +418,7 @@ export function workflowRoutes(): Hono {
   app.post("/:instance_id/resume", async (c) => {
     const instanceId = c.req.param("instance_id");
     const body = await jsonBody<{ occurrenceId?: string; decision?: string; actorSession?: string }>(c);
-    const identity = actor(c, "workflow.resume", body.actorSession);
+    const identity = resolveWorkflowActor(c, "workflow.resume", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
     try {
@@ -397,6 +427,7 @@ export function workflowRoutes(): Hono {
         occurrenceId: body.occurrenceId,
         decision: body.decision,
         actorSession: identity.session,
+        identityProvenance: identity.identityProvenance,
       });
       return c.json(result);
     } catch (err) {
@@ -408,11 +439,16 @@ export function workflowRoutes(): Hono {
     const instanceId = c.req.param("instance_id");
     const body = await jsonBody<{ reason?: string; actorSession?: string }>(c);
     if (!body.reason) return c.json({ error: "reason is required" }, 400);
-    const identity = actor(c, "workflow.abort", body.actorSession);
+    const identity = resolveWorkflowActor(c, "workflow.abort", body.actorSession);
     if (!identity) return c.json({ error: "actorSession is required" }, 400);
     if (!identity.ok) return identity.response;
     try {
-      return c.json(await getRuntime(c).abort({ instanceId, reason: body.reason, actorSession: identity.session }));
+      return c.json(await getRuntime(c).abort({
+        instanceId,
+        reason: body.reason,
+        actorSession: identity.session,
+        identityProvenance: identity.identityProvenance,
+      }));
     } catch (err) {
       return errorResponse(c, err);
     }

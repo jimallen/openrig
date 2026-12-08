@@ -2,6 +2,7 @@
 // Keeps WorkflowRuntime's policy (instantiation, stuck-exception recovery, abort, linear/DAG resume,
 // and re-routing) pure in domain/ while the SQLite adapter owns the multi-aggregate transactions
 // and appendEventInTransaction writes. No db.transaction or begin/commit primitive leaks onto this port.
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { QitemId } from "./qitem-id.js";
 import type { QueuePriority } from "./queue-repository.js";
 import type { Instant } from "./time-values.js";
@@ -27,10 +28,12 @@ export interface WorkflowInstantiationCommit {
     readonly tags: string[];
     readonly summary?: string;
     readonly evidenceRef?: string;
+    readonly identityProvenance: IdentityProvenance | null;
   };
   readonly bindFrontierStepId?: string;
   readonly gatePark?: {
     readonly actorSession: string;
+    readonly identityProvenance: IdentityProvenance | null;
     readonly blockedOn: string;
     readonly transitionNote: string;
   };
@@ -60,6 +63,7 @@ export interface StuckExceptionClosuresCommit {
 export interface WorkflowAbortCommit {
   readonly instanceId: string;
   readonly actorSession: string;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly reason: string;
   readonly closedAt: Instant;
   readonly expectedVersion: number;
@@ -74,6 +78,7 @@ export interface WorkflowAbortCommit {
 export interface WorkflowResumeCommit {
   readonly instanceId: string;
   readonly actorSession: string;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly expectedVersion: number;
   readonly redrivePacket: {
     readonly qitemId: QitemId;
@@ -124,6 +129,7 @@ export interface WorkflowRouteCommit {
   readonly instanceId: string;
   readonly oldPacketId: QitemId;
   readonly actorSession: string;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly toSession: string;
   readonly expectedVersion: number;
   readonly instanceStatus: WorkflowInstanceStatus;

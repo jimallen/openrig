@@ -54,6 +54,7 @@ import { workflowHumanDestination, type WorkflowHumanDestination } from "./workf
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { QitemId } from "./qitem-id.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 import { instantOf, type Instant } from "./time-values.js";
@@ -168,8 +169,8 @@ export interface ProjectStepInput {
   closureEvidence?: Record<string, unknown>;
   /** Session that closed the packet (owner-as-author). */
   actorSession: string;
-  /** workspaces-imsb: provenance stamp for actorSession (transport:v1 | relay:v1 | seat-credential:v1 | claimed:v1 | origin-unknown:v1 | null). */
-  identityProvenance?: string | null;
+  /** workspaces-81xl / imsb: typed provenance stamp for actorSession (null = unstamped/daemon-initiated). */
+  identityProvenance?: IdentityProvenance | null;
   /**
    * Optional explicit override for the next-step destination session.
    * When omitted, the projector resolves from the next step's
@@ -223,7 +224,7 @@ export interface ProjectedPacketCreate {
   readonly summary?: string;
   readonly evidenceRef?: string;
   readonly chainOfRecord: QitemId[];
-  readonly identityProvenance: string | null;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly gatePark?: {
     readonly blockedOn: string;
     readonly transitionNote: string;
@@ -241,6 +242,7 @@ export interface ProjectedPacketCreate {
 /** Failure attention item staged atomically on an unhandled workflow step failure. */
 export interface ProjectedFailureException {
   readonly sourceSession: string;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly primaryDestination: string;
   readonly primaryTier: string;
   /** Lazy human fallback destination invoked only when primaryDestination fails with unknown_destination_rig. */
@@ -289,7 +291,7 @@ export interface LinearProjectionPlan {
   readonly instanceId: string;
   readonly currentPacketId: QitemId;
   readonly actorSession: string;
-  readonly identityProvenance: string | null;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly closePacket: ProjectedPacketClose;
   readonly nextPacket: ProjectedPacketCreate | null;
   readonly txnHoldMs?: number;
@@ -326,7 +328,7 @@ export interface DependencyGraphProjectionPlan {
   readonly instanceId: string;
   readonly currentPacketId: QitemId;
   readonly actorSession: string;
-  readonly identityProvenance: string | null;
+  readonly identityProvenance: IdentityProvenance | null;
   readonly closePacket: ProjectedPacketClose;
   readonly removeCurrentFrontierBinding: boolean;
   readonly disarmPacketKeepaliveReason?: string;
@@ -991,6 +993,7 @@ export class WorkflowProjector {
       `resolve: diagnose via the trace above, then \`rig workflow resume ${instance.instanceId}${occurrenceId ? ` --occurrence ${occurrenceId}` : ""} [--decision <text>]\` re-drives from this step (completed steps never re-run).`;
     return {
       sourceSession: input.actorSession,
+      identityProvenance: input.identityProvenance ?? null,
       primaryDestination: route.destinationSession,
       primaryTier: route.tier,
       resolveFallbackDestination: route.humanRouted

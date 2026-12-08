@@ -49,6 +49,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         tags: commit.entryPacket.tags,
         summary: commit.entryPacket.summary,
         evidenceRef: commit.entryPacket.evidenceRef,
+        identityProvenance: commit.entryPacket.identityProvenance,
       });
       persistedEvents.push(created.persistedEvent);
 
@@ -64,6 +65,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         const parked = this.queueRepo.updateWithinTransaction({
           qitemId: created.qitemId,
           actorSession: commit.gatePark.actorSession,
+          identityProvenance: commit.gatePark.identityProvenance,
           state: "blocked",
           closureReason: "blocked_on",
           closureTarget: commit.gatePark.blockedOn,
@@ -108,6 +110,8 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         const updated = this.queueRepo.updateWithinTransaction({
           qitemId: item.qitemId,
           actorSession: item.actorSession,
+          // workspaces-81xl (Y3): daemon-initiated overdue resolution never inherits the creator's provenance.
+          identityProvenance: null,
           state: "done",
           closureReason: "no-follow-on",
           transitionNote: item.transitionNote,
@@ -127,6 +131,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         const closed = this.queueRepo.updateWithinTransaction({
           qitemId: packet.packetId,
           actorSession: commit.actorSession,
+          identityProvenance: commit.identityProvenance,
           viaWorkflowVerb: true,
           state: "canceled",
           transitionNote: `workflow abort by ${commit.actorSession}: ${commit.reason}`,
@@ -140,6 +145,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
           closureReason: "failed",
           closureEvidence: { abort: { reason: commit.reason, actorSession: commit.actorSession } },
           actorSession: commit.actorSession,
+          identityProvenance: commit.identityProvenance,
           nextQitemId: null,
           priorQitemId: packet.packetId,
         });
@@ -182,13 +188,14 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         tier: commit.redrivePacket.tier,
         tags: commit.redrivePacket.tags,
         chainOfRecord: commit.redrivePacket.chainOfRecord,
+        identityProvenance: commit.identityProvenance,
       });
       persistedEvents.push(created.persistedEvent);
       this.queueRepo.stageWakeIntent(
         created.qitemId,
         commit.actorSession,
         created.destinationSession,
-        null,
+        commit.identityProvenance,
         created.nudge,
       );
 
@@ -216,6 +223,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         const closed = this.queueRepo.updateWithinTransaction({
           qitemId: exc.qitemId,
           actorSession: commit.actorSession,
+          identityProvenance: commit.identityProvenance,
           state: "done",
           closureReason: "no-follow-on",
           transitionNote: exc.transitionNote,
@@ -269,6 +277,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
       const closed = this.queueRepo.updateWithinTransaction({
         qitemId: commit.oldPacketId,
         actorSession: commit.actorSession,
+        identityProvenance: commit.identityProvenance,
         viaWorkflowVerb: true,
         state: "handed-off",
         closureReason: "handed_off_to",
@@ -290,6 +299,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         summary: commit.newPacket.summary,
         evidenceRef: commit.newPacket.evidenceRef,
         targetRepo: commit.newPacket.targetRepo,
+        identityProvenance: commit.identityProvenance,
       });
       persistedEvents.push(created.persistedEvent);
 
@@ -297,7 +307,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         created.qitemId,
         commit.actorSession,
         created.destinationSession,
-        null,
+        commit.identityProvenance,
         created.nudge,
       );
 
@@ -305,6 +315,7 @@ export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter 
         const reparked = this.queueRepo.updateWithinTransaction({
           qitemId: created.qitemId,
           actorSession: commit.actorSession,
+          identityProvenance: commit.identityProvenance,
           state: "blocked",
           closureReason: "blocked_on",
           closureTarget: commit.repark.blockedOn,

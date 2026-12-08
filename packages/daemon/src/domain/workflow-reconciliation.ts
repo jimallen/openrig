@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { IdentityProvenance } from "./identity-provenance.js";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
 import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
@@ -195,6 +196,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
     operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.entryQitemId,
     compiledInputDigest: created.lifecycleBinding?.initialInputDigest ?? created.compiledInputDigest,
     createdAt: created.createdAt, actorSession: created.createdBySession,
+    ...(created.createdByProvenance !== null ? { provenance: created.createdByProvenance } : {}),
   } };
   const match = store.findRevisionReceipt(key);
   if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt: JSON.parse(match.receiptJson) as Record<string, unknown> };
@@ -209,7 +211,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
 }
 
 export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: WorkflowInstanceStore, input: {
-  instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
+  instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string; identityProvenance?: IdentityProvenance | null;
 }, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
@@ -235,7 +237,7 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
     previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
     previousSources: binding.sources, previousGraphSource: binding.graphSource,
     compiledInputDigest: compilation.compiledInputDigest, workflowVersion: workflowSpec.version,
-    actorSession: input.actorSession, reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
+    actorSession: input.actorSession, ...(input.identityProvenance != null ? { provenance: input.identityProvenance } : {}), reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
     preservedFrontier: instance.currentFrontier, changes: view.changes };
   const missionPath = compilation.sources.find(s => s.kind === "mission")!.path;
   const generatedSpec = specCache.prepareGenerated(workflowSpec, missionPath, compilation.compiledInputDigest);

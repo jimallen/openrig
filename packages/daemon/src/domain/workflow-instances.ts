@@ -5,6 +5,7 @@
 // Questions about other aggregates that are asked FROM a workflow instance (which instance holds this packet in its frontier, which instances touch a slice's
 // packets, what a lifecycle step's trail and packet say) are question families here, on the anchor aggregate's port: no domain file holds a table name.
 
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { QitemId } from "./qitem-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
@@ -20,6 +21,7 @@ export interface NewWorkflowInstance {
   workflowName: string;
   workflowVersion: string;
   createdBySession: string;
+  createdByProvenance: IdentityProvenance | null;
   createdAt: Instant;
   initialFrontier: QitemId[];
   currentStepId: string | null;
@@ -95,7 +97,7 @@ export interface InstanceTouchingPackets {
 
 /** The facts a lifecycle step's obligation is judged from: its closures (oldest first) and the packets bound to it, with the packet's queue state. */
 export interface LifecycleObligationFacts {
-  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: string | null }>;
+  closures: Array<{ stepId: string; closureReason: string; closureEvidenceJson: string | null; actorSession: string; closedAt: StoredTime; identityProvenance?: IdentityProvenance | null }>;
   packets: Array<{ stepId: string; packetId: QitemId; queueState: string | null }>;
 }
 

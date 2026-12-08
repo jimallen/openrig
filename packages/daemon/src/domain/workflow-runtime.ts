@@ -1,4 +1,5 @@
 import { setOff } from "./active-occupant.js";
+import type { IdentityProvenance } from "./identity-provenance.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
@@ -147,6 +148,8 @@ export interface InstantiateInput {
   specPath: string;
   rootObjective: string;
   createdBySession: string;
+  /** workspaces-81xl: typed provenance stamp for createdBySession (null = unstamped/daemon-initiated). */
+  identityProvenance?: IdentityProvenance | null;
   /**
    * Override default entry-step owner. v1 falls back to spec
    * preferred_targets[0] for the entry step's role.
@@ -348,6 +351,7 @@ export class WorkflowRuntime {
     operationKey: string;
     rootObjective: string;
     createdBySession: string;
+    identityProvenance?: IdentityProvenance | null;
     entryOwnerSession?: string;
     targetRig?: string;
   }): Promise<InstantiateResult & { compilation: LifecycleCompilation }> {
@@ -366,6 +370,7 @@ export class WorkflowRuntime {
       specPath: input.missionPath,
       rootObjective: input.rootObjective,
       createdBySession: input.createdBySession,
+      identityProvenance: input.identityProvenance ?? null,
       entryOwnerSession: input.entryOwnerSession,
       targetRig: input.targetRig,
       compiledLifecycle: compilation,
@@ -828,6 +833,7 @@ export class WorkflowRuntime {
         workflowName: specRow.name,
         workflowVersion: specRow.version,
         createdBySession: input.createdBySession,
+        createdByProvenance: input.identityProvenance ?? null,
         initialFrontier: [],
         currentStepId: entryStep.id,
         boundRig,
@@ -864,11 +870,13 @@ export class WorkflowRuntime {
         ],
         summary: entryGate?.summary ?? undefined,
         evidenceRef: entryGate?.evidenceRef ?? undefined,
+        identityProvenance: input.identityProvenance ?? null,
       },
       bindFrontierStepId: packetAddressed ? entryStep.id : undefined,
       gatePark: entryGate?.parkOn
         ? {
             actorSession: input.createdBySession,
+            identityProvenance: input.identityProvenance ?? null,
             blockedOn: entryGate.parkOn,
             transitionNote: `workflow gate: parked on ${entryGate.parkOn} pending sign-off`,
           }
@@ -1045,7 +1053,7 @@ export class WorkflowRuntime {
     return { instance, frontier, failures, unknowns, boundaryObligations: lifecycleObligations(this.workflowInstances, instanceId, instance.lifecycleBinding, spec?.steps ?? [], instance.currentFrontier) };
   }
 
-  abort(input: { instanceId: string; reason: string; actorSession: string }): Promise<{
+  abort(input: { instanceId: string; reason: string; actorSession: string; identityProvenance?: IdentityProvenance | null }): Promise<{
     instanceId: string;
     closedPacketIds: string[];
     status: "aborted";
@@ -1078,6 +1086,7 @@ export class WorkflowRuntime {
         return {
           instanceId: instance.instanceId,
           actorSession: input.actorSession,
+          identityProvenance: input.identityProvenance ?? null,
           reason: input.reason,
           closedAt,
           expectedVersion: instance.version,
@@ -1146,6 +1155,7 @@ export class WorkflowRuntime {
     occurrenceId?: string;
     decision?: string;
     actorSession: string;
+    identityProvenance?: IdentityProvenance | null;
   }): Promise<{
     instanceId: string;
     stepId: string;
@@ -1231,6 +1241,7 @@ export class WorkflowRuntime {
       return {
         instanceId: instance.instanceId,
         actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
         expectedVersion: instance.version,
         redrivePacket: {
           qitemId: redrivePacketId,
@@ -1324,6 +1335,7 @@ export class WorkflowRuntime {
     occurrenceId?: string;
     decision?: string;
     actorSession: string;
+    identityProvenance?: IdentityProvenance | null;
   }): Promise<{
     instanceId: string;
     stepId: string;
@@ -1394,6 +1406,7 @@ export class WorkflowRuntime {
       return {
         instanceId: instance.instanceId,
         actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
         expectedVersion: instance.version,
         redrivePacket: {
           qitemId: redrivePacketId,
@@ -1473,6 +1486,7 @@ export class WorkflowRuntime {
     packetId?: QitemId;
     toSession: string;
     actorSession: string;
+    identityProvenance?: IdentityProvenance | null;
     reason?: string;
   }): Promise<{
     instanceId: string;
@@ -1570,6 +1584,7 @@ export class WorkflowRuntime {
         instanceId: instance.instanceId,
         oldPacketId,
         actorSession: input.actorSession,
+        identityProvenance: input.identityProvenance ?? null,
         toSession: input.toSession,
         expectedVersion: instance.version,
         instanceStatus: instance.status,
