@@ -553,6 +553,18 @@ export class SeatHandoverService {
     // workspaces-21u5: set once the retiree's process is gone. From then on the caller may be gone too (a seat handing itself over runs
     // `rig handover` as a child of that process), so every exit that does not commit is recorded on the seat, not only answered.
     let replacementStarted = false;
+    // workspaces-21u5 F2: the handover is committed once the seat's tenure carries this handover's generation (the commit's own write).
+    // A committed handover stays committed: a step after the commit that fails is logged, never recorded as a failure of the handover.
+    // A tenure that cannot be read records nothing either, because a failure written over a committed handover would undo it on the seat.
+    const failureMayBeRecorded = (): boolean => {
+      if (!replacementStarted) return false;
+      try {
+        return this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration;
+      } catch (error) {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: whether it committed could not be read (${error instanceof Error ? error.message : String(error)}), so its failure is not recorded on the seat.`);
+        return false;
+      }
+    };
     let outcome: SeatHandoverResult;
     try {
       outcome = await (async (): Promise<SeatHandoverResult> => {
@@ -833,9 +845,12 @@ export class SeatHandoverService {
           : finalized;
       })();
     } catch (error) {
-      if (replacementStarted) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (failureMayBeRecorded()) {
         await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator },
-          { code: "handover_failed", message: error instanceof Error ? error.message : String(error) });
+          { code: "handover_failed", message });
+      } else if (replacementStarted) {
+        console.error(`[openrig] handover of ${statusResult.status.seat_ref}: a step after its commit failed (${message}); the handover stays committed.`);
       }
       throw error;
     } finally {
@@ -843,7 +858,7 @@ export class SeatHandoverService {
       // commit consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while in flight.
       abandonLaunch();
     }
-    if (!outcome.ok && replacementStarted && "code" in outcome) {
+    if (!outcome.ok && "code" in outcome && failureMayBeRecorded()) {
       await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator }, outcome);
     }
     return outcome;
@@ -1495,10 +1510,6 @@ export class SeatHandoverService {
     let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
     try {
       committed = this.transitions.commitHandover({ ...input, decision: decided.decision, rigId: input.status.rig_id, logicalId: input.status.logical_id, previousSessionName: input.latestSession.sessionName, handoverAt });
-      // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
-      // oracle sees the swap as its own event, keyed by the durable node id, identified
-      // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
-      this.activityOracle?.declareOccupantSwap(input.node.id, committed.newSessionId);
     } catch (err) {
       return {
         ok: false,
@@ -1506,6 +1517,19 @@ export class SeatHandoverService {
         message: `Seat handover commit failed: ${err instanceof Error ? err.message : String(err)}`,
         guidance: "Inspect daemon logs and retry after the seat state is consistent.",
       };
+    }
+
+    // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
+    // oracle sees the swap as its own event, keyed by the durable node id, identified
+    // by the successor tenure (never the retiree's). In-memory, post-commit, optional.
+    // workspaces-21u5 F2: outside the commit's try, so an oracle that throws leaves the committed handover committed, with a warning.
+    const postCommitWarnings: string[] = [];
+    try {
+      this.activityOracle?.declareOccupantSwap(input.node.id, committed.newSessionId);
+    } catch (err) {
+      const message = `the activity oracle was not told of the new occupant: ${err instanceof Error ? err.message : String(err)}. The handover is committed.`;
+      console.error(`[openrig] handover of ${input.seatRef}: ${message}`);
+      postCommitWarnings.push(message);
     }
 
     this.eventBus.notifySubscribers(committed.event);
@@ -1570,8 +1594,11 @@ export class SeatHandoverService {
           startupContextDelivered: input.contextDelivered,
           provenanceRecordWritten: false,
         },
-        ...(committed.successorTokenRefusal
-          ? { warnings: [`the successor's resume token was not recorded: ${committed.successorTokenRefusal}. A restore cannot resume its conversation until it is.`] }
+        ...(committed.successorTokenRefusal || postCommitWarnings.length
+          ? { warnings: [
+              ...(committed.successorTokenRefusal ? [`the successor's resume token was not recorded: ${committed.successorTokenRefusal}. A restore cannot resume its conversation until it is.`] : []),
+              ...postCommitWarnings,
+            ] }
           : {}),
       },
     };

@@ -43,6 +43,10 @@ import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { HcIdentity } from "../src/adapters/hc-identity.js";
+import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
+import { FakeHc, terminal as hcTerminal } from "./helpers/hc-fake-client.js";
+import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { judgeLeases, type RelaunchCheckName, type RelaunchChecks } from "../src/domain/relaunch-checks.js";
@@ -349,6 +353,29 @@ describe("SeatHandoverService", () => {
       expect(db.prepare("SELECT attachment_type, tmux_session, tmux_pane, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual({
         attachment_type: "hc", tmux_session: "dev-impl@seat-rig", tmux_pane: null, terminal_address: "t6",
       });
+    });
+
+    // workspaces-21u5 F1 (verify-qa2): the failure rebind observes the seat through the real HcIdentity.listPanes, which takes only a
+    // terminal labelled as this seat. The retiree's terminal (t5) is the seat's until the respawn, which fails; then the seat's hc name holds t6.
+    it.each([
+      ["an unlabelled terminal", {}, "t5", null],
+      ["a probe of the seat", { "openrig.probe": "dev-impl@seat-rig" }, "t5", null],
+      ["control: the seat's own terminal", { [SEAT_LABEL]: "dev-impl@seat-rig" }, "t6", "t6"],
+    ] as const)("a failure after the respawn rebinds only to a terminal labelled as this seat (%s holds its name)", async (_case, labels, bound, named) => {
+      const { node } = seedSeat();
+      db.prepare("UPDATE bindings SET attachment_type = 'hc', tmux_pane = NULL, terminal_address = 't5' WHERE node_id = ?").run(node.id);
+      let respawned = false;
+      const name = hcTerminalName("dev-impl@seat-rig");
+      const identity = new HcIdentity(new FakeHc({ "terminal.get": () => respawned
+        ? hcTerminal({ address: "t6", name, labels })
+        : hcTerminal({ address: "t5", name, labels: { [SEAT_LABEL]: "dev-impl@seat-rig" } }) }));
+      listPanes.mockImplementation((target: string) => identity.listPanes(target));
+      respawnPane.mockImplementation(() => { respawned = true; return Promise.resolve({ ok: false as const, code: "no_server", message: "no server running" }); });
+      const result = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc-f1", source: "fresh", operator: "orch-lead@seat-rig" });
+      expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
+      expect(db.prepare("SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual({ attachment_type: "hc", terminal_address: bound });
+      const failed = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'seat.handover_failed'").all(node.id) as Array<{ payload: string }>;
+      expect(failed.map((row) => (JSON.parse(row.payload) as { terminalAddress: string | null }).terminalAddress)).toEqual([named]);
     });
 
     it("a successor record that names no terminal cannot be bound: refused, and the seat's row is left as it was", async () => {
@@ -937,6 +964,52 @@ describe("SeatHandoverService", () => {
     const row = db.prepare("SELECT continuity_outcome, handover_result FROM nodes WHERE id = ?").get(node.id) as Record<string, string | null>;
     expect(row.handover_result).toBe("complete");
     expect(row.continuity_outcome).toBe("fresh");
+  });
+
+  // workspaces-21u5 F2 (verify-qa2): a committed handover stays committed. A step after the commit that throws is logged and never recorded
+  // as a failure of the handover: no seat.handover_failed beside seat.handover_completed, and handover_result is not overwritten.
+  describe("workspaces-21u5 F2: a step that fails after the commit leaves the handover committed", () => {
+    const committedOnly = () => db.prepare("SELECT 1 FROM events WHERE type = 'seat.handover_completed'").get() !== undefined;
+    const throwAfterCommit = (step: string) => { throw new Error(`injected ${step} failure`); };
+    const rows: Array<[string, () => SeatHandoverService]> = [
+      ["control (nothing throws)", () => newService()],
+      ["activityOracle.declareOccupantSwap", () => { declareOccupantSwap.mockImplementation(() => throwAfterCommit("oracle")); return newService(); }],
+      ["eventBus.notifySubscribers", () => {
+        const original = eventBus.notifySubscribers.bind(eventBus);
+        vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => event.type === "seat.handover_completed" ? throwAfterCommit("notify") : original(event));
+        return newService();
+      }],
+      ["statusService.getStatus", () => {
+        const original = SeatStatusService.prototype.getStatus;
+        vi.spyOn(SeatStatusService.prototype, "getStatus").mockImplementation(function (this: SeatStatusService, ref: string) {
+          return committedOnly() ? throwAfterCommit("status") : original.call(this, ref);
+        });
+        return newService();
+      }],
+      ["deliveryGuard.rebindLifecycle", () => newService(stubOf<TmuxAdapter>({ ...tmux(),
+        deliveryGuard: stubOf<NonNullable<TmuxAdapter["deliveryGuard"]>>({ ownsLifecycle: () => true, rebindLifecycle: () => throwAfterCommit("rebind") }) }))],
+      ["seatCredentials.missingWarning", () => newService(undefined, undefined, undefined, {
+        seatCredentials: stubOf<SeatCredentials>({ mint: () => null, abandon: vi.fn(), missingWarning: () => throwAfterCommit("credential warning") }) })],
+    ];
+
+    it.each(rows)("%s", async (_step, build) => {
+      const { node } = seedSeat({ runtime: "codex" });
+      const svc = build();
+      const outcome = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "21u5-f2", source: "fresh" }).then(
+        (result) => ({ result }), (error: unknown) => ({ error }));
+      const events = (db.prepare("SELECT type FROM events ORDER BY seq").all() as Array<{ type: string }>).map((event) => event.type);
+      expect(events).toContain("seat.handover_completed");
+      expect(events).not.toContain("seat.handover_failed");
+      const row = db.prepare("SELECT handover_result FROM nodes WHERE id = ?").get(node.id) as { handover_result: string | null };
+      expect(row.handover_result).toBe("complete");
+      expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
+      if (_step === "activityOracle.declareOccupantSwap") {
+        // The commit landed, so the answer is the committed handover, with the oracle's failure as a warning (not handover_commit_failed).
+        expect(outcome).toMatchObject({ result: { ok: true } });
+        expect(JSON.stringify(outcome)).toContain("the activity oracle was not told of the new occupant: injected oracle failure");
+      }
+      if (_step.startsWith("control")) expect(outcome).toMatchObject({ result: { ok: true } });
+    });
   });
 
   describe("workspaces-8en0: the successor's seat credential", () => {

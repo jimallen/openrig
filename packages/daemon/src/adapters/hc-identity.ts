@@ -1,5 +1,5 @@
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
-import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
+import { SEAT_LABEL, hcTerminalName, isSeatTerminal } from "./hc-seat.js";
 import type { SessionWindowSnapshot, TmuxPane, TmuxResult, TmuxSession, TmuxWindow } from "./tmux.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { PanePidRead } from "../domain/seat-terminal.js";
@@ -192,9 +192,14 @@ export class HcIdentity {
     return [{ index: 0, name: terminal.labels[SEAT_LABEL] ?? terminal.name ?? terminal.address, panes: 1, active: true }];
   }
 
+  /** The seat's pane: only a live terminal labelled as a seat, and, when the target names a seat, labelled as that seat. Every caller
+   *  looks up a seat by its name (workspaces-21u5 F1): an unlabelled terminal or a probe that holds the seat's hc name is not the seat's, so
+   *  it is never bound, signalled or observed as one. A target given as an address only needs the terminal to be some seat's. */
   async listPanes(target: string): Promise<TmuxPane[]> {
     const terminal = await this.find(target);
-    if (!terminal || terminal.state !== "live") return [];
+    if (!terminal || terminal.state !== "live" || !isSeatTerminal(terminal)) return [];
+    const seat = hcSeatName(target);
+    if (seat !== null && terminal.labels[SEAT_LABEL] !== seat) return [];
     return [{ id: terminal.address, index: 0, cwd: terminal.foreground?.cwd ?? terminal.cwd, width: terminal.cols, height: terminal.rows, active: true }];
   }
 

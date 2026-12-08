@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { HcError, HcOutcomeUnknownError, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
+import { PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import {
   HcIdentity, hcExactTerminalRef, hcTerminalRef, optionLabelKey, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX,
 } from "../src/adapters/hc-identity.js";
 import { FakeHc, notFound, terminal } from "./helpers/hc-fake-client.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+// A seat's terminal as the host makes it (hc-host.ts createSession): named for the seat and labelled with it.
 const seat = (name: string, extra: Parameters<typeof terminal>[0] = {}) =>
-  terminal({ ...extra, labels: { [SEAT_LABEL]: name, ...extra.labels } });
+  terminal({ name: hcTerminalName(name), ...extra, labels: { [SEAT_LABEL]: name, ...extra.labels } });
 const unreachable = () => { throw new HcUnavailableError("down"); };
 const lost = () => { throw new HcOutcomeUnknownError("lost", "terminal.get"); };
 const getting = (t: ReturnType<typeof terminal> | (() => unknown)) => ({ "terminal.get": typeof t === "function" ? t : () => t });
@@ -92,6 +94,24 @@ describe("HcIdentity listing", () => {
     const hc = new FakeHc({});
     await expect(new HcIdentity(hc).listPanes("%3")).resolves.toEqual([]);
     expect(hc.calls).toEqual([]);
+  });
+  // workspaces-21u5 F1 (verify-qa2): every listPanes caller looks a seat up by its name, so a terminal that only holds the seat's hc name
+  // (unlabelled, a probe, or labelled as another seat) is not the seat's pane; the failed-handover rebind bound such a terminal.
+  it.each([
+    ["unlabelled", { labels: {} }],
+    ["a probe of the seat", { labels: { [PROBE_LABEL]: "qa@rig" } }],
+    ["labelled as another seat", { labels: { [SEAT_LABEL]: "dev@rig" } }],
+    ["labelled with an empty seat", { labels: { [SEAT_LABEL]: "" } }],
+  ] as const)("lists no pane for a live terminal holding the seat's hc name that is %s", async (_case, extra) => {
+    const hc = new FakeHc(getting(terminal({ address: "t5", name: hcTerminalName("qa@rig"), ...extra })));
+    await expect(new HcIdentity(hc).listPanes("qa@rig")).resolves.toEqual([]);
+    await expect(new HcIdentity(hc).listPanes("=qa@rig")).resolves.toEqual([]);
+    await expect(new HcIdentity(hc).listPanes("t5")).resolves.toEqual([]);
+  });
+  it("lists the seat's pane by its address too, and a seat label alone (a terminal not named for that seat) is not enough", async () => {
+    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig", { address: "t5" })))).listPanes("t5")).resolves.toMatchObject([{ id: "t5" }]);
+    const misnamed = new FakeHc(getting(terminal({ address: "t5", name: "s-x", labels: { [SEAT_LABEL]: "qa@rig" } })));
+    await expect(new HcIdentity(misnamed).listPanes("t5")).resolves.toEqual([]);
   });
   it("throws for a pane list the core could not give", async () => {
     await expect(new HcIdentity(new FakeHc(getting(unreachable))).listPanes("a@r")).rejects.toBeInstanceOf(HcUnavailableError);
