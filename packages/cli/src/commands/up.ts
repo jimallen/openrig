@@ -12,6 +12,7 @@ import { Command } from "commander";
 import {
   formatHumanRefusal,
   isDaemonResponseError,
+  isGuidedRedirect,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -175,15 +176,12 @@ release rather than from the repository.
         try {
           const imported = await importGitHubBundle(source, deps, opts);
           if (reportGuidedRedirect(imported.res, Boolean(opts.json))) return;
+          if (opts.json && printJsonRefusal(imported.res.data)) return;
           if (!isDaemonResponseError(imported.res) && refusalHintLine(imported.res.data) !== null) {
-            if (opts.json) {
-              if (printJsonRefusal(imported.res.data)) return;
-            } else {
-              console.error(formatHumanRefusal(imported.res.data, imported.res.status));
-              printRefusalHint(imported.res.data);
-              process.exitCode = 1;
-              return;
-            }
+            console.error(formatHumanRefusal(imported.res.data, imported.res.status));
+            printRefusalHint(imported.res.data);
+            process.exitCode = 1;
+            return;
           }
           if (isDaemonResponseError(imported.res)) {
             if (opts.json) console.log(JSON.stringify(imported.res.data)); else {
@@ -207,7 +205,9 @@ release rather than from the repository.
           }
           if (reportGuidedRedirect(installed, Boolean(opts.json))) return;
           const { source: builtSource, configurationId, packageDigest, archiveHash, assembler } = imported.res.data;
-          const data = { ...installed.data, source: builtSource, configurationId, packageDigest, archiveHash, assembler, ...(behaviour ? { behaviour } : {}) };
+          const bundleMeta = { source: builtSource, configurationId, packageDigest, archiveHash, assembler, ...(behaviour ? { behaviour } : {}) };
+          if (opts.json && printJsonRefusal(installed.data, bundleMeta)) return;
+          const data = { ...installed.data, ...bundleMeta };
           if (opts.json) console.log(JSON.stringify(data));
           else {
             for (const line of bundleIdentityLines(data)) console.log(line);
@@ -269,7 +269,7 @@ release rather than from the repository.
             return { status: inspected.ok ? 200 : 500, data: (inspected.data ?? { error: inspected.error }) as Record<string, unknown> };
           }) : undefined;
         const result = await runRemoteHttpOp(opts.host, "POST", "/api/up", body, deps, { ...opts, timeoutMs: opts.plan ? undefined : LONG_RUNNING_UP_TIMEOUT_MS });
-        if (opts.json && !result.ok && printJsonRefusal(result.data, { ...result })) return;
+        if (opts.json && printJsonRefusal(result.data, { ...result })) return;
         if (behaviour) result.data = { ...(result.data as Record<string, unknown> | undefined), behaviour };
         if (opts.json) {
           console.log(JSON.stringify(result));
@@ -339,11 +339,14 @@ release rather than from the repository.
       // for "Recovering ..." vs "Turning on ..." wording (post-L2).
       let rigSummariesCache: Array<{ id: string; name: string; lifecycleState?: string }> | null = null;
       let summaryRefusal: unknown;
+      let summaryRefusalStatus = 403;
       let summaryWasRefused = false;
-      const reportSummaryRefusal = (body: unknown): void => {
-        if (opts.json) console.log(JSON.stringify(body));
-        else {
-          console.error("Failed to list rigs: daemon refused the request (HTTP 403).");
+      const reportSummaryRefusal = (body: unknown, status = 403): void => {
+        if (opts.json) {
+          if (printJsonRefusal(body)) return;
+          console.log(JSON.stringify(body));
+        } else {
+          console.error(formatHumanRefusal(body, status));
           printRefusalHint(body);
         }
         process.exitCode = 1;
@@ -352,12 +355,13 @@ release rather than from the repository.
         if (rigSummariesCache !== null) return rigSummariesCache;
         try {
           const res = await client.get<Array<{ id: string; name: string; lifecycleState?: string }>>("/api/rigs/summary");
-          if (res.status === 403) {
+          if (isGuidedRedirect(res) || refusalHintLine(res.data) !== null || res.status === 403) {
             summaryWasRefused = true;
             summaryRefusal = res.data;
+            summaryRefusalStatus = res.status;
             return [];
           }
-          rigSummariesCache = res.data ?? [];
+          rigSummariesCache = Array.isArray(res.data) ? res.data : [];
         } catch {
           rigSummariesCache = [];
         }
@@ -371,7 +375,7 @@ release rather than from the repository.
       const refuseArchivedName = async (name: string): Promise<boolean> => {
         const activeSummaries = await fetchRigSummaries();
         if (summaryWasRefused) {
-          reportSummaryRefusal(summaryRefusal);
+          reportSummaryRefusal(summaryRefusal, summaryRefusalStatus);
           return true;
         }
         const activeMatch = activeSummaries.some((r) => r.name === name);
@@ -380,11 +384,11 @@ release rather than from the repository.
             const archRes = await client.get<Array<{ id: string; name: string }>>(
               "/api/rigs/summary?archived=only",
             );
-            if (archRes.status === 403) {
-              reportSummaryRefusal(archRes.data);
+            if (isGuidedRedirect(archRes) || refusalHintLine(archRes.data) !== null || archRes.status === 403) {
+              reportSummaryRefusal(archRes.data, archRes.status);
               return true;
             }
-            const archivedMatches = (archRes.data ?? []).filter((r) => r.name === name);
+            const archivedMatches = (Array.isArray(archRes.data) ? archRes.data : []).filter((r) => r.name === name);
             if (archivedMatches.length > 0) {
               // `rig unarchive` resolves by rig ID, not name (it posts to
               // /api/rigs/<rigId>/unarchive), so the remediation MUST name the
@@ -514,7 +518,7 @@ release rather than from the repository.
           // it doesn't, fall through to the daemon's own preflight error
           // rather than adding a multi-second stall to every rig up.
           const infoRes = await client.get<{ installRoot?: string }>("/api/info", { timeoutMs: 2000 });
-          if (isDaemonResponseError(infoRes) && refusalHintLine(infoRes.data)) {
+          if (refusalHintLine(infoRes.data) !== null) {
             infoRefusal = infoRes.data;
             printRefusalHint(infoRes.data);
           }
@@ -696,6 +700,7 @@ release rather than from the repository.
       }
 
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+      if (opts.json && printJsonRefusal(res.data, infoRefusal ? { infoRefusal } : {})) return;
       if (opts.json) {
         console.log(JSON.stringify(infoRefusal ? { ...res.data, infoRefusal } : res.data));
         if (isDaemonResponseError(res)) process.exitCode = res.status === 409 ? 1 : 2;

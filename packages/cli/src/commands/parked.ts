@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 
 // OPR.0.5.5.19 A7 — `rig parked [seat]`: the founder's one-command ask. The diagnosis is
 // DERIVED at read time by the daemon (activity oracle × the queue's obligation face) and
@@ -79,7 +79,7 @@ export function parkedCommand(): Command {
       try {
         const res = await client.get<typeof data>(`/api/activity/parked${qs ? `?${qs}` : ""}`);
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+        if (opts.json && printJsonRefusal(res.data)) return;
         data = res.data;
         responseStatus = res.status;
       } catch (err) {

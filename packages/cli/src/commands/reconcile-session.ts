@@ -5,7 +5,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -73,7 +73,7 @@ reported as projection drift; conversation continuity is never claimed.`)
       );
       const data = res.data;
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
+      if (opts.json && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));

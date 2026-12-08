@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
@@ -77,14 +77,7 @@ it.each(rows.filter((row) => row.host === true))("$name emits one guided refusal
   } finally { await daemon.close(); }
 }, 20_000);
 
-it.each(rows.filter((row) => row.host !== true))("$name keeps guided 201 output and requests byte-identical to base", async ({ name, args, target, responses, host }) => {
-  const saved = JSON.parse(await readFile(new URL("./fixtures/ob79-b-201-baseline.json", import.meta.url), "utf8")) as {
-    base: string;
-    rows: Array<{ name: string; exit: number | null; stdout: string; stderr: string; requests: string[] }>;
-  };
-  expect(saved.base).toBe("e33e53321cceec17c26aee47dc24d3078046b530");
-  const expected = saved.rows.find((row) => row.name === name);
-  expect(expected).toBeDefined();
+it.each(rows.filter((row) => row.host !== true))("$name emits one guided refusal document for guided HTTP 201 per ob79.8", async ({ args, target, responses, host }) => {
   const guidedSuccess = { ok: true, ...GUIDED_REFUSAL };
   const asSuccess = (answer: Answer): Answer => answer.status === 403 ? { status: 201, body: guidedSuccess } : answer;
   const configured = responses?.[target];
@@ -96,7 +89,14 @@ it.each(rows.filter((row) => row.host !== true))("$name keeps guided 201 output 
     await writeFile(join(daemon.home, "ob79.yaml"), "pod:\n  id: main\n  members: []\n");
     if (host) await writeFile(join(daemon.home, "hosts.yaml"), `hosts:\n  - id: ob79\n    transport: http\n    url: ${daemon.url}\n`);
     const result = await daemon.run(args.map((arg) => arg.replaceAll("$HOME", daemon.home)));
-    expect({ name, ...result, requests: daemon.requests }).toEqual(expected);
+    expect(daemon.requests).toContain(target);
+    expect(daemon.requests.at(-1)).toBe(target);
+    if (target === "GET /healthz") {
+      expect(daemon.requests.some((entry) => entry.startsWith("POST /api/rigs/"))).toBe(false);
+    }
+    expect(result.exit).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+    expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
   } finally { await daemon.close(); }
 }, 20_000);
 

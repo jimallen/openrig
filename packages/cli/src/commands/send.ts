@@ -219,10 +219,6 @@ async function resolveLocalDaemonTarget(deps: SendDeps): Promise<{ url: string; 
   return { url: new DaemonClient().baseUrl };
 }
 
-async function resolveLocalDaemonUrl(deps: SendDeps): Promise<string> {
-  return (await resolveLocalDaemonTarget(deps)).url;
-}
-
 /**
  * OPR.0.4.3.30 — Commander collector for `--to`: accepts BOTH a comma-list
  * (`--to a,b`) and repetition (`--to a --to b`), accumulating into one array.
@@ -1148,7 +1144,9 @@ async function sendThroughLocalDaemon(
 ): Promise<{ kind: "done" } | { kind: "direct"; reason?: string; binding?: "far_unbound" }> {
   let res: { status: number; data: Record<string, unknown> };
   try {
-    const client = deps.clientFactory(await resolveLocalDaemonUrl(deps));
+    const localTarget = await resolveLocalDaemonTarget(deps);
+    if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return { kind: "done" };
+    const client = deps.clientFactory(localTarget.url);
     res = await client.post<Record<string, unknown>>("/api/messages/send-far", {
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
     }, transportRequestOptions(undefined));
@@ -1375,7 +1373,9 @@ async function runFanOutSend(params: {
   // qitem-c113bd41 — same advisory-probe/transport-authoritative contract
   // as the single-seat path, including ff13bcdf's lazy probe (see
   // resolveLocalDaemonUrl).
-  const client = deps.clientFactory(await resolveLocalDaemonUrl(deps));
+  const localTarget = await resolveLocalDaemonTarget(deps);
+  if (opts.json && localTarget.healthRefusal && printJsonRefusal(localTarget.healthRefusal)) return;
+  const client = deps.clientFactory(localTarget.url);
   // P21 I4: the fan-out From: (specimen-5's forged surface, rendered into every recipient's terminal) is
   // DERIVED daemon-side from the transport header — the body envelopeSender is now only the enveloped
   // MARKER (its presence, not its value). So the origin is the seat env, never --from (deprecated +

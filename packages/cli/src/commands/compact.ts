@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedHealthRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, reportGuidedHealthRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -74,7 +74,7 @@ already submitted. Raw provider /compact and normal messages are unchanged.`);
     );
 
     if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-    if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+    if (opts.json && printJsonRefusal(res.data)) return;
     if (opts.json) {
       console.log(JSON.stringify(res.data));
       const exitCode = daemonResponseExitCode(res);

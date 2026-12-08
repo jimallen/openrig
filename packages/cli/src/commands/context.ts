@@ -32,7 +32,7 @@ import { DaemonClient } from "../client.js";
 import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
-import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
+import { daemonStatusGuard, getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
@@ -545,11 +545,7 @@ Examples:
     .action(async (opts: { out: string; from: string[] }) => {
       const deps = getDeps();
       const status = await getDaemonStatus(deps.lifecycleDeps);
-      if (status.state !== "running" || status.healthy === false) {
-        console.error("Daemon is not running. Start it with: rig daemon start");
-        process.exitCode = 1;
-        return;
-      }
+      if (!daemonStatusGuard(status)) return;
       const client = deps.clientFactory(getDaemonUrl(status));
       try {
         const res = await client.post<{

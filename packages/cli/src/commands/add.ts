@@ -1,6 +1,6 @@
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
@@ -131,7 +131,7 @@ Examples:
       const resolution = await resolveRigHandle(client, rigHandle);
       if (resolution.kind === "refused") {
         if (reportGuidedRedirect({ status: resolution.status, data: resolution.body }, Boolean(opts.json))) return;
-        if (opts.json && isNonSuccessStatus(resolution.status) && printJsonRefusal(resolution.body)) return;
+        if (opts.json && printJsonRefusal(resolution.body)) return;
         reportRigHandleRefusal(resolution, opts.json);
         process.exitCode = 1;
         return;
@@ -177,7 +177,7 @@ Examples:
       const data = res.data;
 
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
+      if (opts.json && printJsonRefusal(data)) return;
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));
         // Non-zero if the HTTP failed OR the new node did not fully launch.

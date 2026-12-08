@@ -1,4 +1,6 @@
 import { CODEX_CONFIG_POLICY, readCredentialFile, type CredentialFileRead } from "@openrig/daemon/credential-file";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
+import { printJsonRefusal } from "../daemon-refusal.js";
 import { Command } from "commander";
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, accessSync, constants, mkdirSync } from "node:fs";
@@ -557,7 +559,7 @@ export function buildDefaultDoctorDeps(setupDeps: SetupDeps): DoctorDeps {
     platform,
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
     checkWritable: (p: string) => accessSync(p, constants.W_OK),
-    fetch: globalThis.fetch,
+    fetch: redirectPolicyFetch(globalThis.fetch, guidedRedirectPolicy),
     readSeatProcesses: setupDeps.readSeatProcesses,
   };
 }
@@ -673,11 +675,21 @@ export function setupCommand(depsOverride?: SetupDeps): Command {
         return;
       }
       const deps = depsOverride ?? defaultDeps();
-      const doctorDeps = opts.dryRun ? undefined : buildDefaultDoctorDeps(deps);
+      let guidedRefusal: Record<string, unknown> | undefined;
+      const doctorDeps = opts.dryRun
+        ? undefined
+        : {
+            ...buildDefaultDoctorDeps(deps),
+            onGuidedRefusal: (refusal: Record<string, unknown>) => {
+              guidedRefusal ??= refusal;
+            },
+          };
       const result = await runSetup(deps, { dryRun: opts.dryRun, full: opts.full, policy: opts.policy, specPath: opts.spec, herdr: opts.herdr, ghostty: opts.ghostty, providers, doctorDeps });
 
       if (opts.json) {
-        console.log(JSON.stringify({ ...result, nextSteps: goldenPathNextSteps() }, null, 2));
+        const payload = { ...result, nextSteps: goldenPathNextSteps() };
+        if (guidedRefusal && printJsonRefusal(guidedRefusal, payload)) return;
+        console.log(JSON.stringify(payload, null, 2));
         if (!opts.dryRun && !result.ready) process.exitCode = 1;
         return;
       }

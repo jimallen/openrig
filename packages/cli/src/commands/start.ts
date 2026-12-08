@@ -4,10 +4,13 @@
 // per-rig restore (slice-02 /api/up) + reconcile (slice-03). Re-codes nothing.
 
 import { Command } from "commander";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import {
   asPlainRecord,
   decodeRefusalPayload,
+  formatHumanRefusal,
   isDaemonResponseError,
+  isGuidedRedirect,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -392,6 +395,7 @@ Examples:
             : "Kernel auto-boot skipped (--no-kernel or test mode), including the operator that helps you start a team. To start it later, run rig, set up or select kernel, then start its operator seat.");
         } else {
           if (opts.json && kernelResult.refusalBody !== undefined) {
+            if (printJsonRefusal(kernelResult.refusalBody)) return;
             console.log(JSON.stringify(kernelResult.refusalBody));
             process.exitCode = 1;
             return;
@@ -411,7 +415,17 @@ Examples:
       // Verify UI is actually serving before announcing the URL.
       let uiUrl: string | null = null;
       try {
-        const healthRes = await fetch(`${baseUrl}/healthz`);
+        const healthRes = await redirectPolicyFetch(fetch, guidedRedirectPolicy)(`${baseUrl}/healthz`);
+        const healthBodyText = await healthRes.text().catch(() => "");
+        const healthPayload = decodeRefusalPayload(healthBodyText);
+        if (reportGuidedRedirect({ status: healthRes.status, data: healthPayload }, Boolean(opts.json))) return;
+        if (opts.json && printJsonRefusal(healthPayload)) return;
+        if (refusalHintLine(healthPayload) !== null) {
+          console.error(formatHumanRefusal(healthPayload, healthRes.status));
+          printRefusalHint(healthPayload);
+          process.exitCode = 1;
+          return;
+        }
         if (healthRes.ok) {
           uiUrl = baseUrl;
         }
@@ -424,6 +438,14 @@ Examples:
       let allSummaries: RigSummary[];
       try {
         const res = await client.get<RigSummary[]>("/api/rigs/summary");
+        if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+        if (opts.json && printJsonRefusal(res.data)) return;
+        if (refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = 1;
+          return;
+        }
         if (res.status === 403) {
           if (opts.json) console.log(JSON.stringify(res.data));
           else {
@@ -616,15 +638,34 @@ Examples:
         const rigHandle = async () => rigAdviceHandle(rigId, rigName, await (adviceRigs ??= fetchAdviceRigs(client)));
 
         // Check if the rig is already running (idempotent rerun: reconcile, don't relaunch).
+        let rerunRefused = false;
         try {
           const freshSummary = await client.get<RigSummary[]>("/api/rigs/summary");
-          const current = (freshSummary.data ?? []).find((r) => r.id === rigId);
-          if ((current?.restoreLifecycleState ?? current?.lifecycleState) === "running") {
-            if (!opts.json) console.log(`  ${rigName}: already running (skipping)`);
-            results.push({ rigName, status: "already_running", nodes: [] });
-            continue;
+          if (isGuidedRedirect(freshSummary) || refusalHintLine(freshSummary.data) !== null) {
+            const payload = asPlainRecord(decodeRefusalPayload(freshSummary.data));
+            if (payload !== null) {
+              previewRefusals.push({ rigId, rigName, payload });
+            }
+            const errorText = firstNonEmptyString(payload, ["error", "what_failed", "message"]) ?? `HTTP ${freshSummary.status}`;
+            const hint = firstNonEmptyString(payload, ["what_to_do"]);
+            if (!opts.json) {
+              console.error(formatHumanRefusal(freshSummary.data, freshSummary.status));
+              printRefusalHint(freshSummary.data);
+            }
+            results.push({ rigName, status: "error", nodes: [], ...(hint ? { what_to_do: hint } : {}) });
+            forbiddenRestore = true;
+            rerunRefused = true;
+            if (!opts.json && !hint) console.error(`  ${rigName}: ${errorText}`);
+          } else {
+            const current = (Array.isArray(freshSummary.data) ? freshSummary.data : []).find((r) => r.id === rigId);
+            if ((current?.restoreLifecycleState ?? current?.lifecycleState) === "running") {
+              if (!opts.json) console.log(`  ${rigName}: already running (skipping)`);
+              results.push({ rigName, status: "already_running", nodes: [] });
+              continue;
+            }
           }
         } catch { /* proceed with restore attempt */ }
+        if (rerunRefused) continue;
 
         try {
           // Rev1 BLOCKING b4c6ada4: use id-based route for restore too (not
@@ -636,24 +677,31 @@ Examples:
           );
 
           if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-          // Guard BLOCKING 25661f72: check HTTP status before treating the response
-          // as a success. The daemon returns non-2xx JSON payloads (rig_not_stopped,
-          // pre_restore_validation_failed, ambiguous_name) without throwing.
-          if (isDaemonResponseError(res)) {
-            if (res.status === 403) forbiddenRestore = true;
+          const guidedRestoreHint = refusalHintLine(res.data);
+          // Guard BLOCKING 25661f72: check HTTP status and guided refusal before treating the
+          // response as a success. The daemon returns non-2xx JSON payloads (rig_not_stopped,
+          // pre_restore_validation_failed, ambiguous_name) or guided 2xx refusals without throwing.
+          if (isDaemonResponseError(res) || guidedRestoreHint !== null) {
+            if (res.status === 403 || guidedRestoreHint !== null) forbiddenRestore = true;
+            const payload = asPlainRecord(decodeRefusalPayload(res.data));
+            if (guidedRestoreHint !== null && payload !== null) {
+              previewRefusals.push({ rigId, rigName, payload });
+            }
             const code = res.data["code"] as string | undefined;
             const errorText = typeof res.data["error"] === "string" ? res.data["error"] : "restore failed";
-            if (code === "pre_restore_validation_failed") {
-              console.error(`  ${rigName}: restore blocked (pre-validation failed)`);
-              const blockers = (res.data["blockers"] as Array<{ message: string; remediation: string }>) ?? [];
-              for (const b of blockers) {
-                console.error(`    ${b.message}`);
-                console.error(`      fix: ${b.remediation}`);
+            if (!opts.json) {
+              if (code === "pre_restore_validation_failed") {
+                console.error(`  ${rigName}: restore blocked (pre-validation failed)`);
+                const blockers = (res.data["blockers"] as Array<{ message: string; remediation: string }>) ?? [];
+                for (const b of blockers) {
+                  console.error(`    ${b.message}`);
+                  console.error(`      fix: ${b.remediation}`);
+                }
+              } else {
+                console.error(`  ${rigName}: ${errorText} (${code ?? `HTTP ${res.status}`})`);
               }
-            } else {
-              console.error(`  ${rigName}: ${errorText} (${code ?? `HTTP ${res.status}`})`);
+              printRefusalHint(res.data);
             }
-            if (!opts.json) printRefusalHint(res.data);
             const hint = res.data["what_to_do"];
             results.push({ rigName, status: code ?? "error", nodes: [], ...(typeof hint === "string" ? { what_to_do: hint } : {}) });
             continue;

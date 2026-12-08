@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -74,7 +74,7 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
 
       const data = res.data;
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(data)) return;
+      if (opts.json && printJsonRefusal(data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(data, null, 2));

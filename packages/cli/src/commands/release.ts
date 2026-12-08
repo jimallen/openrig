@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -34,7 +34,7 @@ Notes:
         delete: opts.delete === true,
       });
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));

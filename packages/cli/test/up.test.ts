@@ -203,9 +203,9 @@ describe("Up CLI", () => {
     prog.addCommand(upCommand(deps));
     try {
       const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
-      expect(JSON.parse(stdout.join("\n"))).toMatchObject(remote ? { ok: false, what_to_do: "Connect to the trusted tailnet first", data: { what_to_do: "Connect to the trusted tailnet first" } } : { what_to_do: "Connect to the trusted tailnet first" });
-      if (remote) expect(stderr.join("\n")).toContain("what to do: Connect to the trusted tailnet first");
-      expect(exitCode).toBe(remote ? 1 : 2);
+      expect(JSON.parse(stdout.join("\n"))).toMatchObject(remote ? { ok: false, what_to_do: "Connect to the trusted tailnet first", data: { what_to_do: "Connect to the trusted tailnet first" } } : { ok: false, what_to_do: "Connect to the trusted tailnet first" });
+      expect(stderr.join("\n")).toContain("what to do: Connect to the trusted tailnet first");
+      expect(exitCode).toBe(1);
     } finally { refuseUp = false; }
   });
 

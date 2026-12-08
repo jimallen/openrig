@@ -1,5 +1,5 @@
 import type { DaemonClient } from "./client.js";
-import { printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
+import { printJsonRefusal, printRefusalHint, refusalHintLine } from "./daemon-refusal.js";
 
 interface RigSummaryEntry {
   id: string;
@@ -112,8 +112,10 @@ export async function resolveRigHandle(client: DaemonClient, handle: string): Pr
 
 /** Show the original structured refusal in the command's selected output mode. */
 export function reportRigHandleRefusal(refusal: Extract<HandleResolution, { kind: "refused" }>, json = false): void {
-  if (json) console.log(JSON.stringify(refusal.body, null, 2));
-  else {
+  if (json) {
+    if (printJsonRefusal(refusal.body)) return;
+    console.log(JSON.stringify(refusal.body, null, 2));
+  } else {
     const message = refusal.body["message"] ?? refusal.body["error"];
     console.error(typeof message === "string" ? message : `Rig lookup refused (HTTP ${refusal.status})`);
     printRefusalHint(refusal.body);

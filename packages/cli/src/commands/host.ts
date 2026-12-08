@@ -1,4 +1,4 @@
-import { safeCredentialFetch } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, safeCredentialFetch } from "@openrig/daemon/credential-transport";
 // OPR.0.4.4.13 — the host-registry verbs (add / list / doctor — arch
 // R13-2a: no edit/remove/tunnel/bootstrap verbs; hand-editing hosts.yaml
 // remains the path for exotica; the bootstrap ships as script + runbook).
@@ -76,7 +76,10 @@ function defaultDoctorDeps(): DoctorDeps {
   return {
     run: (host, argv) => runCrossHostCommand(host, argv),
     httpGet: async (url, headers) => {
-      const res = await safeCredentialFetch(fetch, undefined, { trustLoopback: true })(url, { headers, signal: AbortSignal.timeout(10_000) });
+      const res = await safeCredentialFetch(fetch, undefined, {
+        trustLoopback: true,
+        redirectPolicy: guidedRedirectPolicy,
+      })(url, { headers, signal: AbortSignal.timeout(10_000) });
       return { status: res.status, body: await res.text() };
     },
     tcpProbe: (target, port, timeoutMs) =>

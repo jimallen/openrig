@@ -72,7 +72,7 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
   });
   it.each(
     actions.flatMap(([label, make, args]) => [false, true].flatMap((json) => [200, 201, 403, 429].map((status) => ({ label, make, args, json, status })))),
-  )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ label, make, args, json, status }) => {
+  )("$label with json=$json stops on a structured policy refusal at HTTP $status", async ({ make, args, json, status }) => {
       vi.stubEnv("OPENRIG_HOST_SELECTED", "local");
       const body = { error: "policy_denied", message: "Policy refused this action.", what_to_do: hint };
       const { calls, deps } = fixture(body, status);
@@ -91,9 +91,8 @@ describe("a rig handle lookup preserves a peer-trust refusal", () => {
         expect(Number(process.exitCode)).toBeGreaterThan(0);
         expect(calls).toEqual(["GET /api/rigs/summary?includeArchived=true"]);
         if (json) {
-          const updated = label === "down" || label === "spec-source show" || label === "spec-source set" || ((status < 200 || status >= 300) && (label === "add" || label === "edge add" || label === "edge list"));
-          expect(JSON.parse(stdout.join("\n"))).toEqual(updated ? { ...body, ok: false } : body);
-          expect(stderr).toEqual(updated ? [`what to do: ${hint}`] : []);
+          expect(JSON.parse(stdout.join("\n"))).toEqual({ ...body, ok: false });
+          expect(stderr).toEqual([`what to do: ${hint}`]);
         }
       } finally { process.exitCode = previousExit; }
     });

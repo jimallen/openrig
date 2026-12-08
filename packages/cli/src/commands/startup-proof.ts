@@ -1,5 +1,5 @@
 import { ACTIVITY_ENDPOINT_POLICY, readCredentialFile } from "@openrig/daemon/credential-file";
-import { safeCredentialFetch, type CredentialProtection } from "@openrig/daemon/credential-transport";
+import { guidedRedirectPolicy, safeCredentialFetch, type CredentialProtection } from "@openrig/daemon/credential-transport";
 import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
@@ -93,7 +93,10 @@ export async function submitStartupProof(
   opts?: { json?: boolean },
 ): Promise<StartupProofSubmitResult> {
   const env = deps.env ?? process.env;
-  const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection, { trustLoopback: true });
+  const fetchImpl = safeCredentialFetch(deps.fetchImpl ?? fetch, deps.protection, {
+    trustLoopback: true,
+    redirectPolicy: guidedRedirectPolicy,
+  });
   const endpoint = resolveStartupProofEndpoint(deps);
   if (!endpoint) {
     throw new Error("OpenRig startup proof endpoint is unavailable");

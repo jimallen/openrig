@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { DaemonClient } from "../client.js";
 import { daemonResponseExitCode, isDaemonServerError, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -193,9 +194,9 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
       const deps = getDeps();
       await withClient(deps, async (client) => {
         try {
-          const res = await (deps.fetchImpl ?? fetch)(`${client.baseUrl}/api/stream/sse`, {
+          const streamFetch = redirectPolicyFetch(deps.fetchImpl ?? fetch, guidedRedirectPolicy);
+          const res = await streamFetch(`${client.baseUrl}/api/stream/sse`, {
             headers: { Accept: "text/event-stream" },
-            redirect: "manual",
           });
           if (!res.ok) {
             const rawBody = await res.text().catch(() => "");

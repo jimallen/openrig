@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
-import { isDaemonResponseError, isNonSuccessStatus, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import type { StatusDeps } from "./status.js";
@@ -26,7 +26,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
     const resolution = await resolveRigHandle(client, rigHandle);
     if (resolution.kind === "refused") {
       if (reportGuidedRedirect({ status: resolution.status, data: resolution.body }, Boolean(json))) return null;
-      if (json && isNonSuccessStatus(resolution.status) && printJsonRefusal(resolution.body)) return null;
+      if (json && printJsonRefusal(resolution.body)) return null;
       reportRigHandleRefusal(resolution, json);
       return null;
     }
@@ -52,7 +52,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       const res = await target.client.post<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`,
         { from, to, kind: opts.kind, reason: opts.reason, operator: opts.operator });
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {
@@ -74,7 +74,7 @@ export function edgeCommand(depsOverride?: StatusDeps): Command {
       if (!target) { process.exitCode = 1; return; }
       const res = await target.client.get<EdgeResponse>(`/api/rigs/${encodeURIComponent(target.rigId)}/edges`);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(res.status) && printJsonRefusal(res.data)) return;
+      if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) console.log(JSON.stringify(res.data, null, 2));
       if (isDaemonResponseError(res) || !res.data.ok) {
         if (!opts.json) {

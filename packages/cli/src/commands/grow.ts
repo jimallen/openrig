@@ -1,6 +1,6 @@
 import { resolve as resolvePath } from "node:path";
 import { Command } from "commander";
-import { isDaemonResponseError, isDaemonResponseOk, isNonSuccessStatus, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -108,7 +108,7 @@ Examples:
 
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
       if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
-      if (opts.json && isNonSuccessStatus(rigRes.status) && printJsonRefusal(rigRes.data)) return;
+      if (opts.json && printJsonRefusal(rigRes.data)) return;
       if (isDaemonResponseError(rigRes)) {
         if (rigRes.status === 403 && opts.json) console.log(JSON.stringify(rigRes.data));
         else {
@@ -188,7 +188,7 @@ Examples:
           { timeoutMs: 120_000 },
         );
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if ((isDaemonResponseError(res) || (opts.json && isNonSuccessStatus(res.status))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
+        if (refusalHintLine(res.data) !== null) refusals.push(res.data);
         nodes = res.data.nodes ?? [];
         warnings = res.data.warnings ?? [];
         retryTargets = res.data.retryTargets ?? [];
@@ -216,7 +216,7 @@ Examples:
             { member, rigRoot: cwd, ...(cultureFile !== undefined ? { cultureFile } : {}), ...(opts.task !== undefined ? { task: opts.task } : {}) },
             { timeoutMs: 120_000 },
           );
-          if ((isDaemonResponseError(res) || (opts.json && isNonSuccessStatus(res.status))) && refusalHintLine(res.data) !== null) refusals.push(res.data);
+          if (refusalHintLine(res.data) !== null) refusals.push(res.data);
           const responseDetail = res.data.errors?.join("; ")
             ?? res.data.message
             ?? res.data.error
