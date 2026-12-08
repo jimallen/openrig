@@ -64,6 +64,7 @@
   "packages/daemon/test/scenario-report.test.ts:5272098efdb97514816d952b2ae401e6a943737a48fa486fe783896c857509c1",
   "packages/daemon/test/seat-handover-pump.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/seat-posture-startup.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
+  "packages/daemon/test/seat-posture-startup.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/seat-recap-durability.test.ts:996d8adf152444dd4956a100336478f4cfa97fc32a99d7aca974d3f4a93d5c13",
   "packages/daemon/test/slow-op-recorder-shutdown.test.ts:80b026c9618478171a60fbc763adfe67f7994470488b1e451e50a3a962f6505f",
   "packages/daemon/test/slow-op-recorder.test.ts:871249a9f8307eab6a5c32f0b4a85ae9a799a1e49482d19cda09fac3eadb0a64",
