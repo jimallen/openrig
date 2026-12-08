@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
 import type { ExternalInstallJournal } from "../domain/external-install-executor.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 export function sqliteExternalInstallJournal(db: Database.Database): ExternalInstallJournal {
-  return {
-    sharesConnectionWith: (handle) => handle === db,
+  const journal: ExternalInstallJournal = {
     record(entry) {
       db.prepare(
         `INSERT INTO bootstrap_actions (id, bootstrap_id, seq, action_kind, subject_type, subject_name, provider, command_preview, status, detail_json)
@@ -22,4 +22,6 @@ export function sqliteExternalInstallJournal(db: Database.Database): ExternalIns
       );
     },
   };
+  bindSqliteConnection(journal, db);
+  return journal;
 }

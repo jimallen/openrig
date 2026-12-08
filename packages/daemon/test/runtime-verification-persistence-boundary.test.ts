@@ -13,7 +13,6 @@ it("the domain verifier can record through an in-memory port", async () => {
   const verifier = new RuntimeVerifier({
     exec: () => Promise.resolve("codex 0.5.1"),
     verifications: {
-      sharesConnectionWith: () => false,
       record: (v) => { recorded.push(v.runtime); return "stored-id"; },
       latestVersion: () => null,
     },
@@ -46,12 +45,13 @@ it("the latest version read keeps ordering, null and missing cases", async () =>
 it("the runtime port reports only its own database connection", async () => {
   const { createDb } = await import("../src/db/connection.js");
   const { SqliteRuntimeVerifications } = await import("../src/adapters/sqlite-runtime-verifications.js");
+  const { sqliteConnectionOf } = await import("../src/adapters/sqlite-connection-identity.js");
   const db = createDb();
   const other = createDb();
   try {
     const records = new SqliteRuntimeVerifications(db);
-    expect(records.sharesConnectionWith(db)).toBe(true);
-    expect(records.sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(records).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(records).sharesConnectionWith(other)).toBe(false);
   } finally { other.close(); db.close(); }
 });
 

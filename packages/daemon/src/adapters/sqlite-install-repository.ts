@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import { timeTextOf } from "../domain/time-values.js";
 import type { Install, InstallSummary, JournalEntry, InstallRepository } from "../domain/install-repository.js";
 import { PackageInstallService, type PackageInstallServiceDeps } from "../domain/package-install-service.js";
+import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
 
 interface InstallRow {
   id: string;
@@ -36,10 +37,8 @@ export class SqliteInstallRepository implements InstallRepository {
 
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
   }
-
-  sharesConnectionWith(handle: object): boolean { return handle === this.db; }
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
 
   createInstall(packageId: string, targetRoot: string, scope: string, bootstrapId?: string): Install {
     const id = ulid();
@@ -189,11 +188,13 @@ export type ComposedPackageInstallService = PackageInstallService & {
 
 /** Composes PackageInstallService over one SQLite connection so the domain constructor holds no handle check. */
 export function composePackageInstallService(deps: PackageInstallServiceDeps): ComposedPackageInstallService {
-  if (!deps.installRepo.isConnectionSharedBy(deps.packageRepo)) throw new Error("PackageInstallService: installRepo must share the same db handle");
-  const { installRepo } = deps;
+  if (!sqliteConnectionOf(deps.installRepo).isConnectionSharedBy(sqliteConnectionOf(deps.packageRepo))) {
+    throw new Error("PackageInstallService: installRepo must share the same db handle");
+  }
+  const installDb = sqliteDbFor(deps.installRepo);
   return Object.assign(new PackageInstallService(deps), {
     sharesConnectionWith(handle: unknown): boolean {
-      return typeof handle === "object" && handle !== null && installRepo.sharesConnectionWith(handle);
+      return installDb !== undefined && handle === installDb;
     },
   });
 }

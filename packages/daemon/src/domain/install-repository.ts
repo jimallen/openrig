@@ -33,8 +33,6 @@ export interface JournalEntry {
 }
 
 export interface InstallRepository {
-  sharesConnectionWith(handle: object): boolean;
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
   createInstall(packageId: string, targetRoot: string, scope: string, bootstrapId?: string): Install;
   updateInstallStatus(installId: string, status: string): void;
   getInstall(installId: string): Install | null;

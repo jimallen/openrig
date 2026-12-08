@@ -180,7 +180,7 @@ describe("OF-32 bootstrap chooses the spelling a rig records", () => {
       inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
       bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
-      runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), installExecutor: stubOf<BootDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<BootDeps["packageInstallService"]>({}),
+      runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootDeps["installExecutor"]>({}), packageInstallService: stubOf<BootDeps["packageInstallService"]>({}),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
       bundleIo: stubOf<BootDeps["bundleIo"]>({ reader: stubOf<BootDeps["bundleIo"]["reader"]>({ nativeRealPath: (p: string) => fs.realpathSync.native(p) }) }),
       podInstantiator: stubOf<NonNullable<BootDeps["podInstantiator"]>>({ instantiate }),

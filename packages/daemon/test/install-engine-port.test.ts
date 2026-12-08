@@ -16,7 +16,6 @@ it("applies and rolls back through an in-memory InstallRepository", () => {
   const install: Install = { id: "install", packageId: "package", targetRoot: "/target", scope: "project_shared", status: "pending", riskTier: null, createdAt: timeTextOf(""), appliedAt: null, rolledBackAt: null };
   const entries: JournalEntry[] = [];
   const repo: InstallRepository = {
-    sharesConnectionWith: () => true, isConnectionSharedBy: () => true,
     createInstall: () => install,
     updateInstallStatus: (_id, status) => { install.status = status; },
     getInstall: (id) => id === install.id ? install : null,

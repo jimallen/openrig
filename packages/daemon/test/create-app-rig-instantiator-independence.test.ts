@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 describe("rig instantiation connection", () => {
@@ -9,7 +10,7 @@ describe("rig instantiation connection", () => {
     try {
       const local = createTestApp(db);
       const foreign = createTestApp(foreignDb);
-      expect(foreign.appDependencies.packageRepo.sharesConnectionWith(foreign.appDependencies.rigInstantiator.db)).toBe(true);
+      expect(sqliteConnectionOf(foreign.appDependencies.packageRepo).sharesConnectionWith(foreign.appDependencies.rigInstantiator.db)).toBe(true);
       expect(() => createApp({ ...local.appDependencies,
         rigInstantiator: foreign.appDependencies.rigInstantiator,
         packageRepo: foreign.appDependencies.packageRepo,

@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { Package, PackageSummary, PackageRepository } from "../domain/package-repository.js";
 import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface PackageRow {
   id: string;
@@ -19,9 +20,8 @@ export class SqlitePackageRepository implements PackageRepository {
 
   constructor(db: Database.Database) {
     this.db = db;
+    bindSqliteConnection(this, db);
   }
-
-  sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }
 
   createPackage(opts: {
     name: string;

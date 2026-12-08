@@ -4,6 +4,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqlitePackageRepository } from "../src/adapters/sqlite-package-repository.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
@@ -47,13 +48,13 @@ it("retains the package install service's same-connection refusal at composePack
       .toThrow("PackageInstallService: installRepo must share the same db handle");
     const same = new SqlitePackageRepository(one);
     const port: PackageRepository = {
-      sharesConnectionWith: (handle) => same.sharesConnectionWith(handle),
       createPackage: (input) => same.createPackage(input),
       getPackage: (id) => same.getPackage(id),
       findByNameVersion: (name, version) => same.findByNameVersion(name, version),
       listPackages: () => same.listPackages(),
       listPackageSummaries: () => same.listPackageSummaries(),
     };
+    bindSqliteConnection(port, one);
     const composed = composePackageInstallService({ packageRepo: port, installRepo, installEngine, installVerifier });
     expect(composed).toBeInstanceOf(PackageInstallService);
     expect(composed.sharesConnectionWith(one)).toBe(true);

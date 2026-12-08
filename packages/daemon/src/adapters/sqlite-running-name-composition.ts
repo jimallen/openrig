@@ -123,9 +123,9 @@ export function composePodRigInstantiator(
 export function composeBootstrapOrchestrator(
   deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo" | "packageInstallService"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; packageInstallService: ComposedPackageInstallService },
 ): BootstrapOrchestrator {
-  if (!deps.bootstrapRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
-  if (!deps.runtimeVerifier.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
-  if (!deps.installExecutor.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
+  if (!sqliteConnectionOf(deps.bootstrapRepo.bootstrapRecords).sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
+  if (!sqliteConnectionOf(deps.runtimeVerifier.verificationStore).sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
+  if (!sqliteConnectionOf(deps.installExecutor.installJournal).sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
   if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
   const { db, composedRigRepo, ...domainDeps } = deps;

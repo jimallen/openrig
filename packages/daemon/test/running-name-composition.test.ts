@@ -8,6 +8,12 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
+import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
+import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
+import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
+import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -27,8 +33,8 @@ function common(db: Database.Database) {
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: new SqliteSeatReader(db),
     projectionManifest: new SqliteProjectionManifest(db), inventory: inventoryOver(db),
     podRepo: new SqlitePodRepository(db),
-    bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ sharesConnectionWith: same, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
-    installExecutor: stubOf<Bootstrap["installExecutor"]>({ sharesConnectionWith: same }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
+    bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)), runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }),
+    installExecutor: new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db) }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
 }
 
 describe("running-name service composition", () => {

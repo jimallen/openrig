@@ -63,8 +63,7 @@ export class RuntimeVerifier {
     this.hcHello = deps.hcHello ?? (() => Promise.reject(new HcUnavailableError("no hc client was configured for this verifier")));
   }
 
-  /** Transitional: this verifier records on the supplied connection. */
-  sharesConnectionWith(handle: unknown): boolean { return this.verifications.sharesConnectionWith(handle); }
+  get verificationStore(): RuntimeVerifications { return this.verifications; }
 
   /**
    * Verify the seat host: hc is installed (`hc --version`, which starts no core), is an accepted version (hc-version.ts), and the

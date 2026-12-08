@@ -1,7 +1,6 @@
-// workspaces-pocg.30: Mechanical AST census + shrinking ratchet pinning that no domain type/port/service
-// declares or forwards a database connection/store-identity predicate (HEX-002 class).
-// Landed in Slice 1 (P1) at 47 remaining files; each subsequent slice shrinks DOMAIN_CONNECTION_IDENTITY_RATCHET
-// until it reaches [] (zero) in the final slice (P5).
+// workspaces-pocg.30: Mechanical AST census pinning that ZERO domain types, ports, or services
+// declare or forward a database connection/store-identity predicate (HEX-002 class).
+// Retired to zero across Slices P1..P5; no ratchet or allowlist remains.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -63,7 +62,7 @@ import { SqliteRigTeardownStorage } from "../src/adapters/sqlite-rig-teardown.js
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
-import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
+import { composeBootstrapOrchestrator, composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
@@ -75,6 +74,12 @@ import type { ProjectionManifest } from "../src/domain/projection-manifest-store
 import type { PendingRenewalStore } from "../src/domain/seat-pending-renewal.js";
 import type { StartupContextWriter } from "../src/domain/startup-orchestrator.js";
 import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { BootstrapRepository, type BootstrapRecords } from "../src/domain/bootstrap-repository.js";
+import { ExternalInstallExecutor, type ExternalInstallJournal } from "../src/domain/external-install-executor.js";
+import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
+import type { RuntimeVerifications } from "../src/domain/runtime-verifications.js";
+import type { PackageRepository } from "../src/domain/package-repository.js";
+import type { InstallRepository } from "../src/domain/install-repository.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteSeatInventoryFacts, sqliteConnectionForSeatInventory } from "../src/adapters/sqlite-seat-inventory-facts.js";
@@ -85,6 +90,11 @@ import { SqliteSeatRotationStore, composeSeatAttentionReconciler, rebindAndVerif
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { SqlitePackageRepository } from "../src/adapters/sqlite-package-repository.js";
+import { SqliteInstallRepository, composePackageInstallService } from "../src/adapters/sqlite-install-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
+import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
+import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import {
   composeSeatHandoverPlanner,
   composeSeatHandoverService,
@@ -172,21 +182,6 @@ const DOMAIN_DIR = join(DAEMON_ROOT, "src", "domain");
 const FORBIDDEN_PREDICATE_NAME =
   /^(sharesConnection|isConnectionShared|serves(?:Outbox|Store|Repository|Db|Database)|readsSame|sameConnection)/;
 
-/**
- * Remaining domain/ files and exact predicate hit counts still carrying transitional
- * connection/store-identity predicates (workspaces-pocg.30).
- * Both the file set AND each file's hit count may ONLY shrink as slices P2a..P5 land;
- * this table reaches {} (0 files, 0 hits) in P5.
- */
-const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
-  "bootstrap-repository.ts": 6,
-  "external-install-executor.ts": 2,
-  "install-repository.ts": 3,
-  "package-repository.ts": 1,
-  "runtime-verifications.ts": 1,
-  "runtime-verifier.ts": 1,
-};
-
 function walkTs(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
@@ -270,31 +265,17 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (6 files, 14 hits after P4b)", () => {
+  it("scans the full domain/ population (>= 700 files) and asserts ZERO connection/store-identity predicates outright", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
-    const observedCounts: Record<string, number> = {};
+    const allHits: string[] = [];
     for (const full of domainFiles) {
       const rel = relative(DOMAIN_DIR, full).replace(/\\/g, "/");
-      const hits = findConnectionIdentityDeclarations(readFileSync(full, "utf8"), rel);
-      if (hits.length > 0) observedCounts[rel] = hits.length;
+      allHits.push(...findConnectionIdentityDeclarations(readFileSync(full, "utf8"), rel));
     }
 
-    const unexpected = Object.keys(observedCounts).filter((f) => !(f in DOMAIN_CONNECTION_IDENTITY_RATCHET));
-    const stale = Object.keys(DOMAIN_CONNECTION_IDENTITY_RATCHET).filter((f) => !(f in observedCounts));
-    const increased = Object.entries(observedCounts)
-      .filter(([f, count]) => f in DOMAIN_CONNECTION_IDENTITY_RATCHET && count > DOMAIN_CONNECTION_IDENTITY_RATCHET[f]!)
-      .map(([f, count]) => `${f}: ${count} > ${DOMAIN_CONNECTION_IDENTITY_RATCHET[f]}`);
-    const decreased = Object.entries(observedCounts)
-      .filter(([f, count]) => f in DOMAIN_CONNECTION_IDENTITY_RATCHET && count < DOMAIN_CONNECTION_IDENTITY_RATCHET[f]!)
-      .map(([f, count]) => `${f}: ${count} < ${DOMAIN_CONNECTION_IDENTITY_RATCHET[f]}`);
-
-    expect(unexpected, "unexpected domain/ files declaring connection/store-identity predicates").toEqual([]);
-    expect(stale, "stale ratchet entries (shrink DOMAIN_CONNECTION_IDENTITY_RATCHET when a slice retires them)").toEqual([]);
-    expect(increased, "additional connection/store-identity predicates planted inside already-listed domain/ files").toEqual([]);
-    expect(decreased, "lowered hit counts (tighten DOMAIN_CONNECTION_IDENTITY_RATCHET when predicates are removed)").toEqual([]);
-    expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
+    expect(allHits, "domain/ files must declare zero connection/store-identity predicates (no ratchet/allowlist)").toEqual([]);
   });
 
   it("P4a: zero same-connection guard throws remain anywhere under src/domain/", () => {
@@ -320,7 +301,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(guardSites).toEqual([]);
   });
 
-  it("P1+P2a+P2b+P3a+P3b+P4a+P4b retired domain classes and sentinels carry no connection-identity methods", () => {
+  it("all retired domain classes and sentinels (P1..P5) carry no connection-identity methods", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
@@ -354,9 +335,15 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect("isConnectionSharedBy" in NativePermissionStore.prototype).toBe(false);
     expect("sharesConnectionWith" in DefaultOccupantInvalidator.prototype).toBe(false);
     expect("isConnectionSharedBy" in DefaultOccupantInvalidator.prototype).toBe(false);
+    expect("sharesConnectionWith" in BootstrapRepository.prototype).toBe(false);
+    expect("isConnectionSharedBy" in BootstrapRepository.prototype).toBe(false);
+    expect("sharesConnectionWith" in ExternalInstallExecutor.prototype).toBe(false);
+    expect("isConnectionSharedBy" in ExternalInstallExecutor.prototype).toBe(false);
+    expect("sharesConnectionWith" in RuntimeVerifier.prototype).toBe(false);
+    expect("isConnectionSharedBy" in RuntimeVerifier.prototype).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a + P3b + P4a + P4b SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies all S32 + P1..P5 SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     migrate(dbA, ALL_MIGRATIONS);
@@ -445,6 +432,11 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteProjectionManifest(dbA),
         new SqlitePendingRenewal(dbA),
         new SqliteStartupContextWriter(dbA),
+        new SqlitePackageRepository(dbA),
+        new SqliteInstallRepository(dbA),
+        new SqliteBootstrapRecords(dbA),
+        sqliteExternalInstallJournal(dbA),
+        new SqliteRuntimeVerifications(dbA),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -486,6 +478,11 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteProjectionManifest(dbB),
         new SqlitePendingRenewal(dbB),
         new SqliteStartupContextWriter(dbB),
+        new SqlitePackageRepository(dbB),
+        new SqliteInstallRepository(dbB),
+        new SqliteBootstrapRecords(dbB),
+        sqliteExternalInstallJournal(dbB),
+        new SqliteRuntimeVerifications(dbB),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -1608,6 +1605,74 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const setup = createTestApp(db, { tmux });
       expect(() => createApp({ ...setup.appDependencies, pendingRenewals: unknownPendingRenewals })).toThrow(
         "createApp: pendingRenewals must share the same db handle",
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P5 guards refuse unregistered/unknown instances with verbatim error text", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownPackageRepo = stubOf<PackageRepository>({});
+      const unknownInstallRepo = stubOf<InstallRepository>({});
+      const unknownBootstrapRepo = new BootstrapRepository(stubOf<BootstrapRecords>({}));
+      const unknownRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: stubOf<RuntimeVerifications>({}) });
+      const unknownInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: stubOf<ExternalInstallJournal>({}) });
+
+      const validPackageRepo = new SqlitePackageRepository(db);
+      const validInstallRepo = new SqliteInstallRepository(db);
+      const validBootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
+      const validRuntimeVerifier = new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) });
+      const validInstallExecutor = new ExternalInstallExecutor({ exec: () => Promise.resolve(""), journal: sqliteExternalInstallJournal(db) });
+      const validPackageInstallService = composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
+        packageRepo: validPackageRepo,
+        installRepo: validInstallRepo,
+      }));
+      const composedRig = composeRigRepository(db);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+
+      expect(() => composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
+        packageRepo: unknownPackageRepo,
+        installRepo: validInstallRepo,
+      }))).toThrow("PackageInstallService: installRepo must share the same db handle");
+      expect(() => composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
+        packageRepo: validPackageRepo,
+        installRepo: unknownInstallRepo,
+      }))).toThrow("PackageInstallService: installRepo must share the same db handle");
+      expect(() => composePackageInstallService(stubOf<Parameters<typeof composePackageInstallService>[0]>({
+        packageRepo: unknownPackageRepo,
+        installRepo: unknownInstallRepo,
+      }))).toThrow("PackageInstallService: installRepo must share the same db handle");
+
+      const baseBootstrapDeps = stubOf<Parameters<typeof composeBootstrapOrchestrator>[0]>({
+        db,
+        composedRigRepo: composedRig,
+        bootstrapRepo: validBootstrapRepo,
+        runtimeVerifier: validRuntimeVerifier,
+        installExecutor: validInstallExecutor,
+        packageInstallService: validPackageInstallService,
+      });
+      expect(() => composeBootstrapOrchestrator({ ...baseBootstrapDeps, bootstrapRepo: unknownBootstrapRepo })).toThrow(
+        "BootstrapOrchestrator: bootstrapRepo must share the same db handle",
+      );
+      expect(() => composeBootstrapOrchestrator({ ...baseBootstrapDeps, runtimeVerifier: unknownRuntimeVerifier })).toThrow(
+        "BootstrapOrchestrator: runtimeVerifier must share the same db handle",
+      );
+      expect(() => composeBootstrapOrchestrator({ ...baseBootstrapDeps, installExecutor: unknownInstallExecutor })).toThrow(
+        "BootstrapOrchestrator: installExecutor must share the same db handle",
+      );
+
+      const setup = createTestApp(db, { tmux });
+      expect(() => createApp({ ...setup.appDependencies, packageRepo: unknownPackageRepo })).toThrow(
+        "createApp: packageRepo must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, installRepo: unknownInstallRepo })).toThrow(
+        "createApp: installRepo must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, bootstrapRepo: unknownBootstrapRepo })).toThrow(
+        "createApp: bootstrapRepo must share the same db handle",
       );
     } finally {
       db.close();

@@ -1,12 +1,13 @@
 import type Database from "better-sqlite3";
 import type { RuntimeVerification } from "../domain/bootstrap-types.js";
 import type { RuntimeVerifications } from "../domain/runtime-verifications.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** SQLite persistence for the runtime verification aggregate. */
 export class SqliteRuntimeVerifications implements RuntimeVerifications {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   record(v: RuntimeVerification): string {
     return this.db.transaction(() => {

@@ -704,13 +704,13 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigInstantiator)) {
     throw new Error("createApp: rigInstantiator must share the same db handle");
   }
-  if (!deps.rigInstantiator.isConnectionSharedBy(deps.packageRepo)) {
+  if (!deps.rigInstantiator.isConnectionSharedBy(sqliteConnectionOf(deps.packageRepo))) {
     throw new Error("createApp: packageRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.installRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.installRepo))) {
     throw new Error("createApp: installRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.bootstrapRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.bootstrapRepo.bootstrapRecords))) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.discoveryRepo))) {

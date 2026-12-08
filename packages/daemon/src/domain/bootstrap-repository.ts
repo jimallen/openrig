@@ -28,8 +28,6 @@ export interface BootstrapActionRow {
 }
 
 export interface BootstrapRecords {
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
   insertRun(id: string, sourceKind: string, sourceRef: string): void;
   findRun(id: string): BootstrapRunRow | undefined;
   listRuns(): BootstrapRunRow[];
@@ -51,12 +49,8 @@ export interface BootstrapRecords {
 export class BootstrapRepository {
   constructor(private readonly records: BootstrapRecords) {}
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.records.sharesConnectionWith(handle);
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return this.records.isConnectionSharedBy(peer);
+  get bootstrapRecords(): BootstrapRecords {
+    return this.records;
   }
 
   createRun(sourceKind: string, sourceRef: string): BootstrapRun {

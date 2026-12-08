@@ -3,6 +3,7 @@ import type { BootstrapActionRow, BootstrapRecords, BootstrapRunRow } from "../d
 import type { ActionKind, ActionStatus, BootstrapStatus } from "../domain/bootstrap-types.js";
 import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf, type Instant } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 type RawBootstrapRunRow = Omit<BootstrapRunRow, "created_at" | "applied_at"> & { created_at: string; applied_at: string | null };
 type RawBootstrapActionRow = Omit<BootstrapActionRow, "created_at"> & { created_at: string };
@@ -16,14 +17,8 @@ function toBootstrapActionRow(row: RawBootstrapActionRow): BootstrapActionRow {
 }
 
 export class SqliteBootstrapRecords implements BootstrapRecords {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return peer.sharesConnectionWith(this.db);
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   insertRun(id: string, sourceKind: string, sourceRef: string): void {

@@ -1689,7 +1689,6 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
     const verifier = new RuntimeVerifier({
       exec: (cmd) => Promise.resolve(cmd === "agy --version" ? "1.5.25\n" : ""),
       verifications: {
-        sharesConnectionWith: () => true,
         record: (v) => v.id,
         latestVersion: () => null,
       },

@@ -15,7 +15,6 @@ export interface ExternalInstallJournalEntry {
 }
 
 export interface ExternalInstallJournal {
-  sharesConnectionWith(handle: unknown): boolean;
   record(entry: ExternalInstallJournalEntry): void;
 }
 
@@ -59,8 +58,8 @@ export class ExternalInstallExecutor {
     this.actionJournal = deps.journal;
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.actionJournal.sharesConnectionWith(handle);
+  get installJournal(): ExternalInstallJournal {
+    return this.actionJournal;
   }
 
   /**

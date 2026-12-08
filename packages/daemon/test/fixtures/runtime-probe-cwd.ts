@@ -74,11 +74,10 @@ const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
-const db = {};
 const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
-  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
-  runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
+  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({}), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
+  runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({}), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({}), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({}), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
   podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
 }));
 const bootstrapApp = new Hono();

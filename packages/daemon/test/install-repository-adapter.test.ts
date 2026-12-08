@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { SqliteInstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { SqlitePackageRepository } from "../src/adapters/sqlite-package-repository.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
 it("stores installs and ordered journal entries on the adapter's connection", () => {
@@ -10,10 +11,10 @@ it("stores installs and ordered journal entries on the adapter's connection", ()
     const packages = new SqlitePackageRepository(db);
     const pkg = packages.createPackage({ name: "example", version: "1", sourceKind: "local_path", sourceRef: "/pkg", manifestHash: "hash", summary: "example" });
     const repo = new SqliteInstallRepository(db);
-    expect(repo.sharesConnectionWith(db)).toBe(true);
-    expect(repo.sharesConnectionWith(other)).toBe(false);
-    expect(repo.isConnectionSharedBy(packages)).toBe(true);
-    expect(repo.isConnectionSharedBy(new SqlitePackageRepository(other))).toBe(false);
+    expect(sqliteConnectionOf(repo).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(repo).sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(repo).isConnectionSharedBy(sqliteConnectionOf(packages))).toBe(true);
+    expect(sqliteConnectionOf(repo).isConnectionSharedBy(sqliteConnectionOf(new SqlitePackageRepository(other)))).toBe(false);
     const install = repo.createInstall(pkg.id, "/target", "project_shared");
     const first = repo.createJournalEntry({ installId: install.id, action: "copy", exportType: "skill", classification: "safe_projection", targetPath: "/target/item" });
     const second = repo.createJournalEntry({ installId: install.id, action: "copy", exportType: "skill", classification: "safe_projection", targetPath: "/target/other" });
