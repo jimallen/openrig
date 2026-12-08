@@ -162,7 +162,7 @@ export class UnrepresentedSeatPromptNotifier {
       recordSpellEnded: (nodeId) => {
         const latest = this.latestPromptOnNode(nodeId);
         if (latest == null || this.spellEndRecorded(latest)) return;
-        this.deps.queue.update({ qitemId: latest, actorSession: UNREPRESENTED_SEAT_NOTICE_SOURCE, transitionNote: SPELL_ENDED_NOTE });
+        this.deps.queue.update({ qitemId: latest, actorSession: UNREPRESENTED_SEAT_NOTICE_SOURCE, viaDaemonInternal: true, transitionNote: SPELL_ENDED_NOTE });
       },
       file: async (prompt) => {
         await this.deps.queue.create({

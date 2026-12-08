@@ -65,6 +65,7 @@ export function armDeliveryDeferral(input: ArmDeliveryDeferralInput): { jobId: s
   input.queueRepo.update({
     qitemId: input.qitemId,
     actorSession: "daemon@kernel",
+    viaDaemonInternal: true,
     transitionNote: [
       DELIVERY_DEFERRAL_ARMED_PREFIX,
       `job_id=${job.jobId}`,
@@ -129,6 +130,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
       input.queueRepo.update({
         qitemId: ctx.qitemId,
         actorSession: "daemon@kernel",
+        viaDaemonInternal: true,
         transitionNote: [
           DELIVERY_DEFERRAL_FIRED_PREFIX,
           `job_id=${input.jobId}`,
@@ -147,6 +149,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
     input.queueRepo.update({
       qitemId: ctx.qitemId,
       actorSession: "daemon@kernel",
+      viaDaemonInternal: true,
       transitionNote: `delivery-deferral-dispatching job_id=${input.jobId} notification_key=${ctx.notificationKey}`,
     });
   }
@@ -156,6 +159,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
       input.queueRepo.update({
         qitemId: ctx.qitemId,
         actorSession: "daemon@kernel",
+        viaDaemonInternal: true,
         transitionNote: `delivery-deferral-attempt-failed job_id=${input.jobId} notification_key=${ctx.notificationKey}`,
       });
     }
@@ -164,6 +168,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
     input.queueRepo.update({
       qitemId: ctx.qitemId,
       actorSession: "daemon@kernel",
+      viaDaemonInternal: true,
       transitionNote: `delivery-deferral-attempt-failed job_id=${input.jobId} notification_key=${ctx.notificationKey} error=${(e as Error).message.slice(0, 120)}`,
     });
   }

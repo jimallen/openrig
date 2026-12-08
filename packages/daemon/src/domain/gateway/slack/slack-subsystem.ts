@@ -330,6 +330,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     opts.queueRepo.update({
       qitemId: p.qitemId,
       actorSession: "daemon@kernel",
+      viaDaemonInternal: true,
       transitionNote: [
         "slack-owner-notification-transport-failed",
         `notification_key=${key}`,
@@ -379,7 +380,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     const derived = deriveReplyToChoice(p, channel);
     const choice: ReplyToChoice = cfg.channelMap?.length ? { ...derived, channel } : derived;
     try {
-      opts.queueRepo.update({ qitemId: p.qitemId, actorSession: REPLY_TO_CHOICE_ACTOR, transitionNote: formatReplyToChoice(choice) });
+      opts.queueRepo.update({ qitemId: p.qitemId, actorSession: REPLY_TO_CHOICE_ACTOR, viaDaemonInternal: true, transitionNote: formatReplyToChoice(choice) });
     } catch (e) {
       const detail = `reply-to thread choice could not be recorded: ${(e as Error).message}`;
       try { recordTransportFailed(p, "reply-to-choice-unrecorded", detail); }
@@ -481,6 +482,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
             opts.queueRepo.update({
               qitemId: p.qitemId,
               actorSession: "daemon@kernel",
+              viaDaemonInternal: true,
               transitionNote: formatPostedStamp({ threadTs: ts, messageTs: ts, channel, human, seat, conversationId: p.qitemId }),
             });
           } catch (e) {
@@ -503,6 +505,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
             opts.queueRepo.update({
               qitemId: p.qitemId,
               actorSession: "daemon@kernel",
+              viaDaemonInternal: true,
               transitionNote: formatPostedStamp({ threadTs, messageTs, channel, human, seat, conversationId: p.qitemId }),
             });
           } catch (e) {
@@ -520,6 +523,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
               opts.queueRepo.update({
                 qitemId: memberId,
                 actorSession: "daemon@kernel",
+                viaDaemonInternal: true,
                 transitionNote: [
                   "slack-owner-notification-posted",
                   `notification_key=${m.notificationKey}`,
@@ -540,6 +544,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
           opts.queueRepo.update({
             qitemId: p.qitemId,
             actorSession: "daemon@kernel",
+            viaDaemonInternal: true,
             ...(p.humanIntent === "update" ? { state: "done" as const, closureReason: "no-follow-on" } : {}),
             transitionNote: [
               "slack-owner-notification-posted",
@@ -571,6 +576,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     opts.queueRepo.update({
       qitemId: p.qitemId,
       actorSession: "daemon@kernel",
+      viaDaemonInternal: true,
       transitionNote: formatDeliveryTermination(decision.termination, key),
     });
   };
@@ -586,7 +592,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     const posted = notes.some((n) => n.startsWith("slack-owner-notification-posted ") && n.split(/\s+/).includes(`notification_key=${key}`));
     const note = `slack-owner-notification-dropped notification_key=${key} reason=row-not-active state=${state}`;
     if (!posted && !notes.includes(note)) {
-      opts.queueRepo.update({ qitemId: p.qitemId, actorSession: "daemon@kernel", transitionNote: note });
+      opts.queueRepo.update({ qitemId: p.qitemId, actorSession: "daemon@kernel", viaDaemonInternal: true, transitionNote: note });
     }
     outboundSeen.mark(key, "dropped-row-not-active");
     releaseRef(key);
@@ -637,6 +643,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
           opts.queueRepo.update({
             qitemId: p.qitemId,
             actorSession: "daemon@kernel",
+            viaDaemonInternal: true,
             transitionNote: `delivery-decision: digest window=${ruled.digestWindow ?? "4h"} notification_key=${episodeKey}`,
           });
         }

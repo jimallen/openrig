@@ -53,8 +53,14 @@ export class HealthDiagnosisService {
     return { ...finding, operatingPosture: { posture: "unknown", source: "unknown", context: null, binding: null,
       reason: "Current finding unavailable; retained posture cannot admit a new interruption.", grantsAuthority: false } };
   }
-  private receipt(qitemId: QitemId, actor: string, value: Omit<Receipt, "kind" | "at">, identityProvenance: string | null = null): void {
-    this.deps.queue.update({ qitemId, actorSession: actor, identityProvenance, transitionNote: JSON.stringify({ kind: "health-diagnosis", at: this.now(), ...value }) });
+  private receipt(qitemId: QitemId, actor: string, value: Omit<Receipt, "kind" | "at">, identityProvenance: string | null = null, viaDaemonInternal = false): void {
+    this.deps.queue.update({
+      qitemId,
+      actorSession: actor,
+      identityProvenance,
+      ...(viaDaemonInternal ? { viaDaemonInternal: true } : {}),
+      transitionNote: JSON.stringify({ kind: "health-diagnosis", at: this.now(), ...value }),
+    });
   }
   show(qitemId: QitemId, refresh = true) {
     const row = this.deps.queue.getById(qitemId);
@@ -120,7 +126,7 @@ export class HealthDiagnosisService {
       if (old && finding.status !== "active" && !suspected) {
         if (old.finding.status !== finding.status) {
           actions.push({ ...base, action: "observe" });
-          if (apply) this.receipt(qitemId, actor, { action: "observed", finding });
+          if (apply) this.receipt(qitemId, actor, { action: "observed", finding }, null, true);
         }
         continue;
       }
@@ -158,7 +164,7 @@ export class HealthDiagnosisService {
       if (!apply) continue;
       if (old) {
         // Reserve before awaiting transport: restart or another evaluation cannot re-send blindly.
-        this.receipt(qitemId, actor, { action: "presented", finding, authority: this.deps.authority(finding) });
+        this.receipt(qitemId, actor, { action: "presented", finding, authority: this.deps.authority(finding) }, null, true);
         await this.deps.queue.maybeNudge(qitemId, old.row.destinationSession, true, actor);
       } else {
         const packet: Packet = { schema: "openrig.health-diagnosis/v0alpha1", finding, policyVersion: effective.version,
@@ -261,7 +267,7 @@ export class HealthDiagnosisService {
     const existing = this.deps.queue.getById(id);
     if (existing) return { qitemId: existing.qitemId, deliveryOutcome: existing.deliveryOutcome ?? "pending", nextInspection: `rig queue transitions ${id}` };
     const ready = await this.deps.humanReadiness?.(human.address) ?? { ready: false, reason: "no verified delivery readiness" };
-    if (healthHash(diagnosis.notificationReadiness) !== healthHash(ready)) this.receipt(qitemId, actor, { action: "notification-readiness", notificationReadiness: ready }, identityProvenance);
+    if (healthHash(diagnosis.notificationReadiness) !== healthHash(ready)) this.receipt(qitemId, actor, { action: "notification-readiness", notificationReadiness: ready }, identityProvenance, automatic);
     if (!ready?.ready) throw new Error(`health_human_readiness_unavailable: ${ready?.reason ?? "no verified delivery readiness"}`);
     // Recheck the live finding and custody after readiness I/O; no stale confirmation may post.
     const current = automatic ? this.show(qitemId) : this.requireOwner(qitemId, actor);

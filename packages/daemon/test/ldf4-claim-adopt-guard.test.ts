@@ -24,7 +24,11 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { createStuckSweepStatus, runStuckSweep, STUCK_SWEEP_FINDING_TAG } from "../src/domain/queue/queue-stuck-sweep.js";
+import { composeRunWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
+import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const openDbs: Database.Database[] = [];
 
@@ -288,15 +292,15 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     const rerouted = queue.routeToFallback(fallbackRow.qitemId, "exec-cos@openrig", "predecessor removed");
     expect(rerouted.destinationSession).toBe("exec-cos@openrig");
 
-    // Daemon-internal system actors and viaWorkflowVerb updates are never blocked on prior-node rows.
+    // Daemon-internal callers (explicit viaDaemonInternal) and viaWorkflowVerb updates are never blocked on prior-node rows.
     expect(() =>
-      queue.update({ qitemId: systemRow.qitemId, actorSession: "daemon@kernel", transitionNote: "system note" }),
+      queue.update({ qitemId: systemRow.qitemId, actorSession: "daemon@kernel", viaDaemonInternal: true, transitionNote: "system note" }),
     ).not.toThrow();
     expect(() =>
-      queue.update({ qitemId: systemRow.qitemId, actorSession: "watchdog@system", transitionNote: "watchdog note" }),
+      queue.update({ qitemId: systemRow.qitemId, actorSession: "watchdog@system", viaDaemonInternal: true, transitionNote: "watchdog note" }),
     ).not.toThrow();
     expect(() =>
-      queue.update({ qitemId: systemRow.qitemId, actorSession: "wake-ladder@system", transitionNote: "ladder note" }),
+      queue.update({ qitemId: systemRow.qitemId, actorSession: "wake-ladder@system", viaDaemonInternal: true, transitionNote: "ladder note" }),
     ).not.toThrow();
     expect(() =>
       queue.update({
@@ -307,5 +311,227 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
         viaWorkflowVerb: true,
       }),
     ).not.toThrow();
+  });
+
+  it("RED 4 (F2 / P3): refuses prior-node mutations by a seat in a rig named 'system' and rejects spoofed HTTP viaDaemonInternal / system actor strings", async () => {
+    const { db, rigs, sessions, queue, app } = setupWorld();
+
+    // Rig literally named "system" — rig names are not reserved.
+    const systemRig = rigs.createRig("system");
+    const oldSysNode = rigs.addNode(systemRig.id, mintLogicalId("build.impl"), { runtime: "pi" });
+    const oldSysSession = sessions.registerSession(oldSysNode.id, mintSessionName("build-impl@system"));
+    forceSessionStatus(sessions, oldSysSession.id, "running");
+
+    const sysRow = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "build-impl@system",
+      body: "predecessor work in rig named system",
+    });
+
+    // Replace build.impl in rig "system".
+    rigs.deleteNode(oldSysNode.id);
+    const newSysNode = rigs.addNode(systemRig.id, mintLogicalId("build.impl"), { runtime: "pi" });
+    const newSysSession = sessions.registerSession(newSysNode.id, mintSessionName("build-impl@system"));
+    forceSessionStatus(sessions, newSysSession.id, "running");
+
+    // P3a: build-impl@system closing its predecessor's row via HTTP without --adopt MUST be refused (409).
+    const closeRes = await app.request(`/api/queue/${sysRow.qitemId}/update`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "build-impl@system" },
+      body: JSON.stringify({ state: "done", closureReason: "no-follow-on", transitionNote: "P3 silent close" }),
+    });
+    expect(closeRes.status).toBe(409);
+    expect(((await closeRes.json()) as { error: string }).error).toBe("prior_node_qitem");
+
+    // P3b: build-impl@system claiming its predecessor's row without --adopt MUST be refused (409).
+    const claimRes = await app.request(`/api/queue/${sysRow.qitemId}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "build-impl@system" },
+      body: JSON.stringify({}),
+    });
+    expect(claimRes.status).toBe(409);
+    expect(((await claimRes.json()) as { error: string }).error).toBe("prior_node_qitem");
+
+    // P3c: HTTP body attempting to smuggle viaDaemonInternal / viaWorkflowVerb MUST be ignored (409).
+    const spoofRes = await app.request(`/api/queue/${sysRow.qitemId}/update`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "build-impl@system" },
+      body: JSON.stringify({
+        state: "done",
+        closureReason: "no-follow-on",
+        viaDaemonInternal: true,
+        viaWorkflowVerb: true,
+      }),
+    });
+    expect(spoofRes.status).toBe(409);
+    expect(((await spoofRes.json()) as { error: string }).error).toBe("prior_node_qitem");
+
+    // P3d: literal system actor strings ("daemon@kernel", "system:health") without viaDaemonInternal MUST NOT bypass close guard.
+    for (const actor of ["daemon@kernel", "system:health", "watchdog@system"]) {
+      const strRes = await app.request(`/api/queue/${sysRow.qitemId}/update`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-OpenRig-Session": actor },
+        body: JSON.stringify({ state: "done", closureReason: "no-follow-on" }),
+      });
+      expect(strRes.status).toBe(409);
+      expect(((await strRes.json()) as { error: string }).error).toBe("prior_node_qitem");
+    }
+
+    // P3e: explicit --adopt succeeds and re-stamps destination_node_id to newSysNode.id.
+    const adoptRes = await app.request(`/api/queue/${sysRow.qitemId}/update`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "build-impl@system" },
+      body: JSON.stringify({
+        state: "done",
+        closureReason: "no-follow-on",
+        transitionNote: "explicit adopt in system rig",
+        adopt: true,
+      }),
+    });
+    expect(adoptRes.status).toBe(200);
+    const stored = db
+      .prepare("SELECT state, destination_node_id FROM queue_items WHERE qitem_id = ?")
+      .get(sysRow.qitemId) as { state: string; destination_node_id: string | null };
+    expect(stored).toEqual({ state: "done", destination_node_id: newSysNode.id });
+    expect(queue.listTransitions(sysRow.qitemId).at(-1)?.transitionNote).toContain(`adopted-from-node:${oldSysNode.id}`);
+  });
+
+  it("RED 5 (F1 / P6 & P7 + sweep-tick survival): runStuckSweep closes resolved findings addressed to a replaced seat (source != dest and source == dest) and the sweep tick survives", async () => {
+    const { rigs, sessions, queue, rig, oldNode } = setupWorld();
+
+    // Underlying obligation already closed so its stuck-sweep findings are resolved and due to close.
+    const resolvedWork = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "already resolved work",
+    });
+    queue.update({
+      qitemId: resolvedWork.qitemId,
+      actorSession: "exec-cos@openrig",
+      state: "done",
+      closureReason: "no-follow-on",
+    });
+
+    // P6 finding: sourceSession != destinationSession, destination seat will be replaced.
+    const p6Finding = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "stuck finding P6",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:unclaimed-obligation:${resolvedWork.qitemId}`],
+    });
+    // P7 finding: sourceSession == destinationSession, seat will be replaced.
+    const p7Finding = await queue.create({
+      sourceSession: "build-impl@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "stuck finding P7",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:overdue-claim:${resolvedWork.qitemId}`],
+    });
+    // Third finding addressed to live exec-cos@openrig to prove the tick completes all findings without aborting.
+    const liveFinding = await queue.create({
+      sourceSession: "build-impl@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "stuck finding on live seat",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:undelivered-wake:${resolvedWork.qitemId}`],
+    });
+
+    // Replace build.impl@openrig so p6Finding and p7Finding now point at a replaced node.
+    rigs.deleteNode(oldNode.id);
+    const newNode = rigs.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "pi" });
+    const newSession = sessions.registerSession(newNode.id, mintSessionName("build-impl@openrig"));
+    forceSessionStatus(sessions, newSession.id, "running");
+
+    const status = createStuckSweepStatus();
+    const result = await runStuckSweep({
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      queueRepo: queue,
+      status,
+      log: () => undefined,
+    });
+
+    expect(result.error).toBeUndefined();
+    expect(result.outcome).toBe("findings");
+    expect(status.snapshot().lastOutcome).toBe("findings");
+    expect(queue.getById(p6Finding.qitemId)?.state).toBe("done");
+    expect(queue.getById(p7Finding.qitemId)?.state).toBe("done");
+    expect(queue.getById(liveFinding.qitemId)?.state).toBe("done");
+    const closedIds = result.findings.filter((f) => f.action === "closed").map((f) => f.findingQitemId);
+    expect(closedIds).toEqual(expect.arrayContaining([p6Finding.qitemId, p7Finding.qitemId, liveFinding.qitemId]));
+  });
+
+  it("RED 6 (F1 / P6 & P7): runWakeLadderTick retires resolved wake-escalation and prompt-refusal aggregates addressed to a replaced seat (source != dest and source == dest)", async () => {
+    const { db, rigs, sessions, queue, rig, oldNode } = setupWorld();
+
+    // Underlying obligation is already terminal, so wake-escalation aggregates targeting it are due for retirement (:688).
+    const closedObligation = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "resolved baton",
+    });
+    queue.update({
+      qitemId: closedObligation.qitemId,
+      actorSession: "exec-cos@openrig",
+      state: "done",
+      closureReason: "no-follow-on",
+    });
+
+    // P6 wake-escalation aggregate (source != dest) + P7 wake-escalation aggregate (source == dest).
+    const p6WakeAgg = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "wake escalation P6",
+      tags: ["wake-escalation", `recovery-for:${closedObligation.qitemId}`],
+    });
+    const p7WakeAgg = await queue.create({
+      sourceSession: "build-impl@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "wake escalation P7",
+      tags: ["wake-escalation", `recovery-for:${closedObligation.qitemId}`],
+    });
+
+    // P6 & P7 prompt-refusal aggregates (no open refusal episode -> retired at queue-wake-ladder.ts:1138).
+    const p6PromptAgg = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "prompt refusal P6",
+      tags: [
+        "wake-escalation",
+        "wake-prompt-refusal",
+        "prompt-destination:build-gone@openrig",
+        "prompt-episode:build-gone@openrig|1",
+      ],
+    });
+    const p7PromptAgg = await queue.create({
+      sourceSession: "build-impl@openrig",
+      destinationSession: "build-impl@openrig",
+      body: "prompt refusal P7",
+      tags: [
+        "wake-escalation",
+        "wake-prompt-refusal",
+        "prompt-destination:build-gone@openrig",
+        "prompt-episode:build-gone@openrig|2",
+      ],
+    });
+
+    // Replace build.impl@openrig so all 4 aggregates now target a replaced node.
+    rigs.deleteNode(oldNode.id);
+    const newNode = rigs.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "pi" });
+    const newSession = sessions.registerSession(newNode.id, mintSessionName("build-impl@openrig"));
+    forceSessionStatus(sessions, newSession.id, "running");
+
+    const tickResult = await composeRunWakeLadderTick({
+      db,
+      queueRepo: queue,
+      attemptWake: () => Promise.resolve("verified"),
+      resolveOrchestrator: () => "exec-cos@openrig",
+      log: () => undefined,
+    });
+
+    expect(tickResult.error).toBeUndefined();
+    expect(tickResult.outcome).not.toBe("failed");
+    expect(queue.getById(p6WakeAgg.qitemId)?.state).toBe("done");
+    expect(queue.getById(p7WakeAgg.qitemId)?.state).toBe("done");
+    expect(queue.getById(p6PromptAgg.qitemId)?.state).toBe("done");
+    expect(queue.getById(p7PromptAgg.qitemId)?.state).toBe("done");
   });
 });

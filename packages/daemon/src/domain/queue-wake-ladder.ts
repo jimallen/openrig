@@ -641,6 +641,7 @@ async function ensureUsageLimitBlocker(
   deps.queueRepo.update({
     qitemId: blocker.qitemId,
     actorSession: LADDER_ACTOR,
+    viaDaemonInternal: true,
     state: "blocked",
     blockedOn: `external:provider-limit:${pool.poolKey}`,
     transitionNote: `usage-limit cause=${pool.source} pool=${pool.poolKey} reset=${pool.expiresAt} wake=${new Date(wakeAtMs).toISOString()}`,
@@ -685,7 +686,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       if (ids.length && ids.every(id => {
         const row = readRow(id);
         return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.createdAt.text));
-      })) deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
+      })) deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
     }
     const intervalS = deps.retryIntervalSeconds ?? resolveWakeRetryIntervalSeconds(deps.settings ?? DEFAULT_SETTINGS);
     const cap = deps.retryCap ?? resolveWakeRetryCap(deps.settings ?? DEFAULT_SETTINGS);
@@ -811,6 +812,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         deps.queueRepo.update({
           qitemId: row.qitemId,
           actorSession: LADDER_ACTOR,
+          viaDaemonInternal: true,
           state: "blocked",
           blockedOn: blocker.qitemId,
           transitionNote: `usage-limit suppressed: pool=${usagePool.poolKey} reset=${usagePool.expiresAt}; waiting on shared blocker ${blocker.qitemId}`,
@@ -1135,7 +1137,7 @@ async function advancePromptRefusals(
     const tags = aggregate.tags;
     const sameEpisode = group?.keys.some(key => tags.includes(key));
     if (!sameEpisode || promptState(dest) === "clear") {
-      deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, state: "done",
+      deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done",
         closureReason: "no-follow-on", transitionNote: PROMPT_RETIRED_NOTE });
     }
   }

@@ -725,6 +725,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       deps.queueRepo.update({
         qitemId: f.qitemId,
         actorSession: f.sourceSession,
+        viaDaemonInternal: true,
         state: "done",
         closureReason: "no-follow-on",
         transitionNote: `stuck-sweep resolved: ${kind ?? "finding"} on ${stuckId ?? "row"} no longer detected`,

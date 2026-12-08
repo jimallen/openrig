@@ -78,6 +78,7 @@ export class SqliteWorkflowProjectionCommitter implements WorkflowProjectionComm
       qitemId,
       actorSession,
       identityProvenance,
+      viaDaemonInternal: true,
       state: "blocked",
       closureReason: "blocked_on",
       closureTarget: gatePark.blockedOn,

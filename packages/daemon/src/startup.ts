@@ -3391,6 +3391,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               queueRepoInstance.update({
                 qitemId,
                 actorSession: "watchdog@system",
+                viaDaemonInternal: true,
                 transitionNote: note,
               });
               return { ok: true };

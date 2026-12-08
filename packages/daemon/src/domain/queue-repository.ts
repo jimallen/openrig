@@ -319,6 +319,13 @@ export interface QueueUpdateInput {
   /** workspaces-ldf4.5 (Option 3b): explicitly adopt a prior-node qitem onto the current live node. */
   adopt?: boolean;
   /**
+   * workspaces-ldf4.5 (F1/F2): set ONLY by daemon-internal background/infrastructure callers
+   * (stuck sweep, wake ladder, watchdog, delivery deferral, slack subsystem, health diagnosis
+   * evaluation, workflow runtime commits) so they can annotate/retire prior-node rows without
+   * string-matching actorSession. NEVER accepted over HTTP and NEVER inferred from actor spelling.
+   */
+  viaDaemonInternal?: boolean;
+  /**
    * OPR.0.4.6.WF3 FR-6 — set ONLY by the workflow domain's own write
    * paths (projector close, route close): they hold the frontier
    * invariant, so the close-path guard exempts them. Not a security
@@ -2746,9 +2753,6 @@ export class QueueRepository {
       qitem.state as "done" | "canceled" | "handed-off",
     );
     const isStatePreservingAppend = input.state === undefined || (isGuardedTerminal && input.state === qitem.state);
-    const isSystemActor = input.actorSession === "daemon@kernel"
-      || input.actorSession.endsWith("@system")
-      || input.actorSession.startsWith("system:");
     const isCoordinatorCancel = input.actorSession !== qitem.destinationSession
       && (input.state === "canceled" || (input.state === "done" && input.closureReason === "canceled"));
     const isNonDestinationNoteAppend = input.actorSession !== qitem.destinationSession && isStatePreservingAppend;
@@ -2757,8 +2761,8 @@ export class QueueRepository {
       actorSession: input.actorSession,
       verb: "update",
       adopt: input.adopt,
-      exempt: input.viaWorkflowVerb === true
-        || isSystemActor
+      exempt: input.viaDaemonInternal === true
+        || input.viaWorkflowVerb === true
         || (isGuardedTerminal && isStatePreservingAppend)
         || isCoordinatorCancel
         || isNonDestinationNoteAppend,
@@ -3484,6 +3488,7 @@ export class QueueRepository {
         this.updateInTransactionalContext({
           qitemId,
           actorSession: "watchdog@system",
+          viaDaemonInternal: true,
           state: "done",
           closureReason: "no-follow-on",
           transitionNote: `provider-limit timer ${jobId} reached its expiry; resolving the shared blocker once`,
