@@ -601,4 +601,34 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     await expect(terminatedBarrierRecorder.flush()).rejects.toBeInstanceOf(SlowOpRecorderTerminatedError);
     await expect(terminatedBarrierRecorder.close()).rejects.toBeInstanceOf(SlowOpRecorderTerminatedError);
   });
+
+  it("takes diagnostic coverage maxBytes and rotationCount solely from the sink (one source of truth)", async () => {
+    const dir = tempDir();
+    const logPath = path.join(dir, "coverage-sink.jsonl");
+    const sink = new SlowOpWorkerSink({ logPath, maxBytes: 2048, rotationCount: 5 });
+    // Even if a caller slips shadow options at runtime, the sink's real rotation settings win.
+    const opts = Object.assign({ sink }, { maxBytes: 999_999, rotationCount: 99 });
+    const recorder = new SlowOpRecorder(opts);
+    try {
+      expect(recorder.recordDiagnostic({ phase: "sink_source_of_truth" })).toBe(true);
+      await recorder.flush();
+      const records = await readRecords(logPath);
+      expect(records).toHaveLength(1);
+      expect(records[0]?.coverage).toMatchObject({ maxBytes: 2048, rotationCount: 5 });
+    } finally {
+      await recorder.close();
+    }
+
+    const defaultRecords: Array<Record<string, unknown>> = [];
+    const minimalSink: SlowOpSink = {
+      appendSync: () => ({ kind: "ok" }),
+      append: (record, onSettled) => { defaultRecords.push(record); onSettled?.("ok"); },
+      flush: () => Promise.resolve(),
+      close: () => Promise.resolve(),
+    };
+    const fallbackRecorder = new SlowOpRecorder({ sink: minimalSink });
+    expect(fallbackRecorder.recordDiagnostic({ phase: "default_bounds" })).toBe(true);
+    expect(defaultRecords[0]?.coverage).toMatchObject({ maxBytes: 1024 * 1024, rotationCount: 3 });
+    await fallbackRecorder.close();
+  });
 });

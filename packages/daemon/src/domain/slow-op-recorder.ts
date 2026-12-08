@@ -98,8 +98,6 @@ export interface SlowOperationInstrumentation {
 
 export interface SlowOpRecorderOptions {
   sink: SlowOpSink;
-  maxBytes?: number;
-  rotationCount?: number;
   slowThresholdMs?: number;
   barrierTimeoutMs?: number;
 }
@@ -135,8 +133,8 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
 
   constructor(options: SlowOpRecorderOptions) {
     this.sink = options.sink;
-    this.maxBytes = options.maxBytes ?? options.sink.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
-    this.rotationCount = options.rotationCount ?? options.sink.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
+    this.maxBytes = options.sink.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
+    this.rotationCount = options.sink.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;
     this.barrierTimeoutMs = options.barrierTimeoutMs ?? SLOW_OPERATION_BARRIER_TIMEOUT_MS;
     this.sink.setObserver?.({
