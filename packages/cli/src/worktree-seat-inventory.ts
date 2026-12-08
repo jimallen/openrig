@@ -1,11 +1,11 @@
 import { networkInterfaces } from "node:os";
 import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
-import type { Read } from "@openrig/daemon/worktree-removal";
+import type { DaemonSeatInventorySnapshot, Read } from "@openrig/daemon/worktree-removal";
 import { DaemonClient, localDaemonUrl } from "./client.js";
 import { asPlainRecord, refusalHintLine } from "./daemon-refusal.js";
 
 export interface WorktreeSeatInventory {
-  read(): Promise<Read<{ sessions: readonly string[]; nodeIds: readonly string[] }>>;
+  read(): Promise<Read<DaemonSeatInventorySnapshot>>;
   lastRefusal?: () => Record<string, unknown> | null;
 }
 
@@ -13,6 +13,18 @@ export interface WorktreeSeatInventoryDeps {
   recordedUrl(): string | undefined;
   localAddresses(): readonly string[];
   request(origin: string): Promise<{ status: number; data: unknown }>;
+}
+
+function parseCallerField(raw: unknown): { ok: true; value: DaemonSeatInventorySnapshot["caller"] } | { ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const rec = asPlainRecord(raw);
+  if (rec === null || typeof rec["verified"] !== "boolean") return { ok: false };
+  if (rec["verified"] === true) {
+    if (typeof rec["session"] !== "string" || typeof rec["nodeId"] !== "string") return { ok: false };
+    return { ok: true, value: { verified: true, session: rec["session"], nodeId: rec["nodeId"] } };
+  }
+  if (typeof rec["reason"] !== "string") return { ok: false };
+  return { ok: true, value: { verified: false, reason: rec["reason"] } };
 }
 
 /** Read only this home's recorded local daemon; an unavailable or unrecognised answer proves nothing. */
@@ -45,7 +57,18 @@ export function worktreeSeatInventory(deps: WorktreeSeatInventoryDeps): Worktree
           || !Array.isArray(dataRecord["nodeIds"]) || !dataRecord["nodeIds"].every((x: unknown) => typeof x === "string")) {
           return { ok: false, error: "seat inventory response is malformed" };
         }
-        return { ok: true, value: { sessions: dataRecord["sessions"], nodeIds: dataRecord["nodeIds"] } };
+        const parsedCaller = parseCallerField(dataRecord["caller"]);
+        if (!parsedCaller.ok) {
+          return { ok: false, error: "seat inventory response is malformed" };
+        }
+        return {
+          ok: true,
+          value: {
+            sessions: dataRecord["sessions"],
+            nodeIds: dataRecord["nodeIds"],
+            ...(parsedCaller.value !== undefined ? { caller: parsedCaller.value } : {}),
+          },
+        };
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }

@@ -1127,7 +1127,18 @@ export function createApp(deps: CreateAppDeps): Hono {
   // it; the peer-trust gate refuses an outside peer every request, and this host and the tailnet read it like any other route.
   app.get("/api/worktree/seat-inventory", (c) => {
     if (!deps.worktreeSweep) return c.json({ error: "seat inventory unavailable" }, 503);
-    try { return c.json(deps.worktreeSweep.existingSeatInventory()); }
+    try {
+      const inventory = deps.worktreeSweep.existingSeatInventory();
+      // workspaces-re00: certify the calling seat when it presents OPENRIG_SEAT_CREDENTIAL so `rig worktree gc --self`
+      // fails closed on mismatched env or revoked/invalid credentials; omitted when no credential was presented.
+      const cred = c.get("seatCredentialAnswer");
+      const caller = cred?.kind === "seat"
+        ? { verified: true as const, session: cred.sessionName, nodeId: cred.seat }
+        : cred && cred.kind !== "absent"
+          ? { verified: false as const, reason: cred.kind }
+          : undefined;
+      return c.json(caller ? { ...inventory, caller } : inventory);
+    }
     catch { return c.json({ error: "seat inventory unavailable" }, 503); }
   });
   app.route("/api/whoami", whoamiRoutes());

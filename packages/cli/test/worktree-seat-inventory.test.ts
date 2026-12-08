@@ -34,4 +34,34 @@ describe("GC seat inventory adapter", () => {
     const { inventory } = fixture({ request: () => Promise.reject(new Error("offline")) });
     expect(await inventory.read()).toEqual({ ok: false, error: "offline" });
   });
+  it("parses optional verified and unverified caller fields and fails closed on malformed caller", async () => {
+    const verified = fixture({
+      request: () => Promise.resolve({
+        status: 200,
+        data: { sessions: ["a@rig"], nodeIds: ["01J00000000000000000000001"], caller: { verified: true, session: "a@rig", nodeId: "01J00000000000000000000001" } },
+      }),
+    });
+    expect(await verified.inventory.read()).toEqual({
+      ok: true,
+      value: { sessions: ["a@rig"], nodeIds: ["01J00000000000000000000001"], caller: { verified: true, session: "a@rig", nodeId: "01J00000000000000000000001" } },
+    });
+
+    const unverified = fixture({
+      request: () => Promise.resolve({
+        status: 200,
+        data: { sessions: ["a@rig"], nodeIds: ["01J00000000000000000000001"], caller: { verified: false, reason: "revoked" } },
+      }),
+    });
+    expect(await unverified.inventory.read()).toEqual({
+      ok: true,
+      value: { sessions: ["a@rig"], nodeIds: ["01J00000000000000000000001"], caller: { verified: false, reason: "revoked" } },
+    });
+
+    for (const badCaller of [null, "bad", { verified: true }, { verified: false }, { verified: "yes" }]) {
+      const bad = fixture({
+        request: () => Promise.resolve({ status: 200, data: { sessions: [], nodeIds: [], caller: badCaller } }),
+      });
+      expect((await bad.inventory.read()).ok).toBe(false);
+    }
+  });
 });

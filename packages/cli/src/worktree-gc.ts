@@ -10,7 +10,7 @@
 
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { collectMergedWorktrees, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
+import { collectMergedWorktrees, type GcInventory, type GcListedTree, type GcTreeFacts, type GcVerdict, type Read, type SelfSeatIdentity, type WorktreeGcPorts } from "@openrig/daemon/worktree-removal";
 import type { WorktreeSeatInventory } from "./worktree-seat-inventory.js";
 import {
   defaultCwdProbe, git, ownerMarkerOf, ownerScope, parseWorktreeList, readOwnerMarkers, readTreeFacts, realpathOr, resolveTarget, worktreeOwnerPresence,
@@ -27,6 +27,8 @@ export interface GcOptions {
   ownerGone?: boolean;
   /** Only the trees this seat owns: its session name or node id, as its owner marker records them (workspaces-2kk9 U3). */
   owner?: string;
+  /** Sweep this live seat's own merged worktrees (workspaces-re00, `--self`). Mutually exclusive with `owner` and `ownerGone`. */
+  self?: SelfSeatIdentity;
   /** Injectable for tests; the default reads every process's cwd. */
   cwdProbe?: () => Promise<CwdProbeResult>;
   now?: () => number;
@@ -45,8 +47,10 @@ export interface GcRepoReport {
 export interface GcRunReport {
   apply: boolean;
   olderThanMs: number;
-  /** `--owner`: only this seat's trees were judged; null for every tree. */
+  /** `--owner` (or `--self`'s derived seat): only this seat's trees were judged; null for every tree. */
   owner: string | null;
+  /** Present and true when run with `--self` (sweeping the calling live seat's own merged trees). */
+  self?: boolean;
   repos: GcRepoReport[];
 }
 
@@ -127,11 +131,11 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
   const sweepOpts: SweepOptions = { repos: [repo], olderThanMs: opts.olderThanMs, apply: false };
 
   const ports: WorktreeGcPorts = {
-    ownerPresence: worktreeOwnerPresence(commonDir, opts.seatInventory),
+    ownerPresence: worktreeOwnerPresence(commonDir, opts.seatInventory, opts.self),
     inventory: {
       list: async () => {
         const trees: GcListedTree[] = [];
-        const markers = opts.owner === undefined ? null : await readOwnerMarkers(commonDir);
+        const markers = opts.owner === undefined && opts.self === undefined ? null : await readOwnerMarkers(commonDir);
         for (const wt of first.value.slice(1)) {
           trees.push({ registeredPath: wt.path, realPath: await realpathRead(wt.path), branch: wt.branch, head: wt.head,
             ...(markers === null ? {} : { ownerMarker: ownerMarkerOf(markers, wt.path) }) });
@@ -168,8 +172,15 @@ async function gcRepo(repoArg: string, opts: GcOptions, seenCommonDirs: Set<stri
     },
   };
 
-  const result = await collectMergedWorktrees(ports, { mergeTarget: target.ref, olderThanMs: opts.olderThanMs, nowMs: (opts.now ?? Date.now)(), apply: opts.apply, ownerGone: opts.ownerGone,
-    ...(opts.owner === undefined ? {} : { owner: opts.owner }) });
+  const result = await collectMergedWorktrees(ports, {
+    mergeTarget: target.ref,
+    olderThanMs: opts.olderThanMs,
+    nowMs: (opts.now ?? Date.now)(),
+    apply: opts.apply,
+    ownerGone: opts.ownerGone,
+    ...(opts.owner === undefined ? {} : { owner: opts.owner }),
+    ...(opts.self === undefined ? {} : { self: opts.self }),
+  });
   report.error = result.error;
   report.worktrees = result.worktrees;
   return report;
@@ -182,11 +193,19 @@ export async function gcWorktrees(opts: GcOptions): Promise<GcRunReport> {
     const rep = await gcRepo(r, opts, seen);
     if (rep) repos.push(rep);
   }
-  return { apply: opts.apply, olderThanMs: opts.olderThanMs, owner: opts.owner ?? null, repos };
+  const owner = opts.owner ?? opts.self?.session ?? opts.self?.nodeId ?? null;
+  return {
+    apply: opts.apply,
+    olderThanMs: opts.olderThanMs,
+    owner,
+    ...(opts.self !== undefined ? { self: true } : {}),
+    repos,
+  };
 }
 
 export function renderGcReport(report: GcRunReport): string {
-  const lines: string[] = [(report.apply ? "rig worktree gc: APPLY" : "rig worktree gc: DRY RUN (nothing removed)") + ownerScope(report.owner)];
+  const scopeNote = report.self ? ` (self: ${report.owner ?? "this seat"})` : ownerScope(report.owner);
+  const lines: string[] = [(report.apply ? "rig worktree gc: APPLY" : "rig worktree gc: DRY RUN (nothing removed)") + scopeNote];
   let removed = 0;
   let removable = 0;
   let kept = 0;

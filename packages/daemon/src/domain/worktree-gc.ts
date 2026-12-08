@@ -16,7 +16,7 @@
 // Every fact that could not be read keeps the tree, with its reason.
 
 import { removalKeepReasons, surelyWithin, type KeepCode, type KeepReason, type Read, type RemovalPolicy, type WorktreeRemovalFacts } from "./worktree-removal.js";
-import { parseOwnerMarker } from "./worktree-sweep.js";
+import { parseOwnerMarker, validOwnerMarker } from "./worktree-sweep.js";
 
 export type GcKeepCode =
   | KeepCode
@@ -63,6 +63,28 @@ export interface GcTreeFacts {
   reachableFromSurvivingRef: Read<boolean>;
 }
 
+/**
+ * workspaces-re00: the calling live seat's own identity when sweeping its own merged trees (`--self`).
+ * At least one of `session` or `nodeId` must be a non-empty string.
+ */
+export interface SelfSeatIdentity {
+  readonly session: string | null;
+  readonly nodeId: string | null;
+}
+
+/**
+ * workspaces-re00: daemon seat-inventory snapshot as judged by the domain's owner-presence rule.
+ * `caller` is present when the CLI presented a seat credential (`OPENRIG_SEAT_CREDENTIAL`) and the
+ * local daemon resolved it; absent when no credential was presented (legacy/pre-credential seat or unit fake).
+ */
+export interface DaemonSeatInventorySnapshot {
+  readonly sessions: readonly string[];
+  readonly nodeIds: readonly string[];
+  readonly caller?:
+    | { readonly verified: true; readonly session: string; readonly nodeId: string }
+    | { readonly verified: false; readonly reason: string };
+}
+
 export interface GcPolicy extends RemovalPolicy {
   /** Remove the trees judged removable; without it nothing is removed and the remover is never asked. */
   apply: boolean;
@@ -70,6 +92,8 @@ export interface GcPolicy extends RemovalPolicy {
   owner?: string;
   /** Recheck the sweep's owner-gone verdict, including its 24-hour and ancestry bounds. */
   ownerGone?: boolean;
+  /** Sweep this live seat's OWN merged worktrees (workspaces-re00, `--self`), lifting owner-present ONLY when the marker names this seat and no other live seat. Mutually exclusive with `owner` and `ownerGone`. */
+  self?: SelfSeatIdentity;
 }
 
 /** Whether a tree belongs to a seat (workspaces-2kk9 U3). */
@@ -84,6 +108,21 @@ export function seatOwnsTree(marker: Read<string | null>, seat: string): TreeOwn
   return { owned: owner !== null && (owner.session === seat || owner.node === seat) };
 }
 
+/** workspaces-re00: whether a tree's owner marker belongs to the calling seat (`--self`). Rejects markers whose `session=` explicitly names a different seat. */
+export function seatMatchesSelf(marker: Read<string | null>, self: SelfSeatIdentity): TreeOwnership {
+  if (!marker.ok) return { unreadable: marker.error };
+  if (marker.value === null) return { owned: false };
+  if (!validOwnerMarker(marker.value)) return { unreadable: "owner marker is malformed" };
+  const owner = parseOwnerMarker(marker.value);
+  if (!owner) return { unreadable: "owner marker names no owner" };
+  if (owner.session !== null && self.session !== null && owner.session !== self.session) {
+    return { owned: false };
+  }
+  const matchesSession = owner.session !== null && self.session !== null && owner.session === self.session;
+  const matchesNode = owner.node !== null && self.nodeId !== null && owner.node === self.nodeId;
+  return { owned: matchesSession || matchesNode };
+}
+
 /** What the owner filter does with one listed tree, for gc and sweep alike (workspaces-2kk9 U3): judge it, leave it out of the report, or
  *  keep it unjudged with the reason. A marker the inventory did not read at all is unreadable too. */
 export type OwnerScope = { scope: "judge" } | { scope: "out" } | { scope: "kept"; reason: KeepReason };
@@ -94,6 +133,69 @@ export function ownerScopeOf(marker: Read<string | null> | undefined, seat: stri
     return { scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${seat} owns it is unknown: ${ownership.unreadable}` } };
   }
   return ownership.owned ? { scope: "judge" } : { scope: "out" };
+}
+
+/** workspaces-re00: self-scope filter for `--self`. Only trees owned by `self` are judged; unreadable markers are reported KEPT; other seats' trees are left out. */
+export function ownerScopeOfSelf(marker: Read<string | null> | undefined, self: SelfSeatIdentity): OwnerScope {
+  const label = self.session ?? self.nodeId ?? "this seat";
+  const ownership = seatMatchesSelf(marker ?? { ok: false, error: "the inventory read no owner marker" }, self);
+  if ("unreadable" in ownership) {
+    return { scope: "kept", reason: { code: "owner-unreadable", detail: `its owner marker could not be read, so whether ${label} owns it is unknown: ${ownership.unreadable}` } };
+  }
+  return ownership.owned ? { scope: "judge" } : { scope: "out" };
+}
+
+/**
+ * workspaces-re00: pure domain judgement of whether a worktree's owner is present and blocks removal.
+ * Without `self`: any live session or node named on the marker returns `present: true` (unchanged).
+ * With `self` (`--self`):
+ *  - The daemon seat inventory MUST still be readable (any failure returns `{ ok: false }` -> `owner-unreadable`).
+ *  - When the daemon resolved a presented seat credential (`seats.value.caller`), an invalid credential or any
+ *    mismatch against `self` fails closed (`{ ok: false }` -> `owner-unreadable`).
+ *  - `present` is `false` ONLY when the marker names `effectiveSelf` AND names NO other live seat in `seats.value`.
+ */
+export function evaluateOwnerPresence(
+  marker: Read<string | null>,
+  seats: Read<DaemonSeatInventorySnapshot>,
+  self?: SelfSeatIdentity,
+): { ok: true; present: boolean } | { ok: false; error: string } {
+  if (!marker.ok) return { ok: false, error: marker.error };
+  if (marker.value === null || !validOwnerMarker(marker.value)) {
+    return { ok: false, error: "owner marker is missing or malformed" };
+  }
+  const owner = parseOwnerMarker(marker.value);
+  if (!owner) return { ok: false, error: "owner marker names no owner" };
+  if (!seats.ok) return seats;
+
+  const sessionPresent = owner.session !== null && seats.value.sessions.includes(owner.session);
+  const nodePresent = owner.node !== null && seats.value.nodeIds.includes(owner.node);
+  if (!self) {
+    return { ok: true, present: sessionPresent || nodePresent };
+  }
+
+  let effectiveSelf: SelfSeatIdentity = self;
+  if (seats.value.caller !== undefined) {
+    if (!seats.value.caller.verified) {
+      return { ok: false, error: `seat credential is not valid for --self (${seats.value.caller.reason})` };
+    }
+    if (self.session !== null && self.session !== seats.value.caller.session) {
+      return { ok: false, error: `seat credential names ${seats.value.caller.session}, not ${self.session}` };
+    }
+    if (self.nodeId !== null && self.nodeId !== seats.value.caller.nodeId) {
+      return { ok: false, error: `seat credential names node ${seats.value.caller.nodeId}, not ${self.nodeId}` };
+    }
+    effectiveSelf = { session: seats.value.caller.session, nodeId: seats.value.caller.nodeId };
+  }
+
+  const matchesSession = owner.session !== null && effectiveSelf.session !== null && owner.session === effectiveSelf.session;
+  const matchesNode = owner.node !== null && effectiveSelf.nodeId !== null && owner.node === effectiveSelf.nodeId;
+  if (!matchesSession && !matchesNode) {
+    return { ok: true, present: true };
+  }
+
+  const otherSessionPresent = sessionPresent && owner.session !== effectiveSelf.session;
+  const otherNodePresent = nodePresent && owner.node !== effectiveSelf.nodeId;
+  return { ok: true, present: otherSessionPresent || otherNodePresent };
 }
 
 /** The outbound ports. */
@@ -160,12 +262,24 @@ export function gcKeepReasons(facts: GcTreeFacts, policy: RemovalPolicy, ownerGo
 /** The inbound use case: judge every listed tree, and with apply remove each one that is still removable when read again. With an owner, only
  *  that seat's trees are judged, reported or removed; one whose marker could not be read is reported KEPT with the reason, and never removed. */
 export async function collectMergedWorktrees(ports: WorktreeGcPorts, policy: GcPolicy): Promise<GcReport> {
+  if (policy.self !== undefined) {
+    if (policy.ownerGone) return { error: "--self and --owner-gone cannot be combined", worktrees: [] };
+    if (policy.owner !== undefined) return { error: "--self and --owner cannot be combined", worktrees: [] };
+    if (!policy.self.session && !policy.self.nodeId) return { error: "--self requires a seat session name or node id", worktrees: [] };
+  }
   const effectivePolicy = policy.ownerGone ? { ...policy, olderThanMs: Math.max(policy.olderThanMs, 86_400_000) } : policy;
   const listed = await ports.inventory.list();
   if (!listed.ok) return { error: listed.error, worktrees: [] };
   const report: GcReport = { error: null, worktrees: [] };
   for (const tree of listed.value.trees) {
-    if (policy.owner !== undefined) {
+    if (policy.self !== undefined) {
+      const owner = ownerScopeOfSelf(tree.ownerMarker, policy.self);
+      if (owner.scope === "out") continue;
+      if (owner.scope === "kept") {
+        report.worktrees.push({ path: tree.registeredPath, branch: tree.branch, head: tree.head, outcome: "kept", reasons: [owner.reason] });
+        continue;
+      }
+    } else if (policy.owner !== undefined) {
       const owner = ownerScopeOf(tree.ownerMarker, policy.owner);
       if (owner.scope === "out") continue;
       if (owner.scope === "kept") {

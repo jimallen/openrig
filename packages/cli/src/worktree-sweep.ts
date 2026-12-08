@@ -15,8 +15,8 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
-  OWNER_MARKER_FILE, assessWorktreeRemoval, checkOwnerPresence, ownerScopeOf, looksSecret, parseOwnerMarker, surelyWithin, validOwnerMarker,
-  type KeepReason, type Read, type WorktreeOwnerPresence,
+  OWNER_MARKER_FILE, assessWorktreeRemoval, checkOwnerPresence, evaluateOwnerPresence, ownerScopeOf, looksSecret, surelyWithin,
+  type KeepReason, type Read, type SelfSeatIdentity, type WorktreeOwnerPresence,
 } from "@openrig/daemon/worktree-removal";
 import { localWorktreeSeatInventory, type WorktreeSeatInventory } from "./worktree-seat-inventory.js";
 import { formatWorktreeProcess, type WorktreeProcess } from "@openrig/daemon/worktree-processes";
@@ -180,19 +180,17 @@ export function ownerMarkerOf(markers: Read<Map<string, Read<string | null>>>, t
   return markers.value.get(treePath) ?? { ok: false, error: "no worktree admin dir names this tree" };
 }
 
-/** Read the marker and owner inventory afresh for each removal decision. */
-export function worktreeOwnerPresence(commonDir: string, seatInventory: WorktreeSeatInventory): WorktreeOwnerPresence {
+/** Read the marker and owner inventory afresh for each removal decision; delegates judgement to the domain's evaluateOwnerPresence. */
+export function worktreeOwnerPresence(
+  commonDir: string,
+  seatInventory: WorktreeSeatInventory,
+  self?: SelfSeatIdentity,
+): WorktreeOwnerPresence {
   return {
     check: async (tree) => {
       const marker = ownerMarkerOf(await readOwnerMarkers(commonDir), tree.registeredPath);
-      if (!marker.ok) return { ok: false, error: marker.error };
-      if (marker.value === null || !validOwnerMarker(marker.value)) return { ok: false, error: "owner marker is missing or malformed" };
-      const owner = parseOwnerMarker(marker.value);
-      if (!owner) return { ok: false, error: "owner marker names no owner" };
       const seats = await seatInventory.read();
-      if (!seats.ok) return seats;
-      return { ok: true, present: (owner.session !== null && seats.value.sessions.includes(owner.session))
-        || (owner.node !== null && seats.value.nodeIds.includes(owner.node)) };
+      return evaluateOwnerPresence(marker, seats, self);
     },
   };
 }

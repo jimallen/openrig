@@ -5,8 +5,8 @@
 // and judged again just before the remove; a tree that changed is kept. Without apply the remover is never asked.
 import { describe, expect, it } from "vitest";
 import {
-  collectMergedWorktrees, gcKeepReasons, scopeKeepReasons, ownerScopeOf, seatOwnsTree,
-  type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type WorktreeGcPorts,
+  collectMergedWorktrees, evaluateOwnerPresence, gcKeepReasons, scopeKeepReasons, ownerScopeOf, ownerScopeOfSelf, seatMatchesSelf, seatOwnsTree,
+  type DaemonSeatInventorySnapshot, type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type SelfSeatIdentity, type WorktreeGcPorts,
 } from "../src/domain/worktree-gc.js";
 import type { WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
 
@@ -262,5 +262,88 @@ describe("workspaces-2kk9 U3: the owner filter", () => {
     const r = await collectMergedWorktrees(p, POLICY);
     expect(r.worktrees.map((w) => w.outcome)).toEqual(["removed", "removed"]);
     expect(calls.remove).toEqual([`${RIG}/theirs`, `${RIG}/unmarked`]);
+  });
+});
+
+describe("workspaces-re00: --self domain rules (evaluateOwnerPresence, seatMatchesSelf, collectMergedWorktrees)", () => {
+  const NODE_SELF = "01J00000000000000000000002";
+  const NODE_OTHER = "01J00000000000000000000001";
+  const NODE_DEPARTED = "01J00000000000000000000009";
+  const SELF: SelfSeatIdentity = { session: "build-impl2@openrig", nodeId: NODE_SELF };
+  const LIVE_SEATS: DaemonSeatInventorySnapshot = {
+    sessions: ["build-impl@openrig", "build-impl2@openrig"],
+    nodeIds: [NODE_OTHER, NODE_SELF],
+  };
+  const mk = (session: string, node: string): { ok: true; value: string } => ({
+    ok: true,
+    value: `session=${session}\nnode=${node}\ncreated=2026-12-01T00:00:00Z\n`,
+  });
+
+  it("evaluateOwnerPresence lifts owner-present ONLY when the marker names self and no other live seat", () => {
+    // Own live tree (same session + same node) -> allowed (present: false)
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: false });
+    // Own older-tenure tree (same session + departed node not in live nodeIds) -> allowed (present: false)
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_DEPARTED), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: false });
+    // Another live seat's tree -> blocked (present: true)
+    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_OTHER), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: true });
+    // Another DEPARTED seat's tree -> STILL blocked under --self (never authorizes removing a non-self tree)
+    expect(evaluateOwnerPresence(mk("gone-seat@openrig", NODE_DEPARTED), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: true });
+    // Split marker: self's session + ANOTHER live node -> blocked (present: true)
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_OTHER), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: true });
+    // Split marker: another live session + self's node -> blocked (present: true)
+    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }, SELF))
+      .toEqual({ ok: true, present: true });
+    // Without self: own live tree stays blocked (present: true)
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }))
+      .toEqual({ ok: true, present: true });
+    // Daemon inventory unavailable -> fails closed even with self
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: false, error: "daemon down" }, SELF))
+      .toEqual({ ok: false, error: "daemon down" });
+  });
+
+  it("evaluateOwnerPresence fails closed on invalid or mismatched daemon-certified caller credential", () => {
+    const marker = mk("build-impl2@openrig", NODE_SELF);
+    // Valid matching credential -> allowed
+    expect(evaluateOwnerPresence(marker, { ok: true, value: { ...LIVE_SEATS, caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_SELF } } }, SELF))
+      .toEqual({ ok: true, present: false });
+    // Spoofed session-only self against another seat's verified credential -> fails closed
+    const mismatchSessionOnly = evaluateOwnerPresence(
+      marker,
+      { ok: true, value: { ...LIVE_SEATS, caller: { verified: true, session: "build-impl@openrig", nodeId: NODE_SELF } } },
+      { session: "build-impl2@openrig", nodeId: null },
+    );
+    expect(mismatchSessionOnly.ok).toBe(false);
+    // Spoofed nodeId-only self against another seat's verified credential -> fails closed
+    const mismatchNodeOnly = evaluateOwnerPresence(
+      marker,
+      { ok: true, value: { ...LIVE_SEATS, caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_OTHER } } },
+      { session: null, nodeId: NODE_SELF },
+    );
+    expect(mismatchNodeOnly.ok).toBe(false);
+    // Revoked/stale/unknown credential -> fails closed
+    const revoked = evaluateOwnerPresence(marker, { ok: true, value: { ...LIVE_SEATS, caller: { verified: false, reason: "revoked" } } }, SELF);
+    expect(revoked.ok).toBe(false);
+  });
+
+  it("seatMatchesSelf and ownerScopeOfSelf reject explicit cross-seat sessions, unmarked trees, and unreadable markers", () => {
+    expect(seatMatchesSelf(mk("build-impl2@openrig", NODE_SELF), SELF)).toEqual({ owned: true });
+    expect(seatMatchesSelf(mk("build-impl@openrig", NODE_SELF), SELF)).toEqual({ owned: false });
+    expect(seatMatchesSelf({ ok: true, value: null }, SELF)).toEqual({ owned: false });
+    expect(ownerScopeOfSelf({ ok: false, error: "EACCES" }, SELF).scope).toBe("kept");
+    expect(ownerScopeOfSelf({ ok: true, value: "session=@bad\n" }, SELF).scope).toBe("kept");
+  });
+
+  it("collectMergedWorktrees enforces mutual exclusion of self with owner/ownerGone and empty self", async () => {
+    const { p, calls } = ports(inventory([tree("a")]), {});
+    expect((await collectMergedWorktrees(p, { ...POLICY, self: SELF, ownerGone: true })).error).toContain("--owner-gone");
+    expect((await collectMergedWorktrees(p, { ...POLICY, self: SELF, owner: "build-impl@openrig" })).error).toContain("--owner");
+    expect((await collectMergedWorktrees(p, { ...POLICY, self: { session: null, nodeId: null } })).error).toContain("session name or node id");
+    expect(calls.list).toBe(0);
+    expect(calls.remove).toEqual([]);
   });
 });
