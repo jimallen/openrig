@@ -2,7 +2,7 @@ import { jsonBody } from "./json-body.js";
 import type { Hono, Context } from "hono";
 import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
 import { TargetNodeAdmissionError, targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
-import { isPriorNodeDestination, type DestinationNodeStatus } from "../domain/queue/queue-destination-node.js";
+import { isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus } from "../domain/queue/queue-destination-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type {
@@ -108,26 +108,26 @@ export interface QueueDestinationNodeMeta {
 function destinationNodeMetaFor(
   repo: QueueRepository,
   item: { qitemId: QitemId; destinationSession: string },
-  targets?: ReadonlyMap<QitemId, TargetNode>,
+  target: TargetNode = repo.destinationTargetOf(item.qitemId),
+  classify: DestinationClassifier = (destination, recorded) => repo.classifyDestinationTarget(destination, recorded),
 ): QueueDestinationNodeMeta {
-  const target = targets
-    ? (targets.get(item.qitemId) ?? targetNode.unrecorded("missing row"))
-    : repo.destinationTargetOf(item.qitemId);
   return {
     destinationNodeId: target.kind === "node" ? target.nodeId : null,
-    destinationNodeStatus: repo.classifyDestinationTarget(item.destinationSession, target),
+    destinationNodeStatus: classify(item.destinationSession, target),
   };
 }
 
+/** Label a listing's rows: one target read for the listing and one seat-directory read per distinct (seat, target) (workspaces-gw1w). */
 function withDestinationNodeMeta<T extends { qitemId: QitemId; destinationSession: string }>(
   repo: QueueRepository,
   items: readonly T[],
 ): Array<T & QueueDestinationNodeMeta> {
   if (items.length === 0) return [];
   const targets = repo.destinationTargetsByIds(items.map((item) => item.qitemId));
+  const classify = listingDestinationClassifier((destination, recorded) => repo.classifyDestinationTarget(destination, recorded));
   return items.map((item) => ({
     ...item,
-    ...destinationNodeMetaFor(repo, item, targets),
+    ...destinationNodeMetaFor(repo, item, targets.get(item.qitemId) ?? targetNode.unrecorded("missing row"), classify),
   }));
 }
 

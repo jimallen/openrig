@@ -10,7 +10,7 @@ import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
-import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
+import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, listingDestinationClassifier, type DestinationClassifier, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
@@ -929,6 +929,11 @@ export class QueueRepository {
       return target.kind === "unrecorded" ? "unrecorded" : target.kind === "noLocalNode" ? "no_local_node" : "current";
     }
     return classifyDestinationNodeViaDirectory(this.seatDirectory, destinationSession, target);
+  }
+
+  /** A classifier for one listing: one seat-directory read per distinct (seat, target), not per row (workspaces-gw1w). */
+  private listingDestinationClassifier(): DestinationClassifier {
+    return listingDestinationClassifier((destinationSession, target) => this.classifyDestinationTarget(destinationSession, target));
   }
 
   /** The one transition-write classifier. It consumes structured state/action facts only. */
@@ -2445,7 +2450,7 @@ export class QueueRepository {
         pending: countByState("pending"),
         inProgress: countByState("in-progress"),
         blocked: countByState("blocked"),
-        recent: recent.map((r) => this.rowToItem(r, true, "mark")),
+        recent: this.rowsToItems(recent, true, "mark"),
       },
       asSource: { total: sourceTotal },
     };
@@ -2474,7 +2479,7 @@ export class QueueRepository {
   }
 
   listInProgressForDestination(session: string): QueueItem[] {
-    return this.items.inProgressForDestination(session).map((r) => this.rowToItem(r));
+    return this.rowsToItems(this.items.inProgressForDestination(session));
   }
 
   /** A queue item entering pending or in-progress carries no closure metadata.
@@ -3530,8 +3535,9 @@ export class QueueRepository {
       involving: opts?.asSession, rig: opts?.rig, tag: opts?.tag, targetRepo: opts?.targetRepo,
       attention: false, limit, activeFirst: !!(opts?.rig || opts?.asSession || opts?.activeOnly),
     }, opts?.compact ? "compact" : "full");
+    const classify = this.listingDestinationClassifier();
     const items = rows.map((r) => {
-      const item = this.rowToItem(r, !opts?.compact, "mark");
+      const item = this.rowToItem(r, !opts?.compact, "mark", classify);
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       return {
         ...item,
@@ -3577,8 +3583,9 @@ export class QueueRepository {
     if (!this.items.offers("notification")) return [];
     const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
+    const classify = this.listingDestinationClassifier();
     return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).map((receipt) => ({
-      ...this.rowToItem(this.items.itemById(receipt.qitemId)!, true, "mark"), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
+      ...this.rowToItem(this.items.itemById(receipt.qitemId)!, true, "mark", classify), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
     })));
   }
 
@@ -3598,7 +3605,7 @@ export class QueueRepository {
       states, activeOnly: false, destinationSession: opts?.destinationSession, sourceSession: opts?.sourceSession,
       targetRepo: opts?.targetRepo, attention: true, limit, activeFirst: false,
     }, "full");
-    return rows.map((r) => this.rowToItem(r, true, "mark"));
+    return this.rowsToItems(rows, true, "mark");
   }
 
   /**
@@ -3623,7 +3630,7 @@ export class QueueRepository {
       .sort((a, b) => a.due - b.due)
       .slice(0, opts?.limit ?? Number.POSITIVE_INFINITY)
       .map((d) => d.r);
-    const items = rows.map((r) => this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse"));
+    const items = this.rowsToItems(rows, !opts?.compact, opts?.damage ?? "refuse");
     return opts?.compact ? items.map(compactRow) : items;
   }
 
@@ -3701,8 +3708,9 @@ export class QueueRepository {
     const rows = this.items.undeliveredCandidates(opts?.rig, opts?.compact ? "compact" : "full");
     const out: QueueItem[] = [];
     const inboxByDestination = new Map<string, boolean>();
+    const classify = this.listingDestinationClassifier();
     for (const r of rows) {
-      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse");
+      const item = this.rowToItem(r, !opts?.compact, opts?.damage ?? "refuse", classify);
       const ledger = this.deliveryOutcomeFor(item.qitemId);
       if (ledger?.outcome === "posted") continue; // the receipt wins, always
       if (ledger?.outcome === "transport-failed") {
@@ -4023,7 +4031,7 @@ export class QueueRepository {
     try { return this.activityReader?.(session) ?? null; } catch { return null; }
   }
 
-  waitingView(qitemId: QitemId): WaitingView | null {
+  waitingView(qitemId: QitemId, classify: DestinationClassifier = (destination, target) => this.classifyDestinationTarget(destination, target)): WaitingView | null {
     const view = readWaitingView({
       items: this.items,
       transitions: this.transitionLog,
@@ -4047,7 +4055,7 @@ export class QueueRepository {
         qitemId,
         this.settings,
         this.wakeSuspendOverride,
-        (id, dest) => isPriorNodeDestination(this.classifyDestinationTarget(dest, this.destinationTargetOf(id))),
+        (id, dest) => isPriorNodeDestination(classify(dest, this.destinationTargetOf(id))),
       );
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
@@ -4090,7 +4098,13 @@ export class QueueRepository {
    * "mark" (the listings: list, listAttention, listDeliveredHumanUpdates, whoami's recent) serves the row with the damaged
    * column read as null AND `unreadable: [columns]` on it, so one damaged row never ends a listing for the rows beside it.
    */
-  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse"): QueueItem {
+  /** Rows of one listing, classified through one listing classifier (workspaces-gw1w). */
+  private rowsToItems(rows: readonly QueueListRecord[], includeWaiting = true, damage: "refuse" | "mark" = "refuse"): QueueItem[] {
+    const classify = this.listingDestinationClassifier();
+    return rows.map((row) => this.rowToItem(row, includeWaiting, damage, classify));
+  }
+
+  private rowToItem(row: QueueListRecord, includeWaiting = true, damage: "refuse" | "mark" = "refuse", classify?: DestinationClassifier): QueueItem {
     const columns = new RowColumnReader("queue_items", row.qitemId);
     const tags = columns.strings("tags", row.tags);
     const chainOfRecord = columns.strings("chain_of_record", (row.projection === "full" ? row.chainOfRecord : null));
@@ -4100,7 +4114,7 @@ export class QueueRepository {
     // S04 — derive the pickup receipt at the ONE shared projection point (list/show/overdue
     // all flow through here), so the park-vs-strand question is answered by the row face.
     const meaningful = this.transitionLog.lastMeaningfulOf(row.qitemId);
-    const waiting = includeWaiting ? this.waitingView(row.qitemId) : null;
+    const waiting = includeWaiting ? this.waitingView(row.qitemId, classify) : null;
     const activity = this.ownerActivity(row.destinationSession);
     const pickup = derivePickup({
       state: row.state,
