@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv("HOME", home);
   vi.stubEnv("OPENRIG_HOME", path.join(home, "instance"));
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `all:${home}`);
-  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PI_OPERATOR_LOGIN_DIR", "PI_CODING_AGENT_DIR"]) vi.stubEnv(key, undefined);
+  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "OPENRIG_PI_OPERATOR_LOGIN_DIR", "PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME"]) vi.stubEnv(key, undefined);
 });
 afterEach(() => { vi.unstubAllEnvs(); });
 const write = (name: string) => { const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "private fixture"); };
@@ -30,6 +30,10 @@ it.each([
   ["Codex defaults", [".codex/auth.json", ".codex/config.toml", ".codex/auth-profiles/saved.json"], "CODEX_HOME", "other-codex", ["other-codex/auth.json", "other-codex/config.toml", "other-codex/auth-profiles/saved.json"]],
   ["Claude defaults", [".claude/.credentials.json", ".claude/.claude.json", ".claude.json"], "CLAUDE_CONFIG_DIR", "other-claude", ["other-claude/.credentials.json", "other-claude/.claude.json"]],
   ["Pi default", [".pi/agent/auth.json", ".pi/agent/models.json"], "OPENRIG_PI_OPERATOR_LOGIN_DIR", "other-pi", ["other-pi/auth.json", "other-pi/models.json"]],
+  // workspaces-pt4r: agy keeps its conversations under ~/.gemini and its login under the config folder, which XDG_CONFIG_HOME moves.
+  ["agy defaults", [".gemini/antigravity-cli/conversations/c.db", ".gemini/antigravity-cli/brain/c/transcript.md", ".gemini/antigravity-cli/jetski_state.pbtxt",
+    ".config/antigravity/credential-user-scope", ".config/antigravity/plugin-secrets.json"], "XDG_CONFIG_HOME", "other-config",
+    ["other-config/antigravity/credential-user-scope", "other-config/antigravity/plugin-secrets.json"]],
 ])("refuses %s and the configured location together", (_label, defaults, key, configured, overrides) => {
   vi.stubEnv(key, path.join(home, configured));
   for (const name of [...defaults, ...overrides]) write(name);

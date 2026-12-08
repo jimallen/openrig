@@ -67,6 +67,7 @@ export function localRead(request: LocalRequest) {
     claudeHomes: [override("CLAUDE_CONFIG_DIR", claudeDefault), claudeDefault],
     piOperatorLoginDir: piDir,
     piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
+    xdgConfigHome: process.env.XDG_CONFIG_HOME,
   });
   const userSafety = PathSafety.fromRaw(config.files.allowlist, io.reader, userPaths, {
     refusalMessage: "The path is a protected user login file and is not served.",

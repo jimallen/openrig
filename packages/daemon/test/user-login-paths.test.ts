@@ -19,6 +19,7 @@ const at: UserLoginLocations = {
   codexHomes: ["/u/.codex"],
   claudeHomes: ["/u/.claude", "/seats/impl"],
   piOperatorLoginDir: "/op/pi-agent",
+  xdgConfigHome: undefined,
 };
 
 describe("workspaces-oqgv: userLoginPaths", () => {
@@ -31,7 +32,7 @@ describe("workspaces-oqgv: userLoginPaths", () => {
         "/u/.pi-durable/token",
         "/op/pi-agent/auth.json", "/op/pi-agent/models.json", "/u/.pi/agent/auth.json", "/u/.pi/agent/models.json",
       ],
-      folders: ["/u/.codex/auth-profiles", "/u/.codex/sessions", "/u/.claude/projects", "/seats/impl/projects"],
+      folders: ["/u/.codex/auth-profiles", "/u/.codex/sessions", "/u/.claude/projects", "/seats/impl/projects", "/u/.gemini/antigravity-cli", "/u/.config/antigravity"],
     });
   });
 
@@ -42,7 +43,7 @@ describe("workspaces-oqgv: userLoginPaths", () => {
       "/elsewhere/claude/.credentials.json", "/elsewhere/claude/.claude.json", "/u/.claude/.credentials.json", "/u/.claude/.claude.json", "/u/.claude.json",
       "/u/.pi-durable/token",
     ]));
-    expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles", "/elsewhere/codex/sessions", "/u/.codex/sessions", "/elsewhere/claude/projects", "/u/.claude/projects"]);
+    expect(paths.folders).toEqual(["/elsewhere/codex/auth-profiles", "/u/.codex/auth-profiles", "/elsewhere/codex/sessions", "/u/.codex/sessions", "/elsewhere/claude/projects", "/u/.claude/projects", "/u/.gemini/antigravity-cli", "/u/.config/antigravity"]);
   });
 
   it("protects both Pi login files in the runtime override alongside the defaults", () => {

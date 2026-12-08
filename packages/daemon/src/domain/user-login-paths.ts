@@ -13,6 +13,12 @@
 //   with no CLAUDE_CONFIG_DIR, Claude Code keeps that file in HOME itself (~/.claude.json);
 // - Pi's logins, auth.json and models.json: in the operator's Pi login folder (pi.operator_login_dir), which pi-operator-login.ts links
 //   into each Pi seat, and in Pi's default folder (~/.pi/agent, `pi --help`: PI_CODING_AGENT_DIR "default: ~/.pi/agent").
+// - Antigravity (agy, workspaces-pt4r): ~/.gemini/antigravity-cli holds every conversation (conversations/, brain/, implicit/,
+//   annotations/), the shared summaries and the login's account scope (jetski_state.pbtxt, installation_id); the config folder
+//   `antigravity` holds credential-user-scope and the file-based secret store plugin-secrets.json. Measured on agy 1.5.26 in a private
+//   HOME (2026-12-08): the config folder follows XDG_CONFIG_HOME and defaults to ~/.config, while .gemini stays under HOME. Both
+//   folders are listed whole: agy falls back to a token file when the keyring is unreachable, and no token file is named here.
+//   A seat's own agy HOME lies under the instance's state/agy, which instance-credential-paths.ts refuses whole.
 // Login files, saved logins and conversation folders are listed, not the homes: skills and plugins use other folders in those homes.
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,6 +45,15 @@ export const PI_OPERATOR_LOGIN_FILES = sharedLoginFiles("pi");
 /** Pi's default agent folder under HOME, where `pi` keeps its login when PI_CODING_AGENT_DIR is not set. */
 export const PI_DEFAULT_AGENT_DIR = path.join(".pi", "agent");
 
+/** agy's folder under HOME: every conversation, the summaries and the login's account scope. */
+export const AGY_CLI_FOLDER = path.join(".gemini", "antigravity-cli");
+
+/** agy's folder in the user's config folder (XDG_CONFIG_HOME, default ~/.config): the account scope and the file-based secret store. */
+export const AGY_CONFIG_FOLDER = "antigravity";
+
+/** The user's config folder under HOME when XDG_CONFIG_HOME is not set. */
+const DEFAULT_CONFIG_HOME = ".config";
+
 /** Where the daemon resolves each runtime's login, and each runtime's default beside it. Every location is absolute. */
 export interface UserLoginLocations {
   /** The daemon's HOME: Claude Code's config for the default home (~/.claude.json) and Pi's default folder (~/.pi/agent) are under it. */
@@ -51,12 +66,14 @@ export interface UserLoginLocations {
   readonly piOperatorLoginDir: string | null;
   /** PI_CODING_AGENT_DIR from this process; undefined or empty means Pi default. */
   readonly piRuntimeAgentDir?: string;
+  /** XDG_CONFIG_HOME from this process, where agy keeps its config folder; undefined or empty means ~/.config. Every consumer names it. */
+  readonly xdgConfigHome: string | undefined;
 }
 
 /** A login location this list cannot place: refusing it keeps the list from protecting another file than the one the runtime reads. */
 export class RelativeUserLoginLocationError extends Error {
   constructor(readonly location: keyof UserLoginLocations, readonly value: string) {
-    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR" }[location]} must be named by an absolute path, not "${value}"`);
+    super(`The ${{ userHome: "user's home", codexHomes: "Codex home", claudeHomes: "Claude home", piOperatorLoginDir: "Pi operator login folder", piRuntimeAgentDir: "PI_CODING_AGENT_DIR", xdgConfigHome: "XDG_CONFIG_HOME" }[location]} must be named by an absolute path, not "${value}"`);
     this.name = "RelativeUserLoginLocationError";
   }
 }
@@ -100,6 +117,10 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
     ...(locations.piOperatorLoginDir === null ? [] : [absolute("piOperatorLoginDir", locations.piOperatorLoginDir)]),
     childPath(userHome, PI_DEFAULT_AGENT_DIR),
   ];
+  const configHomes = [
+    ...(locations.xdgConfigHome ? [absolute("xdgConfigHome", locations.xdgConfigHome)] : []),
+    childPath(userHome, DEFAULT_CONFIG_HOME),
+  ];
   return {
     files: bothForms([
       ...codexHomes.flatMap((home) => CODEX_LOGIN_FILES.map((name) => childPath(home, name))),
@@ -113,6 +134,8 @@ export function userLoginPaths(locations: UserLoginLocations): ProtectedPaths {
       ...codexHomes.map((home) => childPath(home, CODEX_SAVED_LOGINS_FOLDER)),
       ...codexHomes.map((home) => childPath(home, "sessions")),
       ...claudeHomes.map((home) => childPath(home, "projects")),
+      childPath(userHome, AGY_CLI_FOLDER),
+      ...configHomes.map((home) => childPath(home, AGY_CONFIG_FOLDER)),
     ]),
   };
 }

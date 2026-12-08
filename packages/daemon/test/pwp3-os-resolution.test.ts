@@ -86,6 +86,7 @@ describe("OS path resolution through a symlink and dot-dot", () => {
       codexHomes: kind === "codex" ? [raw] : [],
       claudeHomes: kind === "claude" ? [raw] : [],
       piOperatorLoginDir: kind === "pi" ? raw : null,
+      xdgConfigHome: undefined,
     });
     const safety = PathSafety.fromRaw(`all:${f.root}`, createNodeFileIo().reader, paths);
     expect(refusal(() => safety.resolveFile("all", `actual/${suffix}`))).toBe("path_protected");

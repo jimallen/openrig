@@ -1681,6 +1681,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         claudeHomes: [daemonClaudeHome, defaultClaudeHome, ...seatClaudeHomes.seatHomes()],
         piOperatorLoginDir: piOperatorLoginDirOrThrow(),
         piRuntimeAgentDir: process.env.PI_CODING_AGENT_DIR,
+        xdgConfigHome: process.env.XDG_CONFIG_HOME,
       }));
     } };
   const healthEvidenceFiles = nodeHealthEvidenceFiles(protectedPaths);

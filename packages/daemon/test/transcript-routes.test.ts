@@ -124,7 +124,7 @@ describe("transcript routes", () => {
     const codexHome = join(tmpDir, ".codex");
     mkdirSync(join(codexHome, "sessions"), { recursive: true });
     writeFileSync(join(codexHome, "sessions", "record.jsonl"), "private provider conversation\n");
-    const protectedPaths = userLoginPaths({ userHome: tmpDir, codexHomes: [codexHome], claudeHomes: [join(tmpDir, ".claude")], piOperatorLoginDir: null });
+    const protectedPaths = userLoginPaths({ userHome: tmpDir, codexHomes: [codexHome], claudeHomes: [join(tmpDir, ".claude")], piOperatorLoginDir: null, xdgConfigHome: undefined });
     const app = new Hono<{ Variables: { rigRepo: RigRepository; sessionRegistry: SessionRegistry; transcriptStore: TranscriptStore; db: Database.Database; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
     app.use("*", async (c, next) => {
       c.set("rigRepo", rigRepo);

@@ -31,7 +31,7 @@ describe("health file ports", () => {
       mkdirSync(codexHome);
       writeFileSync(join(codexHome, "auth.json"), "fake login");
       const instancePaths = instanceCredentialPaths(join(workspace, "instance"), { dbPath: null, transcriptsRoots: [], legacyRiggedHome: join(workspace, "legacy") });
-      const protectedPaths = { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({ userHome: workspace, codexHomes: [codexHome], claudeHomes: [], piOperatorLoginDir: null })) };
+      const protectedPaths = { current: () => mergeProtectedPaths(instancePaths, userLoginPaths({ userHome: workspace, codexHomes: [codexHome], claudeHomes: [], piOperatorLoginDir: null, xdgConfigHome: undefined })) };
       const files = nodeHealthEvidenceFiles(protectedPaths);
       expect(readHealthArtifact(files, workspace, ".codex/auth.json")).toEqual({ path: ".codex/auth.json", state: "unavailable" });
       expect(readHealthArtifact(files, workspace, ".codex/auth.json", 100, true)).toEqual({ path: ".codex/auth.json", state: "unavailable" });
