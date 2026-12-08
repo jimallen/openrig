@@ -7,7 +7,7 @@ import { defaultTmuxFileOps, isStagedSendScriptPath } from "../src/adapters/tmux
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -94,6 +94,8 @@ interface WorldOptions {
   /** workspaces-jx8: after the resume is sent, the replacement Codex shows in the process table only from this read of it on
    *  (`Infinity`: it never does). The default, 0: it is there at once. */
   replacementOnRead?: number;
+  /** workspaces-hjy1: the process table becomes unreadable when Codex is TERMed (an osascript timeout under load), and Codex ignores the signal. */
+  tableFailsAtTerm?: boolean;
   /** What the (fake) folder check says about the cwd the relaunch would be handed; default: a usable directory. */
   cwdFault?: (cwd: string) => SeatCwdFault | null;
   /** An hc seat: the binding registers the terminal's address (`t1`) and `tmux_pane` is NULL. A respawn mints a new address (`t2`),
@@ -242,6 +244,7 @@ function world(options: WorldOptions = {}) {
     signalPid: (pid: number, signal: string): Promise<TmuxResult> => {
       calls.push(`signalPid ${pid} ${signal}`);
       maybeThrow("signalPid");
+      if (options.tableFailsAtTerm) { tableUnavailable = true; return Promise.resolve({ ok: true }); }
       // The launch script ends with Codex, so its sh exits too.
       if (!options.codexIgnoresSignals) {
         const server = options.serverLingers ? rows.filter((row) => row.pid === 151) : [];
@@ -687,6 +690,17 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
     const w = world({ replacementOnRead: Infinity });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "native_unknown" });
+  });
+
+  // workspaces-hjy1 (exec-cos 17:28Z): a table that cannot be read after TERM is unknown. Nothing throws, the report is kept, and no KILL goes
+  // to a pid that cannot be confirmed to still be the same process (the pid may have been reused).
+  it.each(["shell_backed", "script_backed"] as const)("%s: the table unreadable after TERM is native_unknown, with no KILL and nothing thrown", async (shape) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const w = world({ tableFailsAtTerm: true, ...(shape === "script_backed" ? { shape, hc: {} } : {}) });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, outcome: "native_unknown", paneShape: shape });
+    expect(w.calls.filter((call) => call.startsWith("signalPid"))).toEqual(["signalPid 200 TERM"]);
+    expect(w.launches).toHaveLength(0);
   });
 
   it("not_started when Codex survives TERM and KILL: no resume is attempted", async () => {

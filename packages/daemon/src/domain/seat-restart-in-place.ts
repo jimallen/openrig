@@ -277,8 +277,11 @@ export class CodexInPlaceRestart {
       timeoutMs: deps.timing?.timeoutMs ?? 3_000,
       sleep: deps.timing?.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
     };
-    // Best effort: every use here reads [] as unknown (a refusal before anything stops, or "unknown" after); an unreadable
-    // table must not turn a refusal into a 500 (workspaces-o9o.67).
+    // Best effort only when no lister is injected (tests, a daemon without a process table): there [] reads as unknown. Production injects
+    // the strict lister, which REJECTS on an unreadable table (workspaces-o9o.67, and on darwin an osascript timeout, workspaces-hjy1). After TERM
+    // that rejection is what stops the stop loop before KILL, and execute()'s outer catch turns it into native_unknown with the report kept.
+    // Do not make this read best-effort: gone() would read [] as "not yet" and the loop would KILL a pid it cannot confirm is still Codex
+    // (pid reuse). Pinned by "the table unreadable after TERM is native_unknown, with no KILL and nothing thrown" (seat-restart-in-place.test.ts).
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
     this.listProcessesStrict = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.now = deps.now ?? (() => new Date());

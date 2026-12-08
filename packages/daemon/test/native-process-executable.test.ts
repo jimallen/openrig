@@ -3,6 +3,7 @@ const { execute, readlink } = vi.hoisted(() => ({ execute: vi.fn(), readlink: vi
 vi.mock("node:child_process", () => ({ execFile: Object.assign(vi.fn(), { [Symbol.for("nodejs.util.promisify.custom")]: execute }) }));
 vi.mock("node:fs/promises", () => ({ readlink }));
 import { readNativeExecutablePaths } from "../src/adapters/node-process-executable.js";
+import { ProcessTableUnavailableError } from "../src/domain/process-table.js";
 const platform = process.platform;
 const setPlatform = (value: string) => Object.defineProperty(process, "platform", { value, configurable: true });
 beforeEach(() => { vi.resetAllMocks(); });
@@ -28,11 +29,21 @@ describe("OS executable path witness", () => {
     expect(args[3]).toContain("proc_pidpath");
     expect(options).toMatchObject({ timeout: 2000, maxBuffer: 1048576 });
   });
-  it.each(["unavailable", "malformed", "invalid paths"])("does not invent a witness on %s", async (mode) => {
+  it("does not invent a witness on invalid paths", async () => {
     setPlatform("darwin");
-    if (mode === "unavailable") execute.mockRejectedValue(new Error("timeout/denied"));
-    else execute.mockResolvedValue({ stdout: mode === "malformed" ? "not json" : JSON.stringify([[12, "relative"], [13, "/a/../b"], [14, "/a\0b"], [999, "/a"]]) });
+    execute.mockResolvedValue({ stdout: JSON.stringify([[12, "relative"], [13, "/a/../b"], [14, "/a\0b"], [999, "/a"]]) });
     expect((await readNativeExecutablePaths([12, 13, 14])).size).toBe(0);
+  });
+  // workspaces-hjy1: a read that failed is unknown, not "no path": it rejects, so its caller cannot read it as an answer.
+  it.each([
+    ["timed out", () => execute.mockRejectedValue(Object.assign(new Error("Command failed"), { killed: true, signal: "SIGTERM" }))],
+    ["denied", () => execute.mockRejectedValue(new Error("denied"))],
+    ["malformed", () => execute.mockResolvedValue({ stdout: "not json" })],
+    ["not a list", () => execute.mockResolvedValue({ stdout: JSON.stringify({ 12: "/a" }) })],
+  ] as const)("rejects as unavailable, inventing no witness, when the read %s", async (_mode, arrange) => {
+    setPlatform("darwin");
+    arrange();
+    await expect(readNativeExecutablePaths([12, 13, 14])).rejects.toBeInstanceOf(ProcessTableUnavailableError);
   });
   it("does no work for an empty request or unsupported platform, and caps batch size", async () => {
     setPlatform("darwin");

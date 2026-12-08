@@ -42,7 +42,8 @@ export interface ProcessTable {
   snapshot(format: ProcessTableFormat): Promise<string>;
   /** The HOME the process `pid` was started with, or undefined when it cannot be read (the process is gone, the host cannot say, the read timed out). */
   homeOf(pid: number): Promise<string | undefined>;
-  /** The OS's own executable path for each of `pids` it can say (not argv[0]); a pid it cannot say is left out. */
+  /** The OS's own executable path for each of `pids` it can say (not argv[0]); a pid it cannot say is left out. Rejects with
+   *  ProcessTableUnavailableError when the read itself failed (workspaces-hjy1: an osascript timeout under load), never an empty map for it. */
   executablePathsOf(pids: readonly number[]): Promise<Map<number, string>>;
 }
 
