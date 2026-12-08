@@ -280,7 +280,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
   });
 
   describe("agy ambient isolation fences run before --stop", () => {
-    function setupAgyFixture() {
+    function setupAgyFixture(opts?: { platform?: string; perSeatHome?: boolean; includeDaemonHome?: boolean }) {
       const fakeHome = makeTempDir("q0o2-home-");
       const seatCwd = makeTempDir("q0o2-cwd-");
       const stateRoot = makeTempDir("q0o2-agy-state-");
@@ -294,6 +294,9 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         stateRoot,
         statusHookPath: path.join(stateRoot, "agy-status-hook.mjs"),
         operatorGeminiConfigDir: geminiConfigDir,
+        ...(opts?.includeDaemonHome ? { daemonHome: fakeHome } : {}),
+        ...(opts?.platform !== undefined ? { platform: opts.platform } : {}),
+        ...(opts?.perSeatHome !== undefined ? { perSeatHome: opts.perSeatHome } : {}),
         sleep: () => Promise.resolve(),
         readinessAttempts: 2,
         readinessPollMs: 1,
@@ -450,6 +453,58 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       expect(result, JSON.stringify(result)).toMatchObject({ ok: true, status: "ready" });
       expect(killed).toEqual([seat.sessionName]);
       expect(livePanes.get(seat.sessionName)).toBe("%fresh");
+    });
+
+    it.each([
+      { label: "linux with per-seat HOME on", platform: "linux", perSeatHome: true, expectAllowed: true },
+      { label: "linux with per-seat HOME off", platform: "linux", perSeatHome: false, expectAllowed: false },
+      { label: "linux with per-seat HOME unset", platform: "linux", perSeatHome: undefined, expectAllowed: false },
+      { label: "darwin with per-seat HOME on", platform: "darwin", perSeatHome: true, expectAllowed: false },
+    ])("preflight and launch agree over disallowed ambient settings ($label)", async ({ platform, perSeatHome, expectAllowed }) => {
+      const { seatCwd, stateRoot, antigravityCliDir, agyAdapter, service } = setupAgyFixture({
+        platform,
+        perSeatHome,
+        includeDaemonHome: true,
+      });
+      const settingsPath = path.join(antigravityCliDir, "settings.json");
+      fs.writeFileSync(settingsPath, JSON.stringify({
+        allowNonWorkspaceAccess: true,
+        permissions: { allow: ["run_command"] },
+      }));
+      const seat = seedLiveSeat({ runtime: "agy", cwd: seatCwd });
+
+      const preflight = agyAdapter.preflightFreshLaunch();
+      expect(preflight.ok).toBe(expectAllowed);
+      if (!expectAllowed && !preflight.ok) {
+        expect(preflight.error).toContain(settingsPath);
+      }
+      // Preflight is strictly read-only regardless of per-seat HOME state.
+      expect(fs.readdirSync(stateRoot)).toEqual([]);
+
+      const result = await service.launchFresh({
+        seatRef: seat.sessionName,
+        fresh: true,
+        stop: true,
+        startupFrom: "stored",
+        reason: `preflight/launch agreement (${platform}, perSeatHome=${String(perSeatHome)})`,
+      });
+
+      if (expectAllowed) {
+        expect(result, JSON.stringify(result)).toMatchObject({ ok: true, status: "ready" });
+        expect(killed).toEqual([seat.sessionName]);
+        expect(livePanes.get(seat.sessionName)).toBe("%fresh");
+      } else {
+        expect(result).toMatchObject({
+          ok: false,
+          code: "launch_failed",
+          guidance: "Fix the cause named above and launch it again; nothing was stopped or changed.",
+        });
+        expect("message" in result ? result.message : "").toContain(settingsPath);
+        expect(killed).toEqual([]);
+        expect([...alive]).toEqual([seat.sessionName]);
+        expect(livePanes.get(seat.sessionName)).toBe("%old");
+        expect(fs.readdirSync(stateRoot)).toEqual([]);
+      }
     });
   });
 
