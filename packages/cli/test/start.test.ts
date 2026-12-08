@@ -3,6 +3,8 @@
 // headless flags, honest reporting, kernel invariant, and idempotency.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
 import { Command } from "commander";
 import { startCommand } from "../src/commands/start.js";
@@ -20,7 +22,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -1000,10 +1002,10 @@ describe("S20 — start auto-start: routing env never becomes bind intent", () =
       lifecycleDeps,
       // The pin ends at the SPAWN ENV — abort the post-start flow immediately with a
       // sentinel so kernel/restore polling never runs (their loops are other pins' turf).
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         post: vi.fn(() => { return Promise.reject(new Error("SENTINEL-STOP")); }),
         get: vi.fn(() => { return Promise.reject(new Error("SENTINEL-STOP")); }),
-      }) as never,
+      }),
       preflightExec: (cmd: string) => Promise.resolve((cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "")),
       promptYesNo: () => Promise.resolve(false),
     }));

@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { once } from "node:events";
 import { Command } from "commander";
 import { Hono } from "hono";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
@@ -58,12 +59,12 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const deps: QueueDeps = {
-      lifecycleDeps: {
+      lifecycleDeps: asLifecycleDeps({
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
         readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(),
         exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 0),
         isProcessAlive: vi.fn(() => false), sleep: async () => {},
-      } as unknown as QueueDeps["lifecycleDeps"],
+      }),
       clientFactory: () => new DaemonClient("http://forwarder", {
         fetchImpl: ((url, init) => app.request(new Request(url, init))) as typeof fetch,
       }),

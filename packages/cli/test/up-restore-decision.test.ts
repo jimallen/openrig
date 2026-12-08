@@ -4,6 +4,8 @@
 // five-term distinct-naming render. NEVER an auto-substitution.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
@@ -14,7 +16,7 @@ import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -680,10 +682,10 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
   });
 
   it("HONEST TIMEOUT (apply mode): DaemonConnectionError renders in-progress/unknown + verify command, never a bare failure", async () => {
-    const throwingClient = {
+    const throwingClient = asDaemonClient({
       get: () => { return Promise.reject(new DaemonConnectionError("request timed out after 120000ms")); },
       post: () => { return Promise.reject(new DaemonConnectionError("request timed out after 120000ms")); },
-    } as unknown as DaemonClient;
+    });
     const customDeps = { ...deps(), clientFactory: () => throwingClient };
     const prog = new Command();
     prog.exitOverride();

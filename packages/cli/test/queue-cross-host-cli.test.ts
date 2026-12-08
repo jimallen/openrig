@@ -16,6 +16,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { QueueDeps } from "../src/commands/queue.js";
 import { resolveQueueHostDestination } from "../src/commands/queue.js";
 import { createProgram } from "../src/index.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -31,8 +33,8 @@ function makeDeps(): { deps: QueueDeps; calls: Array<{ method: string; path: str
   return {
     calls,
     deps: {
-      lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      lifecycleDeps: asLifecycleDeps({}),
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve({ status: 200, data: {} }); }),
         getText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
         post: vi.fn((path: string, body: unknown) => {
@@ -42,7 +44,7 @@ function makeDeps(): { deps: QueueDeps; calls: Array<{ method: string; path: str
         delete: vi.fn(() => Promise.resolve(({ status: 204, data: null }))),
         postText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
         postExpectText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     },
   };
 }

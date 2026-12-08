@@ -25,6 +25,8 @@ import {
   DaemonResponseError,
 } from "../src/client.js";
 import type { QueueDeps } from "../src/commands/queue.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { createProgram } from "../src/index.js";
 import { runProgram } from "../src/cli-error.js";
 
@@ -46,15 +48,15 @@ const jsonResponse = (body: string, status: number): typeof fetch =>
 function depsThrowing(err: Error): { queueDeps: QueueDeps } {
   return {
     queueDeps: {
-      lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      lifecycleDeps: asLifecycleDeps({}),
+      clientFactory: () => asDaemonClient({
         get: vi.fn(() => { return Promise.reject(err); }),
         getText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
         post: vi.fn(() => { return Promise.reject(err); }),
         delete: vi.fn(() => Promise.resolve(({ status: 204, data: null }))),
         postText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
         postExpectText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     },
   };
 }
@@ -93,14 +95,14 @@ describe("client response integrity — three distinct failure classes", () => {
   it("a timeout throws a typed DaemonTimeoutError distinct from a plain connection refusal", async () => {
     // Honor the abort signal so fetchWithTimeout can reject with its FetchTimeoutError
     // (a mock that ignores the signal would hang instead of timing out).
-    const neverFetch: typeof fetch = ((_url: string, init?: RequestInit) =>
-      new Promise((_resolve, reject) => {
+    const neverFetch: typeof fetch = (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
         const sig = init?.signal;
         if (sig) sig.addEventListener("abort", () => {
           const reason: unknown = sig.reason;
           reject(reason instanceof Error ? reason : new Error("aborted"));
         });
-      })) as unknown as typeof fetch;
+      });
     const client = new DaemonClient(URL, { fetchImpl: neverFetch, timeoutMs: 20 });
     const caught: unknown = await client.get("/api/rigs").then(() => null, (e: unknown) => e);
     expect(caught).toBeInstanceOf(DaemonTimeoutError);

@@ -100,12 +100,12 @@ describe("rig startup-proof", () => {
   });
 
   it("CLI submit prints verified result without exposing the bearer token", async () => {
-    const fetchImpl = vi.fn(() => Promise.resolve(new Response(JSON.stringify({
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       oriented: "verified",
       nodeId: "node-1",
       challengeId: "challenge-1",
-    }), { status: 200, headers: { "content-type": "application/json" } }))) as unknown as typeof fetch;
+    }), { status: 200, headers: { "content-type": "application/json" } })));
     const program = new Command();
     program.exitOverride();
     program.addCommand(startupProofCommand({

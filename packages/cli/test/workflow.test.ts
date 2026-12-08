@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { writeFileSync, unlinkSync, mkdirSync, rmdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -37,7 +38,7 @@ function makeDeps(opts?: {
     deps: {
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: vi.fn((path: string) => {
             calls.push({ method: "GET", path });
             return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
@@ -62,7 +63,7 @@ function makeDeps(opts?: {
             calls.push({ method: "POST", path });
             return Promise.resolve({ status: 200, data: "" });
           }),
-        }) as unknown as ReturnType<WorkflowDeps["clientFactory"]>,
+        }),
     },
   };
 }

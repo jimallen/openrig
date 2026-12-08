@@ -6,8 +6,9 @@ import {
   EXIT_WORKFLOW_FAILED,
   type FollowIo,
 } from "../src/commands/workflow-follow.js";
-import type { DaemonClient } from "../src/client.js";
 import { must } from "./helpers/must.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -58,14 +59,14 @@ function makeHarness(opts: HarnessOpts) {
   const errLines: string[] = [];
   let traceCall = 0;
   let streamCall = 0;
-  const client = {
+  const client = asDaemonClient({
     baseUrl: "http://localhost:7433",
     get: () => {
       const res = opts.traceResponses[Math.min(traceCall, opts.traceResponses.length - 1)];
       traceCall += 1;
       return Promise.resolve(res);
     },
-  } as unknown as DaemonClient;
+  });
   const io: FollowIo = {
     out: (line) => outLines.push(line),
     err: (line) => errLines.push(line),
@@ -74,7 +75,7 @@ function makeHarness(opts: HarnessOpts) {
       const body = opts.streams[Math.min(streamCall, opts.streams.length - 1)];
       streamCall += 1;
       if (body === null) return Promise.reject(new Error("connect refused"));
-      return Promise.resolve({ ok: true, body } as unknown as Response);
+      return Promise.resolve(new Response(body, { status: 200 }));
     },
   };
   return { client, io, outLines, errLines };
@@ -295,9 +296,9 @@ describe("run proceeds to follow on the daemon's NESTED instantiate shape (walk-
     const { createProgram } = await import("../src/index.js");
     const calls: string[] = [];
     const deps = {
-      lifecycleDeps: {} as never,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () =>
-        ({
+        asDaemonClient({
           baseUrl: "http://127.0.0.1:1", // SSE fetch fails fast; snapshot resolves terminally
           post: (path: string) => {
             calls.push(`POST ${path}`);
@@ -308,7 +309,7 @@ describe("run proceeds to follow on the daemon's NESTED instantiate shape (walk-
             calls.push(`GET ${path}`);
             return Promise.resolve({ status: 200, data: { instance: { instanceId: "WF-NEST", status: "completed" }, trail: [] } });
           },
-        }) as never,
+        }),
     };
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const program = createProgram({ workflowDeps: deps });

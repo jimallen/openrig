@@ -4,6 +4,7 @@
 // the daemon transactional-scribe surface.
 
 import { describe, expect, it, vi } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import {
   workflowCommand,
   isProjectExitKind,
@@ -30,11 +31,11 @@ function captureStderr(): { logs: string[]; restore: () => void } {
 function fakeRunningDeps(post: ReturnType<typeof vi.fn>): WorkflowDeps {
   return {
     lifecycleDeps: {} as LifecycleDeps,
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       post,
       get: vi.fn(),
       postText: vi.fn(),
-    }) as unknown as ReturnType<WorkflowDeps["clientFactory"]>,
+    }),
   };
 }
 

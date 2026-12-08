@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DaemonClient, DaemonTimeoutError } from "../src/client.js";
 import { whoamiCommand, type WhoamiDeps } from "../src/commands/whoami.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { healthCommand } from "../src/commands/health.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
@@ -40,8 +42,8 @@ function setup(status = 404, data: Record<string, unknown> = original,
     return Promise.resolve({ status, data });
   });
   const deps: WhoamiDeps = {
-    lifecycleDeps: {} as WhoamiDeps["lifecycleDeps"],
-    clientFactory: () => ({ baseUrl, get }) as unknown as DaemonClient,
+    lifecycleDeps: asLifecycleDeps({}),
+    clientFactory: () => asDaemonClient({ baseUrl, get }),
   };
   return { deps, get };
 }

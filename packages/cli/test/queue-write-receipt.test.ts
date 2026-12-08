@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { QueueDeps } from "../src/commands/queue.js";
@@ -55,10 +56,10 @@ function makeDeps(routes: Record<string, { status: number; data: unknown } | Arr
   };
   return {
     lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((p: string) => Promise.resolve(pick(`GET ${p}`, { status: 200, data: {} }))),
       post: vi.fn((p: string) => Promise.resolve(pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } }))),
-    }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+    }),
   };
 }
 

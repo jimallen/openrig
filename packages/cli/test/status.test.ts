@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import path from "node:path";
 import { createProgram } from "../src/index.js";
 import http from "node:http";
@@ -19,7 +20,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),

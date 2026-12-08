@@ -11,6 +11,7 @@
 // the live status probe; clientFactory delivers stub HTTP responses.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import {
   workspaceCommand,
   renderHumanDoctorReport,
@@ -73,12 +74,12 @@ function makeDeps(response: { status: number; data: unknown }): {
     post,
     deps: {
       lifecycleDeps: {} as LifecycleDeps,
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         post,
         get: vi.fn(),
         getText: vi.fn(),
         postText: vi.fn(),
-      }) as unknown as ReturnType<WorkspaceDeps["clientFactory"]>,
+      }),
     },
   };
 }

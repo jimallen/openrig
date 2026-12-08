@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
-import { healthCommand, type HealthDeps } from "../src/commands/health.js";
+import { queueCommand } from "../src/commands/queue.js";
+import { healthCommand } from "../src/commands/health.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual("../src/daemon-lifecycle.js"),
@@ -30,8 +32,8 @@ async function run(kind: "queue" | "health", args: string[], data: unknown, stat
   vi.spyOn(console, "log").mockImplementation((...v) => { logs.push(v.join(" ")); });
   vi.spyOn(console, "error").mockImplementation((...v) => { errors.push(v.join(" ")); });
   const get = vi.fn(() => Promise.resolve(({ status, data })));
-  const deps = { lifecycleDeps: {}, clientFactory: () => ({ get, post: get }), resolveIdentity: () => null };
-  const command = kind === "queue" ? queueCommand(deps as unknown as QueueDeps) : healthCommand(deps as unknown as HealthDeps);
+  const deps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => asDaemonClient({ get, post: get }), resolveIdentity: () => null };
+  const command = kind === "queue" ? queueCommand(deps) : healthCommand(deps);
   command.exitOverride();
   await command.parseAsync(["node", "rig", ...args]);
   return { logs, errors, get };

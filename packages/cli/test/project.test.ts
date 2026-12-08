@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ProjectDeps } from "../src/commands/project.js";
 import { createProgram } from "../src/index.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -19,8 +21,8 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: Pro
   return {
     calls,
     deps: {
-      lifecycleDeps: {} as ProjectDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      lifecycleDeps: asLifecycleDeps({}),
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
           return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
@@ -33,7 +35,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: Pro
         delete: vi.fn((path: string) => { calls.push({ method: "DELETE", path }); return Promise.resolve({ status: 204, data: null }); }),
         postText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
         postExpectText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
-      }) as unknown as ReturnType<ProjectDeps["clientFactory"]>,
+      }),
     },
   };
 }

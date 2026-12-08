@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { fileURLToPath } from "node:url";
-import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { addMemberCommand } from "../src/commands/add.js";
@@ -9,6 +8,7 @@ import { downCommand } from "../src/commands/down.js";
 import { edgeCommand } from "../src/commands/edge.js";
 import { specSourceCommand } from "../src/commands/spec-source.js";
 import { resolveRigHandle } from "../src/rig-handle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 const hint = "Use the distinctive peer-trust recovery route.";
 const refusal = { error: "outside_tailnet", message: "Peer trust refused the request.", what_to_do: hint };
@@ -33,8 +33,8 @@ function fixture(body: Record<string, unknown> = refusal, status = 403) {
       : { status: 200, data: { ok: true, created: true, edges: [], rigName: "test", changed: false,
         result: { node: { status: "launched", logicalId: "pod.member" } }, errors: [], sessionsKilled: 0, deleted: false, alreadyStopped: false } };
   };
-  const client = { get: (path: string) => Promise.resolve(answer("GET", path)),
-    post: (path: string) => Promise.resolve(answer("POST", path)) } as unknown as DaemonClient;
+  const client = asDaemonClient({ get: (path: string) => Promise.resolve(answer("GET", path)),
+    post: (path: string) => Promise.resolve(answer("POST", path)) });
   const deps: StatusDeps = { lifecycleDeps, clientFactory: () => client };
   return { calls, deps };
 }
@@ -50,24 +50,24 @@ const actions = [
 
 describe("a rig handle lookup preserves a peer-trust refusal", () => {
   it.each([404, 500])("keeps exact-id fallback for an ordinary HTTP %i", async (status) => {
-    const client = { get: () => Promise.resolve({ status, data: { error: "unavailable" } }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status, data: { error: "unavailable" } }) });
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
   });
   it("still refuses outside_tailnet even when no guidance accompanies it", async () => {
     const body = { error: "outside_tailnet" };
-    const client = { get: () => Promise.resolve({ status: 403, data: body }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 403, data: body }) });
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "refused", status: 403, body });
   });
   it("falls back when guidance is blank and the error is not outside_tailnet", async () => {
-    const client = { get: () => Promise.resolve({ status: 403, data: { error: "policy_denied", what_to_do: "  " } }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 403, data: { error: "policy_denied", what_to_do: "  " } }) });
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
   });
   it("keeps exact-id fallback when the summary cannot be fetched", async () => {
-    const client = { get: () => Promise.reject(new Error("unavailable")) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.reject(new Error("unavailable")) });
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "passthrough", handle: "id" });
   });
   it("still resolves an exact id when the summary succeeds", async () => {
-    const client = { get: () => Promise.resolve({ status: 200, data: [{ id: "id", name: "name" }] }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 200, data: [{ id: "id", name: "name" }] }) });
     await expect(resolveRigHandle(client, "id")).resolves.toEqual({ kind: "resolved", id: "id", byName: false });
   });
   it.each(

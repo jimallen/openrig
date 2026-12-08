@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { createProgram } from "../src/index.js";
 import { Command } from "commander";
 import {
@@ -11,7 +12,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),

@@ -5,6 +5,7 @@
 //   4. invalid `--limit` (negative/zero/non-numeric) rejected (queue list)
 //   5. `rig ps --active` honest: fails loudly without --nodes (no silent no-op)
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { createProgram } from "../src/index.js";
 import { runProgram } from "../src/cli-error.js";
 import type { QueueDeps } from "../src/commands/queue.js";
@@ -24,14 +25,14 @@ function makeQueueDeps(): { deps: QueueDeps; calls: Array<{ method: string; path
     calls,
     deps: {
       lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve({ status: 200, data: [] }); }),
         getText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
         post: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 201, data: {} }); }),
         delete: vi.fn(() => Promise.resolve({ status: 204, data: null })),
         postText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
         postExpectText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     },
   };
 }

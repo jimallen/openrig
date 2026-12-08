@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
@@ -33,10 +34,10 @@ function reply(routes: Record<string, Reply>, method: string, path: string): Rep
 function deps(routes: Record<string, Reply>): StatusDeps {
   return {
     lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => Promise.resolve(reply(routes, "GET", path))),
       post: vi.fn((path: string) => Promise.resolve(reply(routes, "POST", path))),
-    }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
+    }),
   };
 }
 

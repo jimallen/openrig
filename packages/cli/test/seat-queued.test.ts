@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
@@ -19,10 +20,10 @@ let calls: Call[];
 async function run(argv: string[], reply: { status: number; data: unknown }): Promise<void> {
   const deps: StatusDeps = {
     lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve(reply); }),
       post: vi.fn((path: string, body: unknown) => { calls.push({ method: "POST", path, body }); return Promise.resolve(reply); }),
-    }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
+    }),
   };
   const program = createProgram({ queueDeps: deps, workflowDeps: deps, watchdogDeps: deps, seatDeps: deps, sendDeps: deps });
   program.exitOverride();

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveLibrarySpec } from "../src/commands/specs.js";
-import type { DaemonClient } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 const starter = { id: "starter-id", kind: "rig", name: "starter", sourceType: "builtin", sourcePath: "/builtin/starter/rig.yaml" };
-const clientFor = (entries: object[]) => ({ get: vi.fn(() => Promise.resolve({ status: 200, data: entries })) }) as unknown as DaemonClient;
+const clientFor = (entries: object[]) => asDaemonClient({ get: vi.fn(() => Promise.resolve({ status: 200, data: entries })) });
 afterEach(() => vi.restoreAllMocks());
 
 describe("first-project compatibility alias", () => {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 interface RestoreCheckJson {
   verdict: string;
@@ -76,13 +77,13 @@ function makeDeps(overrides?: {
     requestedPaths,
     deps: {
       lifecycleDeps: {} as RestoreCheckDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           requestedPaths.push(path);
           if (overrides?.serverError) return Promise.resolve({ status: 500, data: { error: "internal error" } });
           return Promise.resolve({ status: 200, data: makeResult(overrides?.result) });
         }),
-      }) as unknown as ReturnType<RestoreCheckDeps["clientFactory"]>,
+      }),
     },
   };
 }

@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
 import { EventEmitter } from "node:events";
 import { Command } from "commander";
@@ -11,7 +13,7 @@ import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -403,9 +405,9 @@ describe("Up CLI", () => {
     const message = "Replacement has multiple predecessor Compose projects (rig-1: old; rig-2: other). Set services.project_name in the rig spec YAML to the project you intend to use, then re-run the same command. No services were started.";
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(upCommand({ ...runningDeps(port), clientFactory: () => ({
+    prog.addCommand(upCommand({ ...runningDeps(port), clientFactory: () => asDaemonClient({
       post: () => Promise.resolve({ status: 400, data: { status: "failed", code: "compose_project_conflict", stages: [], errors: [message] } }),
-    } as unknown as DaemonClient) }));
+    }) }));
     const { logs, exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "/tmp/rig.yaml"]);
     });
@@ -798,7 +800,7 @@ describe("Up CLI", () => {
 
     const deps: StatusDeps = {
       lifecycleDeps: runningDeps(port).lifecycleDeps,
-      clientFactory: () => ({ post } as unknown as DaemonClient),
+      clientFactory: () => asDaemonClient({ post }),
     };
 
     const prog = new Command();
@@ -1006,7 +1008,7 @@ describe("Up CLI", () => {
         spawn: vi.fn((_cmd: string, _args: string[], opts: { env?: Record<string, string | undefined> }) => {
           daemonStarted = true;
           spawnedPort = opts.env?.["OPENRIG_PORT"];
-          return Object.assign(new EventEmitter(), { pid: 321, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
+          return stubChildProcess(Object.assign(new EventEmitter(), { pid: 321, exitCode: null, signalCode: null, unref: vi.fn() }));
         }),
         fetch: vi.fn((url: string) => {
           if (!daemonStarted) return Promise.reject(new Error(`refused:${url}`));
@@ -1015,12 +1017,12 @@ describe("Up CLI", () => {
       },
       clientFactory: (baseUrl) => {
         clientBaseUrl = baseUrl;
-        return {
+        return asDaemonClient({
           post: vi.fn(() => Promise.resolve({
             status: 201,
             data: { status: "completed", rigId: "rig-1", stages: [], errors: [], warnings: [] },
           })),
-        } as unknown as DaemonClient;
+        });
       },
     };
 
@@ -1063,19 +1065,19 @@ describe("Up CLI", () => {
           spawn: vi.fn((_cmd: string, _args: string[], opts: { env?: Record<string, string> }) => {
             daemonStarted = true;
             captureSpawn(opts.env ?? {});
-            return Object.assign(new EventEmitter(), { pid: 999, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
+            return stubChildProcess(Object.assign(new EventEmitter(), { pid: 999, exitCode: null, signalCode: null, unref: vi.fn() }));
           }),
           fetch: vi.fn((url: string) => {
             if (!daemonStarted) return Promise.reject(new Error(`refused:${url}`));
             return Promise.resolve({ ok: url.includes("/healthz"), json: () => Promise.resolve({ pid: 999, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) });
           }),
         },
-        clientFactory: () => ({
+        clientFactory: () => asDaemonClient({
           post: vi.fn(() => Promise.resolve({
             status: 201,
             data: { status: "completed", rigId: "rig-1", stages: [], errors: [], warnings: [] },
           })),
-        } as unknown as DaemonClient),
+        }),
       };
     }
 
@@ -1145,16 +1147,16 @@ describe("Up CLI", () => {
   it("up surfaces the real daemon auto-start failure instead of a generic hint", async () => {
     const savedPort = process.env["OPENRIG_PORT"];
     process.env["OPENRIG_PORT"] = "7463";
-    const child = Object.assign(new EventEmitter(), { pid: 4242, exitCode: null as number | null, signalCode: null as string | null, unref: vi.fn() });
+    const child = Object.assign(new EventEmitter(), { pid: 4242, exitCode: null as number | null, signalCode: null as NodeJS.Signals | null, unref: vi.fn() });
     let now = 0;
     const sleep = vi.fn((ms: number) => { now += ms; return Promise.resolve(); });
     const deps: StatusDeps = {
       lifecycleDeps: {
         ...mockLifecycleDeps(),
-        spawn: vi.fn(() => child as never),
+        spawn: vi.fn(() => stubChildProcess(child)),
         kill: vi.fn((pid: number, signal: string) => {
           if (pid !== child.pid) return false;
-          child.signalCode = signal;
+          child.signalCode = signal as NodeJS.Signals;
           child.emit("exit", null, signal);
           return true;
         }),

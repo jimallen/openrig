@@ -1,6 +1,7 @@
 // #174: when removal keeps a session that belongs to another rig's live seat, the human output of
 // `rig remove` and `rig shrink` says so (JSON already carries `sessionKeptFor`).
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
@@ -46,7 +47,7 @@ describe("#174 remove/shrink human output names a kept session", () => {
   function deps(): StatusDeps {
     return {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-        spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+        spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
         fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
         kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE

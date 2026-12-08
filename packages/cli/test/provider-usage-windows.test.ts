@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vites
 import http from "node:http";
 import { providerCommand } from "../src/commands/provider.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 // Slice 01 (OPR.0.7.0.1) — `rig provider status` with Codex usage windows: the USAGE section only
 // when the daemon serves `usage` (switch on), level and freshness side by side, a failed refresh
@@ -34,12 +35,12 @@ const posts: unknown[] = [];
 const sortedPosts = () => [...posts].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
 function deps(port: number): StatusDeps {
-  const lifecycleDeps = {
+  const lifecycleDeps = asLifecycleDeps({
     spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t", startedAt: "x" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
-  } as unknown as LifecycleDeps;
+  });
   return { lifecycleDeps, clientFactory: (url) => new DaemonClient(url) };
 }
 

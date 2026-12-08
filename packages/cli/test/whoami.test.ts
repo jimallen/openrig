@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
 import { Command } from "commander";
 import { SEAT_LABEL as HC_SEAT_LABEL } from "@openrig/daemon/hc";
@@ -8,7 +10,7 @@ import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
 
 async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
@@ -76,10 +78,10 @@ describe("Whoami CLI", () => {
   it.each(["info", "ps"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps fan-out %s refusal guidance (json=%s)", async (failed, json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
     const paths: string[] = [];
-    const client = { get: (path: string) => {
+    const client = asDaemonClient({ get: (path: string) => {
       paths.push(path);
       return Promise.resolve(path === `/api/${failed}` ? { status: 403, data: body } : { status: 200, data: {} });
-    } } as unknown as DaemonClient;
+    } });
     const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client,
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "h", transport: "http", url: "http://remote" }] } }) });
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--all-hosts", ...(json ? ["--json"] : [])]); });
@@ -91,10 +93,10 @@ describe("Whoami CLI", () => {
   it.each(["info", "ps"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps remote %s refusal guidance (json=%s)", async (failed, json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
     const paths: string[] = [];
-    const client = { get: (path: string) => {
+    const client = asDaemonClient({ get: (path: string) => {
       paths.push(path);
       return Promise.resolve(path === `/api/${failed}` ? { status: 403, data: body } : { status: 200, data: {} });
-    } } as unknown as DaemonClient;
+    } });
     const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client,
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "h", transport: "http", url: "http://remote" }] } }) });
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--host", "h", ...(json ? ["--json"] : [])]); });
@@ -108,7 +110,7 @@ describe("Whoami CLI", () => {
   it.each([false, true])("keeps local identity refusal guidance (json=%s)", async (json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
     const paths: string[] = [];
-    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } });
     const command = whoamiCommand({ ...runningDeps(port), clientFactory: () => client });
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--node-id", "node-1", ...(json ? ["--json"] : [])]); });
     expect(paths[0]).toContain("/api/whoami?");

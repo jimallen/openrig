@@ -4,6 +4,7 @@
 // The default (no --provider) and --window go through the same POST: terminal-open-daemon-route.test.ts.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { TerminalDeps } from "../src/commands/terminal.js";
 import { createProgram } from "../src/index.js";
 
@@ -32,7 +33,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
       lifecycleDeps: {} as TerminalDeps["lifecycleDeps"],
       // The width the CLI sends is the runner's own terminal width unless the test sets it (a TTY gave 127 on a Mac run).
       columns: () => Promise.resolve(TEST_COLUMNS),
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
           return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
@@ -45,7 +46,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
         delete: vi.fn((path: string) => { calls.push({ method: "DELETE", path }); return Promise.resolve({ status: 204, data: null }); }),
         postText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
         postExpectText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
-      }) as unknown as ReturnType<TerminalDeps["clientFactory"]>,
+      }),
     },
   };
 }

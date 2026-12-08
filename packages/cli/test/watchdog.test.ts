@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -39,7 +40,7 @@ function makeDeps(opts?: {
     deps: {
       lifecycleDeps: {} as WatchdogDeps["lifecycleDeps"],
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: vi.fn((path: string) => {
             calls.push({ method: "GET", path });
             return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
@@ -64,7 +65,7 @@ function makeDeps(opts?: {
             calls.push({ method: "POST", path });
             return Promise.resolve({ status: 200, data: "" });
           }),
-        }) as unknown as ReturnType<WatchdogDeps["clientFactory"]>,
+        }),
     },
   };
 }

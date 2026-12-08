@@ -3,6 +3,7 @@
 // restore). `rig up` must print it, or the person debugging sees only "pane tail not stored". The stub serves the
 // daemon's response shapes; the pin is on the CLI's rendering.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import * as http from "node:http";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
@@ -14,7 +15,7 @@ const ERROR = "Readiness timeout after 30s — harness did not become interactiv
 
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => p === STATE_FILE

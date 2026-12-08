@@ -4,6 +4,8 @@
 // real pane or real time.
 
 import { afterEach, describe, it, expect, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +21,7 @@ import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpe
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) =>
@@ -40,12 +42,12 @@ interface RecordedSend { path: string; body: Record<string, unknown> }
 function testDeps(sends: RecordedSend[], sleeps: number[], sendStatus = 200): WalkDeps {
   return {
     lifecycleDeps: mockLifecycleDeps(),
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       post: (path: string, body: unknown) => {
         sends.push({ path, body: body as Record<string, unknown> });
         return Promise.resolve({ status: sendStatus, data: sendStatus >= 400 ? { error: "Session not found" } : { verified: true } });
       },
-    }) as never,
+    }),
     sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
   };
 }
@@ -133,10 +135,10 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
     const a = tmpFile("a.md", "AAA");
     const deps: WalkDeps = {
       lifecycleDeps: mockLifecycleDeps(),
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: () => Promise.resolve({ status: 404, data: {} }),
         post: () => Promise.resolve({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
-      }) as never,
+      }),
       sleep: async () => {},
     };
     const { errLogs, exitCode } = await captureLogs(async () => {
@@ -177,7 +179,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       lifecycleDeps: mockLifecycleDeps(),
       // A non-file --through arg is a context ref → resolved via the daemon.
       fileExists: () => false,
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: (path: string) => {
           gets.push(path);
           return Promise.resolve({ status: 200, data: { ref: "packs/onboarding", pieces: [
@@ -186,7 +188,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
           ] } });
         },
         post: (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return Promise.resolve({ status: 200, data: {} }); },
-      }) as never,
+      }),
       sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
     };
     const { exitCode } = await captureLogs(async () => {
@@ -203,14 +205,14 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
     const deps: WalkDeps = {
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: () => Promise.resolve({ status: 200, data: {
           ref: "packs/broken",
           pieces: [{ path: "present.md", content: "PRESENT" }],
           missingFiles: [{ path: "gone.md", role: "proof" }],
         } }),
         post: (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return Promise.resolve({ status: 200, data: {} }); },
-      }) as never,
+      }),
       sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
     };
     const { errLogs, exitCode } = await captureLogs(async () => {
@@ -249,7 +251,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     return {
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: (path: string) => {
           w.gets.push(path);
           if (path.includes("/generation-record")) {
@@ -284,7 +286,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
           }
           return Promise.resolve({ status: 404, data: {} });
         },
-      }) as never,
+      }),
       sleep: async () => {},
     };
   }
@@ -391,14 +393,14 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const inner = deps.clientFactory;
     deps.clientFactory = (...a: Parameters<typeof inner>) => {
       const client = inner(...a);
-      return {
-        ...client,
+      return asDaemonClient({
         get: async (path: string) => {
-          const res = await client.get(path) as { status: number; data: { suffix?: string } };
+          const res = await client.get<{ suffix?: string }>(path);
           if (res.data.suffix !== undefined) res.data.suffix = redact(res.data.suffix);
           return res;
         },
-      } as typeof client;
+        post: (path: string, body?: unknown, options?: Parameters<typeof client.post>[2]) => client.post(path, body, options),
+      });
     };
     await captureLogs(() => makeCmd(deps).parseAsync([...pacingArgs, "--json"]));
     const since = w.gets.flatMap(p => { const m = /sinceBytes=(\d+)/.exec(p); return m ? [Number(m[1])] : []; });
@@ -480,8 +482,8 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it("PIN W4 — no generation record for the seat -> pieces still deliver, with a NAMED per-walk advisory that consumption is unverified [GREEN — the advisory]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     const deps = consumptionDeps(w);
-    const inner = (deps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
-    (deps as { clientFactory: unknown }).clientFactory = () => ({
+    const inner = deps.clientFactory("http://fixture");
+    deps.clientFactory = () => asDaemonClient({
       get: async (path: string) => path.includes("/generation-record")
         ? { status: 409, data: { error: "unsupported_runtime", message: "no generation record for this seat" } }
         : inner.get(path),
@@ -542,8 +544,8 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     // Lazy closure: after piece 1's user record exists, the next generation-record read appends
     // the assistant turn + closure (the seat finished reading the piece).
     const baseDeps = consumptionDeps(w);
-    const inner = (baseDeps.clientFactory as unknown as () => { get: (p: string) => Promise<unknown>; post: (p: string, b: unknown) => Promise<unknown> })();
-    (baseDeps as { clientFactory: unknown }).clientFactory = () => ({
+    const inner = baseDeps.clientFactory("http://fixture");
+    baseDeps.clientFactory = () => asDaemonClient({
       get: async (path: string) => {
         const out = await inner.get(path);
         if (piece1Consumed && !w.record.content.includes("turn_duration")) {
@@ -603,7 +605,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     const authedCalls: Array<{ kind: string; authorization: string | null }> = [];
     const base = consumptionDeps(w);
-    const inner = (base.clientFactory as unknown as () => { get: (p: string) => Promise<{ status: number; data: unknown }>; post: (p: string, b: unknown) => Promise<{ status: number; data: unknown }> })();
+    const inner = base.clientFactory("http://fixture");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "synthetic-walk-terminal-leftover");
     // A real client of this home's daemon in front of the scripted world: `authedCalls` reads the Authorization that left it.
     const { client } = wireDaemonClient("http://localhost:7433", (r) => {
@@ -611,7 +613,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       if (r.path.startsWith("/api/transport/")) authedCalls.push({ kind: r.path.slice(15), authorization: r.authorization });
       return r.method === "GET" ? inner.get(`${r.path}${r.query}`) : inner.post(r.path, r.body);
     });
-    (base as { clientFactory: unknown }).clientFactory = () => client;
+    base.clientFactory = () => client;
     w.sendBehavior = (b) => {
       if (typeof b["text"] === "string") { w.record.content += userRec(b["text"]) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
       return { status: 200, data: { ok: true } };

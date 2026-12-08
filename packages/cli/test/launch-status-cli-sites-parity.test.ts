@@ -8,18 +8,22 @@
 //   C. Site CLI-owned on purpose (`rig up`'s partially_restored explainer): attention_required, non-running but with no line of its own, still gets its
 //      explanation; failed and awaiting-decision, which printed theirs, get none.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import * as http from "node:http";
 import { Command } from "commander";
 import { launchStatusIsRunning, NON_RUNNING_LAUNCH_STATUSES } from "@openrig/daemon/launch-status";
 import { rollupRestoreRigResult } from "../../daemon/src/domain/restore-orchestrator.js";
+import { nodeId as mintNodeId } from "../../daemon/src/domain/node-id.js";
+import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 import { upCommand } from "../src/commands/up.js";
 import { startCommand } from "../src/commands/start.js";
 import { restoreCommand } from "../src/commands/restore.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
+type RollupStatus = Parameters<typeof rollupRestoreRigResult>[0][number]["status"];
 const RUNNING = ["resumed", "rebuilt", "fresh", "fresh-primed", "operator_recovered"] as const;
-const ALL: string[] = [...RUNNING, ...NON_RUNNING_LAUNCH_STATUSES];
+const ALL: readonly RollupStatus[] = [...RUNNING, ...Array.from(NON_RUNNING_LAUNCH_STATUSES, (s) => s as RollupStatus)];
 // The rule as `rig up`/`rig start` held it before this unit: two of the three non-running words.
 const oldNodeTest = (status: string): boolean => status === "failed" || status === "awaiting-decision";
 
@@ -61,7 +65,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null),
@@ -79,7 +83,7 @@ async function run(command: "up" | "start" | "restore"): Promise<{ out: string; 
   try {
     const prog = new Command();
     prog.exitOverride();
-    const deps = { lifecycleDeps: lifecycleDeps(), clientFactory: (url: string) => new DaemonClient(url), preflightExec: () => Promise.resolve("tmux 3.6a"), promptYesNo: () => Promise.resolve(false) } as never;
+    const deps = { lifecycleDeps: lifecycleDeps(), clientFactory: (url: string) => new DaemonClient(url), preflightExec: () => Promise.resolve("tmux 3.6a"), promptYesNo: () => Promise.resolve(false) };
     prog.addCommand(command === "up" ? upCommand(deps) : command === "start" ? startCommand(deps) : restoreCommand(deps));
     await prog.parseAsync(command === "up" ? ["node", "rig", "up", "r"] : command === "start" ? ["node", "rig", "start", "--last"] : ["node", "rig", "restore", "snap-1", "--rig", "rig-1"]);
     return { out: out.join("\n"), exit: process.exitCode as number | undefined };
@@ -103,7 +107,7 @@ describe.each(["up", "start"] as const)("rig %s: a restored seat's status and th
   it("A. with the daemon's own rollup, the exit code is what the removed two-word test gave, for every status", async () => {
     const diffs: string[] = [];
     for (const status of ALL) {
-      const rigResult = rollupRestoreRigResult([{ nodeId: "n", logicalId: "dev.impl", status } as never]);
+      const rigResult = rollupRestoreRigResult([{ nodeId: mintNodeId("n"), logicalId: mintLogicalId("dev.impl"), status }]);
       upReply = restoredBody(rigResult, status);
       const { exit } = await run(command);
       const rollupExits = rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted";

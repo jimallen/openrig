@@ -3,27 +3,27 @@ import { ChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import type { HostEntry, HostRegistryLoadResult } from "../src/host-registry.js";
 import { Command } from "commander";
-import type { DaemonClient, DaemonResponse } from "../src/client.js";
+import type { DaemonClient } from "../src/client.js";
 import { runRemoteHttpOp, type RemoteHostDeps } from "../src/remote-host-ops.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> } {
   const calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> = [];
-  return {
+  return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
-    get: <T>(path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
+    get: (path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
       calls.push({ method: "GET", path, headers: options?.headers, timeoutMs: options?.timeoutMs });
       const r = responses[path] ?? { status: 404, data: { error: "not found" } };
-      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
+      return Promise.resolve({ status: r.status, data: r.data });
     },
-    post: <T>(path: string, body?: unknown, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
+    post: (path: string, body?: unknown, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
       calls.push({ method: "POST", path, body, headers: options?.headers, timeoutMs: options?.timeoutMs });
       const r = responses[path] ?? { status: 200, data: { ok: true } };
-      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
+      return Promise.resolve({ status: r.status, data: r.data });
     },
-    _calls: calls,
-  } as unknown as DaemonClient & { _calls: typeof calls };
+  }), { _calls: calls });
 }
 
 function mockRegistry(hosts: HostEntry[]) {

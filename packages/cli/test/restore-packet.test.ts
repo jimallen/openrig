@@ -10,6 +10,8 @@
 // state is the green/passing state.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 interface RestoreSummaryJson {
   full_transcript?: { path: string; line_count: number | string };
@@ -1151,8 +1153,8 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
 {"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"text","text":"reply"}]}}`;
 
     const deps = {
-      lifecycleDeps: {} as Parameters<typeof restorePacketCommand>[0] extends undefined ? never : NonNullable<Parameters<typeof restorePacketCommand>[0]>["lifecycleDeps"],
-      clientFactory: () => ({
+      lifecycleDeps: asLifecycleDeps({}),
+      clientFactory: () => asDaemonClient({
         get: vi.fn((p: string) => {
           requestedPaths.push(p);
           if (p === "/api/transcripts/src-session/full") {
@@ -1166,7 +1168,7 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
     };
 
     const targetDir = path.join(tmpRoot, "via-daemon");
-    const program = createProgram({ restorePacketDeps: deps as unknown as NonNullable<Parameters<typeof createProgram>[0]>["restorePacketDeps"] });
+    const program = createProgram({ restorePacketDeps: deps });
     program.exitOverride();
     await program.parseAsync([
       "node", "rig", "restore-packet", "write",

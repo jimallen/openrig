@@ -2,6 +2,8 @@
 // options, route paths + bodies posted, human output, refusal printing, --json
 // pass-through with non-zero exit.
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { Command } from "commander";
 import { seatCommand } from "../src/commands/seat.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
@@ -10,7 +12,7 @@ import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
@@ -31,10 +33,10 @@ function mockLifecycleDeps(): LifecycleDeps {
 function makeDeps(response: { status: number; data: unknown }, calls: Array<{ path: string; body: unknown }>): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps(),
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => { calls.push({ path, body: undefined }); return Promise.resolve(response); }),
       post: vi.fn((path: string, body: unknown) => { calls.push({ path, body }); return Promise.resolve(response); }),
-    }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
+    }),
   };
 }
 
@@ -768,7 +770,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   it("a timed-out restart says the outcome is unknown and how --plan reports it", async () => {
     const { DaemonTimeoutError } = await import("../src/client.js");
     const deps = makeDeps({ status: 200, data: {} }, []);
-    deps.clientFactory = () => ({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) }) as never;
+    deps.clientFactory = () => asDaemonClient({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) });
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--reason", "x", "--json"]).then(() => undefined));
     expect(output.exitCode).toBe(1);
@@ -781,7 +783,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
     const { DaemonTimeoutError } = await import("../src/client.js");
     const { setOffCommands, rigWords, closesCleanly } = await import("../../daemon/test/helpers/shell-argv.js");
     const deps = makeDeps({ status: 200, data: {} }, []);
-    deps.clientFactory = () => ({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) }) as never;
+    deps.clientFactory = () => asDaemonClient({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) });
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "restart", seat, "--keep-conversation", "--reason", "x", "--json"]).then(() => undefined));
     const { guidance } = JSON.parse(output.logs.join("\n")) as { guidance: string };

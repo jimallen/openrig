@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { WorkflowDeps } from "../src/commands/workflow.js";
 import { createProgram } from "../src/index.js";
 import { renderInstanceShow, renderTraceTree } from "../src/commands/workflow-render.js";
@@ -39,7 +40,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
     deps: {
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: vi.fn((path: string) => {
             calls.push({ method: "GET", path });
             return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
@@ -64,7 +65,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
             calls.push({ method: "POST", path });
             return Promise.resolve({ status: 200, data: "" });
           }),
-        }) as unknown as ReturnType<WorkflowDeps["clientFactory"]>,
+        }),
     },
   };
 }

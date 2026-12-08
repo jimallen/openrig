@@ -3,6 +3,7 @@
 // --rig/--session filters, and field-set honesty. Mirrors ps.test.ts harness.
 
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
@@ -31,7 +32,7 @@ import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),

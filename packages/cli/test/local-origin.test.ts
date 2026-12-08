@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { readLocalOrigin } from "../src/local-origin.js";
 import { DaemonClient, remoteDaemonClient } from "../src/client.js";
 import { resolveOriginSelfHostId } from "../src/daemon-lifecycle.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 let home: string;
 let dbPath: string;
@@ -36,7 +37,7 @@ describe("local durable origin", () => {
   it("does not create a missing database or infer the remote identity", async () => {
     expect(readLocalOrigin()).toBeUndefined(); expect(existsSync(dbPath)).toBe(false);
     const fetch = vi.fn(() => Promise.resolve(({ok:true,json:()=>Promise.resolve({selfHostId:"wrong-destination"})})));
-    expect(await resolveOriginSelfHostId({fetch} as never)).toBeUndefined(); expect(fetch).not.toHaveBeenCalled();
+    expect(await resolveOriginSelfHostId(asLifecycleDeps({ fetch }))).toBeUndefined(); expect(fetch).not.toHaveBeenCalled();
   });
   it("reads the minted id despite a different configured display name", () => {
     seed("host-a1b2c3d4"); writeFileSync(join(home,"config.json"),JSON.stringify({host:{name:"new-display-name"}}));

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,8 +68,8 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
     const app = new Hono();
     app.get("/healthz", (c) => c.json({ status: "ok" }));
     app.use("*", async (c, next) => {
-      c.set("eventBus" as never, bus);
-      c.set("workflowRuntime" as never, runtime);
+      c.set("eventBus", bus);
+      c.set("workflowRuntime", runtime);
       await next();
     });
     app.route("/api/workflow", workflowRoutes());

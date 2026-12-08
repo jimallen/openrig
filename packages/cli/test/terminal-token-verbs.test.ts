@@ -4,7 +4,10 @@
 // property that stands is that every one of these verbs reaches the daemon's real router and is answered by it, never refused for want of
 // a credential. Each row runs the command through the real DaemonClient into the daemon's real router.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
+import { Hono, type ContextVariableMap } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { DaemonClient } from "../src/client.js";
 import { seatCommand } from "../src/commands/seat.js";
 import { askCommand } from "../src/commands/ask.js";
@@ -25,7 +28,7 @@ const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }
 function daemon() {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("askService" as never, { ask: () => Promise.resolve({ question: "q", rig: { name: "my-rig", status: "running", nodeCount: 1, runningCount: 1, uptime: "1h" }, evidence: { backend: "rg", excerpts: [] }, insufficient: true }) } as never);
+    c.set("askService", stubOf<NonNullable<ContextVariableMap["askService"]>>({ ask: () => Promise.resolve({ question: "q", rig: { name: "my-rig", status: "running", nodeCount: 1, runningCount: 1, uptime: "1h" }, evidence: { backend: "rg", excerpts: [] }, insufficient: true }) }));
     await next();
   });
   app.route("/api/transport", transportRoutes());
@@ -39,7 +42,7 @@ function daemon() {
     seen.push({ path: new URL(href(url)).pathname, status: response.status });
     return response;
   }, homeAddresses: { tailnetAddress: null, recordedHost: "fixture", port: 80 } }); // the daemon this home records (http://fixture: port 80)
-  const deps: StatusDeps = { lifecycleDeps: {} as StatusDeps["lifecycleDeps"], clientFactory: () => client };
+  const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client };
   return { client, seen, deps };
 }
 

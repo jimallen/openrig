@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { ViewDeps } from "../src/commands/view.js";
 import { createProgram } from "../src/index.js";
 
@@ -20,7 +21,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: Vie
     calls,
     deps: {
       lifecycleDeps: {} as ViewDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
           return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: [] });
@@ -33,7 +34,7 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: Vie
         delete: vi.fn((path: string) => { calls.push({ method: "DELETE", path }); return Promise.resolve({ status: 204, data: null }); }),
         postText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
         postExpectText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
-      }) as unknown as ReturnType<ViewDeps["clientFactory"]>,
+      }),
     },
   };
 }

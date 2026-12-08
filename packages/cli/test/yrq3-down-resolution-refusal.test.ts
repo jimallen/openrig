@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { fileURLToPath } from "node:url";
 import { format } from "node:util";
-import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { RemoteHostDeps } from "../src/remote-host-ops.js";
 import { downCommand } from "../src/commands/down.js";
@@ -36,7 +36,7 @@ function fixture(site: Site, body: unknown = refusal) {
     if (path.startsWith("/api/rigs/summary")) return Promise.resolve({ status: 200, data: [{ id: "rig-id", name: "project" }] });
     return Promise.resolve({ status: 200, data: [] });
   };
-  const client = { get, post: (path: string) => { calls.push(`POST ${path}`); return Promise.resolve({ status: 200, data: { ok: true } }); } } as unknown as DaemonClient;
+  const client = asDaemonClient({ get, post: (path: string) => { calls.push(`POST ${path}`); return Promise.resolve({ status: 200, data: { ok: true } }); } });
   const deps: StatusDeps & Pick<RemoteHostDeps, "hostRegistryLoader"> = { lifecycleDeps, clientFactory: () => client,
     hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture", transport: "http", url: "http://127.0.0.1:1" }] } }) };
   return { calls, deps };
@@ -44,7 +44,7 @@ function fixture(site: Site, body: unknown = refusal) {
 
 describe("rig down preserves the resolver's peer-trust refusal", () => {
   it("keeps the existing folder error shape when there is no refusal hint", async () => {
-    const client = { get: () => Promise.resolve({ status: 500, data: { error: "unavailable" } }) } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: () => Promise.resolve({ status: 500, data: { error: "unavailable" } }) });
     await expect(inferRigFromFolder(client, "/")).resolves.toEqual({ kind: "unavailable", error: "the rig list could not be read (HTTP 500)" });
   });
   it("keeps the existing remote error shape when there is no refusal hint", async () => {

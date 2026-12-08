@@ -8,8 +8,9 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { providerCommand, USAGE_ACROSS_HOSTS_READ_TIMEOUT_MS, USAGE_ACROSS_HOSTS_REFRESH_TIMEOUT_MS } from "../src/commands/provider.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { closedPortUrl, SEAT_SHAPES, UsageHost, usageAcrossHostsFacts, type UsageHostOptions } from "../../daemon/test/helpers/usage-hosts-harness.js";
 import { REMOTE_USAGE_REFRESH_DEADLINE_MS, USAGE_HOSTS_VIEW_DEADLINE_MS } from "../../daemon/src/domain/provider/usage-across-hosts.js";
 import { CODEX_USAGE_READ_DEADLINE_MS, CODEX_USAGE_READ_GRACE_MS } from "../../daemon/src/domain/provider/codex-usage-reader.js";
@@ -20,12 +21,12 @@ const NOW = "2026-10-13T23:30:00.000Z";
 
 function deps(url: string): StatusDeps {
   const port = Number(new URL(url).port);
-  const lifecycleDeps = {
+  const lifecycleDeps = asLifecycleDeps({
     spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t", startedAt: "x" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
-  } as unknown as LifecycleDeps;
+  });
   return { lifecycleDeps, clientFactory: (u) => new DaemonClient(u) };
 }
 

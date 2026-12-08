@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
-import type { DaemonClient } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { buildAttentionResponse } from "../../daemon/src/routes/up.js";
 import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 
@@ -29,7 +29,7 @@ async function render(data: Record<string, unknown>, status: number, json = fals
   process.exitCode = undefined;
   try {
     const cmd = new Command().exitOverride().addCommand(upCommand({
-      lifecycleDeps, clientFactory: () => client as unknown as DaemonClient, preflightExec: forbidden,
+      lifecycleDeps, clientFactory: () => asDaemonClient(client), preflightExec: forbidden,
     }));
     await cmd.parseAsync(["node", "rig", "up", "first-project", ...(json ? ["--json"] : [])]);
     return { out: out.join("\n"), err: err.join("\n"), exit: process.exitCode };

@@ -3,6 +3,7 @@
 // explains both commands and changes nothing.
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,7 +17,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),

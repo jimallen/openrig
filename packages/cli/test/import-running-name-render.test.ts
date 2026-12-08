@@ -3,6 +3,7 @@
 // teaching refusal VERBATIM, not wrap it in check-your-spec/validate noise.
 // The stub serves the daemon's post-fix 409 outcome shape.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import * as http from "node:http";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -21,7 +22,7 @@ const TEACHING =
 
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {

@@ -1,4 +1,6 @@
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { runProgram } from "../src/cli-error.js";
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import http from "node:http";
@@ -35,7 +37,7 @@ async function closedLoopbackUrl(): Promise<string> {
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -351,10 +353,10 @@ describe("Send CLI", () => {
 
   it("refuses an empty resolved context before send transport", async () => {
     const posts: unknown[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: () => Promise.resolve({ status: 200, data: { ref: "packs/empty", text: " \n\t", bytes: 3, missingFiles: [] } }),
       post: (_path: string, body: unknown) => { posts.push(body); return Promise.resolve({ status: 200, data: {} }); },
-    } as unknown as DaemonClient;
+    });
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd({ ...runningDeps(port), clientFactory: () => client }).parseAsync([
         "node", "rig", "send", "dev-impl@my-rig", "--context", "packs/empty",
@@ -497,7 +499,7 @@ describe("Send CLI", () => {
 
   it("hc-w45/46: a fan-out to a list waits for its WAVES of eight: 3 seats are one wave, 30 s bound + 15 s margin (3 no-run seats took 15.6 s serially)", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { total: 3, sent: 3, failed: 0, results: [] } }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", "--to", "a@r,b@r,c@r", "hello", "--json"]);
     });
@@ -507,7 +509,7 @@ describe("Send CLI", () => {
 
   it("hc-w45/46: a fan-out the client cannot count (--rig) is budgeted as 32 seats: four waves, 135 s", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { total: 1, sent: 1, failed: 0, results: [] } }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", "--rig", "my-rig", "hello", "--json"]);
     });
@@ -694,7 +696,7 @@ describe("Send CLI", () => {
       status: 200,
       data: { ok: true, sessionName: "dev-impl@my-rig" },
     }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     const { logs } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--wait-for-idle", "30", "--json"]);
     });
@@ -718,14 +720,14 @@ describe("Send CLI", () => {
   // Seat Messaging S1: `--id` names the message. A repeat must be the same bytes, or the daemon refuses it as a different message.
   it("send --id names the message: the id goes to the daemon, and two runs post the same bytes (no Sent stamp)", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig" } }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     vi.useFakeTimers({ now: new Date("2031-05-06T07:08:00Z"), toFake: ["Date"] });
     try {
       await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--id", "job-1", "--json"]); });
       vi.setSystemTime(new Date("2031-05-06T09:09:00Z"));
       await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--id", "job-1", "--json"]); });
     } finally { vi.useRealTimers(); }
-    const bodies = postFn.mock.calls.map((c) => (c as unknown as [string, { deliveryId: string; text: string }])[1]);
+    const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
     expect(bodies.map((b) => b.deliveryId)).toEqual(["job-1", "job-1"]);
     expect(bodies[0]!.text).toBe(bodies[1]!.text);
     expect(bodies[0]!.text).not.toContain("Sent:");
@@ -733,17 +735,17 @@ describe("Send CLI", () => {
 
   it("send without --id keeps its Sent stamp and a fresh id per run", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig" } }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     for (let i = 0; i < 2; i++) await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--json"]); });
-    const bodies = postFn.mock.calls.map((c) => (c as unknown as [string, { deliveryId: string; text: string }])[1]);
+    const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
     expect(bodies[0]!.text).toContain("Sent:");
     expect(bodies[0]!.deliveryId).not.toBe(bodies[1]!.deliveryId);
   });
 
   it("send --id reaches a fan-out, and the ssh relay's remote argv", async () => {
     const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } }));
-    await captureLogs(async () => { await makeCmd(runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient))).parseAsync(["node", "rig", "send", "--to", "a@r,b@r", "hello", "--id", "fan-1", "--json"]); });
-    expect((postFn.mock.calls[0] as unknown as [string, { deliveryId?: string }])[1].deliveryId).toBe("fan-1");
+    await captureLogs(async () => { await makeCmd(runningDeps(port, () => asDaemonClient({ post: postFn }))).parseAsync(["node", "rig", "send", "--to", "a@r,b@r", "hello", "--id", "fan-1", "--json"]); });
+    expect((postFn.mock.calls[0]?.[1] as { deliveryId?: string } | undefined)?.deliveryId).toBe("fan-1");
     let captured: readonly string[] = [];
     const deps: SendDeps = {
       ...runningDeps(port),
@@ -761,13 +763,13 @@ describe("Send CLI", () => {
     /** The local daemon answers `local`, which may throw; the far daemon's `/api/transport/send` records and answers ok. */
     function wired(local: () => { status: number; data: Record<string, unknown> }, farData: Record<string, unknown> = { ok: true, sessionName: "dev@rig" }) {
       const posts: Post[] = [];
-      const factory = (base: string) => ({
+      const factory = (base: string) => asDaemonClient({
         post: (path: string, body: Record<string, unknown>) => {
           posts.push({ base, path, body });
           return Promise.resolve(base === FAR ? { status: 200, data: farData } : local());
         },
         get: () => Promise.resolve({ status: 200, data: {} }),
-      } as unknown as DaemonClient);
+      });
       return { posts, deps: { ...runningDeps(port, factory), ...httpRegistry } as SendDeps, far: () => posts.filter((p) => p.base === FAR), near: () => posts.filter((p) => p.path === "/api/messages/send-far") };
     }
     const send = async (deps: SendDeps, ...args: string[]) => {
@@ -969,7 +971,7 @@ describe("Send CLI", () => {
       status: 200,
       data: { ok: true, sessionName: "dev-impl@my-rig" },
     }));
-    const deps = runningDeps(port, () => ({ post: postFn } as unknown as DaemonClient));
+    const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
     });
@@ -980,10 +982,10 @@ describe("Send CLI", () => {
   it("send --context resolves a ref to its whole content and sends it (single-seat local)", async () => {
     const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
     const gets: string[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: (path: string) => { gets.push(path); return Promise.resolve({ status: 200, data: { ref: "packs/brief", text: "BRIEF-CONTENT", bytes: 13, missingFiles: [] } }); },
       post: (path: string, body: unknown) => { posts.push({ path, body: body as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev@rig" } }); },
-    } as unknown as DaemonClient;
+    });
     const { exitCode } = await captureChannels(async () => {
       await makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", "dev@rig", "--context", "packs/brief", "--raw"]);
     });
@@ -996,10 +998,10 @@ describe("Send CLI", () => {
 
   it("send --context ABORTS (no send) when the pack has a missing/unreadable member", async () => {
     const posts: unknown[] = [];
-    const client = {
+    const client = asDaemonClient({
       get: () => Promise.resolve({ status: 200, data: { ref: "packs/broken", text: "X", bytes: 1, missingFiles: [{ path: "gone.md" }] } }),
       post: (_p: string, b: unknown) => { posts.push(b); return Promise.resolve({ status: 200, data: {} }); },
-    } as unknown as DaemonClient;
+    });
     const { stderr, exitCode } = await captureChannels(async () => {
       await makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", "dev@rig", "--context", "packs/broken", "--raw"]);
     });
@@ -1093,17 +1095,16 @@ describe("Send CLI", () => {
 
   // OPR.0.4.1.10 — cross-host argv must forward the new flags so the remote rig applies the same guard.
   it("send --host forwards --raw/--dangerously-interact/--reason in the reconstructed remote argv", async () => {
-    let captured: readonly string[] | null = null;
+    const captured: { argv?: readonly string[] } = {};
     const deps: SendDeps = {
       ...runningDeps(port),
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
-      crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "remote ok", stderr: "", remoteExitCode: 0 }); },
+      crossHostRun: (_host, argv) => { captured.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "remote ok", stderr: "", remoteExitCode: 0 }); },
     };
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "1", "--host", "vm-test", "--raw", "--dangerously-interact", "--reason", "why now"]);
     });
-    expect(captured).not.toBeNull();
-    const argv = captured as unknown as string[];
+    const argv = [...must(captured.argv, "captured argv")];
     expect(argv).toContain("--raw");
     expect(argv).toContain("--dangerously-interact");
     const ri = argv.indexOf("--reason");
@@ -1184,12 +1185,12 @@ describe("Send CLI", () => {
   it.each([false, true])("q9sc F2: relay round-trip through remote CLI (daemon confirms=%s)", async (confirms) => {
     let posted: Record<string, unknown> | undefined;
     const sent = () => posted;
-    const remoteFactory = () => ({
+    const remoteFactory = () => asDaemonClient({
       post: (_path: string, body: Record<string, unknown>) => {
         posted = body;
         return Promise.resolve({ status: 200, data: { messageId: body["deliveryId"], ...(confirms ? { urgency: "urgent" } : {}) } });
       },
-    } as unknown as DaemonClient);
+    });
     const deps: SendDeps = {
       ...runningDeps(port),
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
@@ -1783,17 +1784,17 @@ describe("Send CLI", () => {
     });
 
     it("--host forwards the file text as the remote text argument (ssh argv)", async () => {
-      let captured: readonly string[] | null = null;
+      const captured: { argv?: readonly string[] } = {};
       const deps: SendDeps = {
         ...runningDeps(port),
         hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
-        crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
+        crossHostRun: (_host, argv) => { captured.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
       };
       const file = writeTmp("remote.md", HOSTILE);
       await captureLogs(async () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--host", "vm-test", "--raw"]);
       });
-      expect((captured as unknown as string[]).at(-1)).toBe(HOSTILE);
+      expect(must(captured.argv, "captured argv").at(-1)).toBe(HOSTILE);
     });
 
     // sf6c: ssh relays re-run `rig send` remotely, where the text was a bare positional: a body starting
@@ -1805,17 +1806,17 @@ describe("Send CLI", () => {
       ["--raw", "text that is itself an option"],
       ["- a", "markdown bullet"],
     ])("--host over ssh delivers text %j (%s) as TEXT: argv puts `--` before the positionals and the remote parse sends it", async (text) => {
-      let captured: readonly string[] | null = null;
+      const captured: { argv?: readonly string[] } = {};
       const deps: SendDeps = {
         ...runningDeps(port),
         hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
-        crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
+        crossHostRun: (_host, argv) => { captured.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
       };
       const file = writeTmp("dash.md", text);
       await captureLogs(async () => {
         await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "--file", file, "--host", "vm-test", "--verify"]);
       });
-      const argv = captured as unknown as string[];
+      const argv = [...must(captured.argv, "captured argv")];
       expect(argv.slice(0, 3)).toEqual(["rig", "send", "--verify"]);
       expect(argv.slice(-3)).toEqual(["--", "dev-impl@my-rig", text]);
       expect(argv.indexOf("--")).toBe(argv.length - 3);
@@ -2039,7 +2040,7 @@ describe("Send CLI", () => {
       vi.stubEnv("OPENRIG_HOME", "/nonexistent/send-r6b-home");
       let seenUrl: string | null = null;
       const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig" } }));
-      const stubFactory = ((baseUrl: string) => { seenUrl = baseUrl; return { post: postFn } as unknown as DaemonClient; }) as StatusDeps["clientFactory"];
+      const stubFactory: StatusDeps["clientFactory"] = (baseUrl: string) => { seenUrl = baseUrl; return asDaemonClient({ post: postFn }); };
       const { logs } = await captureLogs(async () => {
         await makeCmd(probeFailNoStateDeps(stubFactory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
       });
@@ -2062,7 +2063,7 @@ describe("Send CLI", () => {
         vi.stubEnv("OPENRIG_HOME", home);
         let seenUrl: string | null = null;
         const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig" } }));
-        const stubFactory = ((baseUrl: string) => { seenUrl = baseUrl; return { post: postFn } as unknown as DaemonClient; }) as StatusDeps["clientFactory"];
+        const stubFactory: StatusDeps["clientFactory"] = (baseUrl: string) => { seenUrl = baseUrl; return asDaemonClient({ post: postFn }); };
         const { logs } = await captureLogs(async () => {
           await makeCmd(probeFailNoStateDeps(stubFactory)).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello"]);
         });

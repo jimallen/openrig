@@ -3,11 +3,14 @@
 // "[will ask before fresh]" (the plan now lists removed seats; at base it did not).
 import { describe, expect, it } from "vitest";
 import { summarizeReadiness, type StartCandidate } from "../src/commands/start.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 
-function candidate(nodes: Array<Record<string, unknown>>): StartCandidate {
+type PlanNode = NonNullable<StartCandidate["preview"]>["nodes"][number];
+
+function candidate(nodes: Array<Partial<PlanNode>>): StartCandidate {
   return {
     rigId: "r1", rigName: "r", lifecycleState: "stopped", nodeCount: nodes.length, lastActivity: null,
-    preview: { status: "plan", mode: "restore", rigId: "r1", rigName: "r", snapshot: null, wouldCaptureCurrentState: false, mutated: false, nodes: nodes as never },
+    preview: { status: "plan", mode: "restore", rigId: "r1", rigName: "r", snapshot: null, wouldCaptureCurrentState: false, mutated: false, nodes: nodes.map((n) => stubOf<PlanNode>(n)) },
   };
 }
 

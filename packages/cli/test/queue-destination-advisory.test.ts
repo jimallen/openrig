@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { must } from "./helpers/must.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 
@@ -32,7 +33,7 @@ describe("queue destination advisory through CLI and route", () => {
       const deps: QueueDeps = {
         lifecycleDeps: asLifecycleDeps({ readFile: () => null, exists: () => false,
           fetch: () => Promise.resolve(({ ok: true })) }),
-        clientFactory: () => client as unknown as ReturnType<QueueDeps["clientFactory"]>,
+        clientFactory: () => asDaemonClient(client),
       };
       for (const json of [false, true]) {
         for (const verb of ["create", "handoff", "handoff-and-complete"]) {

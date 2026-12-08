@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { StreamDeps } from "../src/commands/stream.js";
 import { createProgram } from "../src/index.js";
 
@@ -33,7 +34,7 @@ function makeDeps(opts?: {
     calls,
     deps: {
       lifecycleDeps: {} as StreamDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         baseUrl: "http://configured-stream-daemon.test:8444",
         get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
@@ -59,7 +60,7 @@ function makeDeps(opts?: {
           calls.push({ method: "POST", path });
           return Promise.resolve({ status: 200, data: "" });
         }),
-      }) as unknown as ReturnType<StreamDeps["clientFactory"]>,
+      }),
     },
   };
 }

@@ -2,6 +2,7 @@
 // Before: `rig queue block <id> --on <blocker> --wake-after 7d` exited 1 with no output in a human
 // run, so the owner believed the row was parked with a wake when nothing was parked.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { Command, InvalidArgumentError } from "commander";
 import { createProgram } from "../src/index.js";
 import { runProgram } from "../src/cli-error.js";
@@ -22,14 +23,14 @@ function makeQueueDeps(): { deps: QueueDeps; calls: Array<{ method: string; path
     calls,
     deps: {
       lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve({ status: 200, data: {} }); }),
         getText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
         post: vi.fn((path: string, body?: unknown) => { calls.push({ method: "POST", path, body }); return Promise.resolve({ status: 200, data: {} }); }),
         delete: vi.fn(() => Promise.resolve({ status: 204, data: null })),
         postText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
         postExpectText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     },
   };
 }

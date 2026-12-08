@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { createProgram } from "../src/index.js";
 import http from "node:http";
 import { Command } from "commander";
@@ -10,7 +12,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -280,7 +282,7 @@ describe("rig snapshot + restore", () => {
     const post = vi.fn(() => Promise.resolve({ status: 201, data: { id: "snap-explicit" } }));
     const deps: StatusDeps = {
       ...runningDeps(port),
-      clientFactory: () => ({ post } as unknown as DaemonClient),
+      clientFactory: () => asDaemonClient({ post }),
     };
     const program = new Command();
     program.addCommand(snapshotCommand(deps));
@@ -323,7 +325,7 @@ describe("rig snapshot + restore", () => {
       { id: "snap-bad", kind: "auto-pre-down", status: "complete", createdAt: "2026-03-24 01:00:00", data: null, unreadable: "its saved data is not JSON" },
     ] }));
     const program = new Command();
-    program.addCommand(snapshotCommand({ ...runningDeps(port), clientFactory: () => ({ get } as unknown as DaemonClient) }));
+    program.addCommand(snapshotCommand({ ...runningDeps(port), clientFactory: () => asDaemonClient({ get }) }));
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "snapshot", "list", "rig-1"]));
     const goodLine = logs.find((l) => l.includes("snap-good"))!;
     const badLine = logs.find((l) => l.includes("snap-bad"))!;
@@ -347,7 +349,7 @@ describe("rig snapshot + restore", () => {
     process.exitCode = undefined;
     const post = vi.fn(() => Promise.resolve({ status: 409, data: { code: "saved_row_damaged", error: "Rig rig-1 was not restored: its pre-restore snapshot cannot be taken because dev.impl's saved row is damaged (package_refs is not JSON). Nothing was changed. Repair the damaged saved row, then restore again." } }));
     const program = new Command();
-    program.addCommand(restoreCommand({ ...runningDeps(port), clientFactory: () => ({ post } as unknown as DaemonClient) }));
+    program.addCommand(restoreCommand({ ...runningDeps(port), clientFactory: () => asDaemonClient({ post }) }));
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "restore", "snap-1", "--rig", "rig-1"]));
     const output = logs.join("\n");
     expect(output).toContain("Restore refused: Rig rig-1 was not restored");

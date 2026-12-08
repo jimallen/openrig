@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DaemonTimeoutError } from "../src/client.js";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { shellQuote } from "../src/cross-host-executor.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
@@ -36,10 +38,10 @@ function setup(response = { status: 404, data: { error: "qitem_not_found", messa
     post: vi.fn((path: string) => { calls.push({ path }); return Promise.resolve(response); }),
   };
   const deps: QueueDeps = {
-    lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
+    lifecycleDeps: asLifecycleDeps({}),
     clientFactory: (baseUrl) => {
       expect(baseUrl).toBe(client.baseUrl);
-      return client as unknown as ReturnType<QueueDeps["clientFactory"]>;
+      return asDaemonClient(client);
     },
   };
   return { deps, calls };

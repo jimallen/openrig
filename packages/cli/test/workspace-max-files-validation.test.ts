@@ -4,6 +4,7 @@
 // the guard BC-1 fix recipe.
 
 import { describe, expect, it, vi } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { workspaceCommand, parseMaxFilesStrict, type WorkspaceDeps } from "../src/commands/workspace.js";
 import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
 
@@ -25,11 +26,11 @@ function captureStderr(): { logs: string[]; restore: () => void } {
 function fakeRunningDeps(post: ReturnType<typeof vi.fn>): WorkspaceDeps {
   return {
     lifecycleDeps: {} as LifecycleDeps,
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       post,
       get: vi.fn(),
       postText: vi.fn(),
-    }) as unknown as ReturnType<WorkspaceDeps["clientFactory"]>,
+    }),
   };
 }
 

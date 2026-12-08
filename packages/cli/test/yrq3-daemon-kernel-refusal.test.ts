@@ -1,6 +1,7 @@
 import http from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
 import { daemonCommand } from "../src/commands/daemon.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
 
 const fixture = vi.hoisted(() => ({ port: 0 }));
@@ -30,7 +31,7 @@ it("reports the kernel refusal from daemon start's readiness wait", async () => 
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation((...x: unknown[]) => { errors.push(x.join(" ")); });
   try {
-    await daemonCommand({} as never).parseAsync(["start", "--wait-for-kernel", "--wait-for-kernel-ms", "150"], { from: "user" });
+    await daemonCommand(asLifecycleDeps({})).parseAsync(["start", "--wait-for-kernel", "--wait-for-kernel-ms", "150"], { from: "user" });
     expect(received).toContain("/api/kernel/status");
     expect(process.exitCode).toBe(1);
     expect(errors.join("\n")).toContain("Resolve kernel peer trust.");

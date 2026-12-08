@@ -3,7 +3,9 @@
 // Faked: the app (an AppPort whose every command takes 450 ms, as a loaded app might), so the 17-seat, two-page open takes
 // longer than the 5 s default and still completes. The positive control is the elapsed time itself.
 import { serve } from "@hono/node-server";
-import { Hono } from "hono";
+import { Hono, type ContextVariableMap } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 import { Command } from "commander";
 import { describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
@@ -47,10 +49,10 @@ describe("terminal open request budget", () => {
     })), { resolveHost: () => null, panesPerPage: HERDR_APP_PANES_PER_PAGE });
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("terminalService" as never, {
+      c.set("terminalService", stubOf<NonNullable<ContextVariableMap["terminalService"]>>({
         openView: () => provider.openView(view),
-        status: async () => ({ providers: [{ liveness: await provider.liveness() }] }),
-      } as never);
+        status: async () => ({ providers: [{ name: "herdr-app", status: { provider: "herdr-app", available: true, capabilities: {} }, liveness: await provider.liveness() }] }),
+      }));
       await next();
     });
     app.route("/api/terminal", terminalRoutes());

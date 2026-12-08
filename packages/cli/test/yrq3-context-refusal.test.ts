@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fileURLToPath } from "node:url";
 import { createProgram } from "../src/index.js";
-import type { DaemonClient } from "../src/client.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { resolveContextRef } from "../src/context-resolve.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => undefined }));
 vi.mock("../src/daemon-lifecycle.js", async () => {
@@ -21,11 +22,11 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 function fixture(status = 403, data: unknown = refusal) {
   const calls: string[] = [];
-  const client = {
+  const client = asDaemonClient({
     get: (path: string) => { calls.push(`GET ${path}`); return Promise.resolve({ status, data }); },
     post: (path: string) => { calls.push(`POST ${path}`); return Promise.resolve({ status: 200, data: {} }); },
-  } as unknown as DaemonClient;
-  const deps: StatusDeps = { lifecycleDeps: {} as StatusDeps["lifecycleDeps"], clientFactory: () => client };
+  });
+  const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client };
   return { client, calls, deps };
 }
 

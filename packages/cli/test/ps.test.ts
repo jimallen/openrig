@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
 import { Command } from "commander";
 import stringWidth from "string-width";
@@ -15,7 +17,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
@@ -63,7 +65,7 @@ describe("Ps CLI", () => {
   it.each([false, true])("keeps local resources refusal guidance (json=%s)", async (json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
     const paths: string[] = [];
-    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } });
     const deps = { ...runningDeps(port), clientFactory: () => client };
     const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", "--resources", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain("/api/ps/resources");
@@ -79,7 +81,7 @@ describe("Ps CLI", () => {
   it.each([false, true])("keeps local rig-list refusal guidance (json=%s)", async (json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
     const paths: string[] = [];
-    const client = { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } } as unknown as DaemonClient;
+    const client = asDaemonClient({ get: (path: string) => { paths.push(path); return Promise.resolve({ status: 403, data: body }); } });
     const deps = { ...runningDeps(port), clientFactory: () => client };
     const result = await captureLogs(async () => { await psCommand(deps).parseAsync(["node", "rig", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain("/api/ps?includeArchived=true");

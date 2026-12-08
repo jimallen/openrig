@@ -4,6 +4,8 @@
 // never prints "Sent to", and its JSON says ok false with exit 1. A capture the remote cannot answer leaves the effect
 // unchecked, never cleared. Driven through the real send command against a stub remote client (no daemon, no network).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { sendCommand, type SendDeps } from "../src/commands/send.js";
 import { DaemonConnectionError, DaemonTimeoutError } from "../src/client.js";
 import type { HostRegistryLoadResult } from "../src/host-registry.js";
@@ -51,7 +53,7 @@ function remote(): { calls: Call[]; deps: SendDeps } {
     }
     throw new Error(`no fixture for ${call.url} ${call.path}`);
   };
-  const clientFactory = (url: string) => ({
+  const clientFactory = (url: string) => asDaemonClient({
     post: (path: string, body?: unknown) => {
       const call: Call = { url, path, body: (body ?? {}) as Record<string, unknown> };
       calls.push(call);
@@ -59,9 +61,9 @@ function remote(): { calls: Call[]; deps: SendDeps } {
       return new Promise<{ status: number; data: Record<string, unknown> }>((resolve) => { resolve(answer(call)); });
     },
     get: (path: string) => Promise.reject(new Error(`no GET fixture for ${url} ${path}`)),
-  }) as never;
+  });
   const deps: SendDeps = {
-    lifecycleDeps: { exists: () => false } as never,
+    lifecycleDeps: asLifecycleDeps({ exists: () => false }),
     clientFactory,
     hostRegistryLoader: () => REGISTRY,
     crossHostRun: () => { throw new Error("ssh runner must not run for an http host"); },

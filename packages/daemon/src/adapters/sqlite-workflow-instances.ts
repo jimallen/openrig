@@ -159,7 +159,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
            created_at, status, current_frontier_json, current_step_id, hop_count${boundRigCol}${lifecycleCols}
          ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, 0${boundRigVal}${lifecycleVals})`,
       )
-      .run(...(params as never[]));
+      .run(...params);
   }
 
   findById(instanceId: string, damage: DamagePolicy = "refuse"): StoredWorkflowInstance | null {
@@ -266,7 +266,7 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       instanceId,
     );
     if (guardVersion) params.push(change.expectedVersion);
-    const info = stmt.run(...(params as never[]));
+    const info = stmt.run(...params);
     return guardVersion && info.changes === 0 ? "version_conflict" : "applied";
   }
 

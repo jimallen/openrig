@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import {
   renderTraceTree,
   renderInstanceList,
@@ -233,12 +235,12 @@ describe("BR-2 byte-stability of --json (unit pin; commit-8 harness is the bindi
 
   function makeDeps(routes: Record<string, { status: number; data: unknown }>): WorkflowDeps {
     return {
-      lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: (path: string) => Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} }),
           post: (path: string) => Promise.resolve(routes[`POST ${path}`] ?? { status: 200, data: {} }),
-        }) as never,
+        }),
     };
   }
 

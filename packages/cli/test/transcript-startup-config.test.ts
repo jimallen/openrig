@@ -7,6 +7,8 @@ import { buildDaemonEnv, startDaemon } from "../src/daemon-lifecycle.js";
 import { daemonCommand } from "../src/commands/daemon.js";
 import { startCommand } from "../src/commands/start.js";
 import { upCommand } from "../src/commands/up.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import type { StatusDeps } from "../src/commands/status.js";
 import { openSettingsStore } from "../../daemon/src/adapters/node-settings-file.js";
 import { createTranscriptRotationOptionsResolver } from "../../daemon/src/domain/transcript-rotation.js";
 
@@ -31,7 +33,7 @@ it.each(["daemon", "start", "up"])("%s startup leaves file settings live and pre
   const file = join(home, "config.json");
   const cli = new ConfigStore(file);
   cli.set("transcripts.lines", "40"); cli.set("transcripts.poll_interval_seconds", "3");
-  const deps = { lifecycleDeps: {} as never, clientFactory: vi.fn() as never };
+  const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: vi.fn<StatusDeps["clientFactory"]>() };
   const command = entry === "daemon" ? daemonCommand(deps.lifecycleDeps) : entry === "start" ? startCommand(deps) : upCommand(deps);
   await command.parseAsync(entry === "daemon" ? ["start"] : entry === "start" ? ["--all"] : ["fixture.yaml"], { from: "user" });
   expect(startDaemon).toHaveBeenCalledTimes(1);

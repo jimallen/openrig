@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { Hono } from "hono";
+import { Hono, type ContextVariableMap } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import Database from "better-sqlite3";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
@@ -10,7 +13,9 @@ import { projectCommand, type ProjectDeps } from "../src/commands/project.js";
 import { projectsRoutes } from "../../daemon/src/routes/projects.js";
 // The route under test imports source classes; built exports are different constructor instances.
 import { ClassifierLeaseError, type ClassifierLease } from "../../daemon/src/domain/classifier-lease-manager.js";
-import { ClassificationAttemptError } from "../../daemon/src/domain/classification-attempts.js";
+import { ClassificationAttemptError, type ClassificationAttempt } from "../../daemon/src/domain/classification-attempts.js";
+import type { StreamItem } from "../../daemon/src/domain/stream-store.js";
+import type { ProjectClassification } from "../../daemon/src/domain/project-classifier.js";
 import { classifierOccupant, sourceHash } from "../../daemon/src/domain/classification-sources.js";
 import { SqliteClassifierOccupants } from "../../daemon/src/adapters/sqlite-classifier-occupants.js";
 import type { ClassifierOccupants } from "../../daemon/src/domain/classification-ports.js";
@@ -19,8 +24,7 @@ import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../../daemon/src/domain/node-id.js";
 import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
-import { storedTimeOf } from "../../daemon/src/domain/time-values.js";
-import { stringOf } from "../../daemon/test/helpers/json-values.js";
+import { mintEvidenceEpoch, storedTimeOf } from "../../daemon/src/domain/time-values.js";
 
 vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: () => Promise.resolve(({running: true})), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
 vi.mock("../src/commands/daemon.js", () => ({ realDeps: () => { throw Error("real lifecycle forbidden"); } }));
@@ -38,10 +42,10 @@ function fixture() {
   fs.writeFileSync(mission,"---\nid: FIX.1.0\n---\nAuthored scope\n");
   fs.writeFileSync(path.join(root,"missions/not-the-id/slices/not-the-slice-id/SPEC.md"),"---\nid: FIX.1.0.1\n---\nSlice\n");
   const input = new Map<string,string>([["taxonomy", `version: fixture-v1\nfields:\n${["kind","urgency","maturity","area"].map(k=>`  ${k}:\n    question: "Which ${k}?"\n    values: { chosen: meaning }`).join("\n")}\n`]]);
-  const items = [1,2].map(n=>({streamItemId:`item-${n}`,body:`text-${n}`,sortKey:`${n}`,sourceSession:"author@fixture"}));
+  const items = [1,2].map(n=>({streamItemId:`item-${n}`,body:`text-${n}`,sortKey:`${n}`,streamSortKey:`${n}`,tsEmitted:"2026-01-01T00:00:00Z",sourceSession:"author@fixture"}));
   let generation = "g1", lease: ClassifierLease | null = null;
   let oldHeartbeat = false;
-  const writes: Record<string,unknown>[] = [], attempts = new Map<string,Record<string,unknown>>(), done = new Set<string>();
+  const writes: Record<string,unknown>[] = [], attempts = new Map<string,ClassificationAttempt>(), done = new Set<string>();
   const requests: {url:string; method:string; sender:string|null; body:string}[] = [];
   let hook: (url:string)=>void = () => {};
   let refusalPath: string | null = null;
@@ -61,22 +65,27 @@ function fixture() {
     candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:mintNodeId("node-1"),rigId:mintRigId("rig-1"),session,generation}] : [],
     rosterSessions:()=>["classifier@fixture"],
   };
-  const ledger = {
-    eligible({limit=20}:{limit?:number}) { const selected = items.filter(x=>!done.has(x.streamItemId)); return {items:selected.slice(0,limit),nextAfterSortKey:selected.length>limit?"next":null}; },
-    begin(input:Record<string,unknown>) { leases.requireActiveHolder(stringOf(input.classifierSession,"classifierSession"),stringOf(input.leaseId,"leaseId")); const streamItemId=stringOf(input.streamItemId,"streamItemId"); const a={...input,attemptId:`attempt-${streamItemId}`,executionId:`exec-${streamItemId}`,status:"running",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}; attempts.set(a.attemptId,a); return a; },
-    abstain(input:Record<string,unknown>) { const a=finish(input); done.add(a.streamItemId as string); return {...a,status:"abstained"}; },
-    fail(input:Record<string,unknown>) { const a=finish(input); return {...a,status:"retryable",reason:input.reason}; },
+  const ledger: Partial<NonNullable<ContextVariableMap["classificationAttemptLedger"]>> = {
+    eligible({limit=20}) { const selected = items.filter(x=>!done.has(x.streamItemId)); return {items:selected.slice(0,limit),nextAfterSortKey:selected.length>limit?"next":null}; },
+    begin(input) { leases.requireActiveHolder(input.classifierSession,input.leaseId); const streamItemId=input.streamItemId; const a=stubOf<ClassificationAttempt>({...input,evidenceEpoch:mintEvidenceEpoch(input.evidenceEpoch),attemptId:`attempt-${streamItemId}`,executionId:`exec-${streamItemId}`,status:"in_flight",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}); attempts.set(a.attemptId,a); return a; },
+    abstain(input) { const a=finish(input); done.add(a.streamItemId); return stubOf<ClassificationAttempt>({...a,status:"abstained"}); },
+    fail(input) { const a=finish(input); return stubOf<ClassificationAttempt>({...a,status:"error",reason:input.reason}); },
   };
-  function finish(input:Record<string,unknown>) {
-    leases.requireActiveHolder(input.classifierSession as string,input.leaseId as string);
-    const a=attempts.get(input.attemptId as string);
+  function finish(input:{classifierSession:string;leaseId:string;attemptId?:string;executionId?:string}) {
+    leases.requireActiveHolder(input.classifierSession,input.leaseId);
+    const a=attempts.get(input.attemptId ?? "");
     if (!a || input.executionId!==a.executionId) throw new ClassificationAttemptError("attempt_superseded","stale execution");
     return a;
   }
   const app = new Hono();
   app.use("*",async(c,next)=>{
-    for(const [k,v] of Object.entries({fileIo:createNodeFileIo(),classifierOccupants,settingsStore:{resolveOne:(key:string)=>({value:key==="workspace.root"?root:undefined})},streamStore:{list:()=>items},classifierLeaseManager:leases,classificationAttemptLedger:ledger,
-      projectClassifier:{classify:(input:Record<string,unknown>)=>{finish(input);writes.push(input);done.add(input.streamItemId as string);return input;}}})) c.set(k as never,v);
+    c.set("fileIo", createNodeFileIo());
+    c.set("classifierOccupants", classifierOccupants);
+    c.set("settingsStore", stubOf<NonNullable<ContextVariableMap["settingsStore"]>>({resolveOne:(key)=>({value:key==="workspace.root"?root:"",source:"default",defaultValue:""})}));
+    c.set("streamStore", stubOf<NonNullable<ContextVariableMap["streamStore"]>>({list:()=>items.map((item)=>stubOf<StreamItem>(item))}));
+    c.set("classifierLeaseManager", stubOf<NonNullable<ContextVariableMap["classifierLeaseManager"]>>(leases));
+    c.set("classificationAttemptLedger", stubOf<NonNullable<ContextVariableMap["classificationAttemptLedger"]>>(ledger));
+    c.set("projectClassifier", stubOf<NonNullable<ContextVariableMap["projectClassifier"]>>({classify:(input)=>{finish(input);writes.push({...input});done.add(input.streamItemId);return stubOf<ProjectClassification>({...input});}}));
     await next();
   });
   app.route("/api/projects",projectsRoutes());
@@ -105,7 +114,7 @@ function fixture() {
     const err: string[]=[];
     const spy=vi.spyOn(console,"log").mockImplementation(x=>{out.push(String(x));});
     const errSpy=vi.spyOn(console,"error").mockImplementation(x=>{err.push(String(x));});
-    try { await new Command().addCommand(projectCommand({lifecycleDeps:{},clientFactory:()=>client,workerRead:(file:string)=>input.get(file) ?? fs.readFileSync(file,"utf8"), ...overrides} as unknown as ProjectDeps)).parseAsync(["project",verb,...options,...extra],{from:"user"}); }
+    try { await new Command().addCommand(projectCommand({lifecycleDeps:asLifecycleDeps({}),clientFactory:()=>client,workerRead:(file:string)=>input.get(file) ?? fs.readFileSync(file,"utf8"), ...overrides})).parseAsync(["project",verb,...options,...extra],{from:"user"}); }
     finally {spy.mockRestore(); errSpy.mockRestore();}
     return { out, err, exitCode: process.exitCode };
   }

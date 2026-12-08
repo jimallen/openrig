@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { computeLintWarnings } from "../../ui/src/components/progress/priority-rail-rule.js";
 import { shortQitemTail } from "../../ui/src/lib/activity-visuals.js";
 
@@ -19,11 +21,11 @@ it("preallocates timestamp/64-bit-hex IDs recognized by the existing lint, sort 
   vi.useFakeTimers({ toFake: ["Date"] });
   const ids: string[] = [];
   const deps: QueueDeps = {
-    lifecycleDeps: {} as never,
-    clientFactory: () => ({ post: (_path: string, body: { qitemId: string }) => {
+    lifecycleDeps: asLifecycleDeps({}),
+    clientFactory: () => asDaemonClient({ post: (_path: string, body: { qitemId: string }) => {
       ids.push(body.qitemId);
       return Promise.resolve({ status: 201, data: body });
-    } }) as never,
+    } }),
   };
   for (const time of ["2026-10-02T07:00:00Z", "2026-10-02T07:00:01Z"]) {
     vi.setSystemTime(new Date(time));

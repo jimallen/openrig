@@ -7,6 +7,8 @@ import type { QueueDeps } from "../src/commands/queue.js";
 import { resolveQueueBody, previewBody, waitForDeliveryOutcome } from "../src/commands/queue.js";
 import { createProgram } from "../src/index.js";
 import { must } from "./helpers/must.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
 
 /**
@@ -40,8 +42,8 @@ function makeDeps(opts?: {
   return {
     calls,
     deps: {
-      lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
-      clientFactory: () => ({
+      lifecycleDeps: asLifecycleDeps({}),
+      clientFactory: () => asDaemonClient({
         get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
           const route = routes[`GET ${path}`];
@@ -68,7 +70,7 @@ function makeDeps(opts?: {
           calls.push({ method: "POST", path });
           return Promise.resolve({ status: 200, data: "" });
         }),
-      }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
+      }),
     },
   };
 }
@@ -449,7 +451,7 @@ describe("rig queue CLI", () => {
 
   it("delivery verification reports an unreadable receipt as indeterminate, not rejected", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: () => { return Promise.reject(new Error("daemon read timed out")); } } as never,
+      asDaemonClient({ get: () => { return Promise.reject(new Error("daemon read timed out")); } }),
       "qitem-human-indeterminate",
       {},
       { destinationSession: "founder@external" },
@@ -782,7 +784,7 @@ describe("rig queue CLI", () => {
     });
 
     it("an unreadable receipt for a terminal destination is indeterminate with no readership claim", async () => {
-      const result = await waitForDeliveryOutcome({ get: () => { return Promise.reject(new Error("daemon read timed out")); } } as never, "qitem-t", boundedDeps(), { destinationSession: "bob@rig" });
+      const result = await waitForDeliveryOutcome(asDaemonClient({ get: () => { return Promise.reject(new Error("daemon read timed out")); } }), "qitem-t", boundedDeps(), { destinationSession: "bob@rig" });
       expect(result).toMatchObject({ receiptSource: "terminal", destinationKind: "agent", outcome: "indeterminate", wakeResult: null, claim: { observed: false }, nextAction: "rig queue show qitem-t --json" });
       expect(result.detail).toContain("daemon read timed out");
       expect(result).not.toHaveProperty("humanReadership");
@@ -1968,7 +1970,7 @@ describe("rig queue CLI", () => {
         // process.exitCode. If process had no own stdin descriptor originally,
         // delete the temporary own property rather than leaving it installed.
         if (originalStdin) Object.defineProperty(process, "stdin", originalStdin);
-        else delete (process as unknown as Record<string, unknown>).stdin;
+        else Reflect.deleteProperty(process, "stdin");
         process.exitCode = prevExit;
         fake.destroy();
       }

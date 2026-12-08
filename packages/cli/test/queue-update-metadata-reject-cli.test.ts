@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
@@ -55,7 +56,7 @@ beforeAll(async () => {
   bus = new EventBus(new SqliteRigEventLog(db));
   repo = composeQueueRepository(db, bus, { validateRig: () => true });
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("eventBus" as never, bus); c.set("queueRepo" as never, repo); await next(); });
+  app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); await next(); });
   app.route("/api/queue", queueRoutes());
   await new Promise<void>((resolve) => { server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info: { port: number }) => { port = info.port; resolve(); }); });
 });

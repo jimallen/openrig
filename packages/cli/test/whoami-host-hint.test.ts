@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { Command } from "commander";
 import { whoamiCommand, withOriginPeersCommand, type WhoamiDeps } from "../src/commands/whoami.js";
@@ -15,7 +16,7 @@ import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 function lifecycle(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE
       ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
@@ -258,9 +259,9 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     expect(parseWhoami(out).peersNote).toBe(`peers = 8 of 11; 3 not shown; all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)}; edges = ...`);
     expect(shellWords(/all: ([^;]*);/.exec(parseWhoami(out).peersNote)![1]!)).toEqual(["rig", "whoami", "--json", "--all-peers", "--host", "vm-a", "--session", opts.session]);
     const pretty = JSON.stringify(body, null, 2);
-    expect(withOriginPeersCommand(pretty, "vm-a", opts as never)).toBe(pretty.replace(JSON.stringify(`all: ${remote};`).slice(1, -1),
+    expect(withOriginPeersCommand(pretty, "vm-a", opts)).toBe(pretty.replace(JSON.stringify(`all: ${remote};`).slice(1, -1),
       JSON.stringify(`all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)};`).slice(1, -1)));
-    expect(withOriginPeersCommand(JSON.stringify({ ...body, peersOmitted: 0 }), "vm-a", opts as never)).toBe(JSON.stringify({ ...body, peersOmitted: 0 }));
+    expect(withOriginPeersCommand(JSON.stringify({ ...body, peersOmitted: 0 }), "vm-a", opts)).toBe(JSON.stringify({ ...body, peersOmitted: 0 }));
   });
 
   it("F1: only the note's own value is rewritten; differently encoded or ambiguous output passes through byte for byte", () => {
@@ -271,13 +272,13 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     // The reviewer's case: the note carries the command escaped, another field carries it literally.
     const f1 = `{"identity":{"nodeId":"n"},"peersOmitted":3,"peersNote":${escaped},"debug":${JSON.stringify(`ran: all: ${remote};`)}}`;
     expect(parseWhoami(f1).peersNote).toBe(note); // valid JSON, the same note value
-    expect(withOriginPeersCommand(f1, "vm-a", opts as never)).toBe(f1);
+    expect(withOriginPeersCommand(f1, "vm-a", opts)).toBe(f1);
     // A canonical copy elsewhere while the real note is escaped: still not rewritten anywhere.
     const copy = `{"identity":{"nodeId":"n"},"peersOmitted":3,"peersNote":${escaped},"mirror":{"peersNote":${JSON.stringify(note)}}}`;
-    expect(withOriginPeersCommand(copy, "vm-a", opts as never)).toBe(copy);
+    expect(withOriginPeersCommand(copy, "vm-a", opts)).toBe(copy);
     // The same note twice under peersNote keys (top level and nested): ambiguous, passed through.
     const twice = JSON.stringify({ identity: { nodeId: "n" }, peersOmitted: 3, peersNote: note, nested: { peersNote: note } });
-    expect(withOriginPeersCommand(twice, "vm-a", opts as never)).toBe(twice);
+    expect(withOriginPeersCommand(twice, "vm-a", opts)).toBe(twice);
     // The canonical note alone, with the command literal elsewhere too: only the note changes.
     const plain = JSON.stringify({ identity: { nodeId: "n" }, peersOmitted: 3, peersNote: note, debug: `ran: all: ${remote};` });
     const out = withOriginPeersCommand(plain, "vm-a", opts);

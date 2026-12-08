@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { compactNodeProjection, padCompactNodeRow, padNodeRow, formatDeclaredModel } from "../src/commands/ps.js";
 import { must } from "./helpers/must.js";
+import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 
 // 0.5.1 — rig ps must surface RUNTIME and the DECLARED model.
 //
@@ -13,11 +14,12 @@ import { must } from "./helpers/must.js";
 //   (ii) the surface says DECLARED in plain words.
 //   (iii) this does NOT expose the RUNNING model; that is the ACTIVITY-umbrella rider.
 describe("rig ps — runtime + declared model", () => {
-  const node = (over: Record<string, unknown> = {}) => ({
+  type ProjectedInput = Parameters<typeof compactNodeProjection>[0][number];
+  const node = (over: Partial<ProjectedInput> = {}): ProjectedInput => stubOf<ProjectedInput>({
     rigName: "v-openrig-build",
     canonicalSessionName: "dev-driver@v-openrig-build",
-    lifecycleState: "run",
-    agentActivity: { state: "idle" },
+    lifecycleState: "running",
+    agentActivity: { state: "idle", reason: "", evidenceSource: "test", sampledAt: "2026-01-01T00:00:00Z", evidence: null },
     hasAssignedWork: false,
     pendingWorkCount: 0,
     runtime: "claude-code",
@@ -55,13 +57,13 @@ describe("rig ps — runtime + declared model", () => {
   });
 
   it("RED: the compact PROJECTION carries runtime and model (node-inventory has both; ps dropped them)", () => {
-    const compact = must(compactNodeProjection([node({ runtime: "codex", model: "gpt-5.6-sol" })] as never)[0], "the projected row");
+    const compact = must(compactNodeProjection([node({ runtime: "codex", model: "gpt-5.6-sol" })])[0], "the projected row");
     expect(compact.runtime).toBe("codex");
     expect(compact.model).toBe("gpt-5.6-sol");
   });
 
   it("RED: a claude-code seat with no declared model still projects its runtime", () => {
-    const compact = must(compactNodeProjection([node()] as never)[0], "the projected row");
+    const compact = must(compactNodeProjection([node()])[0], "the projected row");
     expect(compact.runtime).toBe("claude-code");
     expect(compact.model).toBeNull();
   });

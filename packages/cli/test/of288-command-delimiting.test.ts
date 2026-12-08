@@ -11,9 +11,9 @@ import { snapshotCommand } from "../src/commands/snapshot.js";
 import { restoreCommand } from "../src/commands/restore.js";
 import { specSourceCommand } from "../src/commands/spec-source.js";
 import { walkSizedWarning } from "../src/context-resolve.js";
-import type { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { shellArgv, setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
 
 const HOSTILE = ["my rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
@@ -33,10 +33,10 @@ function deps(route: Route): StatusDeps {
     openForAppend: () => 3, isProcessAlive: () => true,
   };
   const answer = (method: "GET" | "POST", path: string, body?: unknown) => route(method, path, body) ?? { status: 404, data: { error: "not found" } };
-  const client = {
+  const client = asDaemonClient({
     get: (path: string) => Promise.resolve(answer("GET", path)),
     post: (path: string, body?: unknown) => Promise.resolve(answer("POST", path, body)),
-  } as unknown as DaemonClient;
+  });
   return { lifecycleDeps, clientFactory: () => client };
 }
 

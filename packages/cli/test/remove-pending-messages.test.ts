@@ -1,6 +1,7 @@
 // OF-209: `rig remove` said "rerouted []" and nothing about the seat messages still open for the seat it removed (the daemon now reports them
 // as `pendingMessageIds` and leaves them open for a successor). The human output names them and what happens next; JSON carries the ids.
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
@@ -56,7 +57,7 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
   function deps(): StatusDeps {
     return {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-        spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+        spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
         fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
         kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE

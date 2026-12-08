@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
 import { seatCommand, handoverCommand } from "../src/commands/seat.js";
@@ -8,7 +10,7 @@ import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpe
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
+    spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })),
     fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
@@ -33,7 +35,7 @@ function makeDeps(
 ): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps(),
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => {
         paths.push(path);
         return Promise.resolve(response);
@@ -43,7 +45,7 @@ function makeDeps(
         postBodies?.push(body);
         return Promise.resolve(response);
       }),
-    }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
+    }),
   };
 }
 
@@ -855,10 +857,10 @@ function makeDepsCapturingBody(
 ): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps(),
-    clientFactory: () => ({
+    clientFactory: () => asDaemonClient({
       get: vi.fn((path: string) => { paths.push(path); return Promise.resolve(response); }),
       post: vi.fn((path: string, body?: unknown) => { paths.push(path); bodies.push(body); return Promise.resolve(response); }),
-    }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
+    }),
   };
 }
 
@@ -1067,9 +1069,9 @@ describe("seat request deadlines (#260)", () => {
   );
 
   it("a mutating handover's connection failure stays a transport error, not an unknown outcome", async () => {
-    const fetchImpl = vi.fn(() => { return Promise.reject(new TypeError("fetch failed")); });
+    const fetchImpl = vi.fn<typeof fetch>(() => { return Promise.reject(new TypeError("fetch failed")); });
     const deps = makeDeps({ status: 200, data: {} }, []);
-    deps.clientFactory = url => new DaemonClient(url, { fetchImpl: fetchImpl as unknown as typeof fetch });
+    deps.clientFactory = url => new DaemonClient(url, { fetchImpl });
     const output = await captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", ...HANDOVER]).then(() => undefined))
       .catch(error => ({ error: error as Error }));
     expect(output).toHaveProperty("error");

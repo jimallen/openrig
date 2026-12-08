@@ -9,6 +9,8 @@ import { eventsSchema } from "../../daemon/src/db/migrations/003_events.js";
 import { telemetryCommand } from "../src/commands/telemetry.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { SqlitePiUsage } from "../../daemon/src/adapters/sqlite-pi-usage.js";
 const databases: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const db of databases.splice(0))
@@ -23,13 +25,13 @@ async function run(args: string[], respond: (path: string) => Promise<{
     const saved = process.exitCode;
     vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
     vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.join(" ")); });
-    const deps = {
-        lifecycleDeps: {
+    const deps: StatusDeps = {
+        lifecycleDeps: asLifecycleDeps({
             readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: 17433, db: "fixture.sqlite", startedAt: "2026-10-04T09:00:00Z" }) : null,
             exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
-        },
-        clientFactory: () => ({ get: async (path: string) => { paths.push(path); return respond(path); } }),
-    } as unknown as StatusDeps;
+        }),
+        clientFactory: () => asDaemonClient({ get: async (path: string) => { paths.push(path); return respond(path); } }),
+    };
     process.exitCode = undefined;
     try {
         await new Command().addCommand(telemetryCommand(deps)).parseAsync(["node", "rig", "telemetry", ...args]);

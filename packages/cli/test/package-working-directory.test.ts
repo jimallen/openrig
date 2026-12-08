@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
@@ -58,15 +59,16 @@ exports:
       copyFile: (from: string, to: string) => writeFileSync(to, readFileSync(from)),
       deleteFile: (path: string) => rmSync(path),
     };
-    const deps: Record<string, unknown> = {
-      packageRepo, installRepo,
-      installEngine: new InstallEngine(installRepo, fsOps),
-      installVerifier: new InstallVerifier(installRepo, packageRepo, fsOps),
-      eventBus: new EventBus(new SqliteRigEventLog(db)),
-    };
+    const installEngine = new InstallEngine(installRepo, fsOps);
+    const installVerifier = new InstallVerifier(installRepo, packageRepo, fsOps);
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const app = new Hono();
     app.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries(deps)) c.set(key as never, value as never);
+      c.set("packageRepo", packageRepo);
+      c.set("installRepo", installRepo);
+      c.set("installEngine", installEngine);
+      c.set("installVerifier", installVerifier);
+      c.set("eventBus", eventBus);
       await next();
     });
     app.route("/api/packages", packagesRoutes);

@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import type {} from "../../daemon/src/routes/app-context.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
@@ -23,20 +25,20 @@ async function fixture() {
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('archived-n', 'archived', 'builder')").run();
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('archived-s', 'archived-n', 'archived-builder', 'running')").run();
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("psProjectionService" as never, new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }) as never); await next(); });
+  app.use("*", async (c, next) => { c.set("psProjectionService", new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) })); await next(); });
   app.route("/api/ps", psRoutes);
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise<void>((resolve) => server.on("listening", resolve));
   const port = (server.address() as { port: number }).port;
   close = () => new Promise<void>((resolve, reject) => { server.close((err) => { db.close(); if (err) reject(err); else resolve(); }); });
   const client = new DaemonClient(`http://127.0.0.1:${port}`);
-  const deps = { clientFactory: () => client, lifecycleDeps: {
+  const deps = { clientFactory: () => client, lifecycleDeps: asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: 123, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     fetch: () => Promise.resolve(({ ok: true })), isProcessAlive: () => true,
     spawn: vi.fn(), kill: vi.fn(), writeFile: vi.fn(), removeFile: vi.fn(), mkdirp: vi.fn(), openForAppend: vi.fn(),
-  } };
-  const command = new Command().addCommand(psCommand(deps as never));
+  }) };
+  const command = new Command().addCommand(psCommand(deps));
   return { client, command };
 }
 
@@ -83,7 +85,7 @@ async function remoteFixture(status: 200 | 401 | 403 | 404 | 429 | 500) {
   close = () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   const command = new Command().addCommand(psCommand({
     clientFactory: (url) => new DaemonClient(url),
-    lifecycleDeps: { exists: () => false, readFile: () => null } as never,
+    lifecycleDeps: asLifecycleDeps({ exists: () => false, readFile: () => null }),
     hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "fixture-host", transport: "http", url: `http://127.0.0.1:${port}` }] } }),
   }));
   return { command, authorization: () => authorization };

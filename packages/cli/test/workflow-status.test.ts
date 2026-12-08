@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import {
   composeAttentionRollup,
   attentionMarker,
@@ -176,12 +178,12 @@ describe("status verb wire behavior", () => {
 
   function makeDeps(routes: Record<string, { status: number; data: unknown }>): WorkflowDeps {
     return {
-      lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: (path: string) => Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: [] }),
           post: () => Promise.resolve({ status: 200, data: {} }),
-        }) as never,
+        }),
     };
   }
 
@@ -204,15 +206,15 @@ describe("status verb wire behavior", () => {
   it("status reads ONLY the shipped list surface (no new daemon route)", async () => {
     const calls: string[] = [];
     const deps: WorkflowDeps = {
-      lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () =>
-        ({
+        asDaemonClient({
           get: (path: string) => {
             calls.push(path);
             return Promise.resolve({ status: 200, data: [] });
           },
           post: () => Promise.resolve({ status: 200, data: {} }),
-        }) as never,
+        }),
     };
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     const program = createProgram({ workflowDeps: deps });

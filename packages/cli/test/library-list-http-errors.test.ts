@@ -6,6 +6,7 @@ import { contextCommand } from "../src/commands/context.js";
 import { specsCommand } from "../src/commands/specs.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 let server: http.Server | undefined;
 afterEach(async () => {
@@ -24,10 +25,10 @@ it.each(Object.keys(libraries) as Array<keyof typeof libraries>)("%s inventory r
   server = http.createServer((req, res) => { requests.push(req.url!); res.writeHead(status, { "Content-Type": "application/json" }); res.end("[]"); });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
-  const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: {
+  const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE, readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve(({ ok: true })),
-  } as never };
+  }) };
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   for (const output of [[], ["--json"]]) {

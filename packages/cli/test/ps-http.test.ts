@@ -2,20 +2,20 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import type { HostEntry, HostRegistryLoadResult } from "../src/host-registry.js";
 import { Command } from "commander";
 import { psCommand, type PsDeps } from "../src/commands/ps.js";
-import type { DaemonClient, DaemonResponse } from "../src/client.js";
+import type { DaemonClient } from "../src/client.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ path: string; headers?: Record<string, string> }> } {
   const calls: Array<{ path: string; headers?: Record<string, string> }> = [];
-  return {
+  return Object.assign(asDaemonClient({
     baseUrl: "http://remote:7433",
-    get: <T>(path: string, options?: { headers?: Record<string, string> }) => {
+    get: (path: string, options?: { headers?: Record<string, string> }) => {
       calls.push({ path, headers: options?.headers });
       const r = responses[path] ?? { status: 404, data: { error: "not found" } };
-      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
+      return Promise.resolve({ status: r.status, data: r.data });
     },
-    post: () => Promise.resolve(({ status: 200, data: {} }) as DaemonResponse<unknown>),
-    _calls: calls,
-  } as unknown as DaemonClient & { _calls: typeof calls };
+    post: () => Promise.resolve({ status: 200, data: {} }),
+  }), { _calls: calls });
 }
 
 function makeCmd(deps: PsDeps): Command {

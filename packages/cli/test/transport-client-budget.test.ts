@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { broadcastCommand } from "../src/commands/broadcast.js";
 import { DaemonClient } from "../src/client.js";
@@ -109,7 +110,7 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
     try {
       const program = new Command();
       program.addCommand(broadcastCommand({
-        lifecycleDeps: {} as never,
+        lifecycleDeps: asLifecycleDeps({}),
         clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
       }));
       const started = Date.now();
@@ -137,7 +138,7 @@ describe("rig broadcast sends no token, with the shared fan-out wait (security M
     const { client, seen } = wireDaemonClient("http://localhost:7433", () => ({ status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } }));
     const post = vi.spyOn(client, "post");
     const program = new Command();
-    program.addCommand(broadcastCommand({ lifecycleDeps: {} as never, clientFactory: () => client }));
+    program.addCommand(broadcastCommand({ lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client }));
     await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
     expect(post).toHaveBeenCalledTimes(1);
     expect(seen.map((r) => r.path)).toEqual(["/api/transport/broadcast"]);
