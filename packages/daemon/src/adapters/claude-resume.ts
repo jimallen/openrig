@@ -18,6 +18,7 @@ import { launchedProcessOf, verifyClaudePaneProcess, watchProcessTable, type Nat
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
+import { nodeClaudeLspWrapperFsOps, prepareClaudeSeatLspWrapper, resolveClaudeSeatConfigDir, type ClaudeLspWrapperFsOps } from "./claude-lsp-wrapper.js";
 import type { ClaudeManagedLaunch } from "../domain/provider/claude/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { runnerTerminalEnded } from "../domain/runner-terminal-ended.js";
@@ -57,6 +58,12 @@ interface ClaudeResumeOptions {
   mcpConfigRoot?: string;
   /** HarnessTax U8 F1: compiled stdio MCP tool-filter proxy entrypoint. */
   mcpFilterProxyPath?: string;
+  /** workspaces-pszz: directory where per-seat Claude LSP wrapper plugins are written. */
+  lspWrapperRoot?: string;
+  /** workspaces-pszz: explicit Claude config dir override (tests). */
+  claudeConfigDir?: string;
+  /** workspaces-pszz: DI filesystem ops for the LSP wrapper (tests). */
+  lspFsOps?: ClaudeLspWrapperFsOps;
 }
 
 export class ClaudeResumeAdapter implements ClaudeSeatResume {
@@ -130,7 +137,37 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       }
       for (const warning of codeModeWarnings) console.error(`[openrig] ${warning}`);
     }
-    const choice = { kernelAuthority, teamPermissionDefault, nonInterruptive, launchPosture: resolvedPosture, permissionMode: selectedPermissionMode, ...(askInModal ? { askInModal: true } : {}), nativeInbox:this.options.nativeInboxEnabled?.() ?? false, rigBodyGuardScript: this.options.rigBodyGuardScript };
+    // workspaces-pszz: root enabled marketplace LSP servers at <runDir> for seat workspaces (<runDir>/.workspaces/<seat>).
+    // Fails open with a warning so LSP wrapper errors never block resuming a seat.
+    const lspWarnings: string[] = [];
+    let disabledLspPlugins: string[] | undefined;
+    let lspArgv: string[] = [];
+    let lspArg = "";
+    if (this.options.lspWrapperRoot) {
+      const lspFsOps = this.options.lspFsOps ?? nodeClaudeLspWrapperFsOps();
+      const seatConfigDir = nodeId ? this.options.claudeManagedLaunch?.seatConfigDir(nodeId) ?? null : null;
+      const claudeConfigDir = resolveClaudeSeatConfigDir({
+        seatConfigDir,
+        explicitConfigDir: this.options.claudeConfigDir,
+        homedir: lspFsOps.homedir,
+      });
+      const lspWrapper = prepareClaudeSeatLspWrapper({
+        cwd,
+        sessionName: tmuxSessionName,
+        lspWrapperRoot: this.options.lspWrapperRoot,
+        claudeConfigDir,
+        fsOps: lspFsOps,
+      });
+      if (lspWrapper.active) {
+        disabledLspPlugins = lspWrapper.disabledPluginIds;
+        lspArgv = ["--plugin-dir", lspWrapper.pluginDir];
+        lspArg = ` --plugin-dir ${shellQuote(lspWrapper.pluginDir)}`;
+      } else if (lspWrapper.warning) {
+        lspWarnings.push(lspWrapper.warning);
+        console.error(`[openrig] ${lspWrapper.warning}`);
+      }
+    }
+    const choice = { kernelAuthority, teamPermissionDefault, nonInterruptive, launchPosture: resolvedPosture, permissionMode: selectedPermissionMode, ...(askInModal ? { askInModal: true } : {}), ...(disabledLspPlugins ? { disabledPlugins: disabledLspPlugins } : {}), nativeInbox:this.options.nativeInboxEnabled?.() ?? false, rigBodyGuardScript: this.options.rigBodyGuardScript };
     const posture = claudePostureFlag(process.env, resolvedPosture, selectedPermissionMode);
     const appliedLaunch = observeClaudePermission(posture);
     const permissionMode = posture + operationalLaunchArg("claude-code", choice);
@@ -156,8 +193,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
-      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg} --resume ${shellQuote(resumeToken!)}`;
+    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
+      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and
     // sendShellCommand owns the Enter and its C-c cleanup.
@@ -180,7 +217,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     const held = await holdResumedPoll("claude-code", result, { session: tmuxSessionName, tmux: this.tmux,
       listProcesses: this.options.listProcesses, sleep: this.options.sleep ?? sleep, settleMs: this.options.settleMs });
     if (!held.ok) return held;
-    const warnings = [...codeModeWarnings, ...(held.warnings ?? [])];
+    const warnings = [...codeModeWarnings, ...lspWarnings, ...(held.warnings ?? [])];
     return { ...held, appliedLaunch, ...(warnings.length > 0 ? { warnings } : {}) };
   }
 

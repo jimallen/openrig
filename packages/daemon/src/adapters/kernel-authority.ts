@@ -43,7 +43,8 @@ export const TEAM_CLAUDE_ASK = [
 type LaunchChoice = Pick<NodeBinding, "kernelAuthority" | "teamPermissionDefault" | "nonInterruptive" | "launchPosture" | "permissionMode" | "askInModal">
   & { /** Native comms step 3: the daemon's `transport.native_claude` at launch time. */ nativeInbox?: boolean;
       /** OF-250: the hook script the rig-body guard points at (tests); default is the shipped asset. */ rigBodyGuardScript?: string;
-      /** The hook script the ask-in-modal guard points at (tests); default is the shipped asset. */ askInModalGuardScript?: string };
+      /** The hook script the ask-in-modal guard points at (tests); default is the shipped asset. */ askInModalGuardScript?: string;
+      /** workspaces-pszz: marketplace plugin IDs shadowed by OpenRig's per-seat LSP wrapper (Claude only). */ disabledPlugins?: readonly string[] };
 
 /** The setting a Claude seat needs so its inbox delivers a daemon or agent message instead of holding it behind a picker
  *  (measured: a bypass seat holds it otherwise; only launch-flag scope is honoured, a local settings file is ignored). */
@@ -56,6 +57,23 @@ export function withNativeInboxSettings(args: string[]): string[] {
   const at = args.indexOf("--settings");
   if (at === -1) return [...args, "--settings", JSON.stringify(NATIVE_INBOX_SETTINGS)];
   const merged = { ...(JSON.parse(args[at + 1]!) as Record<string, unknown>), ...NATIVE_INBOX_SETTINGS };
+  return [...args.slice(0, at + 1), JSON.stringify(merged), ...args.slice(at + 2)];
+}
+
+/** workspaces-pszz: disable ONLY the wrapped marketplace plugin IDs inside the launch's ONE `--settings` JSON
+ *  so OpenRig's `--plugin-dir` LSP wrapper wins without mutating `~/.claude` or emitting a second `--settings`. */
+export function withDisabledPluginsSettings(args: string[], pluginIds: readonly string[]): string[] {
+  if (pluginIds.length === 0) return args;
+  const disabled: Record<string, boolean> = {};
+  for (const id of pluginIds) disabled[id] = false;
+  const at = args.indexOf("--settings");
+  if (at === -1) return [...args, "--settings", JSON.stringify({ enabledPlugins: disabled })];
+  const parsed = JSON.parse(args[at + 1]!) as Record<string, unknown>;
+  const existing = parsed["enabledPlugins"];
+  const existingMap = typeof existing === "object" && existing !== null && !Array.isArray(existing)
+    ? existing as Record<string, unknown>
+    : {};
+  const merged = { ...parsed, enabledPlugins: { ...existingMap, ...disabled } };
   return [...args.slice(0, at + 1), JSON.stringify(merged), ...args.slice(at + 2)];
 }
 
@@ -73,8 +91,11 @@ function claudeCommandSettings(allow: string[], ask: string[] = []): string[] {
 
 /** Session flags only; never writes a personal/project permission file. */
 export function operationalLaunchArgs(runtime: string, choice: LaunchChoice): string[] {
-  const args = baseOperationalLaunchArgs(runtime, choice);
-  if (runtime !== "claude-code") return args;
+  const base = baseOperationalLaunchArgs(runtime, choice);
+  if (runtime !== "claude-code") return base;
+  const args = choice.disabledPlugins && choice.disabledPlugins.length > 0
+    ? withDisabledPluginsSettings(base, choice.disabledPlugins)
+    : base;
   // OF-250: the order is fixed, native inbox first, then the rig-body guard, into the ONE --settings JSON. Every Claude launch path (fresh, resume,
   // fork, successor, restore, remote-control) builds its flags here, so none can start without the guard.
   const guarded = withRigBodyGuard(choice.nativeInbox ? withNativeInboxSettings(args) : args, choice.rigBodyGuardScript);

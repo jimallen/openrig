@@ -39,6 +39,7 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { shellQuote } from "./shell-quote.js";
 import { shellWord } from "./tmux-server.js";
 import { claudeRigBodyGuardRefusal, claudeRigBodyGuardScriptPath } from "./claude-rig-body-guard.js";
+import { prepareClaudeSeatLspWrapper, resolveClaudeSeatConfigDir, type ClaudeLspWrapperResult } from "./claude-lsp-wrapper.js";
 import { validateClaudeActivityHookDelivery, claudeActivityRelayPath, claudeManagedHookPath, CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH, CLAUDE_MANAGED_HOOK_SCRIPTS, CREDENTIAL_TRANSPORT_SCRIPT, type ClaudeManagedHookScript } from "../domain/provider/claude/claude-activity-hooks.js";
 import { isFilesystemRoot } from "../domain/cwd-resolution.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
@@ -124,8 +125,16 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private nativeInboxEnabled: () => boolean;
 
   /** The launch choice with native comms step 3's inbox setting decided now. */
-  private launchChoice(binding: NodeBinding): NodeBinding & { nativeInbox: boolean; rigBodyGuardScript: string } {
-    return { ...binding, nativeInbox: this.nativeInboxEnabled(), rigBodyGuardScript: this.rigBodyGuardScript };
+  private launchChoice(
+    binding: NodeBinding,
+    disabledPlugins?: readonly string[],
+  ): NodeBinding & { nativeInbox: boolean; rigBodyGuardScript: string; disabledPlugins?: readonly string[] } {
+    return {
+      ...binding,
+      nativeInbox: this.nativeInboxEnabled(),
+      rigBodyGuardScript: this.rigBodyGuardScript,
+      ...(disabledPlugins && disabledPlugins.length > 0 ? { disabledPlugins } : {}),
+    };
   }
   private listProcesses?: NativeProcessLister;
   private autoLaunches = new Map<string, { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess }>();
@@ -143,6 +152,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private mcpTrustIo?: PathJudgeIo;
   private mcpConfigRoot: string | null;
   private mcpFilterProxyPath: string;
+  private lspWrapperRoot: string | null;
+  private claudeConfigDir: string | null;
 
   private readonly workspaceRepository: WorkspaceRepository;
 
@@ -184,6 +195,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     mcpConfigRoot?: string;
     /** HarnessTax U8 F1: compiled stdio MCP tool-filter proxy entrypoint (defaults to `dist/adapters/mcp-tool-filter-proxy.js`). */
     mcpFilterProxyPath?: string;
+    /** workspaces-pszz: directory where per-seat Claude LSP wrapper plugins are written (defaults to `<stateDir>/state/claude-lsp`). */
+    lspWrapperRoot?: string;
+    /** workspaces-pszz: explicit Claude config dir override (tests); defaults to seat home / `CLAUDE_CONFIG_DIR` / `<homedir>/.claude`. */
+    claudeConfigDir?: string;
   }) {
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.tmux = deps.tmux;
@@ -196,6 +211,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.mcpTrustIo = deps.mcpTrustIo;
     this.mcpConfigRoot = deps.mcpConfigRoot ?? (deps.stateDir ? nodePath.join(deps.stateDir, "state", "claude-mcp") : null);
     this.mcpFilterProxyPath = deps.mcpFilterProxyPath ?? nodePath.resolve(import.meta.dirname, "mcp-tool-filter-proxy.js");
+    this.lspWrapperRoot = deps.lspWrapperRoot ?? (deps.stateDir ? nodePath.join(deps.stateDir, "state", "claude-lsp") : null);
+    this.claudeConfigDir = deps.claudeConfigDir ?? null;
     this.collectorAssetPath = deps.collectorAssetPath ?? null;
     this.autoDriveProviderPrompts = deps.autoDriveProviderPrompts ?? false;
     this.nativeInboxEnabled = deps.nativeInboxEnabled ?? (() => false);
@@ -396,7 +413,18 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
     const posture = claudePostureFlag(process.env, binding.launchPosture, binding.permissionMode);
     const appliedLaunch = observeClaudePermission(posture);
-    const permissionMode = posture + operationalLaunchArg(this.runtime, this.launchChoice(binding));
+    // workspaces-pszz: root enabled marketplace LSP servers at <runDir> for seat workspaces (<runDir>/.workspaces/<seat>).
+    // Fails open with a warning so LSP wrapper errors never block launching a seat.
+    const lspWrapper = this.prepareSeatLspWrapper(binding);
+    const launchWarnings = [...codeModeWarnings];
+    if (!lspWrapper.active && lspWrapper.warning) {
+      launchWarnings.push(lspWrapper.warning);
+      console.error(`[openrig] ${lspWrapper.warning}`);
+    }
+    const disabledLspPlugins = lspWrapper.active ? lspWrapper.disabledPluginIds : undefined;
+    const lspArgv = lspWrapper.active ? ["--plugin-dir", lspWrapper.pluginDir] : [];
+    const lspArg = lspWrapper.active ? ` --plugin-dir ${shellQuote(lspWrapper.pluginDir)}` : "";
+    const permissionMode = posture + operationalLaunchArg(this.runtime, this.launchChoice(binding, disabledLspPlugins));
     // OPR.0.5.3.1: classic-renderer env prefix (default on) → native scrollback for every
     // managed launch path (fresh/resume/fork). "" when overridden off → byte-identical command.
     const rendererPrefix = claudeClassicRendererEnvPrefix(process.env);
@@ -467,12 +495,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const forkHomeRefusal = this.forkHomeRefusal(binding.nodeId, parentId);
       if (forkHomeRefusal) return { ok: false, error: forkHomeRefusal };
       const forkSessionId = this.sessionIdFactory();
-      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv,
+      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv, ...lspArgv,
         "--resume", parentId, "--fork-session", "--session-id", forkSessionId, `--name=${opts.name}`], managedEnv(undefined))
         // The non-managed command text is parsed by the pane shell, so the
         // parent id needs the same quoting as --model/--effort above (and as
         // the codex fork path) — a hostile id must not leave --resume.
-        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
+        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
       // Every branch stages the command: only the source line is typed into the pane shell.
       const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
         : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -483,15 +511,15 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       }
       // As with a fresh launch, nothing is read back from Claude's session files: a same-name
       // file can belong to an earlier occupant or another seat sharing the config directory.
-      return { ok: true, resumeToken: forkSessionId, resumeType: "claude_id", appliedLaunch, ...withWarnings(codeModeWarnings) };
+      return { ok: true, resumeToken: forkSessionId, resumeType: "claude_id", appliedLaunch, ...withWarnings(launchWarnings) };
     }
 
     const generatedSessionId = opts.resumeToken ? null : this.sessionIdFactory();
-    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv,
+    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv, ...lspArgv,
       ...(opts.resumeToken ? ["--resume", opts.resumeToken] : ["--session-id", generatedSessionId!]), `--name=${opts.name}`],
       managedEnv(opts.resumeToken ? claudeResumeLaunchEnv(opts.resumeToken) : undefined)) : opts.resumeToken
-      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
-      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
+      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
+      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
 
     const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
       : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -509,12 +537,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       // The process readiness pinned first, if it observed one: the caller records it, not a later read.
       const launchedProcess = launch.process ? { launchedProcess: { ...launch.process } } : {};
       if (!verification.ok) return { ...verification, ...launchedProcess };
-      return { ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id", appliedLaunch, ...launchedProcess, ...withWarnings(codeModeWarnings) };
+      return { ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id", appliedLaunch, ...launchedProcess, ...withWarnings(launchWarnings) };
     }
 
     // Fresh launches already have an explicit --session-id. A same-name file
     // can belong to another seat sharing the Claude config directory.
-    return { ok: true, resumeToken: generatedSessionId!, resumeType: "claude_id", appliedLaunch, ...withWarnings(codeModeWarnings) };
+    return { ok: true, resumeToken: generatedSessionId!, resumeType: "claude_id", appliedLaunch, ...withWarnings(launchWarnings) };
   }
 
   async checkReady(binding: NodeBinding): Promise<ReadinessResult> {
@@ -542,6 +570,23 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
     if (probe.status === "resumed") return { ready: true };
     return { ready: false, reason: probe.detail, code: probe.code };
+  }
+
+  private prepareSeatLspWrapper(binding: NodeBinding): ClaudeLspWrapperResult {
+    if (!this.lspWrapperRoot || !binding.cwd || !binding.tmuxSession) return { active: false };
+    const seatConfigDir = this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null;
+    const claudeConfigDir = resolveClaudeSeatConfigDir({
+      seatConfigDir,
+      explicitConfigDir: this.claudeConfigDir,
+      homedir: this.fs.homedir,
+    });
+    return prepareClaudeSeatLspWrapper({
+      cwd: binding.cwd,
+      sessionName: binding.tmuxSession,
+      lspWrapperRoot: this.lspWrapperRoot,
+      claudeConfigDir,
+      fsOps: this.fs,
+    });
   }
 
   /** fork_across_claude_homes, or null. Without the managed-launch database there is nothing to compare: null. */
