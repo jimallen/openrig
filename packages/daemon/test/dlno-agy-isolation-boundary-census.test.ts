@@ -58,7 +58,7 @@ describe("workspaces-dlno.4 agy isolation boundary census (threat: disabling the
     expect(protocolSrc).toContain("fsOps.lstat");
   });
 
-  it("wires daemonHome and per-seat home setup in parity across AgyRuntimeAdapter, AgyResumeAdapter, and startup.ts", () => {
+  it("wires daemonHome, per-seat home setup, preflight, and Option 3B explicit skill projection in parity across AgyRuntimeAdapter, AgyResumeAdapter, and startup.ts", () => {
     const runtimeSrc = read("packages/daemon/src/adapters/agy-runtime-adapter.ts");
     const resumeSrc = read("packages/daemon/src/adapters/agy-resume.ts");
     const startupSrc = read("packages/daemon/src/startup.ts");
@@ -70,11 +70,16 @@ describe("workspaces-dlno.4 agy isolation boundary census (threat: disabling the
       expect(src, label).toContain("isAgyPerSeatHomeActive");
       expect(src, label).toContain("prepareAgyPerSeatHome");
       expect(src, label).toContain("copyAgyConversationIntoSeatHome");
+      expect(src, label).toContain("projectAgyExplicitSkills");
       expect(src, label).toContain("perSeatHomeActive");
     }
 
+    expect(runtimeSrc).toContain("preflightAgyPerSeatHome");
+    expect(runtimeSrc).toContain("preflightAgyExplicitSkills");
     expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?daemonHome/);
     expect(startupSrc).toMatch(/new AgyRuntimeAdapter\([\s\S]*?daemonHome/);
+    expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?explicitSkillSources/);
+    expect(startupSrc).toMatch(/new AgyRuntimeAdapter\([\s\S]*?explicitSkillSources/);
   });
 
   it("protects AGY_STATE_FOLDER ('state/agy') in instanceCredentialPaths", () => {

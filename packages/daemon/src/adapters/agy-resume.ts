@@ -18,10 +18,11 @@ import {
   buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
   copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, prepareAgyLeanSeatManifests,
-  prepareAgyPerSeatHome, resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
+  prepareAgyPerSeatHome, projectAgyExplicitSkills, resolveAgyPosture,
+  stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps,
 } from "./agy-protocol.js";
-import { isAgyPerSeatHomeActive } from "../domain/provider/agy/agy-seat-home.js";
+import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
 import { captureLaunchOutput } from "../domain/terminal/launch-output.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -31,6 +32,7 @@ export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
   removeFile?(path: string): void;
+  realpath?(path: string): string;
 }
 
 export interface AgyResumeOptions {
@@ -40,6 +42,7 @@ export interface AgyResumeOptions {
   daemonXdgConfigHome?: string | undefined;
   platform?: string;
   perSeatHome?: boolean;
+  explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
   workspaceRepository?: WorkspaceRepository;
   isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
   pollMs?: number;
@@ -124,6 +127,12 @@ export class AgyResumeAdapter implements AgySeatResume {
           daemonHome: this.options.daemonHome!,
           resumeToken: validation.token,
         });
+      }
+      const explicitSources = typeof this.options.explicitSkillSources === "function"
+        ? this.options.explicitSkillSources(tmuxSessionName)
+        : (this.options.explicitSkillSources ?? []);
+      if (explicitSources.length > 0) {
+        projectAgyExplicitSkills(this.fs, this.paths.stateRoot, seat, explicitSources);
       }
       const leanResult = this.writeLeanSeatManifests(seat, perSeatHomeActive);
       if (!leanResult.ok) {

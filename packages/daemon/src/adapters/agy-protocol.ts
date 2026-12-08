@@ -15,8 +15,12 @@ import {
   agyConversationMigrationEntries,
   agyPerSeatHomePaths,
   buildAgyPerSeatHomeEnv,
+  isSafeAgySkillName,
   matchesAgyConversationEntry,
   renderChildHomeRestoreScript,
+  validateAgyExplicitSkillSource,
+  validateAgySkillEntryContainment,
+  type AgyExplicitSkillSource,
 } from "../domain/provider/agy/agy-seat-home.js";
 import { shellQuote } from "./shell-quote.js";
 
@@ -618,6 +622,8 @@ export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readFileBytes?(path: string): Uint8Array;
   readdir?(dirPath: string): string[];
+  removeFile?(path: string): void;
+  realpath?(path: string): string;
 }
 
 export interface AgyCwdCleanupFsOps extends Pick<AgyConfinementFsOps, "exists" | "writeFile" | "lstat"> {
@@ -733,7 +739,7 @@ function readDirNamesSafe(fsOps: AgyAmbientReadFsOps, dirPath: string): string[]
 /** Verify every ancestor from `root` down to `targetPath` (excluding the leaf) is a real directory
  *  (refusing any symlink or non-directory ancestor) and return the leaf's `lstat` kind (or `null` if absent). */
 function inspectConfinedSourceLeaf(
-  fsOps: AgyAmbientReadFsOps,
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat">,
   root: string,
   targetPath: string,
 ): AgyLstatKind {
@@ -775,6 +781,300 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
     if (a[i] !== b[i]) return false;
   }
   return true;
+}
+
+/** Read-only confinement check: verifies `root` and every *existing* path segment down to `targetDir`
+ *  is a real directory (never a symlink/file/other) without creating or mutating any path. */
+function checkConfinedExistingDir(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat">,
+  root: string,
+  targetDir: string,
+): void {
+  if (!fsOps.lstat) {
+    throw new Error("Refused: lstat is required for symlink-safe per-seat HOME operations");
+  }
+  const resolvedRoot = nodePath.resolve(root);
+  const resolvedTarget = nodePath.resolve(targetDir);
+  const rel = nodePath.relative(resolvedRoot, resolvedTarget);
+  if (rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+    throw new Error(`Refused: path "${targetDir}" escapes state root "${root}"`);
+  }
+  const rootKind = fsOps.lstat(resolvedRoot);
+  if (rootKind === null) return;
+  if (rootKind !== "directory") {
+    throw new Error(`Refused: state root "${resolvedRoot}" is a ${rootKind}, not a real directory`);
+  }
+  const parts = rel ? rel.split(nodePath.sep).filter(Boolean) : [];
+  let current = resolvedRoot;
+  for (const part of parts) {
+    current = nodePath.join(current, part);
+    const kind = fsOps.lstat(current);
+    if (kind === null) return;
+    if (kind !== "directory") {
+      throw new Error(`Refused: path segment "${current}" is a ${kind}, not a real directory`);
+    }
+  }
+}
+
+/** Read-only preflight mirroring every symlink/confinement refusal of `prepareAgyPerSeatHome` and
+ *  stale exclude-manifest cleanup (workspaces-2j5m). Writes NO files — safe to run BEFORE `--stop`. */
+export function preflightAgyPerSeatHome(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat">,
+  stateRoot: string,
+  seat: AgySeatPaths | null,
+  opts: { daemonHome: string },
+): { ok: true } | { ok: false; error: string } {
+  try {
+    if (!fsOps.lstat) {
+      return { ok: false, error: "Refused: lstat is required to prepare symlink-free agy per-seat HOME" };
+    }
+    const resolvedStateRoot = nodePath.resolve(stateRoot);
+    const stateRootKind = fsOps.lstat(resolvedStateRoot);
+    if (stateRootKind !== null && stateRootKind !== "directory") {
+      return { ok: false, error: `Refused: state root "${resolvedStateRoot}" is a ${stateRootKind}, not a real directory` };
+    }
+    const seatForPaths = seat ?? agySeatPaths(stateRoot, "__preflight__");
+    const homePaths = agyPerSeatHomePaths(seatForPaths.seatDir, seatForPaths.daemonDir, opts.daemonHome);
+
+    if (seat) {
+      checkConfinedExistingDir(fsOps, stateRoot, homePaths.homeDir);
+      checkConfinedExistingDir(fsOps, stateRoot, seat.daemonDir);
+      checkConfinedExistingDir(fsOps, stateRoot, seat.agentsDir);
+      checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(homePaths.onboardingPath));
+    }
+
+    for (const seed of homePaths.authSeeds) {
+      const srcKind = inspectConfinedSourceLeaf(fsOps, opts.daemonHome, seed.sourcePath);
+      if (srcKind === null) continue;
+      if (srcKind !== "file") {
+        return { ok: false, error: `Refused: auth seed source "${seed.sourcePath}" is a ${srcKind}, not a regular file` };
+      }
+      if (seat) {
+        checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(seed.targetPath));
+        const dstKind = fsOps.lstat(seed.targetPath);
+        if (dstKind !== null && dstKind !== "file") {
+          return { ok: false, error: `Refused: auth seed target "${seed.targetPath}" is a ${dstKind}, not a regular file` };
+        }
+      }
+    }
+
+    if (seat) {
+      const onboardingKind = fsOps.lstat(homePaths.onboardingPath);
+      if (onboardingKind !== null && onboardingKind !== "file") {
+        return { ok: false, error: `Refused: onboarding target "${homePaths.onboardingPath}" is a ${onboardingKind}, not a regular file` };
+      }
+      const restoreKind = fsOps.lstat(homePaths.childHomeRestoreScriptPath);
+      if (restoreKind !== null && restoreKind !== "file") {
+        return { ok: false, error: `Refused: restore script target "${homePaths.childHomeRestoreScriptPath}" is a ${restoreKind}, not a regular file` };
+      }
+      for (const manifestPath of [
+        seat.skillsManifestPath,
+        seat.pluginsManifestPath,
+        seat.rulesManifestPath,
+        seat.agentsManifestPath,
+        seat.mcpConfigPath,
+      ]) {
+        const manifestKind = fsOps.lstat(manifestPath);
+        if (manifestKind !== null && manifestKind !== "file") {
+          return { ok: false, error: `Refused: stale ambient manifest target "${manifestPath}" is a ${manifestKind}, not a regular file` };
+        }
+      }
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+interface ValidatedAgySkillFile {
+  readonly skillName: string;
+  readonly relativePath: string;
+  readonly sourceRealPath: string;
+}
+
+function collectValidatedAgySkillFiles(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir">,
+  stateRoot: string,
+  seat: AgySeatPaths | null,
+  sources: readonly AgyExplicitSkillSource[],
+): ValidatedAgySkillFile[] {
+  if (sources.length === 0) return [];
+  if (!fsOps.lstat || !fsOps.realpath || !fsOps.readdir) {
+    throw new Error("Refused: lstat, realpath, and readdir are required for explicit agy skill projection");
+  }
+  if (seat) {
+    checkConfinedExistingDir(fsOps, stateRoot, seat.skillsDir);
+  }
+  const files: ValidatedAgySkillFile[] = [];
+
+  for (const rawSource of sources) {
+    const validated = validateAgyExplicitSkillSource(rawSource);
+    if (!validated.ok) throw new Error(validated.error);
+
+    let sourceRealRoot: string;
+    try {
+      sourceRealRoot = fsOps.realpath(validated.sourceRoot);
+    } catch (err) {
+      throw new Error(
+        `Refused: explicit agy skill source root "${validated.sourceRoot}" cannot be resolved (${err instanceof Error ? err.message : String(err)})`,
+        { cause: err },
+      );
+    }
+    const rootKind = fsOps.lstat(sourceRealRoot);
+    if (rootKind !== "directory") {
+      throw new Error(`Refused: explicit agy skill source root "${validated.sourceRoot}" is a ${String(rootKind)}, not a directory`);
+    }
+
+    const candidateNames = validated.skillNames
+      ? [...validated.skillNames]
+      : [...fsOps.readdir(validated.sourceRoot)].sort();
+
+    for (const skillName of candidateNames) {
+      if (!isSafeAgySkillName(skillName)) {
+        throw new Error(`Refused: explicit agy skill entry "${skillName}" under "${validated.sourceRoot}" is not a safe directory name`);
+      }
+      const skillNominalDir = nodePath.join(validated.sourceRoot, skillName);
+      let skillRealDir: string;
+      try {
+        skillRealDir = fsOps.realpath(skillNominalDir);
+      } catch (err) {
+        throw new Error(
+          `Refused: explicit agy skill "${skillName}" at "${skillNominalDir}" cannot be resolved (${err instanceof Error ? err.message : String(err)})`,
+          { cause: err },
+        );
+      }
+      const dirContainment = validateAgySkillEntryContainment({
+        sourceRealRoot,
+        entryLabel: `directory "${skillName}"`,
+        nominalPath: skillNominalDir,
+        entryRealPath: skillRealDir,
+      });
+      if (!dirContainment.ok) throw new Error(dirContainment.error);
+
+      const skillKind = fsOps.lstat(skillRealDir);
+      if (skillKind !== "directory") {
+        if (validated.skillNames) {
+          throw new Error(`Refused: declared explicit agy skill "${skillName}" at "${skillNominalDir}" is a ${String(skillKind)}, not a directory`);
+        }
+        continue;
+      }
+
+      const skillMdNominal = nodePath.join(skillNominalDir, "SKILL.md");
+      let skillMdExists = false;
+      if (fsOps.lstat(skillMdNominal) !== null) {
+        let skillMdReal: string;
+        try {
+          skillMdReal = fsOps.realpath(skillMdNominal);
+        } catch (err) {
+          throw new Error(
+            `Refused: explicit agy skill file "${skillMdNominal}" cannot be resolved (${err instanceof Error ? err.message : String(err)})`,
+            { cause: err },
+          );
+        }
+        const mdContainment = validateAgySkillEntryContainment({
+          sourceRealRoot,
+          entryLabel: `file "${skillName}/SKILL.md"`,
+          nominalPath: skillMdNominal,
+          entryRealPath: skillMdReal,
+        });
+        if (!mdContainment.ok) throw new Error(mdContainment.error);
+        skillMdExists = fsOps.lstat(skillMdReal) === "file";
+      }
+      if (!skillMdExists) {
+        if (validated.skillNames) {
+          throw new Error(`Refused: declared explicit agy skill "${skillName}" under "${validated.sourceRoot}" has no readable SKILL.md`);
+        }
+        continue;
+      }
+
+      const visitedRealDirs = new Set<string>([skillRealDir]);
+      const walk = (nominalDir: string, relPrefix: string): void => {
+        for (const entry of [...fsOps.readdir!(nominalDir)].sort()) {
+          if (!isSafeAgySkillName(entry)) {
+            throw new Error(`Refused: unsafe entry name "${entry}" inside explicit agy skill "${skillName}"`);
+          }
+          const childNominal = nodePath.join(nominalDir, entry);
+          const childRel = relPrefix ? nodePath.join(relPrefix, entry) : entry;
+          let childReal: string;
+          try {
+            childReal = fsOps.realpath!(childNominal);
+          } catch (err) {
+            throw new Error(
+              `Refused: explicit agy skill entry "${childNominal}" cannot be resolved (${err instanceof Error ? err.message : String(err)})`,
+              { cause: err },
+            );
+          }
+          const containment = validateAgySkillEntryContainment({
+            sourceRealRoot,
+            entryLabel: `entry "${skillName}/${childRel}"`,
+            nominalPath: childNominal,
+            entryRealPath: childReal,
+          });
+          if (!containment.ok) throw new Error(containment.error);
+
+          const kind = fsOps.lstat!(childReal);
+          if (kind === "directory") {
+            if (visitedRealDirs.has(childReal)) {
+              throw new Error(`Refused: cyclic directory link at "${childNominal}" inside explicit agy skill "${skillName}"`);
+            }
+            visitedRealDirs.add(childReal);
+            walk(childNominal, childRel);
+          } else if (kind === "file") {
+            if (seat) {
+              const targetPath = nodePath.join(seat.skillsDir, skillName, childRel);
+              checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(targetPath));
+              const dstKind = fsOps.lstat!(targetPath);
+              if (dstKind !== null && dstKind !== "file") {
+                throw new Error(`Refused: explicit agy skill target "${targetPath}" is a ${dstKind}, not a regular file`);
+              }
+            }
+            files.push({ skillName, relativePath: childRel, sourceRealPath: childReal });
+          } else {
+            throw new Error(`Refused: explicit agy skill entry "${childNominal}" resolves to unsupported file type ${String(kind)}`);
+          }
+        }
+      };
+      walk(skillNominalDir, "");
+    }
+  }
+  return files;
+}
+
+/** Read-only preflight for Option 3B explicit agy skill projection (workspaces-dlno.5 + workspaces-2j5m).
+ *  Validates every declared source root, skill entry, symlink containment (h07j), and target path without writing. */
+export function preflightAgyExplicitSkills(
+  fsOps: Pick<AgyAmbientReadFsOps, "lstat" | "realpath" | "readdir">,
+  stateRoot: string,
+  seat: AgySeatPaths | null,
+  sources: readonly AgyExplicitSkillSource[],
+): { ok: true } | { ok: false; error: string } {
+  try {
+    collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** Option 3B explicit agy skill projection (workspaces-dlno.5): validates every declared skill directory
+ *  and nested entry against h07j physical containment inside its declared source root (refusing any escaping
+ *  symlink fail-closed), then copies regular files (zero symlinks) at mode 0600 into
+ *  `<seatDir>/workspace/.agents/skills/<skillName>/...`. Never touches `<seatHome>/.gemini/config/skills/`. */
+export function projectAgyExplicitSkills(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  sources: readonly AgyExplicitSkillSource[],
+): { projected: string[] } {
+  const validatedFiles = collectValidatedAgySkillFiles(fsOps, stateRoot, seat, sources);
+  const projectedSkills = new Set<string>();
+  for (const item of validatedFiles) {
+    const targetPath = nodePath.join(seat.skillsDir, item.skillName, item.relativePath);
+    const bytes = readBytesChecked(fsOps, item.sourceRealPath);
+    writeConfinedBytes(fsOps, stateRoot, targetPath, bytes, 0o600);
+    projectedSkills.add(item.skillName);
+  }
+  return { projected: [...projectedSkills].sort() };
 }
 
 /** Prepare the confined per-seat HOME (`<seatDir>/home`, mode 0700), seed the 3 auth/account-scope files
@@ -1124,12 +1424,26 @@ export function prepareAgyLeanSeatManifests(
   opts?: { perSeatHomeActive?: boolean },
 ): AgyAmbientFenceCheck {
   if (opts?.perSeatHomeActive === true) {
-    // Per-seat HOME is genuinely active: clear any stale ambient excludes from a prior non-isolated launch
-    // and lift the oc6z/dlno.1 operator-~/.gemini refusal fence.
-    writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest([]));
+    // Per-seat HOME is genuinely active (workspaces-dlno.5): retire writing ambient exclude manifests
+    // (skills.json / plugins.json / rules.json / agents.json / mcp_config.json) and remove any stale
+    // regular-file manifests left behind by a pre-isolation launch without following symlinks.
+    for (const staleManifestPath of [
+      seat.skillsManifestPath,
+      seat.pluginsManifestPath,
+      seat.rulesManifestPath,
+      seat.agentsManifestPath,
+      seat.mcpConfigPath,
+    ]) {
+      const kind = fsOps.lstat ? fsOps.lstat(staleManifestPath) : (fsOps.exists(staleManifestPath) ? "file" : null);
+      if (kind === null) continue;
+      if (kind !== "file") {
+        return { ok: false, error: `${errorPrefix}: stale ambient manifest "${staleManifestPath}" is a ${kind}, not a regular file` };
+      }
+      checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(staleManifestPath));
+      if (fsOps.removeFile) {
+        fsOps.removeFile(staleManifestPath);
+      }
+    }
     return { ok: true };
   }
   const fenceCheck = checkAgyAmbientIsolationFences(fsOps, operatorGeminiConfigDir, errorPrefix, opts);

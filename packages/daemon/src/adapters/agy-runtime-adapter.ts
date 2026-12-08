@@ -10,7 +10,7 @@ import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
   HarnessLaunchResult, ForkSource, PaneComposerFrame,
-  FreshLaunchPreflightResult,
+  FreshLaunchPreflightResult, FreshLaunchPreflightTarget,
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -30,11 +30,12 @@ import {
   buildAgySettingsJson, buildPendingAgyStatusState, checkAgyAmbientIsolationFences, classifyAgyPaneAttention,
   copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
-  parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, prepareAgyPerSeatHome,
+  parseAgyPaneComposer, parseAgyStatusState, preflightAgyExplicitSkills, preflightAgyPerSeatHome,
+  prepareAgyLeanSeatManifests, prepareAgyPerSeatHome, projectAgyExplicitSkills,
   resolveAgyPosture, stripShadowingCwdAgentsManagedBlocks, writeConfinedFile,
   type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
-import { isAgyPerSeatHomeActive } from "../domain/provider/agy/agy-seat-home.js";
+import { isAgyPerSeatHomeActive, type AgyExplicitSkillSource } from "../domain/provider/agy/agy-seat-home.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
@@ -45,6 +46,7 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readdir?(dirPath: string): string[];
   listFiles?(dirPath: string): string[];
   removeFile?(path: string): void;
+  realpath?(path: string): string;
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
 }
@@ -66,10 +68,12 @@ export interface AgyRuntimeAdapterDeps {
   daemonHome?: string;
   /** Daemon's original XDG_CONFIG_HOME (if set), restored inside child shells by restore-child-home.sh. */
   daemonXdgConfigHome?: string | undefined;
-  /** Platform override for tests (defaults to process.platform; per-seat HOME is linux-only in dlno.4). */
+  /** Platform override for tests (defaults to process.platform; per-seat HOME is linux-only until darwin is verified). */
   platform?: string;
-  /** Explicit opt-in for per-seat HOME isolation (defaults to false in dlno.4 until dlno.5 wires 3B skills). */
+  /** Per-seat HOME toggle (defaults to true on supported platforms since workspaces-dlno.5; pass false to opt out). */
   perSeatHome?: boolean;
+  /** Explicit Option 3B opt-in skill sources projected into `<seatDir>/workspace/.agents/skills/` (never ambient `~/.gemini/config/skills/`). */
+  explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
   /** Optional node executable override for hook commands (defaults to process.execPath). */
   nodeExecPath?: string;
   /** Optional agy binary override (tests inject; defaults to `agy`). */
@@ -96,7 +100,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   private daemonHome: string | undefined;
   private daemonXdgConfigHome: string | undefined;
   private platform: string;
-  private perSeatHome: boolean;
+  private perSeatHome?: boolean;
+  private explicitSkillSources?: readonly AgyExplicitSkillSource[] | ((sessionName: SessionName) => readonly AgyExplicitSkillSource[]);
   private nodeExecPath: string;
   private binary: string | undefined;
   private sleep: (ms: number) => Promise<void>;
@@ -117,7 +122,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.daemonHome = deps.daemonHome;
     this.daemonXdgConfigHome = deps.daemonXdgConfigHome;
     this.platform = deps.platform ?? process.platform;
-    this.perSeatHome = deps.perSeatHome === true;
+    this.perSeatHome = deps.perSeatHome;
+    this.explicitSkillSources = deps.explicitSkillSources;
     this.nodeExecPath = deps.nodeExecPath ?? process.execPath;
     this.binary = deps.binary;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -271,20 +277,55 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
-  preflightFreshLaunch(): FreshLaunchPreflightResult {
+  private resolveExplicitSkillSources(sessionName?: SessionName): readonly AgyExplicitSkillSource[] {
+    if (!this.explicitSkillSources) return [];
+    if (typeof this.explicitSkillSources === "function") {
+      return sessionName ? this.explicitSkillSources(sessionName) : [];
+    }
+    return this.explicitSkillSources;
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant
+   *  (workspaces-q0o2 + workspaces-2j5m + workspaces-dlno.5). Checks per-seat HOME seed/target symlink confinement
+   *  when active, ambient isolation fences when inactive, and explicit Option 3B skill-source confinement. */
+  preflightFreshLaunch(
+    target?: FreshLaunchPreflightTarget,
+    opts?: { name: SessionName },
+  ): FreshLaunchPreflightResult {
     const perSeatHomeActive = isAgyPerSeatHomeActive({
       perSeatHome: this.perSeatHome,
       platform: this.platform,
       daemonHome: this.daemonHome,
     });
-    const check = checkAgyAmbientIsolationFences(
-      this.fs,
-      this.operatorGeminiConfigDir,
-      "agy lean-seat isolation failed",
-      { perSeatHomeActive },
-    );
-    return check.ok ? { ok: true } : { ok: false, error: check.error };
+    const sessionName = target?.tmuxSession ?? opts?.name;
+    let seat: ReturnType<typeof agySeatPaths> | null = null;
+    if (sessionName) {
+      try {
+        seat = agySeatPaths(this.stateRoot, sessionName);
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    if (perSeatHomeActive) {
+      const homeCheck = preflightAgyPerSeatHome(this.fs, this.stateRoot, seat, {
+        daemonHome: this.daemonHome!,
+      });
+      if (!homeCheck.ok) return homeCheck;
+    } else {
+      const check = checkAgyAmbientIsolationFences(
+        this.fs,
+        this.operatorGeminiConfigDir,
+        "agy lean-seat isolation failed",
+        { perSeatHomeActive },
+      );
+      if (!check.ok) return { ok: false, error: check.error };
+    }
+    const explicitSources = this.resolveExplicitSkillSources(sessionName);
+    if (explicitSources.length > 0) {
+      const skillCheck = preflightAgyExplicitSkills(this.fs, this.stateRoot, seat, explicitSources);
+      if (!skillCheck.ok) return skillCheck;
+    }
+    return { ok: true };
   }
 
   async launchHarness(
@@ -341,6 +382,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
             resumeToken: opts.resumeToken,
           });
         }
+      }
+      const explicitSources = this.resolveExplicitSkillSources(sessionName);
+      if (explicitSources.length > 0) {
+        projectAgyExplicitSkills(this.fs, this.stateRoot, paths, explicitSources);
       }
       const leanResult = this.writeLeanSeatManifests(paths, perSeatHomeActive);
       if (!leanResult.ok) {

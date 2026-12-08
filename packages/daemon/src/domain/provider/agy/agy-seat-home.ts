@@ -3,6 +3,7 @@
 // Zero node:fs, node:os, process, or adapter imports.
 
 import nodePath from "node:path";
+import { isPathWithinRoot } from "../../context-packs/pack-containment.js";
 import { validateResumeToken } from "../../resume-token-validation.js";
 import { shellQuote } from "../../shell-quote.js";
 
@@ -43,19 +44,112 @@ export function isAgyPerSeatHomeSupported(platform: string): boolean {
   return platform === "linux";
 }
 
-/** Mutual-exclusion gate: per-seat HOME isolation is active ONLY when explicitly enabled, running on a
- *  supported platform (`linux`), and given an absolute `daemonHome`. Otherwise the caller MUST keep the
- *  full oc6z/dlno.1 fail-closed ambient refusal fence active (never both off). */
+/** Default-on per-seat HOME policy on supported platforms (`linux`); callers may still pass `false` to opt out explicitly (workspaces-dlno.5). */
+export function defaultAgyPerSeatHomeEnabled(platform: string): boolean {
+  return isAgyPerSeatHomeSupported(platform);
+}
+
+/** Mutual-exclusion gate: per-seat HOME isolation is active when enabled (defaulting to true on supported
+ *  platforms since workspaces-dlno.5, explicit `false` opts out), running on a supported platform (`linux`),
+ *  and given an absolute `daemonHome`. Otherwise the caller MUST keep the full oc6z/dlno.1 fail-closed
+ *  ambient refusal fence active (never both off). */
 export function isAgyPerSeatHomeActive(opts: {
   perSeatHome?: boolean | undefined;
   platform: string;
   daemonHome?: string | undefined;
 }): boolean {
-  return opts.perSeatHome === true
+  const enabled = opts.perSeatHome ?? defaultAgyPerSeatHomeEnabled(opts.platform);
+  return enabled === true
     && isAgyPerSeatHomeSupported(opts.platform)
     && typeof opts.daemonHome === "string"
     && opts.daemonHome.trim().length > 0
     && nodePath.isAbsolute(opts.daemonHome);
+}
+
+/** Explicit opt-in skill-projection source for Option 3B (workspaces-dlno.5): projects validated
+ *  `<skillName>/SKILL.md` directories from `sourceRoot` into `<seatDir>/workspace/.agents/skills/`
+ *  (zero symlinks; `$SEAT_HOME/.gemini/config/skills/` stays strictly empty). */
+export interface AgyExplicitSkillSource {
+  /** Absolute directory path containing `<skillName>/SKILL.md` skill directories. */
+  readonly sourceRoot: string;
+  /** Optional explicit allowlist of skill directory names; omitted projects every valid skill directory under `sourceRoot`. */
+  readonly skillNames?: readonly string[];
+}
+
+function hasControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+/** True iff `name` is a single safe directory segment for a projected agy skill (no separators, traversal, or control chars). */
+export function isSafeAgySkillName(name: string): boolean {
+  if (!name || name !== name.trim() || name === "." || name === "..") return false;
+  if (name.includes("/") || name.includes("\\") || name.includes("\0")) return false;
+  return !hasControlChars(name);
+}
+
+/** Validate an Option 3B explicit skill-projection source descriptor fail-closed (pure domain check). */
+export function validateAgyExplicitSkillSource(
+  source: AgyExplicitSkillSource,
+): { ok: true; sourceRoot: string; skillNames?: readonly string[] } | { ok: false; error: string } {
+  const root = source.sourceRoot;
+  if (typeof root !== "string" || root.trim().length === 0 || root !== root.trim() || hasControlChars(root)) {
+    return { ok: false, error: `Refused: explicit agy skill source root ${JSON.stringify(root)} must be a non-empty path without control characters` };
+  }
+  if (!nodePath.isAbsolute(root)) {
+    return { ok: false, error: `Refused: explicit agy skill source root "${root}" must be an absolute path` };
+  }
+  const segments = root.split(/[\\/]+/);
+  if (segments.includes("..")) {
+    return { ok: false, error: `Refused: explicit agy skill source root "${root}" must not contain ".." traversal segments` };
+  }
+  if (source.skillNames !== undefined) {
+    const seen = new Set<string>();
+    const deduped: string[] = [];
+    for (const name of source.skillNames) {
+      if (typeof name !== "string" || !isSafeAgySkillName(name)) {
+        return { ok: false, error: `Refused: explicit agy skill name ${JSON.stringify(name)} under "${root}" is not a safe skill directory name` };
+      }
+      if (!seen.has(name)) {
+        seen.add(name);
+        deduped.push(name);
+      }
+    }
+    return { ok: true, sourceRoot: root, skillNames: deduped };
+  }
+  return { ok: true, sourceRoot: root };
+}
+
+/** Pure h07j physical-containment predicate for an explicit skill-source entry: the entry's real physical path
+ *  must stay within the declared source root's real physical path (refusing escaping symlinks fail-closed). */
+export function validateAgySkillEntryContainment(opts: {
+  sourceRealRoot: string;
+  entryLabel: string;
+  nominalPath: string;
+  entryRealPath: string;
+}): { ok: true } | { ok: false; error: string } {
+  if (!isPathWithinRoot(opts.sourceRealRoot, opts.entryRealPath)) {
+    return {
+      ok: false,
+      error: `Refused: explicit agy skill ${opts.entryLabel} at "${opts.nominalPath}" resolves outside declared source root "${opts.sourceRealRoot}" to "${opts.entryRealPath}"`,
+    };
+  }
+  return { ok: true };
+}
+
+/** Parse a delimiter-separated explicit skill-source root list (e.g. `OPENRIG_AGY_SKILL_SOURCES`).
+ *  Empty/unset returns `[]` (strict lean-seat default); non-empty invalid entries are preserved so
+ *  `validateAgyExplicitSkillSource` refuses them fail-closed rather than silently dropping misconfiguration. */
+export function parseAgySkillSourceDirs(raw: string | undefined): readonly AgyExplicitSkillSource[] {
+  if (!raw || raw.trim().length === 0) return [];
+  return raw
+    .split(nodePath.delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((sourceRoot) => ({ sourceRoot }));
 }
 
 export interface AgyAuthSeedPair {

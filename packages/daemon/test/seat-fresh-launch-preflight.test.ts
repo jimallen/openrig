@@ -458,7 +458,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
     it.each([
       { label: "linux with per-seat HOME on", platform: "linux", perSeatHome: true, expectAllowed: true },
       { label: "linux with per-seat HOME off", platform: "linux", perSeatHome: false, expectAllowed: false },
-      { label: "linux with per-seat HOME unset", platform: "linux", perSeatHome: undefined, expectAllowed: false },
+      { label: "linux with per-seat HOME unset (default on since dlno.5)", platform: "linux", perSeatHome: undefined, expectAllowed: true },
       { label: "darwin with per-seat HOME on", platform: "darwin", perSeatHome: true, expectAllowed: false },
     ])("preflight and launch agree over disallowed ambient settings ($label)", async ({ platform, perSeatHome, expectAllowed }) => {
       const { seatCwd, stateRoot, antigravityCliDir, agyAdapter, service } = setupAgyFixture({
@@ -505,6 +505,60 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         expect(livePanes.get(seat.sessionName)).toBe("%old");
         expect(fs.readdirSync(stateRoot)).toEqual([]);
       }
+    });
+
+    it("workspaces-2j5m: with per-seat HOME active (default on linux), refuses symlinked auth seed source and target BEFORE --stop", async () => {
+      // 1. Symlinked auth seed source under daemonHome
+      const { fakeHome, seatCwd, stateRoot, antigravityCliDir, service } = setupAgyFixture({
+        platform: "linux",
+        includeDaemonHome: true,
+      });
+      const outside = makeTempDir("2j5m-outside-");
+      const outsideSeed = path.join(outside, "evil-seed.pbtxt");
+      fs.writeFileSync(outsideSeed, "evil: true\n");
+      const seedSrc = path.join(antigravityCliDir, "jetski_state.pbtxt");
+      fs.symlinkSync(outsideSeed, seedSrc);
+      const seat = seedLiveSeat({ runtime: "agy", cwd: seatCwd });
+
+      const srcRes = await service.launchFresh({
+        seatRef: seat.sessionName,
+        fresh: true,
+        stop: true,
+        startupFrom: "stored",
+        reason: "2j5m symlinked auth seed source before --stop",
+      });
+      expect(srcRes).toMatchObject({
+        ok: false,
+        code: "launch_failed",
+        guidance: "Fix the cause named above and launch it again; nothing was stopped or changed.",
+      });
+      expect("message" in srcRes ? srcRes.message : "").toContain(seedSrc);
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old");
+      expect(fs.readdirSync(stateRoot)).toEqual([]);
+
+      // 2. Clean auth seed source + symlinked auth seed target inside seatHome
+      fs.unlinkSync(seedSrc);
+      fs.writeFileSync(seedSrc, "account: real\n");
+      const paths = agySeatPaths(stateRoot, seat.sessionName);
+      const seedTarget = path.join(paths.homeDir, ".gemini", "antigravity-cli", "jetski_state.pbtxt");
+      fs.mkdirSync(path.dirname(seedTarget), { recursive: true, mode: 0o700 });
+      fs.symlinkSync(outsideSeed, seedTarget);
+
+      const dstRes = await service.launchFresh({
+        seatRef: seat.sessionName,
+        fresh: true,
+        stop: true,
+        startupFrom: "stored",
+        reason: "2j5m symlinked auth seed target before --stop",
+      });
+      expect(dstRes).toMatchObject({ ok: false, code: "launch_failed" });
+      expect("message" in dstRes ? dstRes.message : "").toContain(seedTarget);
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old");
+      void fakeHome;
     });
   });
 

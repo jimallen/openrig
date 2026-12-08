@@ -29,8 +29,8 @@ describe("workspaces-dlno.4 domain/provider/agy/agy-seat-home (pure domain)", ()
     expect(isAgyPerSeatHomeSupported("darwin")).toBe(false);
     expect(isAgyPerSeatHomeSupported("win32")).toBe(false);
 
-    // Explicit opt-in default false in dlno.4; active only when enabled + linux + absolute daemonHome.
-    expect(isAgyPerSeatHomeActive({ platform: "linux", daemonHome: "/home/op" })).toBe(false);
+    // Default-on on linux since dlno.5 (explicit false opts out; darwin retains dlno.1 fence).
+    expect(isAgyPerSeatHomeActive({ platform: "linux", daemonHome: "/home/op" })).toBe(true);
     expect(isAgyPerSeatHomeActive({ perSeatHome: false, platform: "linux", daemonHome: "/home/op" })).toBe(false);
     expect(isAgyPerSeatHomeActive({ perSeatHome: true, platform: "darwin", daemonHome: "/Users/op" })).toBe(false);
     expect(isAgyPerSeatHomeActive({ perSeatHome: true, platform: "linux", daemonHome: "" })).toBe(false);
