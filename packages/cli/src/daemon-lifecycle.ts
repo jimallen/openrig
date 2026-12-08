@@ -15,6 +15,7 @@ import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answ
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
 import {
+  formatHumanRefusal,
   GuidedHealthRefusalError,
   printHumanHealthRefusal,
   refusalHintLine,
@@ -490,11 +491,18 @@ function resolveLifecycleFile(deps: LifecycleDeps, filename: "daemon.json" | "da
 async function checkPid(state: DaemonState, deps: LifecycleDeps): Promise<"openrig" | "not_openrig" | "unresponsive" | "dead"> {
   if (!deps.isProcessAlive(state.pid)) return "dead";
   const host = state.host ?? DEFAULT_HOST;
+  const deadline = Date.now() + HEALTHZ_PROBE_TIMEOUT_MS;
   try {
-    await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
-    // Any response (ok or not) means something is listening on our port → OpenRig
+    const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
+    const evidence = await readHealthEvidence(res, deadline);
+    if (evidence.healthRefusal !== undefined) {
+      const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 503);
+      throw new GuidedHealthRefusalError(evidence.healthRefusal, formatHumanRefusal(evidence.healthRefusal, status));
+    }
+    // Any non-refusal response (ok or not) means something is listening on our port → OpenRig
     return "openrig";
   } catch (err) {
+    if (err instanceof GuidedHealthRefusalError) throw err;
     if (err instanceof HealthProbeTimeoutError) return "unresponsive";
     // Connection refused → PID alive but not our daemon
     return "not_openrig";
@@ -804,10 +812,17 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     // "dead" or "not_rigged" → stale state, safe to proceed
   } else {
     let recoveredRunning = false;
+    const deadline = Date.now() + HEALTHZ_PROBE_TIMEOUT_MS;
     try {
-      await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
+      const res = await fetchDaemonProbe(deps, `http://${formatDaemonHostForUrl(probeHost)}:${port}/healthz`, HEALTHZ_PROBE_TIMEOUT_MS);
+      const evidence = await readHealthEvidence(res, deadline);
+      if (evidence.healthRefusal !== undefined) {
+        const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 503);
+        throw new GuidedHealthRefusalError(evidence.healthRefusal, formatHumanRefusal(evidence.healthRefusal, status));
+      }
       recoveredRunning = true;
     } catch (error) {
+      if (error instanceof GuidedHealthRefusalError) throw error;
       // WSL2 can silently drop probes to an unused port. A slow live daemon can
       // also time out: do not run a second child's initialization against its DB.
       if (error instanceof HealthProbeTimeoutError && await deps.isPortOccupied?.(probeHost, port)) {
@@ -1073,16 +1088,25 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
     throw new Error(`Cannot stop safely: addressed ${explicitUrl}/healthz does not match local PID ${state!.pid} at ${stateUrl}/healthz; no signal sent.`);
   }
   const check = `${target}/healthz`;
-  const listener = async (): Promise<"responding" | "refused" | "unavailable"> => {
+  const listener = async (abortOnGuided = false): Promise<"responding" | "refused" | "unavailable"> => {
+    const deadline = Date.now() + HEALTHZ_PROBE_TIMEOUT_MS;
     try {
-      await fetchDaemonProbe(deps, check, HEALTHZ_PROBE_TIMEOUT_MS);
+      const res = await fetchDaemonProbe(deps, check, HEALTHZ_PROBE_TIMEOUT_MS);
+      if (abortOnGuided) {
+        const evidence = await readHealthEvidence(res, deadline);
+        if (evidence.healthRefusal !== undefined) {
+          const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 503);
+          throw new GuidedHealthRefusalError(evidence.healthRefusal, formatHumanRefusal(evidence.healthRefusal, status));
+        }
+      }
       return "responding";
     } catch (error) {
+      if (error instanceof GuidedHealthRefusalError) throw error;
       return isRefusedError(error) ? "refused" : "unavailable";
     }
   };
   if (!state) {
-    const effect = await listener();
+    const effect = await listener(true);
     const sibling = findSiblingHome(deps);
     if (effect !== "refused" || sibling) {
       throw new Error(`Daemon state is missing — cannot stop safely. Checked ${check}; listener ${effect}.` +
@@ -1430,6 +1454,19 @@ async function readHealthEvidence(
         ...parsed,
         error: answer.guidance.error,
         what_to_do: answer.guidance.whatToDo,
+      },
+    };
+  }
+  const parsedForHint = parseHealthJsonObject(bodyText);
+  if (parsedForHint !== null && refusalHintLine(parsedForHint) !== null) {
+    const errText = typeof parsedForHint["error"] === "string" && parsedForHint["error"].trim() !== ""
+      ? parsedForHint["error"].trim()
+      : `HTTP ${status}`;
+    return {
+      healthy: false,
+      healthRefusal: {
+        ...parsedForHint,
+        error: errText,
       },
     };
   }

@@ -4,6 +4,7 @@ import { readOwnHostName, resolveEffectiveHost } from "../host-selection.js";
 import { execFileSync } from "node:child_process";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
 import {
+  asPlainRecord,
   decodeRefusalPayload,
   formatHumanRefusal,
   isDaemonResponseError,
@@ -13,6 +14,7 @@ import {
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
+  refusalHintLines,
   reportGuidedRedirect,
 } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, resolveOriginSelfHostId, fetchSelfHostIdentity } from "../daemon-lifecycle.js";
@@ -760,6 +762,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
     failedStep: string;
     identity?: { url: string; installRoot: string; rigs: Array<{ id: string; name: string }> };
     error?: string;
+    refusal?: unknown;
   }
 
   // A4: resolve the origin triple ONCE (THIS host's id, identical for every fan-out leg), then stamp
@@ -778,24 +781,32 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
         const infoRes = await client.get<{ installRoot?: string }>("/api/info");
         const infoStep = classifyStatus(infoRes.status);
-        const infoHint = refusalHintLine(decodeRefusalPayload(infoRes.data));
+        const infoPayload = decodeRefusalPayload(infoRes.data);
+        const infoRec = asPlainRecord(infoPayload);
+        const infoErr = typeof infoRec?.["error"] === "string" && infoRec["error"].trim() !== "" ? infoRec["error"].trim() : null;
+        const infoHint = refusalHintLine(infoPayload);
         if (infoStep !== "none" || isGuidedRedirect(infoRes) || infoHint !== null) {
           return {
             host: id,
             ok: false,
             failedStep: infoStep === "none" ? "remote-daemon-refused" : infoStep,
-            error: `HTTP ${infoRes.status}${infoHint ? `; ${infoHint}` : ""}`,
+            error: `HTTP ${infoRes.status}${infoErr ? ` (${infoErr})` : ""}${infoHint ? `; ${infoHint}` : ""}`,
+            refusal: (isGuidedRedirect(infoRes) || infoHint !== null) ? infoPayload : undefined,
           };
         }
         const psRes = await client.get<Array<{ rigId: string; name: string }>>("/api/ps");
         const psStep = classifyStatus(psRes.status);
-        const psHint = refusalHintLine(decodeRefusalPayload(psRes.data));
+        const psPayload = decodeRefusalPayload(psRes.data);
+        const psRec = asPlainRecord(psPayload);
+        const psErr = typeof psRec?.["error"] === "string" && psRec["error"].trim() !== "" ? psRec["error"].trim() : null;
+        const psHint = refusalHintLine(psPayload);
         if (psStep !== "none" || isGuidedRedirect(psRes) || psHint !== null) {
           return {
             host: id,
             ok: false,
             failedStep: psStep === "none" ? "remote-daemon-refused" : psStep,
-            error: `HTTP ${psRes.status}${psHint ? `; ${psHint}` : ""}`,
+            error: `HTTP ${psRes.status}${psErr ? ` (${psErr})` : ""}${psHint ? `; ${psHint}` : ""}`,
+            refusal: (isGuidedRedirect(psRes) || psHint !== null) ? psPayload : undefined,
           };
         }
         return {
@@ -815,9 +826,29 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
   );
 
   const hasFailure = results.some((r) => !r.ok);
+  const publicResults = results.map((r) => ({
+    host: r.host,
+    ok: r.ok,
+    failedStep: r.failedStep,
+    ...(r.identity !== undefined ? { identity: r.identity } : {}),
+    ...(r.error !== undefined ? { error: r.error } : {}),
+  }));
+  const firstRefusal = results.find((r) => r.refusal !== undefined)?.refusal;
 
   if (opts.json) {
-    console.log(JSON.stringify({ hosts: results }));
+    if (firstRefusal !== undefined && printJsonRefusal(firstRefusal, { hosts: publicResults })) {
+      const seenHints = new Set<string>([refusalHintLines(firstRefusal).join("\n")]);
+      for (const r of results) {
+        if (r.refusal === undefined) continue;
+        const key = refusalHintLines(r.refusal).join("\n");
+        if (!seenHints.has(key)) {
+          seenHints.add(key);
+          printRefusalHint(r.refusal);
+        }
+      }
+    } else {
+      console.log(JSON.stringify({ hosts: publicResults }));
+    }
   } else {
     for (const r of results) {
       if (r.ok && r.identity) {
@@ -826,6 +857,15 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
         console.log(`  Rigs:    ${r.identity.rigs.length > 0 ? r.identity.rigs.map((g) => g.name).join(", ") : "(none)"}`);
       } else {
         console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
+      }
+    }
+    const seenHints = new Set<string>();
+    for (const r of results) {
+      if (r.refusal === undefined) continue;
+      const key = refusalHintLines(r.refusal).join("\n");
+      if (!seenHints.has(key)) {
+        seenHints.add(key);
+        printRefusalHint(r.refusal);
       }
     }
   }

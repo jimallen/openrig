@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, statusGuardMessage } from "../daemon-lifecycle.js";
-import { daemonResponseExitCode, isNonSuccessStatus, printHumanHealthRefusal, printJsonRefusal, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, daemonResponseExitCode, isNonSuccessStatus, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, stripRefusalHintPrefix } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 
 export interface DbCommandDeps {
@@ -75,7 +75,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       }
 
       const res = await client.get<DryRunResponse>("/api/db/prune/dry-run");
-      if (opts.json && printJsonRefusal(res.data, {}, write)) {
+      if (opts.json && printJsonRefusal(res.data, {}, write, writeErr)) {
         const code = daemonResponseExitCode(res);
         process.exitCode = code === 0 ? 1 : code;
         return;
@@ -84,10 +84,13 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       if (isNonSuccessStatus(res.status) || !res.data?.ok || refusalHintLine(res.data) !== null) {
         const message = `Failed to read retention dry-run counts (HTTP ${res.status})`;
         const hint = refusalHintLine(res.data);
-        if (opts.json) write(JSON.stringify({ ok: false, status: res.status, error: message, ...(hint ? { what_to_do: hint.slice("what to do: ".length) } : {}) }));
-        else {
-          writeErr(message);
-          if (hint) writeErr(hint);
+        const rec = asPlainRecord(res.data);
+        const errToken = typeof rec?.["error"] === "string" && rec["error"].trim() !== "" ? rec["error"].trim() : null;
+        if (opts.json) {
+          write(JSON.stringify({ ok: false, status: res.status, error: errToken ?? message, ...(hint ? { what_to_do: stripRefusalHintPrefix(hint) } : {}) }));
+        } else {
+          writeErr(errToken ? `${message}: ${errToken}` : message);
+          printRefusalHint(res.data, writeErr);
         }
         process.exitCode = 1;
         return;

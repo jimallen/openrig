@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
@@ -127,10 +127,29 @@ refuses and lists them; name the rig instead.`);
           return;
         }
         if (!opts.json) {
-          await showAgentsBeforeDown(rigIdResult.rigId, async () => {
-            const inventory = await runRemoteHttpOp(opts.host!, "GET", `/api/rigs/${encodeURIComponent(rigIdResult.rigId)}/nodes`, undefined, deps, { timeoutMs: 2_000 });
-            return inventory.ok ? inventory.data : undefined;
-          });
+          let remoteNodesRes: { ok: boolean; data?: unknown } | undefined;
+          let remoteNodesErr: unknown;
+          try {
+            remoteNodesRes = await runRemoteHttpOp(opts.host, "GET", `/api/rigs/${encodeURIComponent(rigIdResult.rigId)}/nodes`, undefined, deps, { timeoutMs: 2_000 });
+          } catch (err) {
+            remoteNodesErr = err;
+          }
+          if (remoteNodesRes !== undefined) {
+            const nodesPayload = decodeRefusalPayload(remoteNodesRes.data);
+            const status = remoteNodesRes.ok ? 200 : 403;
+            if (reportGuidedRedirect({ status, data: nodesPayload }, false)) return;
+            if (refusalHintLine(nodesPayload) !== null) {
+              console.error(formatHumanRefusal(nodesPayload, status));
+              printRefusalHint(nodesPayload);
+              process.exitCode = 1;
+              return;
+            }
+          }
+          await showAgentsBeforeDown(rigIdResult.rigId, () =>
+            remoteNodesRes !== undefined
+              ? Promise.resolve(remoteNodesRes.ok ? remoteNodesRes.data : undefined)
+              : Promise.reject(remoteNodesErr instanceof Error ? remoteNodesErr : new Error(String(remoteNodesErr))),
+          );
         }
         const result = await runRemoteHttpOp(opts.host, "POST", `/api/down`, { rigId: rigIdResult.rigId, delete: opts.delete, force: opts.force, snapshot: opts.snapshot }, deps, { ...opts, timeoutMs: LONG_RUNNING_TIMEOUT_MS });
         if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
@@ -228,10 +247,29 @@ refuses and lists them; name the rig instead.`);
       const rigId = resolution.kind === "resolved" ? resolution.id : resolution.handle;
 
       if (!opts.json) {
-        await showAgentsBeforeDown(rigId, async () => {
-          const inventory = await client.get<unknown>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, { timeoutMs: 2_000 });
-          return inventory.status === 200 ? inventory.data : undefined;
-        });
+        let localNodesRes: { status: number; data: unknown } | undefined;
+        let localNodesErr: unknown;
+        try {
+          localNodesRes = await client.get<unknown>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, { timeoutMs: 2_000 });
+        } catch (err) {
+          localNodesErr = err;
+        }
+        if (localNodesRes !== undefined) {
+          const nodesPayload = decodeRefusalPayload(localNodesRes.data);
+          if (reportGuidedRedirect({ status: localNodesRes.status, data: nodesPayload }, false)) return;
+          if (refusalHintLine(nodesPayload) !== null) {
+            console.error(formatHumanRefusal(nodesPayload, localNodesRes.status));
+            printRefusalHint(nodesPayload);
+            const code = daemonResponseExitCode({ status: localNodesRes.status, data: nodesPayload });
+            process.exitCode = code === 0 ? 1 : code;
+            return;
+          }
+        }
+        await showAgentsBeforeDown(rigId, () =>
+          localNodesRes !== undefined
+            ? Promise.resolve(localNodesRes.status === 200 ? localNodesRes.data : undefined)
+            : Promise.reject(localNodesErr instanceof Error ? localNodesErr : new Error(String(localNodesErr))),
+        );
       }
 
       const res = await client.post<TeardownResult | { error: string }>("/api/down", {

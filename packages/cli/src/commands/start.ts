@@ -16,6 +16,7 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
+  stripRefusalHintPrefix,
 } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import {
@@ -127,7 +128,7 @@ function classifyPreviewResponse(
   const record = asPlainRecord(decoded);
   const hintLine = refusalHintLine(decoded);
   if (hintLine !== null) {
-    const trimmedHint = hintLine.slice("what to do: ".length);
+    const trimmedHint = stripRefusalHintPrefix(hintLine);
     const code = firstNonEmptyString(record, ["code"]) ?? `http_${response.status}`;
     const errorText = firstNonEmptyString(record, ["error", "what_failed", "message"]) ?? "preview failed";
     const refusalPayload: Record<string, unknown> = {

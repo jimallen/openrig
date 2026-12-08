@@ -6,7 +6,7 @@
 // template, and the registered remote hosts. Each reads through `LocalHostFacts`, so tests drive them with fakes.
 import path from "node:path";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
-import { asPlainRecord, refusalHintLine } from "./daemon-refusal.js";
+import { asPlainRecord, refusalHintLine, stripRefusalHintPrefix } from "./daemon-refusal.js";
 
 export interface HostCheck {
   name: string;
@@ -194,7 +194,7 @@ export async function fetchDaemonHostRows(
     const rawBody = await res.json().catch(() => null);
     const record = asPlainRecord(rawBody);
     const hint = refusalHintLine(rawBody);
-    const whatToDo = hint !== null ? hint.slice("what to do: ".length) : undefined;
+    const whatToDo = hint !== null ? stripRefusalHintPrefix(hint) : undefined;
     const refusal = hint !== null && record !== null ? record : undefined;
     const rawRows = record?.["rows"];
     const rows = refusal === undefined && res.ok && Array.isArray(rawRows) ? (rawRows as HostCheck[]) : null;

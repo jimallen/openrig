@@ -87,8 +87,10 @@ describe("Whoami CLI", () => {
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "--all-hosts", ...(json ? ["--json"] : [])]); });
     expect(paths).toContain(`/api/${failed}`);
     expect(result.exitCode).toBe(3);
-    if (json) expect((JSON.parse(result.logs.join("\n")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain(body.what_to_do);
-    else expect(result.logs.join("\n")).toContain(body.what_to_do);
+    if (json) {
+      expect((JSON.parse(result.stdout.join("\n")) as { hosts: Array<{ error: string }> }).hosts[0]?.error).toContain(body.what_to_do);
+      expect(result.stderr.join("\n")).toContain(body.what_to_do);
+    } else expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
   it.each(["info", "ps"].flatMap((failed) => [false, true].map((json) => [failed, json] as const)))("keeps remote %s refusal guidance (json=%s)", async (failed, json) => {
     const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };

@@ -10,7 +10,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
 import {
+  asPlainRecord,
   daemonResponseExitCode,
+  decodeRefusalPayload,
   formatHumanRefusal,
   isDaemonRefusal,
   isDaemonResponseError,
@@ -93,6 +95,21 @@ export function sourceLooksLikeTopology(source: string): boolean {
   } catch {
     return false; // unreadable/unparseable — existing flows own the error
   }
+}
+
+function handleUpInspectRefusal(
+  res: { status: number; data: Record<string, unknown> },
+  json: boolean,
+): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  const payload = decodeRefusalPayload(res.data);
+  if (refusalHintLine(payload) === null) return false;
+  if (json && printJsonRefusal(payload)) return true;
+  console.error(formatHumanRefusal(payload, res.status));
+  printRefusalHint(payload);
+  const code = daemonResponseExitCode(res);
+  process.exitCode = code === 0 ? 1 : code;
+  return true;
 }
 
 export const HOST_TOPOLOGY_REJECTION =
@@ -192,9 +209,21 @@ release rather than from the repository.
             }
             process.exitCode = 2; return;
           }
-          const behaviour = await showBundleBehaviourBeforeAction(() => imported.client.post<Record<string, unknown>>(
-            "/api/bundles/inspect", { bundlePath: imported.bundlePath },
-          ));
+          let linkInspectRes: { status: number; data: Record<string, unknown> } | undefined;
+          let linkInspectErr: unknown;
+          try {
+            linkInspectRes = await imported.client.post<Record<string, unknown>>(
+              "/api/bundles/inspect", { bundlePath: imported.bundlePath },
+            );
+          } catch (err) {
+            linkInspectErr = err;
+          }
+          if (linkInspectRes !== undefined && handleUpInspectRefusal(linkInspectRes, Boolean(opts.json))) return;
+          const behaviour = await showBundleBehaviourBeforeAction(() =>
+            linkInspectRes !== undefined
+              ? Promise.resolve(linkInspectRes)
+              : Promise.reject(linkInspectErr instanceof Error ? linkInspectErr : new Error(String(linkInspectErr))),
+          );
           let installed: { status: number; data: Record<string, unknown> };
           try {
             installed = await imported.client.post<Record<string, unknown>>("/api/bundles/install", buildUpBody({
@@ -209,6 +238,12 @@ release rather than from the repository.
           const { source: builtSource, configurationId, packageDigest, archiveHash, assembler } = imported.res.data;
           const bundleMeta = { source: builtSource, configurationId, packageDigest, archiveHash, assembler, ...(behaviour ? { behaviour } : {}) };
           if (opts.json && printJsonRefusal(installed.data, bundleMeta)) return;
+          if (!opts.json && !isDaemonResponseError(installed) && refusalHintLine(installed.data) !== null) {
+            console.error(formatHumanRefusal(installed.data, installed.status));
+            printRefusalHint(installed.data);
+            process.exitCode = 1;
+            return;
+          }
           const data = { ...installed.data, ...bundleMeta };
           if (opts.json) console.log(JSON.stringify(data));
           else {
@@ -265,11 +300,23 @@ release rather than from the repository.
           freshLogicalIds: opts.fresh,
           ...startupFromBody,
         }, opts);
+        let remoteInspectRes: { status: number; data: Record<string, unknown> } | undefined;
+        let remoteInspectErr: unknown;
+        if (/\.rigbundle$/i.test(source) && !opts.existing) {
+          try {
+            const inspected = await runRemoteHttpOp(opts.host, "POST", "/api/bundles/inspect", { bundlePath: source }, deps, opts);
+            remoteInspectRes = { status: inspected.ok ? 200 : 500, data: asPlainRecord(inspected.data) ?? { error: inspected.error } };
+          } catch (err) {
+            remoteInspectErr = err;
+          }
+          if (remoteInspectRes !== undefined && handleUpInspectRefusal(remoteInspectRes, Boolean(opts.json))) return;
+        }
         const behaviour = /\.rigbundle$/i.test(source) && !opts.existing
-          ? await showBundleBehaviourBeforeAction(async () => {
-            const inspected = await runRemoteHttpOp(opts.host!, "POST", "/api/bundles/inspect", { bundlePath: source }, deps, opts);
-            return { status: inspected.ok ? 200 : 500, data: (inspected.data ?? { error: inspected.error }) as Record<string, unknown> };
-          }) : undefined;
+          ? await showBundleBehaviourBeforeAction(() =>
+            remoteInspectRes !== undefined
+              ? Promise.resolve(remoteInspectRes)
+              : Promise.reject(remoteInspectErr instanceof Error ? remoteInspectErr : new Error(String(remoteInspectErr))),
+          ) : undefined;
         const result = await runRemoteHttpOp(opts.host, "POST", "/api/up", body, deps, { ...opts, timeoutMs: opts.plan ? undefined : LONG_RUNNING_UP_TIMEOUT_MS });
         if (opts.json && printJsonRefusal(result.data, { ...result })) return;
         if (behaviour) result.data = { ...(result.data as Record<string, unknown> | undefined), behaviour };
@@ -629,9 +676,23 @@ release rather than from the repository.
         }
       }
 
-      const behaviour = isRigBundle ? await showBundleBehaviourBeforeAction(() => client.post<Record<string, unknown>>(
-        "/api/bundles/inspect", { bundlePath: sourceRef },
-      )) : undefined;
+      let localInspectRes: { status: number; data: Record<string, unknown> } | undefined;
+      let localInspectErr: unknown;
+      if (isRigBundle) {
+        try {
+          localInspectRes = await client.post<Record<string, unknown>>(
+            "/api/bundles/inspect", { bundlePath: sourceRef },
+          );
+        } catch (err) {
+          localInspectErr = err;
+        }
+        if (localInspectRes !== undefined && handleUpInspectRefusal(localInspectRes, Boolean(opts.json))) return;
+      }
+      const behaviour = isRigBundle ? await showBundleBehaviourBeforeAction(() =>
+        localInspectRes !== undefined
+          ? Promise.resolve(localInspectRes)
+          : Promise.reject(localInspectErr instanceof Error ? localInspectErr : new Error(String(localInspectErr))),
+      ) : undefined;
       if (opts.onExisting !== undefined && opts.onExisting !== "resume" && opts.onExisting !== "fresh") {
         console.error(`--on-existing takes resume or fresh (got "${opts.onExisting}").`);
         process.exitCode = 1;
@@ -724,6 +785,12 @@ release rather than from the repository.
         if (isDaemonResponseError(res)) process.exitCode = res.status === 409 ? 1 : 2;
         const rigResult = res.data["rigResult"] as string | undefined;
         if (rigResult === "partially_restored" || rigResult === "failed" || rigResult === "not_attempted") process.exitCode = 1;
+        return;
+      }
+      if (!isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
         return;
       }
 

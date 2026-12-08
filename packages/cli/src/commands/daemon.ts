@@ -13,7 +13,7 @@ import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
-import { printHumanHealthRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
+import { GuidedHealthRefusalError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { execFileSync, spawn } from "node:child_process";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import { STARTUP_HEALTHZ_PROBE_TIMEOUT_MS } from "../daemon-startup-budgets.js";
@@ -296,6 +296,9 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             openrigHome: OPENRIG_DIR,
           });
         const preflightResult = await preflight.run({ port: loadedJob?.options.port ?? effectivePort, host: loadedJob ? loadedJob.options.host : effectiveHost, portExplicit: Boolean(job || loadedJob || opts.port) });
+        if (preflightResult.healthRefusal && printHumanHealthRefusal({ healthRefusal: preflightResult.healthRefusal })) {
+          return;
+        }
         if (!preflightResult.ready) {
           for (const check of preflightResult.checks.filter((c) => !c.ok)) {
             console.error(`✗ ${check.name}: ${check.error}`);
@@ -373,6 +376,9 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           if (childExitCode !== 0 || !process.exitCode) process.exitCode = childExitCode;
         }
       } catch (err) {
+        if (err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) {
+          return;
+        }
         console.error(err instanceof Error ? err.message : String(err));
         process.exitCode = err instanceof DaemonStartupPendingError ? DAEMON_START_PENDING_EXIT_CODE : 1;
       }
@@ -417,6 +423,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
         const outcome = await stopDaemon(getDeps());
         console.log(outcome === "stopped" ? "Daemon stopped" : "No daemon target recorded; listener refused. Nothing to stop; prior drain not certified.");
       } catch (err) {
+        if (err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error(err instanceof Error ? err.message : String(err));
         process.exitCode = 1;
       }

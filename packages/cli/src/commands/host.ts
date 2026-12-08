@@ -19,7 +19,7 @@ import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTar
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
-import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, stripRefusalHintPrefix } from "../daemon-refusal.js";
 import { readOwnHostName, readSelectedHost } from "../host-selection.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { renderDaemonTransportError } from "../cli-error.js";
@@ -231,7 +231,7 @@ export async function doctorLegs(
           step: "transport-reachability",
           status: "fail",
           detail: `daemon reachable but refused this host (HTTP ${health.status})`,
-          fix: guidedHint.slice("what to do: ".length),
+          fix: stripRefusalHintPrefix(guidedHint),
         });
         return rows;
       }
@@ -240,7 +240,7 @@ export async function doctorLegs(
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
       let hint: string | null = null;
       try { hint = refusalHintLine(JSON.parse(health.body)); } catch { /* Older daemons may not return JSON. */ }
-      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? hint.slice("what to do: ".length) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
+      rows.push({ step: "transport-reachability", status: "fail", detail: `daemon reachable but refused this host (HTTP ${health.status})`, fix: hint ? stripRefusalHintPrefix(hint) : "the remote daemon takes calls only from its own host and tailnet peers — reach it over the tailnet (its 100.x address or MagicDNS name)" });
       return rows;
     }
     if (health.status < 200 || health.status >= 300) {
@@ -307,7 +307,7 @@ export async function doctorLegs(
           step: "remote-identity",
           status: "fail",
           detail: `/api/ps refused this host (HTTP ${ps.status})`,
-          fix: guidedPsHint.slice("what to do: ".length),
+          fix: stripRefusalHintPrefix(guidedPsHint),
         });
         return rows;
       }

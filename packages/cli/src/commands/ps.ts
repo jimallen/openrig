@@ -11,7 +11,7 @@ import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { asPlainRecord, daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import type { AggregatedPayload, PerHostStatus } from "../lib/hosts/fanout-contract.js";
 import { rigAdviceHandle, fetchAdviceRigs, type AdviceRig } from "../rig-handle.js";
@@ -1785,7 +1785,10 @@ async function runFanOutPs(
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
         const res = await client.get<unknown>(`/api/ps${psQuery}`);
-        const hint = refusalHintLine(res.data);
+        const decoded = decodeRefusalPayload(res.data);
+        const rec = asPlainRecord(decoded);
+        const errToken = typeof rec?.["error"] === "string" && rec["error"].trim() !== "" ? rec["error"].trim() : null;
+        const hint = refusalHintLine(decoded);
         if (isDaemonResponseError(res) || hint !== null) {
           const rawStep = classifyHttpFailedStep(res.status);
           const failedStep = rawStep === "none" ? "permission-gate" : rawStep;
@@ -1793,8 +1796,8 @@ async function runFanOutPs(
             host: id,
             ok: false,
             failedStep,
-            error: `HTTP ${res.status}${hint ? `; ${hint}` : ""}`,
-            refusal: hint !== null ? res.data : undefined,
+            error: `HTTP ${res.status}${errToken ? ` (${errToken})` : ""}${hint ? `; ${hint}` : ""}`,
+            refusal: hint !== null ? decoded : undefined,
           };
         }
         const rigs = Array.isArray(res.data) ? res.data.filter(isFanOutRigEntry) : [];
@@ -1807,7 +1810,10 @@ async function runFanOutPs(
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
           const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
-          const nodeHint = refusalHintLine(nodesRes.data);
+          const nodeDecoded = decodeRefusalPayload(nodesRes.data);
+          const nodeRec = asPlainRecord(nodeDecoded);
+          const nodeErrToken = typeof nodeRec?.["error"] === "string" && nodeRec["error"].trim() !== "" ? nodeRec["error"].trim() : null;
+          const nodeHint = refusalHintLine(nodeDecoded);
           if (isDaemonResponseError(nodesRes) || nodeHint !== null) {
             const rawStep = classifyHttpFailedStep(nodesRes.status);
             const failedStep = rawStep === "none" ? "permission-gate" : rawStep;
@@ -1815,8 +1821,8 @@ async function runFanOutPs(
               host: id,
               ok: false,
               failedStep,
-              error: `HTTP ${nodesRes.status} fetching nodes for rig ${rig.rigName ?? rig.name}${nodeHint ? `; ${nodeHint}` : ""}`,
-              refusal: nodeHint !== null ? nodesRes.data : undefined,
+              error: `HTTP ${nodesRes.status}${nodeErrToken ? ` (${nodeErrToken})` : ""} fetching nodes for rig ${rig.rigName ?? rig.name}${nodeHint ? `; ${nodeHint}` : ""}`,
+              refusal: nodeHint !== null ? nodeDecoded : undefined,
             };
           }
           const parentRigName = rig.rigName ?? rig.name;
@@ -1883,7 +1889,20 @@ async function runFanOutPs(
       items,
       hosts: hostStatuses,
     };
-    console.log(JSON.stringify(payload));
+    const firstRefusal = results.find((r) => r.refusal !== undefined)?.refusal;
+    if (firstRefusal !== undefined && printJsonRefusal(firstRefusal, { ...payload })) {
+      const seenHints = new Set<string>([refusalHintLines(firstRefusal).join("\n")]);
+      for (const r of results) {
+        if (r.refusal === undefined) continue;
+        const key = refusalHintLines(r.refusal).join("\n");
+        if (!seenHints.has(key)) {
+          seenHints.add(key);
+          printRefusalHint(r.refusal);
+        }
+      }
+    } else {
+      console.log(JSON.stringify(payload));
+    }
   } else {
     for (const r of results) {
       if (r.ok) {
@@ -1893,9 +1912,15 @@ async function runFanOutPs(
         console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
       }
     }
-  }
-  for (const r of results) {
-    if (r.refusal !== undefined) printRefusalHint(r.refusal);
+    const seenHints = new Set<string>();
+    for (const r of results) {
+      if (r.refusal === undefined) continue;
+      const key = refusalHintLines(r.refusal).join("\n");
+      if (!seenHints.has(key)) {
+        seenHints.add(key);
+        printRefusalHint(r.refusal);
+      }
+    }
   }
 
   if (hasFailure) process.exitCode = 3;

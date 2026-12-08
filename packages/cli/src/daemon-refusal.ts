@@ -29,6 +29,11 @@ export function refusalHintLine(body: unknown): string | null {
   return refusalHintLines(body)[0] ?? null;
 }
 
+/** Strips a leading `what to do:` label while keeping any other guidance sentence (such as credential withholding) intact. */
+export function stripRefusalHintPrefix(hint: string): string {
+  return hint.replace(/^what to do:\s*/, "");
+}
+
 /** Prints the body's refusal guidance lines to stderr once, under the refusal the caller already printed; nothing when it has none. */
 export function printRefusalHint(
   body: unknown,
