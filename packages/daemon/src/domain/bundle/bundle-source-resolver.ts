@@ -4,9 +4,9 @@ import type { BundleArchive } from "./bundle-archive.js";
 import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type LegacyBundleManifest as BundleManifest } from "./bundle-types.js";
-import { resolvePackage } from "../package-resolve-helper.js";
+import { resolvePackage } from "./package-resolve-helper.js";
 import { isPathInsideRoot } from "../cwd-resolution.js";
-import type { ResolvedPackage, FsOps } from "../package-resolver.js";
+import type { ResolvedPackage, FsOps } from "./package-resolver.js";
 
 /** Result of resolving a bundle for bootstrap consumption */
 export interface BundleResolvedSource {

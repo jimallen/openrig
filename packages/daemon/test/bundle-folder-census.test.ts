@@ -18,7 +18,10 @@ const MOVED = [
 ].sort();
 
 // Files born in the folder after the move (not moved): workspaces-egy6.10 added the compatibility verdict.
-const ADDED = ["bundle-compatibility", "bundle-install-facts", "bundle-io", "bundle-ports"]; // pocg.9.24 added the install facts port
+const ADDED = [
+  "bundle-compatibility", "bundle-install-facts", "bundle-io", "bundle-ports", // pocg.9.24 added the install facts port
+  "package-install-service", "package-manifest", "package-resolve-helper", "package-resolver", // pocg.10.16 moved package-* modules into domain/bundle/
+];
 
 
 function walk(dir: string, out: string[] = []): string[] {

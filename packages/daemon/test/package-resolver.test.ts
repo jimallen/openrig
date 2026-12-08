@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { PackageResolver, type FsOps } from "../src/domain/package-resolver.js";
+import { PackageResolver, type FsOps } from "../src/domain/bundle/package-resolver.js";
 
 const VALID_MANIFEST = `
 schema_version: 1

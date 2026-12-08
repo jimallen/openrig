@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { LegacyBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
-import type { FsOps } from "../src/domain/package-resolver.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import * as tar from "tar";
 import { createHash } from "node:crypto";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

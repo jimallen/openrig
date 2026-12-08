@@ -1,12 +1,12 @@
-import type { PackageRepository } from "./package-repository.js";
-import type { InstallRepository } from "./install-repository.js";
-import type { InstallEngine, InstallResult } from "./install-engine.js";
-import type { InstallVerifier } from "./install-verifier.js";
+import type { PackageRepository } from "../package-repository.js";
+import type { InstallRepository } from "../install-repository.js";
+import type { InstallEngine, InstallResult } from "../install-engine.js";
+import type { InstallVerifier } from "../install-verifier.js";
 import type { ResolvedPackage, FsOps } from "./package-resolver.js";
-import { InstallPlanner } from "./install-planner.js";
-import { detectConflicts } from "./conflict-detector.js";
-import { applyPolicy } from "./install-policy.js";
-import type { NativeRuntime } from "./runtime.js";
+import { InstallPlanner } from "../install-planner.js";
+import { detectConflicts } from "../conflict-detector.js";
+import { applyPolicy } from "../install-policy.js";
+import type { NativeRuntime } from "../runtime.js";
 
 export type PackageInstallOutcome =
   | { ok: true; installId: string; packageId: string; applied: number; deferred: number }

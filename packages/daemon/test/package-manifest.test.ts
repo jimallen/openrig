@@ -4,7 +4,7 @@ import {
   validateManifest,
   normalizeManifest,
   serializeManifest,
-} from "../src/domain/package-manifest.js";
+} from "../src/domain/bundle/package-manifest.js";
 
 const VALID_YAML = `
 schema_version: 1

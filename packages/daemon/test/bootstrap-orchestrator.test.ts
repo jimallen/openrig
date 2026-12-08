@@ -34,7 +34,7 @@ import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { ProbeTimeoutError, RUNTIME_PROBE_TIMEOUT_MS } from "../src/adapters/bounded-probe-exec.js";
-import type { FsOps } from "../src/domain/package-resolver.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

@@ -36,7 +36,7 @@ import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { routeBundleContents, routingFailureWarnings, type BundleContentRouting } from "../src/domain/bundle/bundle-content-routing.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
-import type { FsOps } from "../src/domain/package-resolver.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";

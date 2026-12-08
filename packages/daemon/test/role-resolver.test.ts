@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveExports } from "../src/domain/role-resolver.js";
-import { normalizeManifest, parseManifest } from "../src/domain/package-manifest.js";
+import { normalizeManifest, parseManifest } from "../src/domain/bundle/package-manifest.js";
 
 function makeManifest(yaml: string) {
   return normalizeManifest(parseManifest(yaml));

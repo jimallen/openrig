@@ -3,7 +3,7 @@ import type {
   SkillExport,
   GuidanceExport,
   AgentExport,
-} from "./package-manifest.js";
+} from "./bundle/package-manifest.js";
 
 export interface DeferredExport {
   exportType: "hook" | "mcp";

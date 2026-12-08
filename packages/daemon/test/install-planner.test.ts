@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import path from "node:path";
 import { InstallPlanner } from "../src/domain/install-planner.js";
-import { PackageResolver, type FsOps } from "../src/domain/package-resolver.js";
-import { parseManifest, normalizeManifest } from "../src/domain/package-manifest.js";
+import { PackageResolver, type FsOps } from "../src/domain/bundle/package-resolver.js";
+import { parseManifest, normalizeManifest } from "../src/domain/bundle/package-manifest.js";
 
 const BASIC_MANIFEST = `
 schema_version: 1

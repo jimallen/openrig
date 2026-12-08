@@ -9,7 +9,7 @@ import { composePackageInstallService, SqliteInstallRepository as InstallReposit
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { PackageRepository } from "../src/domain/package-repository.js";
-import { PackageInstallService } from "../src/domain/package-install-service.js";
+import { PackageInstallService } from "../src/domain/bundle/package-install-service.js";
 
 const SRC_ROOT = resolve(import.meta.dirname, "../src");
 
@@ -76,7 +76,7 @@ it("S16/9.61 AST census & pure domain construction: PackageInstallService holds 
 
   expect("sharesConnectionWith" in PackageInstallService.prototype).toBe(false);
 
-  const domainSrc = inspectPackageInstall(join(SRC_ROOT, "domain/package-install-service.ts"));
+  const domainSrc = inspectPackageInstall(join(SRC_ROOT, "domain/bundle/package-install-service.ts"));
   expect(domainSrc.identifiers.has("isConnectionSharedBy")).toBe(false);
   expect(domainSrc.identifiers.has("sharesConnectionWith")).toBe(false);
 

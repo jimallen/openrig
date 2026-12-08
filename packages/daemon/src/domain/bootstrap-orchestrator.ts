@@ -15,10 +15,10 @@ import type { RuntimeVerifier } from "./runtime-verifier.js";
 import type { RequirementsProbeRegistry, RequirementSpec } from "./requirements-probe.js";
 import type { ExternalInstallPlanner } from "./external-install-planner.js";
 import type { ExternalInstallExecutor, TaggedAction } from "./external-install-executor.js";
-import type { PackageInstallService } from "./package-install-service.js";
+import type { PackageInstallService } from "./bundle/package-install-service.js";
 import type { RigInstantiator } from "./rigspec-instantiator.js";
-import type { FsOps } from "./package-resolver.js";
-import { resolvePackage, type ResolveResult } from "./package-resolve-helper.js";
+import type { FsOps } from "./bundle/package-resolver.js";
+import { resolvePackage, type ResolveResult } from "./bundle/package-resolve-helper.js";
 import type { BootstrapStatus } from "./bootstrap-types.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolvedSource } from "./bundle/bundle-source-resolver.js";

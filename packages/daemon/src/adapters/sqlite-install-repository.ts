@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { timeTextOf } from "../domain/time-values.js";
 import type { Install, InstallSummary, JournalEntry, InstallRepository } from "../domain/install-repository.js";
-import { PackageInstallService, type PackageInstallServiceDeps } from "../domain/package-install-service.js";
+import { PackageInstallService, type PackageInstallServiceDeps } from "../domain/bundle/package-install-service.js";
 import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
 
 interface InstallRow {

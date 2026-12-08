@@ -8,9 +8,9 @@ import type { InstallVerifier } from "../domain/install-verifier.js";
 import { InstallPlanner } from "../domain/install-planner.js";
 import { detectConflicts } from "../domain/conflict-detector.js";
 import { applyPolicy } from "../domain/install-policy.js";
-import type { FsOps } from "../domain/package-resolver.js";
+import type { FsOps } from "../domain/bundle/package-resolver.js";
 import type { EventBus } from "../domain/event-bus.js";
-import { resolvePackage } from "../domain/package-resolve-helper.js";
+import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { isNativeRuntime } from "../domain/runtime.js";
 
 export const packagesRoutes = createRouteApp();

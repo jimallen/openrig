@@ -299,12 +299,12 @@ separate, repository-backed records.
 The legacy path remains executable, not just an archive parser.
 `packages/daemon/src/routes/packages.ts` is mounted at `/api/packages`, and legacy
 bootstrap calls `PackageInstallService` in
-`packages/daemon/src/domain/package-install-service.ts`.
+`packages/daemon/src/domain/bundle/package-install-service.ts`.
 
 The source chain is package resolution/manifest validation, planning and conflict policy,
 then apply/verification with repository records:
 
-- `resolvePackage()` in `packages/daemon/src/domain/package-resolve-helper.ts`, which reads
+- `resolvePackage()` in `packages/daemon/src/domain/bundle/package-resolve-helper.ts`, which reads
   and validates through `package-manifest.ts`. `package-resolver.ts` supplies the types; its
   `PackageResolver` class has no production caller.
 - `packages/daemon/src/domain/install-planner.ts`, `conflict-detector.ts` and

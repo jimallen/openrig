@@ -35,7 +35,7 @@ import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
-import type { FsOps } from "../src/domain/package-resolver.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";

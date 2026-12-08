@@ -8,7 +8,7 @@ import { computeIntegrity, writeIntegrity, type IntegrityFsOps } from "../src/do
 import { pack, resolverIo } from "./helpers/bundle-io.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import { LegacyBundleSourceResolver as BundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
-import type { FsOps } from "../src/domain/package-resolver.js";
+import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const VALID_SPEC = `

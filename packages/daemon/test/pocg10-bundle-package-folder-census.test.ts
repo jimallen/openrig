@@ -1,0 +1,145 @@
+// workspaces-pocg.10.16: 4 root package-* modules live in domain/bundle/ with zero root shims or old-path references.
+import { execFileSync } from "node:child_process";
+import { isUtf8 } from "node:buffer";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const ROOT = resolve(import.meta.dirname, "../../..");
+const DOMAIN = join(ROOT, "packages/daemon/src/domain");
+const BUNDLE_DIR = join(DOMAIN, "bundle");
+const MOVED = [
+  "package-install-service",
+  "package-manifest",
+  "package-resolve-helper",
+  "package-resolver",
+] as const;
+const OLD_JS = new Set(MOVED.map((name) => join(DOMAIN, `${name}.js`)));
+const OLD_BASE = new Set(MOVED.map((name) => join(DOMAIN, name)));
+
+/** Inspect literal module references, including import types, dynamic imports, require, and vi.mock. */
+function oldReferences(file: string, text: string): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const hits: string[] = [];
+  function record(node: ts.Node): void {
+    if (ts.isStringLiteralLike(node) && node.text.startsWith(".") && OLD_JS.has(resolve(dirname(file), node.text))) {
+      hits.push(node.text);
+    }
+  }
+  function visit(node: ts.Node): void {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
+      record(node.moduleSpecifier);
+    }
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      record(node.argument.literal);
+    }
+    if (
+      ts.isCallExpression(node)
+      && (node.expression.kind === ts.SyntaxKind.ImportKeyword
+        || node.expression.getText(source) === "vi.mock"
+        || node.expression.getText(source) === "require")
+      && node.arguments[0]
+    ) {
+      record(node.arguments[0]);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  return hits;
+}
+
+/** Find source-path text and relative module specifiers in any tracked text format. */
+function oldTextReferences(file: string, text: string): string[] {
+  const names = MOVED.join("|");
+  const sourcePath = new RegExp(`(?:^|[^A-Za-z0-9_])(?:src/)?domain/(?:${names})(?:\\.(?:ts|js))?(?![A-Za-z0-9_.-])`, "gm");
+  const relativePath = /\.\.?\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+/g;
+  const hits = [...text.matchAll(sourcePath)].map((match) => match[0].trim());
+  for (const match of text.matchAll(relativePath)) {
+    const resolvedPath = resolve(dirname(file), match[0]);
+    const base = resolvedPath.replace(/\.(?:ts|js)$/, "");
+    if (OLD_BASE.has(base)) hits.push(match[0]);
+  }
+  return hits;
+}
+
+describe("workspaces-pocg.10.16: package-* modules live in domain/bundle/", () => {
+  it("moves the 4 package-* modules into domain/bundle/ with zero root shims or old-path references", () => {
+    expect(MOVED).toHaveLength(4);
+    for (const name of MOVED) {
+      expect(existsSync(join(DOMAIN, `${name}.ts`)), `root file absent: ${name}`).toBe(false);
+      const target = join(BUNDLE_DIR, `${name}.ts`);
+      expect(existsSync(target), `bundle file present: ${name}`).toBe(true);
+      const ownLines = readFileSync(target, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith("//") && !line.startsWith("*") && !line.startsWith("/*"))
+        .filter((line) => !/^(export\s+(\*|\{[^}]*\})\s+from\s|import\s)/.test(line));
+      expect(ownLines.length, `non-stub implementation: ${name}`).toBeGreaterThanOrEqual(3);
+    }
+
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean);
+    expect(tracked.length).toBeGreaterThan(1000);
+    let textFiles = 0;
+    const offenders = tracked.flatMap((file) => {
+      const absolute = join(ROOT, file);
+      if (!existsSync(absolute)) return [];
+      const bytes = readFileSync(absolute);
+      if (bytes.includes(0) || !isUtf8(bytes)) return [];
+      textFiles++;
+      const text = bytes.toString("utf8");
+      const refs = oldTextReferences(absolute, text);
+      if (/\.tsx?$/.test(file)) refs.push(...oldReferences(absolute, text));
+      return refs.map((ref) => `${relative(ROOT, absolute)}: ${ref}`);
+    });
+    console.log(
+      `pocg10-bundle-package old-path census: tracked=${tracked.length} scanned=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`,
+    );
+    expect(textFiles).toBeGreaterThan(1000);
+    expect(offenders).toEqual([]);
+  });
+
+  it("positive control: detects planted AST and text old-path references", () => {
+    const fixture = join(DOMAIN, "fixture.ts");
+    const relInstall = "./" + "package-install-service.js";
+    const relManifest = "./" + "package-manifest.js";
+    const relHelper = "./" + "package-resolve-helper.js";
+    const relResolver = "./" + "package-resolver.js";
+    const snippet = [
+      `import "${relInstall}";`,
+      `export * from "${relManifest}";`,
+      `type T = import("${relHelper}").ResolveResult;`,
+      `void import("${relResolver}");`,
+      `vi.mock("${relInstall}");`,
+    ].join(" ");
+    expect(oldReferences(fixture, snippet)).toHaveLength(5);
+
+    const escaped = 'import "./package' + String.fromCharCode(92) + 'u002dresolver.js";';
+    expect(oldReferences(fixture, escaped)).toEqual([relResolver]);
+
+    const probe = join(ROOT, "scripts", "probe.mjs");
+    const oldImport = "../packages/daemon/src/" + "domain/" + "package-resolver.js";
+    const oldSource = "packages/daemon/src/" + "domain/" + "package-install-service.ts";
+    expect(oldTextReferences(probe, `import "${oldImport}";`)).not.toEqual([]);
+    expect(oldTextReferences(probe, `readFileSync("${oldSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(probe, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
+  });
+
+  it("negative control: accepts new domain/bundle/ paths and excluded root package-repository.js", () => {
+    const fixture = join(DOMAIN, "fixture.ts");
+    const lawful = [
+      'import "./bundle/package-install-service.js";',
+      'import "./bundle/package-manifest.js";',
+      'import "./bundle/package-resolve-helper.js";',
+      'import "./bundle/package-resolver.js";',
+      'import "./package-repository.js";',
+    ].join("\n");
+    expect(oldReferences(fixture, lawful)).toEqual([]);
+    expect(oldTextReferences(fixture, lawful)).toEqual([]);
+
+    const probe = join(ROOT, "scripts", "probe.mjs");
+    expect(
+      oldTextReferences(probe, 'import "../packages/daemon/src/domain/bundle/package-resolver.js";'),
+    ).toEqual([]);
+  });
+});

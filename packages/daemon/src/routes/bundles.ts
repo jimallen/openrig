@@ -13,7 +13,7 @@ import { PodBundleAssembler, CultureFileRefused, type PodAssemblerFsOps } from "
 import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle/bundle-integrity.js";
 import type { BundleIo } from "../domain/bundle/bundle-io.js";
 import type { BundleArchive } from "../domain/bundle/bundle-archive.js";
-import { resolvePackage } from "../domain/package-resolve-helper.js";
+import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
 import { assessSpecLiveDrift, decideBundleExport, type LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
@@ -146,7 +146,7 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   if (typeof p["notes"] === "string") result.notes = p["notes"];
   return Object.keys(result).length > 0 ? result : undefined;
 }
-import type { FsOps } from "../domain/package-resolver.js";
+import type { FsOps } from "../domain/bundle/package-resolver.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
