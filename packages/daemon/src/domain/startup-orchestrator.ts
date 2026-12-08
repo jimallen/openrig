@@ -415,7 +415,7 @@ export class StartupOrchestrator {
 
     // 1. Mark pending
     const seat = this.seatIdFor(input);
-    if (seat) this.seatWriter.markStartup(seat, "pending");
+    this.seatWriter.markStartup(seat, "pending");
     const context = input.isRestore ? "restore" : "fresh_start";
     let startupProof: StartupProofSelection;
     try {
@@ -865,7 +865,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    if (seat) this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) });
+    this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) });
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -985,14 +985,15 @@ export class StartupOrchestrator {
     } catch { return null; }
   }
 
-  /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
-  private seatIdFor(input: Pick<StartupInput, "rigId" | "nodeId">): SeatId | null {
-    try {
-      const node = this.rigRepo.getRig(input.rigId)?.nodes.find((candidate) => candidate.id === input.nodeId);
-      return node ? seatId(input.rigId, node.logicalId) : null;
-    } catch { return null; }
+  private seatIdFor(input: Pick<StartupInput, "rigId" | "nodeId">): SeatId {
+    const node = this.rigRepo.getRig(input.rigId)?.nodes.find((candidate) => candidate.id === input.nodeId);
+    if (!node) {
+      throw new Error(`StartupOrchestrator: cannot resolve SeatId for node ${input.nodeId} in rig ${input.rigId}`);
+    }
+    return seatId(input.rigId, node.logicalId);
   }
 
+  /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
   private freshLaunchFor(input: StartupInput): string | null {
     try {
       const rig = this.rigRepo.getRig(input.rigId);
@@ -1027,8 +1028,7 @@ export class StartupOrchestrator {
         ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
         : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
-    const seat = this.seatIdFor(input);
-    if (seat) this.seatWriter.markStartup(seat, status);
+    this.seatWriter.markStartup(this.seatIdFor(input), status);
     this.eventBus.emit({
       type: "node.startup_failed",
       rigId: input.rigId,

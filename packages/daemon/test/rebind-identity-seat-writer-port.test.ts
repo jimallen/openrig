@@ -25,15 +25,18 @@ const DONE: SeatWriteOutcome = { kind: "done" };
 
 function recordingWriter() {
   const verdicts: Array<{ id: unknown; verdict: SeatIdentity }> = [];
-  const unused = () => { throw new Error("the pane check uses only recordIdentityVerdict"); };
+  const bindings: Array<{ id: unknown; binding: Parameters<SeatWriter["bindTo"]>[1] }> = [];
+  const unused = () => { throw new Error("the pane check uses only bindTo and recordIdentityVerdict"); };
   const writer: SeatWriter = {
-    launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused, bindTo: unused, clearBinding: unused, replaceBinding: unused,
+    launchFreshSession: unused, supersedeForFreshLaunch: unused, reconcileClaimedSeat: unused, recordStop: unused, recordDetached: unused, supersedeCurrent: unused, markStartup: unused,
+    bindTo: (id, binding) => { bindings.push({ id, binding }); return DONE; },
+    clearBinding: unused, replaceBinding: unused,
     // workspaces-pocg.9.25b2: the lifecycle commands, unused here.
     changeModel: unused, changeClaudeHome: unused, changeEnvPassthrough: unused, changeEffort: unused, changeMcpServer: unused, applyDeclaredFields: unused, selectPermissions: unused, recordOlderSessionEnds: unused, cleanStaleOccupants: unused, recordFreshLaunch: unused, recordManagedStop: unused, recordFailedFreshLaunch: unused,
     recordIdentityVerdict: (id, verdict) => { verdicts.push({ id, verdict }); return DONE; },
     recordIdentityMismatch: unused, keepIdentityVerdictsOnly: unused,
   };
-  return { writer, verdicts };
+  return { writer, verdicts, bindings };
 }
 
 describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () => {
@@ -67,12 +70,17 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     expect(f.verdicts).toHaveLength(1);
     expect(f.verdicts[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
     expect(f.verdicts[0]!.verdict).toMatchObject({ evidenceSource: "tmux_session", sessionName: "worker@port-rig", observedAt: "2026-11-25T09:00:00.000Z" });
+    expect(f.bindings).toEqual([]);
     expect(new SeatIdentityStore(f.db).getForNode(f.node.id)).toBeNull();
   });
 
   it("records the final verdict of a resolved pane through the port too, and hands it no node id", async () => {
     const f = fixture(["%7"]);
     await f.run();
+    expect(f.bindings).toHaveLength(1);
+    expect(f.bindings[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
+    expect(Object.keys(f.bindings[0]!.binding)).not.toContain("nodeId");
+    expect(JSON.stringify(f.bindings)).not.toContain(f.node.id);
     expect(f.verdicts.length).toBeGreaterThanOrEqual(1);
     const last = f.verdicts[f.verdicts.length - 1]!;
     expect(last.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));

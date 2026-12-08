@@ -18,6 +18,8 @@ function baseCandidates(db: Database.Database, nodeId?: NodeId): unknown[] {
     return db.prepare(`
       SELECT
         n.id as node_id,
+        n.rig_id,
+        n.logical_id,
         s.id as session_id,
         s.session_name,
         n.runtime,
@@ -113,6 +115,8 @@ describe("seat startup facts", () => {
     });
     const toCandidateDomain = (r: Record<string, unknown>) => ({
       nodeId: r["node_id"],
+      rigId: r["rig_id"],
+      logicalId: r["logical_id"],
       sessionId: r["session_id"],
       sessionName: r["session_name"],
       runtime: r["runtime"],

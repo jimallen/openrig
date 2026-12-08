@@ -12,6 +12,10 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
+import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
+import type { RigRepository } from "../src/domain/rig-repository.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -377,5 +381,42 @@ describe("F019 SeatWriter ownership census (workspaces-pocg.10.10)", () => {
     } finally {
       db.close();
     }
+  });
+
+  it("F4 pin: StartupOrchestrator surfaces seat-resolution failure instead of silently skipping SeatWriter.markStartup", async () => {
+    type StartupDeps = ConstructorParameters<typeof StartupOrchestrator>[0];
+    const markStartup = vi.fn<SeatWriter["markStartup"]>(() => ({ kind: "done" }));
+    const makeOrchestrator = (getRig: RigRepository["getRig"]) => new StartupOrchestrator(stubOf<StartupDeps>({
+      rigRepo: stubOf<RigRepository>({
+        getRig,
+        getRigNonInterruptive: () => false,
+        getRigClaudeManagedBlockFile: () => null,
+        getRigManagedBlockDestination: () => null,
+      }),
+      nativePermissions: stubOf<StartupDeps["nativePermissions"]>({ apply: (binding) => binding }),
+      tmuxAdapter: stubOf<StartupDeps["tmuxAdapter"]>({}),
+      sessionRecords: stubOf<SessionRecords>({ currentTenureOf: () => null }),
+      seatWriter: stubOf<SeatWriter>({ markStartup }),
+      eventBus: stubOf<EventBus>({ emit: vi.fn() }),
+      sessionTransport: stubOf<StartupDeps["sessionTransport"]>({}),
+    }));
+    const input = stubOf<StartupInput>({
+      rigId: mintRigId("rig-f4"),
+      nodeId: mintNodeId("node-f4"),
+      sessionId: "sess-f4",
+      adapter: stubOf<RuntimeAdapter>({ runtime: "claude-code" }),
+      binding: { id: "b-f4", nodeId: mintNodeId("node-f4"), tmuxSession: mintSessionName("seat@rig-f4"), tmuxWindow: null, tmuxPane: "%1", updatedAt: timeTextOf("2026-01-01T00:00:00Z"), cwd: "/tmp" },
+      startupActions: [],
+      resolvedStartupFiles: [],
+      isRestore: false,
+    });
+
+    await expect(
+      makeOrchestrator(() => { throw new Error("db unavailable: no such table: rigs"); }).startNode(input),
+    ).rejects.toThrow("db unavailable: no such table: rigs");
+    await expect(
+      makeOrchestrator(() => null).startNode(input),
+    ).rejects.toThrow(/cannot resolve SeatId for node/);
+    expect(markStartup).not.toHaveBeenCalled();
   });
 });
