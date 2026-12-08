@@ -1487,6 +1487,25 @@ describe("SeatHandoverService", () => {
     expect({ ...afterRows, events: beforeRows.events, nodes: unchangedNodes }).toEqual(beforeRows);
   });
 
+  // workspaces-21u5 (verify-qa2 survivor M2_DROP_RECORD_ON_THROW): a step that THROWS after the retiree was replaced and before the
+  // commit is a failure of the handover and is recorded on the seat, like a failed result: the authored-recap read runs after the successor
+  // launch and before the commit, unguarded.
+  it("a throw after the replacement and before the commit is recorded on the seat as a failed handover, and still reaches the caller", async () => {
+    const { node } = seedSeat();
+    const throwing = newService(tmux(), boundInvalidator(), () => null, {
+      authoredRecapResolver: () => { throw new Error("injected recap failure"); },
+    });
+
+    await expect(throwing.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" })).rejects.toThrow("injected recap failure");
+
+    const rows = JSON.parse(durableRows()) as { events: Array<{ type: string; payload: string }>; nodes: Array<Record<string, unknown>> };
+    expect(rows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
+    expect(JSON.parse(rows.events[1]!.payload)).toMatchObject({ code: "handover_failed", message: "injected recap failure" });
+    expect(rows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
+    // tmux: the respawn keeps the pane, so the binding is unchanged.
+    expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
+  });
+
   // OF-124: the seat's folder is gone, so respawn-pane would put the successor in $HOME. Refused through the real
   // SeatHandoverService -> SuccessorSessionLauncher path, before the live retiree is touched.
   it("a seat whose folder is gone is refused before the retiree is touched, with the folder named and the seat untouched", async () => {
