@@ -1,9 +1,22 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
 
 const HINT_LINE = `what to do: ${GUIDED_REFUSAL.what_to_do}`;
+const SENTINEL_SEAT_CREDENTIAL = "ob79-9-sentinel-seat-credential-do-not-leak";
+const SENTINEL_TOKEN = "ob79-9-sentinel-bearer-token-do-not-leak";
+const FORBIDDEN_CREDENTIAL_HEADERS = [
+  "authorization",
+  "x-openrig-seat-credential",
+  "x-openrig-token",
+  "cookie",
+] as const;
 
 interface HumanHealthzRow {
   label: string;
@@ -45,6 +58,7 @@ const HUMAN_1B_ROWS: readonly HumanHealthzRow[] = [
   },
   { label: "specs ls", args: () => ["specs", "ls"] },
   { label: "specs show", args: () => ["specs", "show", "demo"] },
+  { label: "specs sync", args: () => ["specs", "sync"] },
   { label: "walk (--through file)", args: ({ piecePath }) => ["walk", "seat@ob79", "--through", piecePath] },
   { label: "walk (--through-profile)", args: () => ["walk", "seat@ob79", "--through-profile", "packs/ob79", "--situation", "fresh"] },
   { label: "whoami", args: () => ["whoami"], forbiddenStdout: ["daemon unreachable"] },
@@ -84,13 +98,21 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
         const ctx = seedFixtures(daemon.home);
         const result = await daemon.run(args(ctx), undefined, {
           json: false,
-          ...(env ? { env: env(daemon.url, ctx) } : {}),
+          env: {
+            OPENRIG_SEAT_CREDENTIAL: SENTINEL_SEAT_CREDENTIAL,
+            OPENRIG_TOKEN: SENTINEL_TOKEN,
+            ...(env ? env(daemon.url, ctx) : {}),
+          },
         });
         expect(daemon.requests).toEqual(["GET /healthz"]);
         expect(result.exit).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain(`healthz refused: ${GUIDED_REFUSAL.error}`);
         expect(result.stderr).toContain(HINT_LINE);
+        expect(result.stdout).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(result.stderr).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(result.stdout).not.toContain(SENTINEL_TOKEN);
+        expect(result.stderr).not.toContain(SENTINEL_TOKEN);
         for (const text of forbiddenStderr ?? []) {
           expect(result.stderr).not.toContain(text);
         }
@@ -129,6 +151,91 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
       expect(humanWhoami.stderr).not.toContain("what to do:");
     } finally {
       await unguided.close();
+    }
+  }, 20_000);
+
+  it("does not send credentials or tokens to /healthz and never leaks them in printed guidance", async () => {
+    const observed: Array<{ method: string; url: string; headers: IncomingHttpHeaders }> = [];
+    const server = createServer((req, res) => {
+      observed.push({ method: req.method ?? "GET", url: req.url ?? "/", headers: { ...req.headers } });
+      res.writeHead(403, { "content-type": "application/json" });
+      res.end(JSON.stringify(GUIDED_REFUSAL));
+    });
+    await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Expected loopback listener");
+    const url = `http://127.0.0.1:${address.port}`;
+    const home = await mkdtemp(path.join(tmpdir(), "openrig-ob79-9-cred-"));
+    const cli = fileURLToPath(new URL("../dist/bin-wrapper.js", import.meta.url));
+    try {
+      const ctx = seedFixtures(home);
+      const checks: Array<{ args: string[]; extraEnv?: Record<string, string> }> = [
+        {
+          args: ["preflight"],
+          extraEnv: {
+            OPENRIG_HOME: ctx.instanceHome,
+            OPENRIG_TEST_LISTENER: "loopback",
+            OPENRIG_PORT: String(address.port),
+          },
+        },
+        { args: ["specs", "sync"] },
+        { args: ["whoami"] },
+        { args: ["health"] },
+        { args: ["restore-packet", "write", "--source-session", "seat@ob79", "--target", ctx.packetTarget] },
+      ];
+      for (const check of checks) {
+        observed.length = 0;
+        const baseEnv = Object.fromEntries(
+          Object.entries(process.env).filter(([k]) => !/^(OPENRIG_|RIGGED_|RIG_|AWS_|SSH_|TMUX|CLAUDE_|CODEX_)/.test(k)),
+        );
+        const child = spawn(process.execPath, [cli, ...check.args], {
+          cwd: home,
+          env: {
+            ...baseEnv,
+            HOME: home,
+            OPENRIG_HOME: home,
+            OPENRIG_URL: url,
+            OPENRIG_SESSION_NAME: "ob79@stub",
+            OPENRIG_SEAT_CREDENTIAL: SENTINEL_SEAT_CREDENTIAL,
+            OPENRIG_TOKEN: SENTINEL_TOKEN,
+            XDG_CONFIG_HOME: path.join(home, "config"),
+            XDG_CACHE_HOME: path.join(home, "cache"),
+            XDG_STATE_HOME: path.join(home, "state"),
+            ...check.extraEnv,
+          },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
+        child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
+        const exit = await new Promise<number | null>((resolve, reject) => {
+          const timer = setTimeout(() => child.kill(), 15_000);
+          child.once("error", (err) => { clearTimeout(timer); reject(err); });
+          child.once("close", (code) => { clearTimeout(timer); resolve(code); });
+        });
+        expect(observed.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);
+        const healthReq = observed[0]!;
+        for (const headerName of FORBIDDEN_CREDENTIAL_HEADERS) {
+          expect(healthReq.headers[headerName]).toBeUndefined();
+        }
+        const serializedHeaders = JSON.stringify(healthReq.headers);
+        expect(serializedHeaders).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(serializedHeaders).not.toContain(SENTINEL_TOKEN);
+        expect(healthReq.url).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(healthReq.url).not.toContain(SENTINEL_TOKEN);
+        expect(exit).toBe(1);
+        expect(stdout).toBe("");
+        expect(stderr).toContain(`healthz refused: ${GUIDED_REFUSAL.error}`);
+        expect(stderr).toContain(HINT_LINE);
+        expect(stdout).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(stderr).not.toContain(SENTINEL_SEAT_CREDENTIAL);
+        expect(stdout).not.toContain(SENTINEL_TOKEN);
+        expect(stderr).not.toContain(SENTINEL_TOKEN);
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await rm(home, { recursive: true, force: true });
     }
   }, 20_000);
 });
