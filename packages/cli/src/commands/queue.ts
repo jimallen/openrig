@@ -49,6 +49,7 @@ interface DeliveryResultBase {
   /** Human destinations only. No receipt can prove that a person read the message. */
   humanReadership?: "unknown";
   detail?: string;
+  what_to_do?: string;
   nextAction: string | null;
 }
 
@@ -236,7 +237,19 @@ export async function waitForDeliveryOutcome(
   for (;;) {
     try {
       const response = await client.get<QueueRow>(`/api/queue/${encodeURIComponent(qitemId)}`);
-      if (response.status !== 200) throw new Error(`receipt lookup returned HTTP ${response.status}`);
+      const hintLine = refusalHintLine(response.data);
+      if (response.status !== 200 || hintLine !== null) {
+        const result = unreadableDeliveryResult(
+          qitemId,
+          target.destinationSession ?? stringField(row, "destinationSession"),
+          row,
+          hintLine !== null
+            ? `delivery receipt could not be read: ${formatHumanRefusal(response.data, response.status)}`
+            : `delivery receipt could not be read: receipt lookup returned HTTP ${response.status}`,
+        );
+        const rawHint = typeof response.data?.["what_to_do"] === "string" ? response.data["what_to_do"] : undefined;
+        return hintLine !== null && rawHint !== undefined ? { ...result, what_to_do: rawHint } : result;
+      }
       row = response.data ?? {};
     } catch (error) {
       return unreadableDeliveryResult(qitemId, target.destinationSession ?? stringField(row, "destinationSession"), row,

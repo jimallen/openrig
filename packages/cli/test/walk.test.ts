@@ -89,6 +89,44 @@ describe("parsePaceMs", () => {
   });
 });
 
+describe("hwzc: walk preserves 403 refusal guidance during preparation and verification", () => {
+  it.each(["profile", "ref", "pre-send", "poll", "capture", "retry", "re-poll", "closure"].flatMap((site) => [false, true].map((json) => ({ site, json }))))("reports the $site refusal without repeating a piece (json=$json)", async ({ site, json }) => {
+    const hint = `Resolve the ${site} refusal.`;
+    const refusal = { status: 403, data: { error: "outside_tailnet", what_to_do: hint } };
+    let reads = 0;
+    let sends = 0;
+    const deps: WalkDeps = {
+      lifecycleDeps: mockLifecycleDeps(),
+      fileExists: () => false,
+      clientFactory: () => asDaemonClient({
+        get: (path: string) => {
+          if (path.includes("/profile?")) return Promise.resolve(site === "profile" ? refusal : { status: 200, data: {} });
+          if (path.includes("/pieces?")) return Promise.resolve(site === "ref" ? refusal : { status: 200, data: { pieces: [{ path: "piece", content: "hello" }] } });
+          reads++;
+          if ((site === "pre-send" && reads === 2) || (site === "poll" && reads === 3) || ((site === "closure" || site === "re-poll") && reads === 4)) return Promise.resolve(refusal);
+          const suffix = site === "closure" && reads >= 3
+            ? JSON.stringify({ type: "user", uuid: "input", message: { role: "user", content: "hello" } }) + "\n" : "";
+          return Promise.resolve({ status: 200, data: { generationId: "g1", totalBytes: suffix.length, suffix } });
+        },
+        post: (path: string, body?: unknown) => {
+          const payload = (body ?? {}) as Record<string, unknown>;
+          if (path.endsWith("/capture")) return Promise.resolve(site === "capture" ? refusal : { status: 200, data: { content: "❯ hello" } });
+          if (payload["submitOnly"]) return Promise.resolve(site === "retry" ? refusal : { status: 200, data: {} });
+          sends++;
+          return Promise.resolve({ status: 200, data: {} });
+        },
+      }),
+      sleep: () => Promise.resolve(),
+    };
+    const through = site === "profile" ? ["--through-profile", "packs/p", "--situation", "fresh"] : ["--through", "packs/p"];
+    const result = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", ...through, "--pace", "0ms", "--consume-timeout", "0ms", ...(json ? ["--json"] : [])]));
+    expect(result.errLogs.join("\n")).toContain(`what to do: ${hint}`);
+    if (json) expect(JSON.parse(result.logs.at(-1)!) as Record<string, unknown>).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint });
+    expect(result.exitCode).toBe(1);
+    expect(sends).toBeLessThanOrEqual(1);
+  });
+});
+
 describe("rig walk — paced push-delivery (Atom 6)", () => {
   for (const flag of ["--pace", "--consume-timeout", "--consume-poll", "--turn-timeout"] as const) {
     it(`S4b RED: ${flag} refuses a bare number and names the required unit suffix`, async () => {

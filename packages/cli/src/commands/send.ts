@@ -788,7 +788,10 @@ interface PaneEffectTransport {
 interface PaneCapture { readable: boolean; body: Record<string, unknown>; detail: string }
 
 /** The one guarded Enter. `unanswered`: no answer came back, so the Enter may have been pressed. */
-type GuardedEnter = { kind: "accepted" } | { kind: "refused"; detail: string } | { kind: "unanswered"; detail: string };
+type GuardedEnter =
+  | { kind: "accepted" }
+  | { kind: "refused"; detail: string; whatToDo?: string }
+  | { kind: "unanswered"; detail: string };
 
 function guardedEnterBody(session: string, identity: StagedIdentity): Record<string, unknown> {
   return { session, submitOnly: true, expectedStagedText: identity.expectedStagedText, expectedStagedLineCount: identity.expectedLines };
@@ -811,9 +814,16 @@ function localPaneEffectTransport(client: DaemonClient): PaneEffectTransport {
     },
     async submitStaged(session, identity, waitForIdleMs) {
       const enter = await client.post<Record<string, unknown>>("/api/transport/send", guardedEnterBody(session, identity), transportRequestOptions(waitForIdleMs));
-      return isDaemonResponseError(enter)
-        ? { kind: "refused", detail: (bodyOf(enter.data)["error"] as string | undefined) ?? `HTTP ${enter.status}` }
-        : { kind: "accepted" };
+      const body = bodyOf(enter.data);
+      const hint = refusalHintLine(body);
+      if (hint !== null || isDaemonResponseError(enter)) {
+        return {
+          kind: "refused",
+          detail: (body["error"] as string | undefined) ?? `HTTP ${enter.status}`,
+          ...(hint !== null && typeof body["what_to_do"] === "string" ? { whatToDo: body["what_to_do"] } : {}),
+        };
+      }
+      return { kind: "accepted" };
     },
   };
 }
@@ -828,9 +838,16 @@ function httpHostPaneEffectTransport(hostId: string, deps: RemoteHostDeps): Pane
     },
     async submitStaged(session, identity, waitForIdleMs) {
       const r = await runRemoteHttpOp(hostId, "POST", "/api/transport/send", guardedEnterBody(session, identity), deps, { timeoutMs: transportSendBudgetMs(waitForIdleMs) });
-      if (r.ok) return { kind: "accepted" };
-      const detail = (bodyOf(r.data)["error"] as string | undefined) ?? r.error ?? r.failedStep;
-      return r.outcomeUnknown === true ? { kind: "unanswered", detail } : { kind: "refused", detail };
+      const body = bodyOf(r.data);
+      const hint = refusalHintLine(body);
+      if (r.ok && hint === null) return { kind: "accepted" };
+      const detail = (body["error"] as string | undefined) ?? r.error ?? r.failedStep;
+      if (r.outcomeUnknown === true && hint === null) return { kind: "unanswered", detail };
+      return {
+        kind: "refused",
+        detail,
+        ...(hint !== null && typeof body["what_to_do"] === "string" ? { whatToDo: body["what_to_do"] } : {}),
+      };
     },
   };
 }
@@ -856,7 +873,15 @@ async function classifyDeliveryEffect(
   if (probe.state === "unchecked") return { checked: false, why: probe.why, ...(probe.whatToDo ? { whatToDo: probe.whatToDo } : {}) };
   if (probe.state === "not-staged") return { checked: true, state: "no-staged-residual" };
   const enter = await transport.submitStaged(session, identity, waitForIdleMs);
-  if (enter.kind === "refused") return { checked: true, state: "staged", remedy: "submit-refused", detail: enter.detail };
+  if (enter.kind === "refused") {
+    return {
+      checked: true,
+      state: "staged",
+      remedy: "submit-refused",
+      detail: enter.detail,
+      ...(enter.whatToDo ? { whatToDo: enter.whatToDo } : {}),
+    };
+  }
   if (enter.kind === "unanswered") return { checked: true, state: "staged", remedy: "submit-unanswered", detail: enter.detail };
   const recheck = await detectStagedAtPrompt(transport, session, identity);
   if (recheck.state === "staged") return { checked: true, state: "staged", remedy: "submitted-still-staged" };
@@ -898,6 +923,10 @@ function effectHumanLines(effect: EffectCheck, session: string, hostId?: string)
     out.push(`Remedy: one guarded Enter submitted, but the text is STILL at the prompt — not consumed; stopping here (one submit is the contract). Inspect with ${paneCaptureCommand(session, hostId)}.`);
   } else {
     out.push(`Remedy: the single guarded Enter (submit path) was refused (${effect.detail}); stopping here — one submit is the contract. Inspect with ${paneCaptureCommand(session, hostId)}.`);
+    if (effect.whatToDo) {
+      const hint = refusalHintLine({ what_to_do: effect.whatToDo });
+      if (hint) out.push(hint);
+    }
   }
   return out;
 }
@@ -1533,7 +1562,9 @@ async function runFanOutSend(params: {
         console.log(line);
         if (hint !== undefined) console.log(`  ${hint}`);
       } else {
-        console.log(`${r.sessionName}: staged, not consumed — ${effectHumanLines(ec, r.sessionName).slice(-1)[0]}`);
+        const lines = effectHumanLines(ec, r.sessionName);
+        console.log(`${r.sessionName}: staged, not consumed — ${lines[1] ?? lines.slice(-1)[0]}`);
+        if (lines[2] !== undefined) console.log(`  ${lines[2]}`);
       }
     } else if (ec && !ec.checked) {
       console.log(`${r.sessionName}: sent (effect UNCHECKED: ${ec.why} — transport verdict only)`);

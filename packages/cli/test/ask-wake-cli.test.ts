@@ -81,6 +81,25 @@ function makeCmd(deps: AskCommandDeps): Command {
 }
 
 describe("rig ask --wake (L3 CLI)", () => {
+  it.each([false, true])("hwzc: keeps seat-resolution 403 refusal guidance (json=%s)", async (json) => {
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: 0, timedOut: false }));
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const result = await captureLogs(async () => {
+      await makeCmd(seatDeps(runner, body, 403).deps).parseAsync(["node", "rig", "ask", "my-rig", "question", "--wake", "dev-qa@my-rig", ...(json ? ["--json"] : [])]);
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(runner).not.toHaveBeenCalled();
+    if (json) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
+  it("hwzc: keeps existing wake-resolution error for unguided 503", async () => {
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: 0, timedOut: false }));
+    const result = await captureLogs(() => makeCmd(seatDeps(runner, { error: "unavailable" }, 503).deps)
+      .parseAsync(["node", "rig", "ask", "my-rig", "question", "--wake", "dev-qa@my-rig", "--json"]).then(() => {}));
+    expect(result.logs.join("\n")).toBe("Failed to resolve seat (HTTP 503). Check daemon status with: rig status");
+    expect(result.exitCode).toBe(2);
+    expect(runner).not.toHaveBeenCalled();
+  });
   // B8-1b missed-site fix (census belt catch, 2026-08-07): the seat-resolve
   // precheck must route through the ONE chokepoint (daemonStatusGuard), not a
   // hand-rolled literal render — the epistemic 3-part lands, the wake-specific

@@ -393,7 +393,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
       expect(result.exit).toBe(1);
       expect(result.stdout.trim()).toBe("");
       expect(result.stderr).toContain(GUIDED_REFUSAL.error);
-      expect(result.stderr).not.toContain("what to do:");
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     } finally {
       await daemon.close();
     }

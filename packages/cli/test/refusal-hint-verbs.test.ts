@@ -1191,7 +1191,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     // workspaces-qfjq.3 classified seat.ts:1198 (set-env-passthrough -> runLifecycleVerb) as hint kept;
     // workspaces-h07j classified context.ts:956 (contextCommand:getClient, not applicable) and context.ts:957 (contextCommand:get -> throwIfGuidedRefusal/handleContextError, hint kept).
     expect(auditDigest(rows))
-      .toBe("251d62a94122523164b97de432b50fde54beba3a7c609808cf6fc9b92bf7ca54");
+      .toBe("a25c45469edb3344b6375af09173e8deb5259faab6073fbc1187fe2db09eda94");
 
     // These are the base call sites repaired by t0hf and its follow-up units.
     const resolved = rows.filter((row) => row.resolution !== undefined)
@@ -1437,6 +1437,43 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "packages/cli/src/commands/whoami.ts:538:runHttpWhoami:get",
       "packages/cli/src/commands/whoami.ts:612:runFanOutWhoami:get",
       "packages/cli/src/commands/whoami.ts:616:runFanOutWhoami:get",
+      "packages/cli/src/commands/ask.ts:156:askCommand:post",
+      "packages/cli/src/commands/chatroom.ts:128:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:138:chatroomCommand:post",
+      "packages/cli/src/commands/chatroom.ts:170:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:185:chatroomCommand:get",
+      "packages/cli/src/commands/chatroom.ts:229:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:331:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:339:chatroomCommand:post",
+      "packages/cli/src/commands/chatroom.ts:378:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:419:chatroomCommand:get",
+      "packages/cli/src/commands/chatroom.ts:475:chatroomCommand:resolveRigId",
+      "packages/cli/src/commands/chatroom.ts:482:chatroomCommand:post",
+      "packages/cli/src/commands/chatroom.ts:79:resolveRigId:get",
+      "packages/cli/src/commands/compact-plan.ts:432:compactPlanCommand:get",
+      "packages/cli/src/commands/compact-plan.ts:473:compactPlanCommand:get",
+      "packages/cli/src/commands/proof.ts:148:proofCommand:get",
+      "packages/cli/src/commands/proof.ts:169:proofCommand:get",
+      "packages/cli/src/commands/proof.ts:182:proofCommand:post",
+      "packages/cli/src/commands/queue.ts:236:waitForDeliveryOutcome:get",
+      "packages/cli/src/commands/queue.ts:948:queueCommand:waitForDeliveryOutcome",
+      "packages/cli/src/commands/send.ts:1240:runHttpHostSend:httpHostPaneEffectTransport",
+      "packages/cli/src/commands/send.ts:1379:runFanOutSend:localPaneEffectTransport",
+      "packages/cli/src/commands/send.ts:654:sendCommand:localPaneEffectTransport",
+      "packages/cli/src/commands/send.ts:787:submitStaged:post",
+      "packages/cli/src/commands/send.ts:804:submitStaged:runRemoteHttpOp",
+      "packages/cli/src/commands/slack.ts:199:slackCommand:get",
+      "packages/cli/src/commands/walk.ts:127:walkCommand:resolveProfilePieces",
+      "packages/cli/src/commands/walk.ts:141:walkCommand:resolveRefPieces",
+      "packages/cli/src/commands/walk.ts:219:walkCommand:readRecord",
+      "packages/cli/src/commands/walk.ts:268:pollConsumed:readRecord",
+      "packages/cli/src/commands/walk.ts:280:walkCommand:pollConsumed",
+      "packages/cli/src/commands/walk.ts:288:walkCommand:post",
+      "packages/cli/src/commands/walk.ts:298:walkCommand:post",
+      "packages/cli/src/commands/walk.ts:308:walkCommand:pollConsumed",
+      "packages/cli/src/commands/walk.ts:325:walkCommand:readRecord",
+      "packages/cli/src/commands/walk.ts:385:resolveProfilePieces:get",
+      "packages/cli/src/commands/walk.ts:406:resolveRefPieces:get",
     ].sort());
   });
   it.each(["get", "getText", "post", "postText", "postExpectText", "put", "delete", "homeFetch"])("recognises DaemonClient.%s", (method) => {

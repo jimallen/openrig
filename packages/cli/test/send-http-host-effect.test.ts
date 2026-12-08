@@ -43,6 +43,7 @@ function remote(): { calls: Call[]; deps: SendDeps } {
     }
     if (call.path === "/api/transport/send" && call.body["submitOnly"] === true) {
       if (session === "refused-submit") return { status: 409, data: { error: "fixture: submit refused" } };
+      if (session === "guided-refused-submit") return { status: 403, data: { error: "outside_tailnet", what_to_do: "fixture: admit guarded submit" } };
       if (session === "unanswered-submit") throw new DaemonTimeoutError("request timed out after 45000ms");
       return { status: 200, data: { ok: true, sessionName: session } };
     }
@@ -244,6 +245,23 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
     const env = envelope(json.stdout);
     expect(resultOf(env)).toMatchObject({ ok: false, data: { outcome: "capture-refused" } });
     expect((env["effectCheck"] as { whatToDo?: unknown }).whatToDo).toBe(SPACED_WHAT_TO_DO);
+    expect(json.exitCode).toBe(1);
+  });
+
+  it("hwzc: remote guarded-submit refusal preserves what_to_do in human and JSON output", async () => {
+    const human = await run(remote().deps, ["guided-refused-submit", "hello there", "--verify"]);
+    expect(human.stdout.split("\n")).toContain("what to do: fixture: admit guarded submit");
+    expect(human.exitCode).toBe(1);
+    const json = await run(remote().deps, ["guided-refused-submit", "hello there", "--verify", "--json"]);
+    const env = envelope(json.stdout);
+    expect(resultOf(env)).toMatchObject({ ok: false, data: { ok: false, verified: false, outcome: "staged-not-consumed" } });
+    expect(env["effectCheck"]).toEqual({
+      checked: true,
+      state: "staged",
+      remedy: "submit-refused",
+      detail: "outside_tailnet",
+      whatToDo: "fixture: admit guarded submit",
+    });
     expect(json.exitCode).toBe(1);
   });
 

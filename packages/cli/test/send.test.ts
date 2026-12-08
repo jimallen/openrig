@@ -1344,6 +1344,33 @@ describe("Send CLI", () => {
   });
 
   describe("S3 — delivery honesty (OPR.0.5.4.6): staged-vs-consumed by pane effect", () => {
+    it.each(["initial capture", "guarded submit", "recheck capture"].flatMap((site) => [false, true].flatMap((fanout) => [false, true].map((json) => ({ site, fanout, json })))))("hwzc: keeps $site refusal guidance (fanout=$fanout json=$json)", async ({ site, fanout, json }) => {
+      const hint = `Resolve ${site} access.`;
+      let captures = 0;
+      let sends = 0;
+      const client = asDaemonClient({
+        post: (route: string, body?: unknown) => {
+          const payload = (body ?? {}) as Record<string, unknown>;
+          if (route.endsWith("/broadcast")) { sends++; return Promise.resolve({ status: 200, data: { results: [{ sessionName: "seat-a", ok: true }], sent: 1, total: 1 } }); }
+          if (route.endsWith("/capture")) {
+            captures++;
+            if ((site === "initial capture" && captures === 1) || (site === "recheck capture" && captures === 2)) return Promise.resolve({ status: 403, data: { error: "outside_tailnet", what_to_do: hint } });
+            return Promise.resolve({ status: 200, data: { content: "❯ hello there" } });
+          }
+          if (payload["submitOnly"]) return Promise.resolve(site === "guarded submit" ? { status: 403, data: { error: "outside_tailnet", what_to_do: hint } } : { status: 200, data: {} });
+          sends++;
+          return Promise.resolve({ status: 200, data: { verified: true } });
+        },
+      });
+      const args = fanout ? ["--to", "seat-a,seat-b", "hello there"] : ["seat-a", "hello there"];
+      const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
+      expect(result.logs.join("\n"), `${site} fanout=${fanout} json=${json}`).toContain(hint);
+      if (json) {
+        const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: Array<{ effect: { whatToDo?: string } }> };
+        expect(fanout ? output.effectChecks?.[0]?.effect.whatToDo : output.effectCheck?.whatToDo).toBe(hint);
+      }
+      expect(sends).toBe(1);
+    });
     it("PROOF-1: a send whose text sits AT the prompt is reported STAGED — by pane effect, not the transport's verified:true", async () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "send", "staged-session", "hello there", "--verify"]);

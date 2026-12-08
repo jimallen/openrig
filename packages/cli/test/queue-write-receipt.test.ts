@@ -362,6 +362,22 @@ describe("queue write receipt (output.compact)", () => {
       expect(json).not.toHaveProperty("body");
     });
 
+    it.each([403, 200].flatMap((status) => [false, true].map((json) => ({ status, json }))))("--verify preserves a refused receipt's guidance (status=$status json=$json)", async ({ status, json }) => {
+      const id = "qitem-20261010180000-aaaa";
+      const hint = "Ask the receipt owner for access.";
+      const program = createProgram({ queueDeps: {
+        ...makeDeps({
+          "POST /api/queue/create": { status: 201, data: row() },
+          [`GET /api/queue/${id}`]: { status, data: { error: "outside_tailnet", what_to_do: hint } },
+        }),
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+      } });
+      program.exitOverride();
+      await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
+      expect(logs.join("\n")).toContain(hint);
+      if (json) expect(JSON.parse(logs.at(-1)!) as Row).toMatchObject({ persisted: true, delivery: { outcome: "indeterminate", what_to_do: hint } });
+    });
+
     it("--verify to an agent (terminal receipt and claim): off and --full print today's body, the receipt keeps delivery whole", async () => {
       const id = "qitem-20261010180000-aaaa";
       const claimedRow = row({ state: "in-progress", claimedAt: "2026-10-10T18:01:00.000Z", lastNudgeResult: "claimed", pickup: { state: "working" } });

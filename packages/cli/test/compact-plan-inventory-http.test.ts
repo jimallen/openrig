@@ -4,6 +4,7 @@ import { compactPlanCommand } from "../src/commands/compact-plan.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 
 let server: http.Server | undefined;
 afterEach(async () => {
@@ -14,6 +15,53 @@ afterEach(async () => {
   }
   vi.restoreAllMocks();
   process.exitCode = undefined;
+});
+
+it.each(["rigs", "nodes"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("hwzc: keeps %s inventory 403 refusal guidance (json=%s)", async (route, json) => {
+  const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+  const calls: string[] = [];
+  const client = asDaemonClient({
+    get: (path: string) => {
+      calls.push(path);
+      return Promise.resolve(path === "/api/ps" && route === "nodes" ? { status: 200, data: [{ rigId: "rig-a", name: "alpha" }] } : { status: 403, data: body });
+    },
+  });
+  const deps = {
+    clientFactory: () => client,
+    lifecycleDeps: asLifecycleDeps({
+      exists: (p: string) => p === STATE_FILE,
+      readFile: () => JSON.stringify({ pid: process.pid, port: 5000, db: "fixture.sqlite", startedAt: "2026-01-01T00:00:00Z" }),
+      isProcessAlive: () => true,
+      fetch: () => Promise.resolve({ ok: true }),
+    }),
+  };
+  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await compactPlanCommand(deps).parseAsync(json ? ["--json"] : [], { from: "user" });
+  expect(calls).toContain(route === "rigs" ? "/api/ps" : "/api/rigs/rig-a/nodes");
+  expect(process.exitCode).toBe(1);
+  expect(error.mock.calls.flat().join("\n")).toContain(`what to do: ${body.what_to_do}`);
+  if (json) expect(JSON.parse(String(log.mock.calls[0]?.[0])) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+});
+
+it.each([false, true])("hwzc: keeps selected rig node 403 refusal guidance (json=%s)", async (json) => {
+  const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+  const client = asDaemonClient({
+    get: (path: string) => Promise.resolve(path === "/api/ps" ? { status: 200, data: [{ rigId: "rig-a", name: "alpha" }] } : { status: 403, data: body }),
+  });
+  const deps = {
+    clientFactory: () => client,
+    lifecycleDeps: asLifecycleDeps({
+      exists: (p: string) => p === STATE_FILE,
+      readFile: () => JSON.stringify({ pid: process.pid, port: 5000, db: "fixture.sqlite", startedAt: "2026-01-01T00:00:00Z" }),
+      isProcessAlive: () => true,
+      fetch: () => Promise.resolve({ ok: true }),
+    }),
+  };
+  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  await compactPlanCommand(deps).parseAsync(["--rig", "alpha", ...(json ? ["--json"] : [])], { from: "user" });
+  expect(process.exitCode).toBe(1);
+  expect(error.mock.calls.flat().join("\n")).toContain(`what to do: ${body.what_to_do}`);
+  if (json) expect(JSON.parse(String(log.mock.calls[0]?.[0])) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
 });
 
 it("marks partial native HTTP inventory while preserving healthy rigs", async () => {

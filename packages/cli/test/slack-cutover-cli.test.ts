@@ -53,6 +53,32 @@ function makeDeps(overrides: Partial<SlackDeps> = {}): { deps: SlackDeps; logs: 
 }
 
 describe("S10 CLI cutover — retired relay runners refuse with teaching", () => {
+  it.each([false, true])("hwzc: status keeps daemon observation 403 refusal guidance (json=%s)", async (json) => {
+    const calls: string[] = [];
+    const errors: string[] = [];
+    const stdout: string[] = [];
+    const logSpy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { stdout.push(args.map(String).join(" ")); });
+    const errSpy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.map(String).join(" ")); });
+    const prevExit = process.exitCode;
+    process.exitCode = undefined;
+    try {
+      const { deps } = makeDeps({
+        clientFactory: () => asDaemonClient({
+          post: () => Promise.resolve({ status: 200, data: {} }),
+          get: (path: string) => { calls.push(path); return Promise.resolve({ status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } }); },
+        }),
+      });
+      await run(slackCommand(deps), ["status", ...(json ? ["--json"] : [])]);
+      expect(calls).toEqual(["/api/gateway/slack/status"]);
+      expect(process.exitCode).toBe(1);
+      expect(errors.join("\n")).toContain("what to do: Connect the violet observatory.");
+      if (json) expect(JSON.parse(stdout.join("\n")) as Record<string, unknown>).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+    } finally {
+      logSpy.mockRestore();
+      errSpy.mockRestore();
+      process.exitCode = prevExit;
+    }
+  });
   it("`rig slack outbound` REFUSES (exit 1) and teaches the subsystem path — it does not sweep", async () => {
     const { deps, logs } = makeDeps();
     process.exitCode = 0;

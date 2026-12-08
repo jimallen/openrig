@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { chatroomCommand, type ChatroomHcDeps, type HcRunResult } from "../src/commands/chatroom.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError, type DaemonResponse } from "../src/client.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { ulid } from "ulid";
@@ -53,6 +54,44 @@ function runningDeps(port: number): StatusDeps {
 }
 
 describe("Chatroom CLI", () => {
+  it.each([
+    ["send", ["send", "my-rig", "hello"], "/chat/send"],
+    ["history", ["history", "my-rig"], "/chat/history"],
+    ["history JSON", ["history", "my-rig", "--json"], "/chat/history"],
+    ["topic", ["topic", "my-rig", "news"], "/chat/topic"],
+    ["wait", ["wait", "my-rig", "--timeout", "1"], "/chat/history"],
+    ["wait JSON", ["wait", "my-rig", "--timeout", "1", "--json"], "/chat/history"],
+    ["clear", ["clear", "my-rig"], "/chat/clear"],
+  ])("hwzc: %s keeps chat endpoint 403 refusal guidance", async (_name, args, endpoint) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const calls: string[] = [];
+    const client = asDaemonClient({
+      get: (path: string) => { calls.push(path); return Promise.resolve(path === "/api/rigs/summary" ? { status: 200, data: [{ id: "rig-1", name: "my-rig" }] } : { status: 403, data: body }); },
+      post: (path: string) => { calls.push(path); return Promise.resolve({ status: 403, data: body }); },
+    });
+    const command = new Command().addCommand(chatroomCommand({ ...runningDeps(port), clientFactory: () => client }));
+    const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "chatroom", ...args]); });
+    expect(calls.some((path) => path.includes(endpoint))).toBe(true);
+    expect(result.exitCode).toBe(1);
+    if (args.includes("--json")) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
+  it.each([
+    ["send", ["send", "my-rig", "hello"]], ["history", ["history", "my-rig"]],
+    ["watch", ["watch", "my-rig"]], ["topic", ["topic", "my-rig", "news"]],
+    ["wait", ["wait", "my-rig"]], ["clear", ["clear", "my-rig"]],
+    ["history JSON", ["history", "my-rig", "--json"]], ["wait JSON", ["wait", "my-rig", "--json"]],
+  ])("hwzc: %s keeps rig-resolution 403 refusal guidance", async (_name, args) => {
+    const body = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+    const calls: string[] = [];
+    const client = asDaemonClient({ get: (path: string) => { calls.push(path); return Promise.resolve({ status: 403, data: body }); } });
+    const command = new Command().addCommand(chatroomCommand({ ...runningDeps(port), clientFactory: () => client }));
+    const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "chatroom", ...args]); });
+    expect(calls).toEqual(["/api/rigs/summary"]);
+    expect(result.exitCode).toBe(1);
+    if (args.includes("--json")) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    expect(result.logs.join("\n")).toContain(body.what_to_do);
+  });
   let server: http.Server;
   let port: number;
 

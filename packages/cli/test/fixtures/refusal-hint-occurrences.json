@@ -916,7 +916,7 @@
       "verdict": "response helper throws error/message, discarding what_to_do",
       "evidence": "packages/cli/src/commands/proof.ts:136-139,148-150",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc): proof show and judge (read and post) preserve refusal guidance on stderr in human mode and emit the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/proof.ts",
@@ -925,7 +925,7 @@
       "verdict": "response helper throws error/message, discarding what_to_do",
       "evidence": "packages/cli/src/commands/proof.ts:136-139,169",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc): proof show and judge (read and post) preserve refusal guidance on stderr in human mode and emit the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/proof.ts",
@@ -934,7 +934,7 @@
       "verdict": "response helper throws error/message, discarding what_to_do",
       "evidence": "packages/cli/src/commands/proof.ts:136-139,182-184",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc): proof show and judge (read and post) preserve refusal guidance on stderr in human mode and emit the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/remote-host-ops.ts",
@@ -1918,7 +1918,7 @@
       "verdict": "effect-check wrapper reaches capture and submit paths that reduce refusals to error/status",
       "evidence": "packages/cli/src/commands/send.ts:654 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:654 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc; recheck false-cleared verdict closed by workspaces-b36y): capture, guarded-submit (local and http host), and recheck refusals preserve what_to_do in human output and JSON effectCheck/effectChecks."
     },
     {
       "file": "packages/cli/src/commands/send.ts",
@@ -1927,7 +1927,7 @@
       "verdict": "submit retry refusal returns error/status only and omits what_to_do",
       "evidence": "packages/cli/src/commands/send.ts:787 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:774 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc; recheck false-cleared verdict closed by workspaces-b36y): capture, guarded-submit (local and http host), and recheck refusals preserve what_to_do in human output and JSON effectCheck/effectChecks."
     },
     {
       "file": "packages/cli/src/commands/send.ts",
@@ -1944,7 +1944,7 @@
       "verdict": "workspaces-pna8: the http host adapter's guarded Enter; a refusal returns error/status only (refused), a request with no answer returns unanswered; what_to_do is omitted, the same as the local adapter's submitStaged:post",
       "evidence": "packages/cli/src/commands/send.ts:797-810 httpHostPaneEffectTransport; packages/cli/src/commands/send.ts:812-836 classifyDeliveryEffect",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc; recheck false-cleared verdict closed by workspaces-b36y): capture, guarded-submit (local and http host), and recheck refusals preserve what_to_do in human output and JSON effectCheck/effectChecks."
     },
     {
       "file": "packages/cli/src/commands/send.ts",
@@ -1953,7 +1953,7 @@
       "verdict": "workspaces-pna8: effect check on the http host, reaching the remote capture and guarded Enter paths that reduce refusals to error/status (the recheck shows what_to_do once, as the local path does)",
       "evidence": "packages/cli/src/commands/send.ts:1240 and packages/cli/src/commands/send.ts:797-810",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc; recheck false-cleared verdict closed by workspaces-b36y): capture, guarded-submit (local and http host), and recheck refusals preserve what_to_do in human output and JSON effectCheck/effectChecks."
     },
     {
       "file": "packages/cli/src/commands/send.ts",
@@ -2010,7 +2010,7 @@
       "verdict": "effect-check wrapper reaches capture and submit paths that reduce refusals to error/status",
       "evidence": "packages/cli/src/commands/send.ts:1379 (moved there by workspaces-pna8, the PaneEffectTransport port); was packages/cli/src/commands/send.ts:1272 and relevant failure handler; cross-host-cli-helpers.ts:30-39 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc; recheck false-cleared verdict closed by workspaces-b36y): capture, guarded-submit (local and http host), and recheck refusals preserve what_to_do in human output and JSON effectCheck/effectChecks."
     },
     {
       "file": "packages/cli/src/commands/stream.ts",
@@ -2099,7 +2099,7 @@
       "verdict": "non-200 receipt lookup is reduced to HTTP status; body and what_to_do discarded",
       "evidence": "packages/cli/src/commands/queue.ts:236-241",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc): waitForDeliveryOutcome preserves refusal what_to_do on non-200 and guided-200 receipt lookups in human and JSON output."
     },
     {
       "file": "packages/cli/src/commands/queue.ts",
@@ -2173,7 +2173,7 @@
       "verdict": "delivery verification follows successful create; receipt lookup can discard a later 403 body",
       "evidence": "packages/cli/src/commands/queue.ts:948 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc): waitForDeliveryOutcome preserves refusal what_to_do on non-200 and guided-200 receipt lookups in human and JSON output."
     },
     {
       "file": "packages/cli/src/commands/queue.ts",
@@ -2598,7 +2598,7 @@
       "verdict": "optional status observation accepts only 200, discarding non-200 body",
       "evidence": "packages/cli/src/commands/slack.ts:199-205",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/slack.ts",
@@ -3739,7 +3739,7 @@
       "verdict": "profile resolver throws message/error and omits what_to_do on 403",
       "evidence": "packages/cli/src/commands/walk.ts:127 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3748,7 +3748,7 @@
       "verdict": "ref resolver throws HTTP status and omits what_to_do on 403",
       "evidence": "packages/cli/src/commands/walk.ts:141 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3773,7 +3773,7 @@
       "verdict": "pre-send record failure selects message/error/status and omits what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:219 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3790,7 +3790,7 @@
       "verdict": "polling record failure throws message/error/status and omits what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:268 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3799,7 +3799,7 @@
       "verdict": "consumption poll propagates status/message-only error without what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:280 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3808,7 +3808,7 @@
       "verdict": "capture non-200 is treated as no staged evidence; refusal guidance discarded",
       "evidence": "packages/cli/src/commands/walk.ts:288 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3817,7 +3817,7 @@
       "verdict": "submit retry failure prints error/status only and omits what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:298 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3826,7 +3826,7 @@
       "verdict": "consumption poll propagates status/message-only error without what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:308 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3835,7 +3835,7 @@
       "verdict": "turn-closure record failure prints message/error/status and omits what_to_do",
       "evidence": "packages/cli/src/commands/walk.ts:325 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3844,7 +3844,7 @@
       "verdict": "profile resolver throws message/error and omits what_to_do on 403",
       "evidence": "packages/cli/src/commands/walk.ts:385 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/walk.ts",
@@ -3853,7 +3853,7 @@
       "verdict": "ref resolver throws HTTP status and omits what_to_do on 403",
       "evidence": "packages/cli/src/commands/walk.ts:406 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/config.ts",
@@ -4688,7 +4688,7 @@
       "verdict": "failure prints HTTP status only, dropping body",
       "evidence": "packages/cli/src/commands/ask.ts:156-160",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/ask.ts",
@@ -4705,7 +4705,7 @@
       "verdict": "resolver assumes array on failure; refusal body discarded",
       "evidence": "packages/cli/src/commands/chatroom.ts:79 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4738,7 +4738,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 128",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4747,7 +4747,7 @@
       "verdict": "failure emits only error/status, omitting what_to_do",
       "evidence": "packages/cli/src/commands/chatroom.ts:138 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4764,7 +4764,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 170",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4773,7 +4773,7 @@
       "verdict": "JSON prints body; human failure emits error only, omitting what_to_do",
       "evidence": "packages/cli/src/commands/chatroom.ts:185 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4790,7 +4790,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 229",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4815,7 +4815,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 331",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4824,7 +4824,7 @@
       "verdict": "failure emits only error/status, omitting what_to_do",
       "evidence": "packages/cli/src/commands/chatroom.ts:339 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4841,7 +4841,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 378",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4850,7 +4850,7 @@
       "verdict": "poll failure emits error/status before JSON success output, omitting what_to_do",
       "evidence": "packages/cli/src/commands/chatroom.ts:419 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4867,7 +4867,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:78-80 and call at 475",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/chatroom.ts",
@@ -4876,7 +4876,7 @@
       "verdict": "failure emits only HTTP status, omitting refusal body",
       "evidence": "packages/cli/src/commands/chatroom.ts:482 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5841,7 +5841,7 @@
       "verdict": "non-200 inventory throws status only and discards body",
       "evidence": "packages/cli/src/commands/compact-plan.ts:432 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/compact-plan.ts",
@@ -5858,7 +5858,7 @@
       "verdict": "non-200 node inventory throws status only and discards body",
       "evidence": "packages/cli/src/commands/compact-plan.ts:473 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-communication"
+      "resolution": "Repaired (workspaces-hwzc + ob79/g2ss on release-7): guided refusal guidance reaches human stderr and the shared JSON refusal document with --json."
     },
     {
       "file": "packages/cli/src/commands/compact.ts",
