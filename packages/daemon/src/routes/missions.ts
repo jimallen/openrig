@@ -26,10 +26,8 @@
 
 import type { Hono } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import { parseDocument, isScalar } from "yaml";
 import { readMissionReadiness, readSliceReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
-import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
   SliceListEntry,
@@ -38,11 +36,7 @@ import type {
 import { parseWorkflowSpecRef } from "../domain/slices/slice-indexer.js";
 import type { WorkflowSpecCache } from "../domain/workflow/workflow-spec-cache.js";
 import { projectSpecGraph } from "../domain/workflow/slice-workflow-projection.js";
-import { resolveNodeFile } from "../domain/scope/node-file.js";
-import { createNodeFileIo } from "../adapters/node-file-io.js";
-
-// This route file is an adapter: it reads the work tree through the node file system directly (workspaces-egy6.1 S2b).
-const NODE_READER = createNodeFileIo().reader;
+import { completeMission, readMissionFrontmatter, readMissionStatus, type MissionStatusStore } from "../domain/slices/mission-status.js";
 
 export function missionsRoutes(): Hono {
   const app = createRouteApp();
@@ -74,13 +68,14 @@ export function missionsRoutes(): Hono {
       return c.json({ error: "mission_not_found", missionId }, 404);
     }
     const missionPath = computeMissionPath(slices[0]!);
-    const workflowSpec = readMissionWorkflowSpec(missionPath);
+    const store = c.get("missionStatusStore");
+    const workflowSpec = readMissionWorkflowSpec(store, missionPath);
     const topology = computeMissionTopology(
       workflowSpec,
       c.get("workflowSpecCache"),
     );
     const readiness = readMissionReadiness(missionPath, nodeProofFs);
-    const status = readiness.historicalStatus ?? readMissionStatus(missionPath);
+    const status = readiness.historicalStatus ?? readMissionStatus(store, missionPath);
     return c.json({
       missionId,
       missionPath,
@@ -110,7 +105,7 @@ export function missionsRoutes(): Hono {
     }
     const missionPath = computeMissionPath(slices[0]!);
     try {
-      writeMissionStatusComplete(missionPath);
+      completeMission(c.get("missionStatusStore"), missionPath);
     } catch (err) {
       return c.json(
         {
@@ -132,42 +127,6 @@ export function missionsRoutes(): Hono {
   return app;
 }
 
-/** Complete the status owner used by mission/proof reads. Legacy missions keep
- *  their node-file frontmatter; authored manifests keep their other fields and comments. */
-function writeMissionStatusComplete(missionPath: string): void {
-  const manifestPath = path.join(missionPath, "mission.yaml");
-  if (fs.existsSync(manifestPath)) {
-    const document = parseDocument(fs.readFileSync(manifestPath, "utf8"));
-    const firstError = document.errors[0];
-    if (firstError) throw firstError;
-    const status = document.getIn(["metadata", "status"], true);
-    if (isScalar(status)) status.value = "complete";
-    else document.setIn(["metadata", "status"], "complete");
-    fs.writeFileSync(manifestPath, document.toString());
-    return;
-  }
-  // Mutate the node file the mission actually has; only a mission with neither gets a new one, and
-  // a new one is authored under the current name.
-  const resolved = resolveNodeFile(NODE_READER, missionPath);
-  const readmePath = resolved ?? path.join(missionPath, "SPEC.md");
-  let body = resolved ? fs.readFileSync(resolved, "utf-8") : "";
-  const fmMatch = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (fmMatch) {
-    const fmInner = fmMatch[1] ?? "";
-    const statusLineRegex = /^\s*status\s*:\s*[^\r\n]*$/m;
-    let newFm: string;
-    if (statusLineRegex.test(fmInner)) {
-      newFm = fmInner.replace(statusLineRegex, "status: complete");
-    } else {
-      newFm = fmInner.trimEnd() + "\nstatus: complete";
-    }
-    body = body.replace(fmMatch[0], `---\n${newFm}\n---`);
-  } else {
-    body = `---\nstatus: complete\n---\n${body}`;
-  }
-  fs.writeFileSync(readmePath, body);
-}
-
 /** Derive the mission folder's absolute path from any slice's
  *  `slicePath`. Slices live at
  *  `<missionsRoot>/<missionId>/slices/<sliceName>` per the workspace
@@ -176,53 +135,13 @@ function computeMissionPath(slice: SliceListEntry): string {
   return path.resolve(slice.slicePath, "..", "..");
 }
 
-/** Slice 18 §3.5 — parse the `status` field from the mission README's
- *  frontmatter. Returns the string when present (no enum validation —
- *  v0 callers care primarily about the "complete" value but other
- *  workflow states may appear), or null when the README is missing /
- *  the field is absent. Powers the durable storytelling-filter for
- *  Getting Started complete-and-hide. */
-export function readMissionStatus(missionPath: string): string | null {
-  const readmePath = resolveNodeFile(NODE_READER, missionPath);
-  if (!readmePath) return null;
-  const raw = fs.readFileSync(readmePath, "utf-8");
-  const fm = parseSimpleFrontmatter(raw);
-  const value = fm["status"];
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
-
 /** V0.3.1 slice 13 walk-item 7 — parse `workflow_spec` from the mission
  *  README's frontmatter. Returns null when the README is missing or the
  *  field is absent / malformed. Uses the same parseWorkflowSpecRef
  *  helper the slice-indexer uses so both surfaces stay in lockstep. */
-function readMissionWorkflowSpec(missionPath: string): WorkflowSpecRef | null {
-  const readmePath = resolveNodeFile(NODE_READER, missionPath);
-  if (!readmePath) return null;
-  const raw = fs.readFileSync(readmePath, "utf-8");
-  const fm = parseSimpleFrontmatter(raw);
-  return parseWorkflowSpecRef(fm["workflow_spec"]);
-}
-
-/** Minimal frontmatter parser. The slice-indexer's parseFrontmatter is
- *  private; duplicating the v0 shape here is cheaper than exposing
- *  internal API and keeps the missions route's surface minimal. */
-function parseSimpleFrontmatter(text: string): Record<string, string> {
-  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!m) return {};
-  const out: Record<string, string> = {};
-  for (const line of m[1]!.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const colonIdx = trimmed.indexOf(":");
-    if (colonIdx === -1) continue;
-    const key = trimmed.slice(0, colonIdx).trim();
-    let value = trimmed.slice(colonIdx + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    out[key] = value;
-  }
-  return out;
+function readMissionWorkflowSpec(store: MissionStatusStore, missionPath: string): WorkflowSpecRef | null {
+  const fm = readMissionFrontmatter(store, missionPath);
+  return fm ? parseWorkflowSpecRef(fm["workflow_spec"]) : null;
 }
 
 /** V0.3.1 slice 13 walk-item 7 — project the spec graph when both the

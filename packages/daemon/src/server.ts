@@ -1,5 +1,6 @@
 import { composeRigSpecSourceService } from "./adapters/sqlite-rig-source-composition.js";
 import { nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
+import { nodeMissionStatusStore } from "./adapters/node-mission-status-store.js";
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { resolveSharedDocsRigsRoot } from "./openrig-compat.js";
 import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
@@ -408,6 +409,8 @@ export interface AppDeps {
   // optional: when slicesRoot is unset, the routes return a clear
   // "slices_root_not_configured" 503 so the UI can surface a setup hint.
   sliceIndexer?: import("./domain/slices/slice-indexer.js").SliceIndexer;
+  /** workspaces-pocg.32.1: the mission documents the missions route reads and completes; the node file system unless given. */
+  missionStatusStore?: import("./domain/slices/mission-status.js").MissionStatusStore;
   reviewGatherer?: import("./domain/review/gather.js").ReviewGatherer;
   reviewFiles?: import("./domain/review/review-files.js").ReviewFiles;
   // OPR.0.4.6.02 C3 — the terminal-provider-ride composer (herdr views).
@@ -888,6 +891,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("missionControlActionLog", deps.missionControlActionLog);
     c.set("missionControlFleetCliCapability", deps.missionControlFleetCliCapability);
     c.set("sliceIndexer", deps.sliceIndexer);
+    c.set("missionStatusStore", deps.missionStatusStore ?? nodeMissionStatusStore);
     c.set("proofSourceWatch", deps.proofSourceWatch);
     c.set("sliceDetailProjector", deps.sliceDetailProjector);
     c.set("reviewGatherer", deps.reviewGatherer);

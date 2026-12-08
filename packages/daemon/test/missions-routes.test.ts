@@ -31,6 +31,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { missionsRoutes } from "../src/routes/missions.js";
+import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 function buildApp(
@@ -40,6 +41,7 @@ function buildApp(
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", indexer);
+    c.set("missionStatusStore", nodeMissionStatusStore);
     c.set("workflowSpecCache", specCache);
     await next();
   });

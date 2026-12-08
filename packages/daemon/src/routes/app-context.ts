@@ -115,6 +115,7 @@ declare module "hono" {
     missionControlActionLog: CreateAppDeps["missionControlActionLog"];
     missionControlFleetCliCapability: CreateAppDeps["missionControlFleetCliCapability"];
     sliceIndexer: CreateAppDeps["sliceIndexer"];
+    missionStatusStore: NonNullable<CreateAppDeps["missionStatusStore"]>;
     proofSourceWatch: CreateAppDeps["proofSourceWatch"];
     sliceDetailProjector: CreateAppDeps["sliceDetailProjector"];
     reviewGatherer: CreateAppDeps["reviewGatherer"];

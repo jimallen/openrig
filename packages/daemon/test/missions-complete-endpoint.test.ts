@@ -22,12 +22,14 @@ import { createDb } from "../src/db/connection.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { missionsRoutes } from "../src/routes/missions.js";
+import { nodeMissionStatusStore } from "../src/adapters/node-mission-status-store.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 
 function buildApp(indexer: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", indexer);
+    c.set("missionStatusStore", nodeMissionStatusStore);
     await next();
   });
   app.route("/api/missions", missionsRoutes());
@@ -287,6 +289,7 @@ function buildAppWithSlices(ix: SliceIndexer): Hono<{ Variables: Record<string, 
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     c.set("sliceIndexer", ix);
+    c.set("missionStatusStore", nodeMissionStatusStore);
     // the list path touches only the indexer; a stub satisfies getDeps
     c.set("sliceDetailProjector", {});
     await next();

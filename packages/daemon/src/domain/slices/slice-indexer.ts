@@ -21,6 +21,8 @@ import { compareStoredInstants, instantOf, type Instant } from "../time-values.j
 import * as path from "node:path";
 import { inMissionView, parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
+import { parseFrontmatter } from "./frontmatter.js";
+import { readMissionStatus } from "./mission-status.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
@@ -266,7 +268,6 @@ function likeBoundPatternToRegExpSource(term: string): string {
   return "^" + likePatternBodyToRegExpSource(asciiFold(pattern)) + "$";
 }
 
-const FRONTMATTER_DELIM = "---";
 const DEFAULT_CACHE_TTL_MS = 60_000;
 
 const STATUS_TO_BUCKET: Record<string, SliceStatus> = {
@@ -389,9 +390,10 @@ export class SliceIndexer implements SliceIndex {
    *  mission, inside the same 60s cache discipline as the listing. Keys are
    *  missions with at least one INDEXED slice (zero-slice missions have no
    *  indexed slices and never appear here — the tree's discovery walk owns
-   *  that population). Read semantics are LOCKSTEP with
-   *  routes/missions.ts readMissionStatus (README.md only, raw string, no
-   *  enum validation, non-empty-or-null) — pinned by test. */
+   *  that population). Read semantics are the slices context's one rule,
+   *  mission-status.ts readMissionStatus (node document front matter, raw
+   *  string, no enum validation, non-empty-or-null), shared with the
+   *  missions route. */
   missionAuthoredStatuses(): Record<string, { authoredStatus: string | null }> {
     if (!this.isReady()) return {};
     const now = Date.now();
@@ -423,20 +425,14 @@ export class SliceIndexer implements SliceIndex {
     return statuses;
   }
 
-  /** Lockstep twin of routes/missions.ts readMissionStatus (see the sidecar
-   *  doc above; the lockstep test pins both reads agree on the same bytes). */
+  /** The mission's node-document status through the slices context's one rule (mission-status.ts readMissionStatus,
+   *  which the missions route also calls: workspaces-pocg.32.1). An unreadable document reads as no status here. */
   private readMissionAuthoredStatus(missionPath: string): string | null {
-    const readmePath = resolveNodeFile({ exists: (p) => this.files.exists(p) }, missionPath);
-    if (!readmePath) return null;
-    let raw: string;
     try {
-      raw = this.files.readText(readmePath);
+      return readMissionStatus({ documentExists: (p) => this.files.exists(p), readDocument: (p) => this.files.readText(p) }, missionPath);
     } catch {
       return null;
     }
-    const fm = parseFrontmatter(raw);
-    const value = fm["status"];
-    return typeof value === "string" && value.length > 0 ? value : null;
   }
 
   list(): SliceListEntry[] {
@@ -1128,30 +1124,8 @@ export class SliceIndexer implements SliceIndex {
   }
 }
 
-// --- frontmatter parser (intentionally minimal; YAML lite) ---
-
-export function parseFrontmatter(content: string): Record<string, unknown> {
-  if (!content.startsWith(FRONTMATTER_DELIM)) return {};
-  const rest = content.slice(FRONTMATTER_DELIM.length);
-  const endIdx = rest.indexOf(`\n${FRONTMATTER_DELIM}`);
-  if (endIdx === -1) return {};
-  const body = rest.slice(0, endIdx);
-  const out: Record<string, unknown> = {};
-  for (const line of body.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const colonIdx = trimmed.indexOf(":");
-    if (colonIdx === -1) continue;
-    const key = trimmed.slice(0, colonIdx).trim();
-    let value = trimmed.slice(colonIdx + 1).trim();
-    // Strip wrapping quotes.
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    out[key] = value;
-  }
-  return out;
-}
+// --- frontmatter parser: moved to ./frontmatter.ts (workspaces-pocg.32.1), re-exported for its importers ---
+export { parseFrontmatter } from "./frontmatter.js";
 
 /** V0.3.1 slice 13 walk-item 7 — parse `workflow_spec: <name>@<version>`
  *  frontmatter into a structured ref. Returns null when the value is

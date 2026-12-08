@@ -200,10 +200,13 @@ describe("Tier B — missionAuthoredStatuses sidecar (t1 presence FIRST)", () =>
     expect(indexer.missionAuthoredStatuses()["m"]).toEqual({ authoredStatus: "complete" });
   });
 
-  it("LOCKSTEP: sidecar read ≡ routes/missions.ts readMissionStatus on every fixture class", async () => {
+  // workspaces-pocg.32.1: the route's read moved to the slices context (domain/slices/mission-status.ts), which the
+  // sidecar now calls too; this row keeps pinning that both surfaces agree, through the node file system adapter.
+  it("LOCKSTEP: sidecar read ≡ the missions route's readMissionStatus on every fixture class", async () => {
     if (!hasSidecar()) return;
     executed.push("lockstep-agreement");
-    const { readMissionStatus } = await import("../src/routes/missions.js");
+    const { readMissionStatus } = await import("../src/domain/slices/mission-status.js");
+    const { nodeMissionStatusStore } = await import("../src/adapters/node-mission-status-store.js");
     expect(typeof readMissionStatus).toBe("function");
     writeMission("with-status", "---\nstatus: complete\n---\n# M\n", { s1: "---\nstatus: active\n---\n" });
     writeMission("v6-frozen", V6_FROZEN_README, { s2: "---\nstatus: active\n---\n" });
@@ -211,7 +214,7 @@ describe("Tier B — missionAuthoredStatuses sidecar (t1 presence FIRST)", () =>
     writeMission("no-readme2", null, { s4: "---\nstatus: active\n---\n" });
     const sidecar = makeIndexer().missionAuthoredStatuses();
     for (const mission of ["with-status", "v6-frozen", "empty-value", "no-readme2"]) {
-      const routeValue = readMissionStatus(path.join(missionsRoot(), mission));
+      const routeValue = readMissionStatus(nodeMissionStatusStore, path.join(missionsRoot(), mission));
       expect(sidecar[mission]?.authoredStatus ?? null).toBe(routeValue);
     }
   });
