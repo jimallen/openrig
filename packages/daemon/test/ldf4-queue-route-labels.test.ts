@@ -275,6 +275,18 @@ describe("workspaces-ldf4.4 — queue HTTP API destinationNodeId / destinationNo
       expect(row.destinationNodeId).toBe(oldNodeId);
       expect(row.destinationNodeStatus).toBe("replaced");
     }
+
+    // N1: Without candidates=1 and with recentLimit=1 (smaller than the 3 prior-seat items),
+    // asDestination.pending and asDestination.blocked still exclude ALL prior-seat rows.
+    const cappedRes = await app.request(`/api/queue/whoami?session=${encodeURIComponent(WORKER_SEAT)}&recentLimit=1`);
+    expect(cappedRes.status).toBe(200);
+    const capped = (await cappedRes.json()) as {
+      asDestination: { pending: number; inProgress: number; blocked: number; recent: EnrichedQueueRow[] };
+    };
+    expect(capped.asDestination.pending).toBe(1);
+    expect(capped.asDestination.inProgress).toBe(0);
+    expect(capped.asDestination.blocked).toBe(0);
+    expect(capped.asDestination.recent.map((r) => r.qitemId)).toEqual([newPending.qitemId]);
   });
 
   it("keeps packages/daemon/src/routes/queue.ts free of raw SQL queries", () => {

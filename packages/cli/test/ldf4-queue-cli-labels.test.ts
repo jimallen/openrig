@@ -1,7 +1,7 @@
 // workspaces-ldf4.4: CLI rendering of [prior-seat] / [removed-seat] labels in `rig queue list`,
 // `Destination Node:` + `rig queue fallback` hint in `rig queue show`, and lossless `--json`.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { QueueDeps } from "../src/commands/queue.js";
+import { formatDestinationNodeBadge, type QueueDeps } from "../src/commands/queue.js";
 import { createProgram } from "../src/index.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
@@ -102,13 +102,19 @@ describe("workspaces-ldf4.4 — CLI [prior-seat] / [removed-seat] labels and rig
   }
 
   it("rig queue list prints [prior-seat] for replaced and [removed-seat] for removed rows, with zero badge noise on current/unrecorded rows", async () => {
+    expect(formatDestinationNodeBadge("replaced")).toBe("[prior-seat]");
+    expect(formatDestinationNodeBadge("removed")).toBe("[removed-seat]");
+    expect(formatDestinationNodeBadge("current")).toBeNull();
+    expect(formatDestinationNodeBadge("unrecorded")).toBeNull();
+    expect(formatDestinationNodeBadge("no_local_node")).toBeNull();
+
     const out = await run(["list"], {
       "GET /api/queue/list*": { status: 200, data: [REPLACED_ROW, REMOVED_ROW, CURRENT_ROW, UNRECORDED_ROW] },
     });
-    expect(out).toContain("[prior-seat]");
-    expect(out).toContain("qitem-replaced-1");
-    expect(out).toContain("[removed-seat]");
-    expect(out).toContain("qitem-removed-2");
+    expect(out).toContain("[prior-seat] qitem-replaced-1 -> worker@demo (node node-old-111)");
+    expect(out).toContain("[removed-seat] qitem-removed-2 -> gone@demo (node node-gone-222)");
+    expect(out).not.toMatch(/\[removed-seat\][^\n]*qitem-replaced-1/);
+    expect(out).not.toMatch(/\[prior-seat\][^\n]*qitem-removed-2/);
     expect(out).not.toMatch(/\[(prior-seat|removed-seat)\][^\n]*qitem-current-3/);
     expect(out).not.toMatch(/\[(prior-seat|removed-seat)\][^\n]*qitem-legacy-4/);
 

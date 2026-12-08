@@ -910,6 +910,23 @@ export function queueRoutes(): Hono {
       }
     }
 
+    const openPendingOrBlockedTotal = position.asDestination.pending + position.asDestination.blocked;
+    let currentPendingCount = position.asDestination.pending;
+    let currentBlockedCount = position.asDestination.blocked;
+    if (openPendingOrBlockedTotal > 0) {
+      const openRows = withDestinationNodeMeta(
+        repo,
+        repo.list({
+          destinationSession: session,
+          state: ["pending", "blocked"],
+          compact: true,
+          limit: openPendingOrBlockedTotal,
+        }),
+      );
+      currentPendingCount = openRows.filter((item) => item.state === "pending" && !isPriorNodeDestination(item.destinationNodeStatus)).length;
+      currentBlockedCount = openRows.filter((item) => item.state === "blocked" && !isPriorNodeDestination(item.destinationNodeStatus)).length;
+    }
+
     const derived = deriveCurrentWork(currentInProgress, missionsRoot, nodeCurrentWorkFiles);
     let role: RoleOrientation = { state: "unknown", reason: "calling node unavailable", files: [] };
     try {
@@ -953,14 +970,12 @@ export function queueRoutes(): Hono {
         nodeCurrentWorkFiles,
       );
       const priorSeatItems = [...priorById.values()];
-      const priorPendingCount = priorSeatItems.filter((item) => item.state === "pending").length;
-      const priorBlockedCount = priorSeatItems.filter((item) => item.state === "blocked").length;
       const adjustedPosition = {
         ...position,
         asDestination: {
-          pending: Math.max(0, position.asDestination.pending - priorPendingCount),
+          pending: currentPendingCount,
           inProgress: currentInProgress.length,
-          blocked: Math.max(0, position.asDestination.blocked - priorBlockedCount),
+          blocked: currentBlockedCount,
           recent: currentRecent,
         },
       };
@@ -987,14 +1002,12 @@ export function queueRoutes(): Hono {
       });
     }
     const priorSeatItems = [...priorById.values()];
-    const priorPendingCount = priorSeatItems.filter((item) => item.state === "pending").length;
-    const priorBlockedCount = priorSeatItems.filter((item) => item.state === "blocked").length;
     const adjustedPosition = {
       ...position,
       asDestination: {
-        pending: Math.max(0, position.asDestination.pending - priorPendingCount),
+        pending: currentPendingCount,
         inProgress: currentInProgress.length,
-        blocked: Math.max(0, position.asDestination.blocked - priorBlockedCount),
+        blocked: currentBlockedCount,
         recent: currentRecent,
       },
     };

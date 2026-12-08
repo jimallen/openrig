@@ -25,6 +25,8 @@ function makeApp(opts: { subscriptions?: Array<{ hostId: string; enabled: boolea
       attentionCalls.push(query);
       return [LOCAL_ATTENTION_ROW];
     },
+    destinationTargetsByIds: () => new Map(),
+    classifyDestinationTarget: () => "unrecorded" as const,
   };
   const store = {
     listFeedHostSubscriptions: () => opts.subscriptions ?? [],
@@ -70,11 +72,17 @@ describe("GET /api/queue/attention-aggregate", () => {
     expect(data.hosts[1]).toMatchObject({ hostId: "vps-b", status: "unsupported-transport" });
   });
 
-  it("ZERO-CONFIG WIRE PARITY: /list?attention=1 stays the bare array — no hostId, no hosts[] (byte-preserved route)", async () => {
+  it("ZERO-CONFIG WIRE PARITY: /list?attention=1 stays the bare array with additive destination-node fields — no hostId, no hosts[]", async () => {
     const { app } = makeApp({ subscriptions: [] });
     const res = await app.request("/api/queue/list?attention=1");
     expect(res.status).toBe(200);
     const data: unknown = await res.json();
-    expect(data).toEqual([LOCAL_ATTENTION_ROW]); // exactly the repo rows, unwrapped, unstamped
+    expect(data).toEqual([
+      {
+        ...LOCAL_ATTENTION_ROW,
+        destinationNodeId: null,
+        destinationNodeStatus: "unrecorded",
+      },
+    ]); // exact bare array with ldf4.4 additive provenance fields, unwrapped, no hostId/hosts[]
   });
 });
