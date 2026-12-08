@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { anchorDaemonCwd } from "../src/daemon-cwd-anchor.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
 
@@ -79,7 +80,7 @@ describe("daemon cwd anchor (OF-31)", () => {
     expect(env).toEqual({ OPENRIG_TRANSPORT_CODEX_SOCKET: "true", OPENRIG_DB: "/launch/state/x.sqlite" });
     const file: SettingsFile = { path: "/mem/.openrig/config.json", read: () => ({ ok: false, problem: "missing", message: "no config.json" }),
       exists: () => false, write: () => { throw new Error("never written"); }, remove: () => undefined };
-    expect(new SettingsStore(file, "/mem", env).resolveOne("transport.codex_socket")).toMatchObject({ value: true, source: "env" });
+    expect(new SettingsStore(file, "/mem", env, NOOP_DIAGNOSTIC_SINK).resolveOne("transport.codex_socket")).toMatchObject({ value: true, source: "env" });
   });
 
   it("does not rewrite :memory:, ~ or file: values", () => {

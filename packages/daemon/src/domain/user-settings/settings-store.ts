@@ -16,6 +16,7 @@
 // the daemon's UEP routes + Slice Story View consume.
 
 import * as path from "node:path";
+import type { DiagnosticSink } from "../diagnostic-sink.js";
 import type { HostEnvVars } from "../host-environment.js";
 import type { SettingsFile } from "./settings-file.js";
 import { DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "../instance-privacy.js";
@@ -1030,9 +1031,16 @@ export class SettingsStore implements SettingsReader {
 
   /** `file` is config.json (adapters/node-settings-file.ts in the daemon); `home` is the instance home the path defaults derive
    *  from (OPENRIG_HOME, else ~/.openrig), whatever folder `file` lives in. `env` is the environment the OPENRIG_* settings overrides are read from
-   *  (workspaces-ilu0): the composition edge hands it in, the store never reads the process. `hostTimeZone` (workspaces-9z6) reports the host's zone,
+   *  (workspaces-ilu0): the composition edge hands it in, the store never reads the process. `diagnostics` (workspaces-pocg.32.4) receives non-fatal
+   *  validation warnings so the domain never writes directly to a process stream. `hostTimeZone` (workspaces-9z6) reports the host's zone,
    *  the default of an unset ui.timezone, asked on every resolve; with none given that default is UTC. */
-  constructor(private readonly file: SettingsFile, readonly home: string, private readonly env: HostEnvVars, private readonly hostTimeZone: () => string = () => "UTC") {
+  constructor(
+    private readonly file: SettingsFile,
+    readonly home: string,
+    private readonly env: HostEnvVars,
+    private readonly diagnostics: DiagnosticSink,
+    private readonly hostTimeZone: () => string = () => "UTC",
+  ) {
     this.configPath = file.path;
   }
 
@@ -1057,8 +1065,8 @@ export class SettingsStore implements SettingsReader {
     if ((warning.value as number) < (critical.value as number)) {
       return { [warningKey]: warning, [criticalKey]: critical };
     }
-    process.stderr.write(
-      `[openrig-settings] context-pressure policy rejected: warning (${warning.value}) must be less than critical (${critical.value}); falling back to 95/99 defaults\n`,
+    this.diagnostics.warn(
+      `[openrig-settings] context-pressure policy rejected: warning (${warning.value}) must be less than critical (${critical.value}); falling back to 95/99 defaults`,
     );
     return {
       [warningKey]: { value: 95, source: "default", defaultValue: 95 },
@@ -1069,17 +1077,17 @@ export class SettingsStore implements SettingsReader {
   private resolveOneUnpaired(key: SettingsValidKey, fc: Record<string, unknown>, wr: string): ResolvedSetting {
     const defaultValue = getDefaultValue(key, wr, this.home, key === "ui.timezone" ? this.hostTimeZone() : undefined);
     // Slice 27 BLOCKING-FIX-2 — env override is validated; on invalid
-    // env, drop the override + warn so the operator sees the
-    // misconfiguration on daemon stderr (which captures-pane / log
-    // surfaces). Bad env never poisons the resolved value.
+    // env, drop the override + warn through the diagnostic sink so the
+    // operator sees the misconfiguration. Bad env never poisons the
+    // resolved value.
     const envVal = readEnv(this.env, ENV_MAP[key].primary, ENV_MAP[key].legacy);
     if (envVal !== undefined && envVal !== "") {
       try {
         return { value: coerceAndValidate(key, envVal, wr), source: "env", defaultValue };
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `[openrig-settings] env override for ${key} rejected: ${reason}; falling back to file/default\n`,
+        this.diagnostics.warn(
+          `[openrig-settings] env override for ${key} rejected: ${reason}; falling back to file/default`,
         );
       }
     }
@@ -1097,8 +1105,8 @@ export class SettingsStore implements SettingsReader {
         return { value: fileVal as string | number | boolean, source: "file", defaultValue };
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        process.stderr.write(
-          `[openrig-settings] file value for ${key} rejected: ${reason}; falling back to default\n`,
+        this.diagnostics.warn(
+          `[openrig-settings] file value for ${key} rejected: ${reason}; falling back to default`,
         );
       }
     }
@@ -1267,14 +1275,16 @@ export class SettingsStore implements SettingsReader {
     for (const [segment, node] of Object.entries(subs as Record<string, unknown>)) {
       if (node === null || typeof node !== "object" || Array.isArray(node)) continue; // flat toggle leaves — not host nodes
       if (FEED_HOST_RESERVED_SEGMENTS.has(segment) || !/^[A-Za-z0-9_-]+$/.test(segment)) {
-        process.stderr.write(
-          `[openrig-settings] feed.subscriptions.${segment} ignored as a host subscription: segment is ${FEED_HOST_RESERVED_SEGMENTS.has(segment) ? "a reserved toggle name" : "not a valid host id segment ([A-Za-z0-9_-]+)"}\n`,
+        this.diagnostics.warn(
+          `[openrig-settings] feed.subscriptions.${segment} ignored as a host subscription: segment is ${FEED_HOST_RESERVED_SEGMENTS.has(segment) ? "a reserved toggle name" : "not a valid host id segment ([A-Za-z0-9_-]+)"}`,
         );
         continue;
       }
       const enabled = (node as Record<string, unknown>)["enabled"];
       if (typeof enabled !== "boolean") {
-        process.stderr.write(`[openrig-settings] feed.subscriptions.${segment}.enabled ignored: expected boolean, got ${JSON.stringify(enabled)}\n`);
+        this.diagnostics.warn(
+          `[openrig-settings] feed.subscriptions.${segment}.enabled ignored: expected boolean, got ${JSON.stringify(enabled)}`,
+        );
         continue;
       }
       out.push({ hostId: segment, enabled });

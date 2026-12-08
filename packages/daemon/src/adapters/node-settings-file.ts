@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import * as os from "node:os";
 import * as path from "node:path";
 import { OPENRIG_CONFIG_POLICY, type CredentialFileRead } from "../domain/credential-file.js";
+import type { DiagnosticSink } from "../domain/diagnostic-sink.js";
 import type { SettingsFile } from "../domain/user-settings/settings-file.js";
 import {
   defaultClaudeCompactionExtraInstructionFilePath, DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_CONTENT, SettingsStore,
@@ -100,10 +101,23 @@ export function hostTimeZone(): string {
   try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return zone; } catch { return "UTC"; }
 }
 
+/** Composition-side diagnostic sink that writes domain warnings to daemon stderr (workspaces-pocg.32.4). */
+export const STDERR_DIAGNOSTIC_SINK: DiagnosticSink = {
+  warn(message: string): void {
+    process.stderr.write(message.endsWith("\n") ? message : `${message}\n`);
+  },
+};
+
 /** The daemon's settings store: config.json at `configPath` (the instance's own by default), path defaults under the instance home,
- *  and an unset ui.timezone meaning the host's zone. */
+ *  warnings routed to daemon stderr, and an unset ui.timezone meaning the host's zone. */
 export function openSettingsStore(configPath: string = DEFAULT_CONFIG_PATH): SettingsStore {
-  return new SettingsStore(new NodeSettingsFile(configPath), DEFAULT_OPENRIG_HOME, process.env, hostTimeZone);
+  return new SettingsStore(
+    new NodeSettingsFile(configPath),
+    DEFAULT_OPENRIG_HOME,
+    process.env,
+    STDERR_DIAGNOSTIC_SINK,
+    hostTimeZone,
+  );
 }
 
 /** Seed the default Claude compaction extra-instruction file under `openrigHome` when it is absent; returns its path. */

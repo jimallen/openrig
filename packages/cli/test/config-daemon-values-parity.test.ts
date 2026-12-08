@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigStore, deriveWorkspaceDefault } from "../src/config-store.js";
 import { settingsDefaultValue, WORKSPACE_DERIVED_SETTING_KEYS } from "@openrig/daemon/settings-validation";
+import { NOOP_DIAGNOSTIC_SINK } from "../../daemon/src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../../daemon/src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../../daemon/src/domain/user-settings/settings-file.js";
 import { KEY_TO_PATH, SETTINGS_VALID_KEYS } from "../../daemon/src/domain/user-settings/settings-store.js";
@@ -34,7 +35,7 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     vi.stubEnv("OPENRIG_HOME", dir);
     cli = new ConfigStore(join(dir, "config.json"));
     // the CLI reads its home once at load (db.path's default sits directly in it); the daemon store is given that same home, so the path defaults are comparable
-    daemon = new SettingsStore(memoryFile(), dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, () => "UTC");
+    daemon = new SettingsStore(memoryFile(), dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, NOOP_DIAGNOSTIC_SINK, () => "UTC");
   });
   afterEach(() => { vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -59,7 +60,7 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     vi.stubEnv("TZ", "Asia/Tokyo");
     const zone = String(cli.resolveWithSource("ui.timezone").defaultValue);
     expect(zone).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone);
-    const handed = new SettingsStore(memoryFile(), dir, {}, () => zone);
+    const handed = new SettingsStore(memoryFile(), dir, {}, NOOP_DIAGNOSTIC_SINK, () => zone);
     expect(handed.resolveOne("ui.timezone").defaultValue).toBe(zone);
   });
 
@@ -104,7 +105,7 @@ describe("rig config and the daemon's settings store agree on every key (workspa
         const memory: SettingsFile = { ...memoryFile(), read: () => ({ ok: true, content: text }), exists: () => true };
         const outcome = (resolve: () => { value: unknown; source: string }): string => { try { const r = resolve(); return `${r.source}:${JSON.stringify(r.value)}`; } catch (e) { return `err:${(e as Error).message}`; } };
         const a = outcome(() => new ConfigStore(join(dir, "config.json")).resolveWithSource(key));
-        const b = outcome(() => new SettingsStore(memory, dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, () => new Intl.DateTimeFormat().resolvedOptions().timeZone).resolveOne(key));
+        const b = outcome(() => new SettingsStore(memory, dirname(String(cli.resolveWithSource("db.path").defaultValue)), {}, NOOP_DIAGNOSTIC_SINK, () => new Intl.DateTimeFormat().resolvedOptions().timeZone).resolveOne(key));
         judged++;
         if (a !== b) diffs.push(`${key} = ${JSON.stringify(value)} in the file: cli=${a} daemon=${b}`);
       }

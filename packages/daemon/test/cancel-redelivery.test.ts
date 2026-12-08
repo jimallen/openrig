@@ -17,6 +17,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { UNATTRIBUTED_OPERATOR } from "../src/routes/transport.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
 
@@ -30,7 +31,7 @@ function settingsWith(operatorSeat: string): SettingsStore {
     write: () => { throw new Error("these rows never write settings"); },
     remove: () => undefined,
   };
-  return new SettingsStore(file, "/mem", {});
+  return new SettingsStore(file, "/mem", {}, NOOP_DIAGNOSTIC_SINK);
 }
 
 /**

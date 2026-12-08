@@ -9,6 +9,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { NodeSettingsFile } from "../src/adapters/node-settings-file.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { scopesRoutes } from "../src/routes/scopes.js";
 import { proofRoutes } from "../src/routes/proof.js";
@@ -33,7 +34,7 @@ function makeSettingsStore(dir: string, workspaceRoot: string | null): SettingsS
   if (workspaceRoot !== null) {
     writeFileSync(cfgPath, JSON.stringify({ workspace: { root: workspaceRoot } }));
   }
-  return new SettingsStore(new NodeSettingsFile(cfgPath), dir, {});
+  return new SettingsStore(new NodeSettingsFile(cfgPath), dir, {}, NOOP_DIAGNOSTIC_SINK);
 }
 
 function mountApp(opts: {

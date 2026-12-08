@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { SpecHostSelector } from "../src/domain/rigspec-host-overlay.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { NodeSettingsFile } from "../src/adapters/node-settings-file.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
@@ -564,7 +565,7 @@ ${extraHostsYaml}`,
   it("createApp default specHostSelector reads host.name from real SettingsStore without explicit selector override", async () => {
     const configPath = join(root, "config.json");
     writeFileSync(configPath, JSON.stringify({ host: { name: "stu" } }));
-    const settingsStore = new SettingsStore(new NodeSettingsFile(configPath), root, {});
+    const settingsStore = new SettingsStore(new NodeSettingsFile(configPath), root, {}, NOOP_DIAGNOSTIC_SINK);
     const strictTmux = new TmuxAdapter(() => Promise.resolve(""));
     const appWithSettings = createTestApp(db, {
       tmux: strictTmux,
@@ -977,7 +978,7 @@ hosts:
     // 2. Through HTTP /api/rigs/:id/spec-source, an unreadable/malformed config.json fails loudly (never silently returns base).
     const badConfigPath = join(root, "corrupt-config.json");
     writeFileSync(badConfigPath, "{not valid json");
-    const corruptSettings = new SettingsStore(new NodeSettingsFile(badConfigPath), root, {});
+    const corruptSettings = new SettingsStore(new NodeSettingsFile(badConfigPath), root, {}, NOOP_DIAGNOSTIC_SINK);
     const prevSelfHostId = getSelfHostId();
     setSelfHostId("host-e7df0828");
     try {

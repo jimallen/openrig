@@ -24,6 +24,7 @@ import type {
 } from "../src/domain/retention/storage-retention-port.js";
 import { QUIET_SKIP_REASONS } from "../src/domain/watchdog-policy-engine.js";
 import { runQueueRetentionSweep, SqliteStorageRetentionAdapter } from "../src/adapters/sqlite-storage-retention.js";
+import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { startQueueRetentionScheduler } from "../src/index.js";
 import { dbPruneRoutes } from "../src/routes/db-prune.js";
@@ -81,6 +82,7 @@ describe("workspaces-vxhz Phase 1 — pure domain policy & service over in-memor
       },
       "/virtual",
       {},
+      NOOP_DIAGNOSTIC_SINK,
     );
     expect(legacyStore.resolveOne("retention.usage_samples_days")).toMatchObject({ value: 14, source: "default" });
 
