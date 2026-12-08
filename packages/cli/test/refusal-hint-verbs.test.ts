@@ -33,8 +33,21 @@ function isRemoteDaemonOp(source: string, method: string | undefined): boolean {
   return source === "packages/cli/src/remote-host-ops.ts" && method === "runRemoteHttpOp";
 }
 
+/** Reviewed non-daemon external /api origins allowed on stored fetch callbacks (workspaces-cw6k).
+ *  Keys are canonical WHATWG URL.origin strings; every entry must be matched by live production source (stale ratchet). */
+const KNOWN_NON_DAEMON_API_ORIGINS: Record<string, string> = {
+  "https://openrouter.ai": "Jev advisory classifier endpoint (packages/cli/src/commands/project-jev.ts)",
+};
+
 /** Resolve calls by their declaration, including aliases and callback parameters. */
-function daemonCalls(root: string, extraFile?: string, overlay?: { file: string; text: string }): { files: Set<string>; sites: Map<string, number> } {
+function daemonCalls(
+  root: string,
+  extraFile?: string,
+  overlay?: { file: string; text: string },
+  options?: { knownNonDaemonOrigins?: ReadonlySet<string> },
+): { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> } {
+  const knownNonDaemonOrigins = options?.knownNonDaemonOrigins ?? new Set(Object.keys(KNOWN_NON_DAEMON_API_ORIGINS));
+  const matchedNonDaemonOrigins = new Set<string>();
   const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
   const parsed = configs.map((file) => {
     const config = ts.readConfigFile(path.join(root, file), (configFile) => ts.sys.readFile(configFile));
@@ -54,6 +67,14 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
   const daemonSymbol = checker.getSymbolAtLocation(daemonClass.name);
   if (!daemonSymbol) throw new Error("DaemonClient type could not be resolved");
   const daemonType = checker.getDeclaredTypeOfSymbol(daemonSymbol);
+  const tuiDaemonFile = program.getSourceFile(path.join(root, "packages/tui/src/daemon-client.ts"));
+  const tuiDaemonClass = tuiDaemonFile?.statements.find((node): node is ts.ClassDeclaration => ts.isClassDeclaration(node) && node.name?.text === "DaemonClient");
+  const tuiDaemonSymbol = tuiDaemonClass?.name ? checker.getSymbolAtLocation(tuiDaemonClass.name) : undefined;
+  const tuiDaemonType = tuiDaemonSymbol ? checker.getDeclaredTypeOfSymbol(tuiDaemonSymbol) : undefined;
+  const hostRegistryFile = program.getSourceFile(path.join(root, "packages/cli/src/host-registry.ts"));
+  const httpHostEntryDecl = hostRegistryFile?.statements.find((node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "HttpHostEntry");
+  const httpHostEntrySymbol = httpHostEntryDecl ? checker.getSymbolAtLocation(httpHostEntryDecl.name) : undefined;
+  const httpHostEntryType = httpHostEntrySymbol ? checker.getDeclaredTypeOfSymbol(httpHostEntrySymbol) : undefined;
   const homeFetchAliases = new Set<ts.Symbol>();
   for (const file of program.getSourceFiles()) {
     const collectAliases = (node: ts.Node): void => {
@@ -331,9 +352,9 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
       ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
     recordSite(node, source, method);
   }
-  // Relative /api paths and URLs built from daemon bindings identify requests;
-  // an unowned absolute URL is outside scope (workspaces-cw6k). Forwarded
-  // input is counted in a daemon client or a wrapper passed that client's fetch.
+  // Origin-provenance rule (workspaces-cw6k): relative /api paths, configured OpenRig daemon-host
+  // producers, and unallowlisted literal absolute /api URLs all fail closed; only canonical origins
+  // listed in KNOWN_NON_DAEMON_API_ORIGINS (or non-/api routes and opaque non-daemon params) are excluded.
   const daemonWrappers = new Set<ts.Node>();
   const isClient = (node: ts.Node): boolean => {
     for (let current: ts.Node | undefined = node; current; current = current.parent) {
@@ -379,6 +400,418 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
     if (symbol && (storedFetch.has(symbol) || homeFetchAliases.has(symbol))) return true;
     return ts.isCallExpression(expression) && referencesFetch(expression) && checker.getSignaturesOfType(checker.getTypeAtLocation(expression), ts.SignatureKind.Call).length > 0;
   };
+  const relPath = (n: ts.Node): string => path.relative(root, n.getSourceFile().fileName).split(path.sep).join("/");
+  const unwrapExpr = (expr: ts.Expression): ts.Expression => {
+    let cur = expr;
+    while (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isSatisfiesExpression(cur)
+    ) cur = cur.expression;
+    return cur;
+  };
+  const resolveSymbol = (node: ts.Node): ts.Symbol | undefined => {
+    let sym = symbolOf(node);
+    if (sym && (sym.flags & ts.SymbolFlags.Alias)) sym = checker.getAliasedSymbol(sym);
+    return sym;
+  };
+  const isConstVariableDeclaration = (decl: ts.Declaration | undefined): decl is ts.VariableDeclaration & { initializer: ts.Expression } => {
+    if (!decl || !ts.isVariableDeclaration(decl) || !decl.initializer) return false;
+    return ts.isVariableDeclarationList(decl.parent) && Boolean(decl.parent.flags & ts.NodeFlags.Const);
+  };
+  const isNewUrlExpr = (expr: ts.Expression): expr is ts.NewExpression =>
+    ts.isNewExpression(expr) && unwrapExpr(expr.expression).getText() === "URL";
+  const isNewRequestExpr = (expr: ts.Expression): expr is ts.NewExpression =>
+    ts.isNewExpression(expr) && unwrapExpr(expr.expression).getText() === "Request";
+  const unwrapFetchInput = (expr: ts.Expression, visited = new Set<ts.Node>()): ts.Expression => {
+    const cur = unwrapExpr(expr);
+    if (visited.has(cur)) return cur;
+    visited.add(cur);
+    if (isNewRequestExpr(cur) && cur.arguments?.[0]) {
+      return unwrapFetchInput(cur.arguments[0], visited);
+    }
+    if (ts.isCallExpression(cur) && ts.isPropertyAccessExpression(cur.expression) && cur.expression.name.text === "toString" && cur.arguments.length === 0) {
+      const target = unwrapExpr(cur.expression.expression);
+      if (isNewUrlExpr(target)) return target;
+      if (ts.isIdentifier(target)) {
+        const decl = resolveSymbol(target)?.valueDeclaration;
+        if (isConstVariableDeclaration(decl) && isNewUrlExpr(unwrapExpr(decl.initializer))) return unwrapExpr(decl.initializer);
+      }
+    }
+    if (ts.isPropertyAccessExpression(cur) && cur.name.text === "href") {
+      const target = unwrapExpr(cur.expression);
+      if (isNewUrlExpr(target)) return target;
+      if (ts.isIdentifier(target)) {
+        const decl = resolveSymbol(target)?.valueDeclaration;
+        if (isConstVariableDeclaration(decl) && isNewUrlExpr(unwrapExpr(decl.initializer))) return unwrapExpr(decl.initializer);
+      }
+    }
+    return cur;
+  };
+  const isApiPath = (pathname: string): boolean => pathname === "/api" || pathname.startsWith("/api/");
+  const isRelativeApiPrefix = (text: string): boolean => /^\/api(?:$|\/|\?|#)/.test(text);
+  const containsApiSegment = (text: string): boolean => /(?:^|\/)api(?:$|\/|\?|#)/.test(text);
+  const hasSchemeOrProtocolRelative = (text: string): boolean => /^[a-z][a-z0-9+.-]*:\/\//i.test(text) || text.startsWith("//");
+  const isApiSuffix = (suffix: string): boolean => {
+    if (isRelativeApiPrefix(suffix)) return true;
+    if (!suffix.startsWith("/")) return false;
+    try {
+      return isApiPath(new URL(suffix, "http://placeholder.invalid").pathname);
+    } catch {
+      return containsApiSegment(suffix);
+    }
+  };
+  const flattenPlus = (expr: ts.Expression): ts.Expression[] => {
+    const cur = unwrapExpr(expr);
+    if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      return [...flattenPlus(cur.left), ...flattenPlus(cur.right)];
+    }
+    return [cur];
+  };
+  const resolveStaticString = (expr: ts.Expression, visited = new Set<ts.Node>()): string | null => {
+    const cur = unwrapFetchInput(expr);
+    if (visited.has(cur)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    if (ts.isStringLiteralLike(cur)) return cur.text;
+    if (ts.isIdentifier(cur)) {
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (isConstVariableDeclaration(decl)) return resolveStaticString(decl.initializer, nextVisited);
+      return null;
+    }
+    if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = resolveStaticString(cur.left, nextVisited);
+      const right = resolveStaticString(cur.right, nextVisited);
+      return left !== null && right !== null ? left + right : null;
+    }
+    if (ts.isTemplateExpression(cur)) {
+      let out = cur.head.text;
+      for (const span of cur.templateSpans) {
+        const val = resolveStaticString(span.expression, nextVisited);
+        if (val === null) return null;
+        out += val + span.literal.text;
+      }
+      return out;
+    }
+    if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
+      const first = resolveStaticString(cur.arguments[0]!, nextVisited);
+      if (first === null) return null;
+      if (cur.arguments.length === 1) {
+        try { return new URL(first).href; } catch { return first; }
+      }
+      const second = resolveStaticString(cur.arguments[1]!, nextVisited);
+      if (second === null) return null;
+      try { return new URL(first, second).href; } catch { return hasSchemeOrProtocolRelative(first) ? first : `${second}${first}`; }
+    }
+    return null;
+  };
+  const isMutableUrlVariable = (expr: ts.Expression): string | null => {
+    const cur = unwrapExpr(expr);
+    if (!ts.isIdentifier(cur)) return null;
+    const decl = resolveSymbol(cur)?.valueDeclaration;
+    if (!decl || !ts.isVariableDeclaration(decl) || !decl.initializer) return null;
+    if (isConstVariableDeclaration(decl)) return null;
+    const initVal = resolveStaticString(decl.initializer);
+    return initVal !== null && hasSchemeOrProtocolRelative(initVal) ? initVal : null;
+  };
+  const callSiteArgsOf = (param: ts.ParameterDeclaration, contextFile: ts.SourceFile): ts.Expression[] => {
+    if (!ts.isFunctionLike(param.parent)) return [];
+    const owner = param.parent;
+    const index = owner.parameters.indexOf(param);
+    if (index < 0) return [];
+    const found: ts.Expression[] = [];
+    for (const { node: call, declaration: target } of calls) {
+      const arg = call.arguments[index];
+      if (target === owner && arg !== undefined &&
+          (call.getSourceFile() === owner.getSourceFile() || contextFile === owner.getSourceFile())) {
+        found.push(arg);
+      }
+    }
+    return found;
+  };
+  const isDaemonClientType = (type: ts.Type): boolean => {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return false;
+    return checker.isTypeAssignableTo(daemonType, type) || (tuiDaemonType !== undefined && checker.isTypeAssignableTo(tuiDaemonType, type));
+  };
+  const isHttpHostEntryType = (type: ts.Type): boolean => {
+    if (!httpHostEntryType || (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown))) return false;
+    const parts = type.isUnion() ? type.types : [type];
+    return parts.some((part) => {
+      if (part.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Undefined | ts.TypeFlags.Null)) return false;
+      return (httpHostEntrySymbol !== undefined && part.getSymbol() === httpHostEntrySymbol) ||
+        checker.isTypeAssignableTo(part, httpHostEntryType);
+    });
+  };
+  const producerOf = (expr: ts.Expression, visited = new Set<ts.Node>()): { source: string; name: string } | null => {
+    const cur = unwrapExpr(expr);
+    if (visited.has(cur)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    if (ts.isCallExpression(cur)) {
+      const decl = checker.getResolvedSignature(cur)?.declaration;
+      if (decl && ts.isFunctionDeclaration(decl) && decl.name) {
+        return { source: relPath(decl), name: decl.name.text };
+      }
+      return null;
+    }
+    if (ts.isIdentifier(cur)) {
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (decl && ts.isVariableDeclaration(decl) && decl.initializer) {
+        return producerOf(decl.initializer, nextVisited);
+      }
+      return null;
+    }
+    if (ts.isPropertyAccessExpression(cur) || ts.isElementAccessExpression(cur)) {
+      return producerOf(cur.expression, nextVisited);
+    }
+    return null;
+  };
+  const isProcessEnvDaemonUrl = (expr: ts.Expression): boolean => {
+    const cur = unwrapExpr(expr);
+    const isEnvObj = (node: ts.Expression): boolean => {
+      const u = unwrapExpr(node);
+      if (ts.isPropertyAccessExpression(u) && u.name.text === "env" && ts.isIdentifier(u.expression) && u.expression.text === "process") return true;
+      if (ts.isIdentifier(u)) {
+        const decl = resolveSymbol(u)?.valueDeclaration;
+        if (decl && ts.isVariableDeclaration(decl) && decl.initializer) {
+          const init = unwrapExpr(decl.initializer);
+          if (ts.isBinaryExpression(init) && (init.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || init.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+            return isEnvObj(init.left) || isEnvObj(init.right);
+          }
+          return isEnvObj(init);
+        }
+      }
+      return false;
+    };
+    if (ts.isPropertyAccessExpression(cur) && (cur.name.text === "OPENRIG_URL" || cur.name.text === "RIGGED_URL")) {
+      return isEnvObj(cur.expression);
+    }
+    if (ts.isElementAccessExpression(cur) && cur.argumentExpression && ts.isStringLiteralLike(cur.argumentExpression) &&
+        (cur.argumentExpression.text === "OPENRIG_URL" || cur.argumentExpression.text === "RIGGED_URL")) {
+      return isEnvObj(cur.expression);
+    }
+    return false;
+  };
+  const daemonBase = (value: ts.Node, contextFile: ts.SourceFile, visited = new Set<ts.Node>()): boolean => {
+    const cur = ts.isExpression(value) ? unwrapExpr(value) : value;
+    if (visited.has(cur)) return false;
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    if (ts.isExpression(cur) && isProcessEnvDaemonUrl(cur)) return true;
+    if (ts.isBinaryExpression(cur) && (cur.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || cur.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+      return daemonBase(cur.left, contextFile, nextVisited) || daemonBase(cur.right, contextFile, nextVisited);
+    }
+    if (ts.isConditionalExpression(cur)) {
+      return daemonBase(cur.whenTrue, contextFile, nextVisited) || daemonBase(cur.whenFalse, contextFile, nextVisited);
+    }
+    if (ts.isTemplateExpression(cur)) {
+      return cur.templateSpans.some((span) => daemonBase(span.expression, contextFile, nextVisited));
+    }
+    if (ts.isIdentifier(cur)) {
+      const sym = symbolOf(cur);
+      if (sym && daemonBaseParameters.has(sym)) return true;
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (decl && ts.isVariableDeclaration(decl) && decl.initializer) {
+        return daemonBase(decl.initializer, contextFile, nextVisited);
+      }
+      if (decl && ts.isBindingElement(decl) && ts.isObjectBindingPattern(decl.parent) && ts.isVariableDeclaration(decl.parent.parent) && decl.parent.parent.initializer) {
+        const propName = decl.propertyName?.getText() ?? decl.name.getText();
+        const prod = producerOf(decl.parent.parent.initializer);
+        if (prod && (
+          (prod.source === "packages/cli/src/home-daemon-address.ts" && prod.name === "resolveHomeDaemon" && (propName === "url" || propName === "host" || propName === "port")) ||
+          (prod.source === "packages/cli/src/own-daemon-endpoint.ts" && prod.name === "ownDaemonEndpoint" && propName === "url") ||
+          (prod.source === "packages/cli/src/client.ts" && prod.name === "resolveExplicitDaemonUrl" && propName === "url") ||
+          (prod.source === "packages/cli/src/commands/startup-proof.ts" && prod.name === "resolveStartupProofEndpoint" && propName === "baseUrl")
+        )) return true;
+      }
+      if (decl && ts.isParameter(decl)) {
+        return callSiteArgsOf(decl, contextFile).some((arg) => daemonBase(arg, contextFile, nextVisited));
+      }
+      return false;
+    }
+    if (ts.isPropertyAccessExpression(cur)) {
+      const prop = cur.name.text;
+      if (prop === "baseUrl" && isDaemonClientType(checker.getTypeAtLocation(cur.expression))) return true;
+      if (prop === "url" && isHttpHostEntryType(checker.getTypeAtLocation(cur.expression))) return true;
+      const prod = producerOf(cur.expression);
+      if (prod) {
+        if (prod.source === "packages/cli/src/home-daemon-address.ts" && prod.name === "resolveHomeDaemon" && (prop === "url" || prop === "host" || prop === "port")) return true;
+        if (prod.source === "packages/cli/src/own-daemon-endpoint.ts" && prod.name === "ownDaemonEndpoint" && prop === "url") return true;
+        if (prod.source === "packages/cli/src/client.ts" && prod.name === "resolveExplicitDaemonUrl" && prop === "url") return true;
+        if (prod.source === "packages/cli/src/commands/startup-proof.ts" && prod.name === "resolveStartupProofEndpoint" && prop === "baseUrl") return true;
+        if (prod.source === "packages/cli/src/host-registry.ts" && (prod.name === "loadHostRegistry" || prod.name === "validateHostRegistry" || prod.name === "resolveHost") && prop === "url") return true;
+      }
+      return false;
+    }
+    if (ts.isCallExpression(cur)) {
+      if (ts.isPropertyAccessExpression(cur.expression) && /^(replace|trim|trimEnd|trimStart)$/.test(cur.expression.name.text)) {
+        return daemonBase(cur.expression.expression, contextFile, nextVisited);
+      }
+      const decl = checker.getResolvedSignature(cur)?.declaration;
+      if (decl && ts.isFunctionDeclaration(decl) && decl.name) {
+        const src = relPath(decl);
+        const fn = decl.name.text;
+        if (src === "packages/cli/src/daemon-lifecycle.ts" && fn === "getDaemonUrl") return true;
+        if (src === "packages/tui/src/daemon-client.ts" && fn === "defaultDaemonUrl") return true;
+        if (src === "packages/cli/src/client.ts" && (fn === "localDaemonUrl" || fn === "homeDaemonClientUrl")) return true;
+        if (src === "packages/cli/src/openrig-compat.ts" && fn === "readOpenRigEnv") {
+          return cur.arguments.some((arg) => {
+            const key = resolveStaticString(arg);
+            return key === "OPENRIG_URL" || key === "RIGGED_URL";
+          });
+        }
+      }
+      return false;
+    }
+    return false;
+  };
+  type ArgVerdict = "counted" | "excluded-allowlisted" | "excluded-non-api" | "excluded-opaque" | "forwarded";
+  const classifyStaticUrl = (raw: string): "counted" | "excluded-allowlisted" | "excluded-non-api" => {
+    if (isRelativeApiPrefix(raw)) return "counted";
+    if (raw.startsWith("/") && !raw.startsWith("//")) return "excluded-non-api";
+    if (raw.startsWith("//")) return containsApiSegment(raw) ? "counted" : "excluded-non-api";
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)) {
+      try {
+        const parsed = new URL(raw);
+        if (!isApiPath(parsed.pathname)) return "excluded-non-api";
+        if (knownNonDaemonOrigins.has(parsed.origin)) {
+          matchedNonDaemonOrigins.add(parsed.origin);
+          return "excluded-allowlisted";
+        }
+        return "counted";
+      } catch {
+        return containsApiSegment(raw) ? "counted" : "excluded-non-api";
+      }
+    }
+    return "excluded-non-api";
+  };
+  const classifyDynamicBase = (baseExpr: ts.Expression, apiPath: string, contextFile: ts.SourceFile, visited: Set<ts.Node>): ArgVerdict => {
+    if (!isApiSuffix(apiPath)) return "excluded-non-api";
+    const cur = unwrapExpr(baseExpr);
+    if (visited.has(cur)) return "excluded-opaque";
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    const staticBase = resolveStaticString(cur);
+    if (staticBase !== null) {
+      if (hasSchemeOrProtocolRelative(staticBase)) {
+        try {
+          return classifyStaticUrl(new URL(apiPath, staticBase).href);
+        } catch {
+          return classifyStaticUrl(`${staticBase}${apiPath}`);
+        }
+      }
+      return classifyStaticUrl(`${staticBase}${apiPath}`);
+    }
+    if (isMutableUrlVariable(cur) !== null) return "counted";
+    if (ts.isIdentifier(cur)) {
+      const sym = symbolOf(cur);
+      if (sym && daemonBaseParameters.has(sym)) return "counted";
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (decl && ts.isParameter(decl)) {
+        const argList = callSiteArgsOf(decl, contextFile);
+        if (argList.length > 0) {
+          let sawAllowlisted = false;
+          for (const arg of argList) {
+            const v = classifyDynamicBase(arg, apiPath, contextFile, nextVisited);
+            if (v === "counted") return "counted";
+            if (v === "excluded-allowlisted") sawAllowlisted = true;
+          }
+          return sawAllowlisted ? "excluded-allowlisted" : "excluded-opaque";
+        }
+      }
+    }
+    if (daemonBase(cur, contextFile)) return "counted";
+    return "excluded-opaque";
+  };
+  const classifyArg = (expr: ts.Expression, contextFile: ts.SourceFile, visited = new Set<ts.Node>()): ArgVerdict => {
+    const cur = unwrapFetchInput(expr);
+    if (visited.has(cur)) return "forwarded";
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    const staticFull = resolveStaticString(cur);
+    if (staticFull !== null) return classifyStaticUrl(staticFull);
+    if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
+      if (cur.arguments.length === 1) return classifyArg(cur.arguments[0]!, contextFile, nextVisited);
+      const firstStatic = resolveStaticString(cur.arguments[0]!);
+      if (firstStatic !== null) {
+        if (hasSchemeOrProtocolRelative(firstStatic)) return classifyStaticUrl(firstStatic);
+        return classifyDynamicBase(cur.arguments[1]!, firstStatic, contextFile, nextVisited);
+      }
+      return daemonBase(cur.arguments[1]!, contextFile) ? "counted" : "forwarded";
+    }
+    if (ts.isTemplateExpression(cur)) {
+      if (cur.head.text !== "") {
+        if (isRelativeApiPrefix(cur.head.text)) return "counted";
+        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(cur.head.text)) {
+          let synthetic = cur.head.text;
+          for (const span of cur.templateSpans) {
+            synthetic += (resolveStaticString(span.expression) ?? "__dyn__") + span.literal.text;
+          }
+          return classifyStaticUrl(synthetic);
+        }
+        if (hasSchemeOrProtocolRelative(cur.head.text)) {
+          const allText = cur.head.text + cur.templateSpans.map((s) => (resolveStaticString(s.expression) ?? "__dyn__") + s.literal.text).join("");
+          return containsApiSegment(allText) ? "counted" : "excluded-non-api";
+        }
+        return "excluded-non-api";
+      }
+      const firstSpan = cur.templateSpans[0];
+      if (!firstSpan) return "excluded-non-api";
+      const suffix = firstSpan.literal.text + cur.templateSpans.slice(1).map((s) => (resolveStaticString(s.expression) ?? "__dyn__") + s.literal.text).join("");
+      if (suffix === "" && cur.templateSpans.length === 1) return classifyArg(firstSpan.expression, contextFile, nextVisited);
+      if (isApiSuffix(suffix)) return classifyDynamicBase(firstSpan.expression, suffix, contextFile, nextVisited);
+      return "excluded-non-api";
+    }
+    if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const parts = flattenPlus(cur);
+      const firstStatic = resolveStaticString(parts[0]!);
+      if (firstStatic !== null) {
+        if (isRelativeApiPrefix(firstStatic)) return "counted";
+        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(firstStatic)) {
+          const synthetic = firstStatic + parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
+          return classifyStaticUrl(synthetic);
+        }
+        if (hasSchemeOrProtocolRelative(firstStatic)) {
+          const allText = firstStatic + parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
+          return containsApiSegment(allText) ? "counted" : "excluded-non-api";
+        }
+        return "excluded-non-api";
+      }
+      const suffix = parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
+      if (isApiSuffix(suffix)) return classifyDynamicBase(parts[0]!, suffix, contextFile, nextVisited);
+      return "excluded-non-api";
+    }
+    if (ts.isIdentifier(cur)) {
+      const mutableInit = isMutableUrlVariable(cur);
+      if (mutableInit !== null) {
+        const v = classifyStaticUrl(mutableInit);
+        return v === "excluded-non-api" ? "excluded-non-api" : "counted";
+      }
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (decl && ts.isVariableDeclaration(decl) && decl.initializer) {
+        const v = classifyArg(decl.initializer, contextFile, nextVisited);
+        return !isConstVariableDeclaration(decl) && v === "excluded-allowlisted" ? "counted" : v;
+      }
+      if (decl && ts.isParameter(decl)) {
+        const argList = callSiteArgsOf(decl, contextFile);
+        if (argList.length > 0) {
+          let sawAllowlisted = false;
+          let sawNonApi = false;
+          for (const arg of argList) {
+            const v = classifyArg(arg, contextFile, nextVisited);
+            if (v === "counted") return "counted";
+            if (v === "excluded-allowlisted") sawAllowlisted = true;
+            else if (v === "excluded-non-api") sawNonApi = true;
+          }
+          if (sawAllowlisted) return "excluded-allowlisted";
+          if (sawNonApi) return "excluded-non-api";
+        }
+      }
+    }
+    return "forwarded";
+  };
   for (const { node, direct, source } of calls) {
     if (direct || !isStoredCallee(node.expression)) continue;
     // An immediately returned homeFetch was already inventoried as a method
@@ -386,72 +819,23 @@ function daemonCalls(root: string, extraFile?: string, overlay?: { file: string;
     if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
         node.expression.expression.name.text === "homeFetch") continue;
     const argument = node.arguments[0];
-    const daemonBase = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
-      if (visited.has(value)) return false;
-      visited.add(value);
-      if (ts.isIdentifier(value)) {
-        const declaration = symbolOf(value)?.valueDeclaration;
-        return !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer && daemonBase(declaration.initializer, visited);
+    const healthRoute = argument !== undefined && /\/healthz/.test(argument.getText());
+    if (isClient(node)) {
+      if (!healthRoute) {
+        recordSite(node, source, "fetch#stored");
+        files.add(source);
       }
-      if (ts.isPropertyAccessExpression(value) && value.name.text === "baseUrl") {
-        const receiver = checker.getTypeAtLocation(value.expression);
-        return !(receiver.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && checker.isTypeAssignableTo(daemonType, receiver);
-      }
-      if (ts.isCallExpression(value)) {
-        const declaration = checker.getResolvedSignature(value)?.declaration;
-        if (declaration && ts.isFunctionDeclaration(declaration)) {
-          const source = path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/");
-          return (source === "packages/cli/src/daemon-lifecycle.ts" && declaration.name?.text === "getDaemonUrl") ||
-            (source === "packages/tui/src/daemon-client.ts" && declaration.name?.text === "defaultDaemonUrl");
-        }
-      }
-      return false;
-    };
-    const externalBase = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
-      if (visited.has(value)) return false;
-      visited.add(value);
-      if (ts.isStringLiteralLike(value)) return /^https?:\/\//.test(value.text);
-      if (ts.isIdentifier(value)) {
-        const declaration = symbolOf(value)?.valueDeclaration;
-        return !!declaration && ts.isVariableDeclaration(declaration) && !!declaration.initializer && externalBase(declaration.initializer, visited);
-      }
-      return ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.PlusToken && externalBase(value.left, visited);
-    };
-    const apiRoute = (value: ts.Node, visited = new Set<ts.Node>()): boolean => {
-      if (visited.has(value)) return false;
-      visited.add(value);
-      if (externalBase(value)) return false;
-      if (ts.isTemplateExpression(value) && value.head.text === "" && value.templateSpans[0]?.literal.text.startsWith("/api/")) {
-        return daemonBase(value.templateSpans[0].expression);
-      }
-      if (value.getText().includes("/api/") && !/https?:\/\//.test(value.getText())) return true;
-      if (ts.isIdentifier(value)) {
-        const declaration = symbolOf(value)?.valueDeclaration;
-        if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && apiRoute(declaration.initializer, visited)) return true;
-        if (declaration && ts.isParameter(declaration) && ts.isFunctionLike(declaration.parent)) {
-          const owner = declaration.parent;
-          const index = owner.parameters.indexOf(declaration);
-          return calls.some(({ node: call, declaration: target }) => target === owner && index >= 0 && call.arguments[index] !== undefined &&
-            (call.getSourceFile() === owner.getSourceFile() || node.getSourceFile() === owner.getSourceFile()) && apiRoute(call.arguments[index], visited));
-        }
-      }
-      return false;
-    };
-    const calleeSymbol = symbolOf(node.expression);
-    const literalApi = argument && (apiRoute(argument) ||
-      (calleeSymbol !== undefined && daemonInjected.has(calleeSymbol) && ts.isTemplateExpression(argument) && argument.head.text === "" &&
-        argument.templateSpans[0]?.literal.text.startsWith("/api/") &&
-        (() => { const base = symbolOf(argument.templateSpans[0].expression); return base !== undefined && daemonBaseParameters.has(base); })()));
-    const healthRoute = argument && /\/healthz/.test(argument.getText());
-    const externalUrl = argument && (externalBase(argument) || /https?:\/\//.test(argument.getText()));
-    if (literalApi || (!healthRoute && (isClient(node) || (!externalUrl && inDaemonWrapper(node))))) {
+      continue;
+    }
+    const verdict = argument ? classifyArg(argument, node.getSourceFile()) : "forwarded";
+    if (verdict === "counted" || (verdict === "forwarded" && !healthRoute && inDaemonWrapper(node))) {
       recordSite(node, source, "fetch#stored");
       files.add(source);
     }
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
   for (const { node, method, source } of references) recordSite(node, source, `${method}#reference`);
-  return { files, sites };
+  return { files, sites, matchedNonDaemonOrigins };
 }
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
@@ -468,13 +852,16 @@ it("counts an injected callback with a named fetch type", () => {
   expect(sites.get(`${file}:reviewUnrelated:fetch#stored`) ?? 0).toBe(0);
 });
 
-it("excludes an external base concatenated with an API path", () => {
+it("excludes an allowlisted external base concatenated with an API path and fails closed when unallowlisted", () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
   const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
   const text = fs.readFileSync(path.join(root, file), "utf8") + `\nexport function reviewExternalConcat(injected: typeof fetch) { const saved = injected; const endpoint = "https://example.invalid"; return saved(endpoint + "/api/external"); }\nexport function reviewRelative(injected: typeof fetch) { const saved = injected; return saved("/api/internal"); }\n`;
-  const sites = daemonCalls(root, file, { file, text }).sites;
-  expect(sites.get(`${file}:reviewExternalConcat:fetch#stored`) ?? 0).toBe(0);
-  expect(sites.get(`${file}:reviewRelative:fetch#stored`) ?? 0).toBe(1);
+  const allowlisted = daemonCalls(root, file, { file, text }, { knownNonDaemonOrigins: new Set(["https://example.invalid"]) }).sites;
+  expect(allowlisted.get(`${file}:reviewExternalConcat:fetch#stored`) ?? 0).toBe(0);
+  expect(allowlisted.get(`${file}:reviewRelative:fetch#stored`) ?? 0).toBe(1);
+  const unallowlisted = daemonCalls(root, file, { file, text }).sites;
+  expect(unallowlisted.get(`${file}:reviewExternalConcat:fetch#stored`) ?? 0).toBe(1);
+  expect(unallowlisted.get(`${file}:reviewRelative:fetch#stored`) ?? 0).toBe(1);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined; });
 
@@ -1138,16 +1525,101 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   it("counts stored daemon callbacks in fields, variables and closures, but not unrelated fetches", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
-    const sites = daemonCalls(root, fixture).sites;
-    const expected = ["field", "variable", "saved"];
+    const sites = daemonCalls(root, fixture, undefined, { knownNonDaemonOrigins: new Set(["https://example.invalid"]) }).sites;
+    const expected = ["field", "variable", "saved", "absoluteLiteral"];
     const counts = expected.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
     const boundary = ["variableRoute", "routeHelper", "bridge", "inferred", "boundDaemon", "moduleDaemon", "tuiModuleDaemon"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     boundary.push(sites.get("packages/cli/test/fixtures/refusal-hint-stored-fetch-helper.ts:wrap:fetch#stored") ?? 0);
-    const unrelated = ["unrelated", "factory", "unrelatedApi", "absoluteLiteral", "externalTemplate"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
+    const unrelated = ["unrelated", "factory", "unrelatedApi", "externalTemplate"].map((name) => sites.get(`${fixture}:${name}:fetch#stored`) ?? 0);
     console.log(`owfo synthetic callback census: ${counts.reduce((sum, [, count]) => sum + Number(count), 0)} / ${expected.length} direct; ${boundary.reduce((sum, count) => sum + count, 0)} / ${boundary.length} route and boundary; ${unrelated.reduce((sum, count) => sum + count, 0)} / ${unrelated.length} unrelated or factory`);
     expect(counts).toEqual(expected.map((name) => [name, 1]));
     expect(boundary).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
-    expect(unrelated).toEqual([0, 0, 0, 0, 0]);
+    expect(unrelated).toEqual([0, 0, 0, 0]);
+    const defaultSites = daemonCalls(root, fixture).sites;
+    expect(defaultSites.get(`${fixture}:unrelatedApi:fetch#stored`) ?? 0).toBe(1);
+  });
+  it("fails closed on unallowlisted absolute /api URLs and excludes only allowlisted non-daemon origins", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    const mustCount = [
+      "absoluteLiteral",
+      "cw6kLocalhost",
+      "cw6kIpv6Loopback",
+      "cw6kTailnetIp",
+      "cw6kMagicDns",
+      "cw6kUnlistedThirdParty",
+      "cw6kSchemeMismatch",
+      "cw6kPortMismatch",
+      "cw6kPrefixHostBypass",
+      "cw6kSubdomainBypass",
+      "cw6kUserinfoBypass",
+      "cw6kDotSegmentTraversal",
+      "cw6kBareApiQuery",
+      "cw6kDynamicSuffixTemplate",
+      "cw6kDynamicSuffixConcat",
+      "cw6kDynamicHostTemplate",
+      "cw6kNewUrlDirect",
+      "cw6kNewUrlToString",
+      "cw6kNewUrlHref",
+      "cw6kNewUrlTwoArg",
+      "cw6kNewUrlAbsoluteOverridesAllowlistedBase",
+      "cw6kNewRequest",
+      "cw6kInjectedDirectInner",
+      "cw6kInjectedTemplatedInner",
+      "cw6kMutableLetAllowlistedBase",
+      "cw6kMalformedSchemeApi",
+      "cw6kProtocolRelativeApi",
+    ];
+    const mustExclude = [
+      "cw6kAllowlistedInline",
+      "cw6kAllowlistedConst",
+      "cw6kAllowlistedTemplate",
+      "cw6kAllowlistedNewUrl",
+      "cw6kAllowlistedNewRequest",
+      "cw6kAllowlistedCanonicalOrigin",
+      "unrelated",
+      "cw6kNonApiLoopback",
+      "cw6kHealthzLoopback",
+      "cw6kApiDocsLoopback",
+      "externalTemplate",
+      "externalConcat",
+    ];
+    const counted = mustCount.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
+    const excluded = mustExclude.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
+    const countedTotal = counted.reduce((sum, [, c]) => sum + Number(c), 0);
+    const excludedTotal = excluded.filter(([, c]) => c === 0).length;
+    console.log(`cw6k origin-provenance census: ${countedTotal} / ${mustCount.length} fail-closed counted; ${excludedTotal} / ${mustExclude.length} allowlisted/non-api excluded`);
+    expect(counted).toEqual(mustCount.map((name) => [name, 1]));
+    expect(excluded).toEqual(mustExclude.map((name) => [name, 0]));
+  });
+  it("traces all configured daemon-host URL producers and enforces stale-free non-daemon origin allowlist", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
+    const sites = daemonCalls(root, fixture).sites;
+    const producers = [
+      "cw6kResolveHomeDaemonUrl",
+      "cw6kResolveHomeDaemonConfigured",
+      "cw6kOwnDaemonEndpoint",
+      "cw6kLocalDaemonUrl",
+      "cw6kHomeDaemonClientUrl",
+      "cw6kResolveExplicitDaemonUrl",
+      "cw6kResolveStartupProofEndpoint",
+      "cw6kHttpHostEntryParam",
+      "cw6kResolveHostEntry",
+      "cw6kValidateHostRegistryEntry",
+      "cw6kReadOpenRigEnvUrl",
+      "cw6kProcessEnvOpenRigUrl",
+      "cw6kProcessEnvRiggedUrl",
+    ];
+    const actual = producers.map((name) => [name, sites.get(`${fixture}:${name}:fetch#stored`) ?? 0]);
+    console.log(`cw6k configured-host producer census: ${actual.reduce((sum, [, c]) => sum + Number(c), 0)} / ${producers.length} producers`);
+    expect(actual).toEqual(producers.map((name) => [name, 1]));
+    expect(sites.get(`${fixture}:cw6kSshHostEntryExcluded:fetch#stored`) ?? 0).toBe(0);
+    expect(sites.get(`${fixture}:externalTemplate:fetch#stored`) ?? 0).toBe(0);
+    expect(sites.get(`${fixture}:externalConcat:fetch#stored`) ?? 0).toBe(0);
+    const live = daemonCalls(root);
+    expect(live.matchedNonDaemonOrigins).toEqual(new Set(["https://openrouter.ai"]));
   });
   it("counts a destructured injected fetch saved for a daemon request", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1174,13 +1646,15 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     console.log(`owfo tuple callback census: ${count} / 1`);
     expect(count).toBe(1);
   });
-  it("excludes an external URL reached through an injected home callback", () => {
+  it("excludes an allowlisted external URL reached through an injected home callback and fails closed when unallowlisted", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nfunction reviewExternal(fn: typeof fetch) { return fn("https://example.invalid/api/external"); }\nexport function reviewCaller(client: DaemonClient) { return reviewExternal(client.homeFetch()); }\n`;
-    const count = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
-    console.log(`owfo injected external callback census: ${count} / 1`);
-    expect(count).toBe(0);
+    const allowlisted = daemonCalls(root, file, { file, text }, { knownNonDaemonOrigins: new Set(["https://example.invalid"]) }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
+    const unallowlisted = daemonCalls(root, file, { file, text }).sites.get(`${file}:reviewExternal:fetch#stored`) ?? 0;
+    console.log(`owfo injected external callback census: ${allowlisted} / 1 allowlisted; ${unallowlisted} / 1 unallowlisted`);
+    expect(allowlisted).toBe(0);
+    expect(unallowlisted).toBe(1);
   });
   it("counts an injected fetch saved from an array initializer", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1198,13 +1672,16 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     console.log(`owfo injected fetch array census: ${count} / 1`);
     expect(count).toBe(1);
   });
-  it("excludes a templated external base while counting the paired daemon base", () => {
+  it("excludes a templated allowlisted external base while counting unallowlisted and paired daemon bases", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const file = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
     const text = fs.readFileSync(path.join(root, file), "utf8") + `\nimport { DaemonClient as ReviewDaemonClient } from "../../src/client.js";\nfunction reviewTemplated(fn: typeof fetch, base: string) { return fn(\`${"${base}"}/api/review\`); }\nexport function reviewExternalTemplate(client: ReviewDaemonClient) { return reviewTemplated(client.homeFetch(), "https://example.invalid"); }\nfunction reviewPairedRoute(fn: typeof fetch, base: string) { return fn(\`${"${base}"}/api/review\`); }\nexport function reviewPaired(base: string) { const client = new ReviewDaemonClient(base); return reviewPairedRoute(client.homeFetch(), base); }\n`;
-    const sites = daemonCalls(root, file, { file, text }).sites;
-    expect(sites.get(`${file}:reviewTemplated:fetch#stored`) ?? 0).toBe(0);
-    expect(sites.get(`${file}:reviewPairedRoute:fetch#stored`) ?? 0).toBe(1);
+    const allowlisted = daemonCalls(root, file, { file, text }, { knownNonDaemonOrigins: new Set(["https://example.invalid"]) }).sites;
+    expect(allowlisted.get(`${file}:reviewTemplated:fetch#stored`) ?? 0).toBe(0);
+    expect(allowlisted.get(`${file}:reviewPairedRoute:fetch#stored`) ?? 0).toBe(1);
+    const unallowlisted = daemonCalls(root, file, { file, text }).sites;
+    expect(unallowlisted.get(`${file}:reviewTemplated:fetch#stored`) ?? 0).toBe(1);
+    expect(unallowlisted.get(`${file}:reviewPairedRoute:fetch#stored`) ?? 0).toBe(1);
   });
   it("includes project commands that call the daemon on an otherwise unguarded route", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1230,6 +1707,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const adopted = reached.filter((f) => !(f in EXEMPT));
     const unprinted = unclassified(reached, (f) => /\bprintRefusalHint\(/.test(text(f)));
     const staleExempt = Object.keys(EXEMPT).filter((f) => !reached.includes(f));
+    const staleNonDaemonOrigins = Object.keys(KNOWN_NON_DAEMON_API_ORIGINS).filter((origin) => !calls.matchedNonDaemonOrigins.has(origin));
     // This only-falls baseline inventories existing call sites not yet classified.
     const existingUnclassifiedSites = JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-sites.json"), "utf8")) as Record<string, number>;
     const added = baselineDrift(calls.sites, existingUnclassifiedSites);
@@ -1241,6 +1719,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(files.length).toBeGreaterThan(100);
     expect(reached.length).toBeGreaterThan(Object.keys(EXEMPT).length);
     expect(staleExempt).toEqual([]);
+    expect(staleNonDaemonOrigins).toEqual([]);
     expect(unprinted).toEqual([]);
     expect(added).toEqual([]);
     expect(Object.keys(HINT_LOSS).filter((key) => !calls.sites.has(key))).toEqual([]);
