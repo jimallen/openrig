@@ -2,7 +2,7 @@
 //
 // Jim, 2026-12-03 ("Trust the tailnet"; "writes and reads need no token"): the daemon listens only on this host's tailnet address (a
 // test home: the loopback test listener). This adapter reads the request's socket (remote address and the listener address it arrived
-// on) and its proxy marks, and the domain rule (domain/remote-write-policy.ts requestPeerOf) names the peer: in-process, this host,
+// on) and its proxy marks, and the domain rule (domain/network/remote-write-policy.ts requestPeerOf) names the peer: in-process, this host,
 // another tailnet host, or outside. Outside is refused for every request, read included; nothing else is asked of a trusted peer. The
 // decision never reads a forwarded header: one present makes the request outside (decision D5).
 //
@@ -10,9 +10,9 @@
 
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import type { Context, MiddlewareHandler } from "hono";
-import { isLoopbackAddress } from "../domain/loopback-address.js";
-import { isTailnetAddress, tailnetAddressAmong, tailnetAddressesAmong } from "../domain/tailnet-address.js";
-import { isTrustedPeer, requestPeerOf, type PeerConnection, type RequestPeer } from "../domain/remote-write-policy.js";
+import { isLoopbackAddress } from "../domain/network/loopback-address.js";
+import { isTailnetAddress, tailnetAddressAmong, tailnetAddressesAmong } from "../domain/network/tailnet-address.js";
+import { isTrustedPeer, requestPeerOf, type PeerConnection, type RequestPeer } from "../domain/network/remote-write-policy.js";
 
 /** Headers a proxy adds. Any one of them makes a request outside: its origin is not the socket's (decision D5). */
 export const PROXY_MARKS = ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Via", "Tailscale-User-Login", "Tailscale-Funnel-Request", "X-Real-IP", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "True-Client-IP", "CF-Connecting-IP", "X-Original-Forwarded-For"] as const;

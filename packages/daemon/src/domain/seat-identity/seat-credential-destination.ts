@@ -2,7 +2,7 @@
 //
 // workspaces-annq (CoS ruling, 2026-11-27: "fail closed"), carried to the per-seat launch credential by workspaces-8en0 and
 // workspaces-06u5, and renamed to its seat-credential ubiquitous-language home by workspaces-p4o6.
-import { isLoopbackAddress } from "../loopback-address.js";
+import { isLoopbackAddress } from "../network/loopback-address.js";
 
 /** The endpoints this home's own daemon serves beyond loopback, as the client knows them: each listener is plain http on one port. */
 export interface HomeDaemonAddresses {

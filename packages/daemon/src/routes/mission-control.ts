@@ -37,7 +37,7 @@ import { relayedActorToSend } from "../domain/seat-identity/relayed-actor.js";
 import { timeTextOf } from "../domain/time-values.js";
 import { RESERVED_HOST_IDS } from "../domain/hosts/hosts-registry-reader.js";
 import { requestPeer } from "../middleware/peer-trust-gate.js";
-import { isAnotherHost } from "../domain/remote-write-policy.js";
+import { isAnotherHost } from "../domain/network/remote-write-policy.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { listDestinations, type MissionControlDestinationSources } from "../domain/mission-control/destinations.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";

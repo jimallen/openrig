@@ -24,9 +24,9 @@
 // - D6: a default bind with no tailnet address opens no listener; it is `waiting`, says why, and opens the tailnet listener when the
 //   address appears (the workspaces-annq watch).
 
-import { NO_TAILNET_ADDRESS_REASON } from "./daemon-endpoint.js";
-import { isTailnetAddress } from "./tailnet-address.js";
-import { isLoopbackAddress } from "./loopback-address.js";
+import { NO_TAILNET_ADDRESS_REASON } from "./network/daemon-endpoint.js";
+import { isTailnetAddress } from "./network/tailnet-address.js";
+import { isLoopbackAddress } from "./network/loopback-address.js";
 
 /** The tailnet listener: `off` for the test listener (loopback, no tailnet), `waiting` for a bind with no tailnet address yet (no
  *  listener at all: nothing can reach the daemon until the address appears), `bound` once the tailnet listener is planned. */

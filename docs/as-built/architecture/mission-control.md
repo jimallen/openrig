@@ -178,7 +178,7 @@ in `audit_notes_json` (`domain/scope/scope-approve.ts:292`). The audit browse
   goes on; anything else, an unreadable socket and any request carrying a
   proxy mark (`PROXY_MARKS`, `:18`) is refused 403 `outside_tailnet`, reads,
   writes and `/healthz` alike. The rule that names the peer is
-  `requestPeerOf` in `domain/remote-write-policy.ts`. Mission Control's
+  `requestPeerOf` in `domain/network/remote-write-policy.ts`. Mission Control's
   routes carry no auth of their own: `POST /action` and
   `POST /notifications/test` are open to every trusted peer. A hostile
   tailnet node is out of scope. Every `/api/*` request, Mission Control's

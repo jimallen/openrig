@@ -3,7 +3,7 @@
 // the exact re-exported symbols, their pure domain imports, and that no dangling terminal-token surface remains.
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { isLoopbackAddress } from "../src/domain/loopback-address.js";
+import { isLoopbackAddress } from "../src/domain/network/loopback-address.js";
 import { seatCredentialMaySendTo } from "../src/domain/seat-identity/seat-credential-destination.js";
 import * as loopbackSurface from "../src/loopback-address-surface.js";
 import * as destinationSurface from "../src/seat-credential-destination-surface.js";
@@ -60,6 +60,6 @@ describe("workspaces-p4o6: seat-credential-destination and loopback-address surf
     const loopbackImports = [
       ...readFileSync(new URL("../src/loopback-address-surface.ts", import.meta.url), "utf8").matchAll(/from\s+"([^"]+)"/g),
     ].map((m) => m[1]);
-    expect(loopbackImports).toEqual(["./domain/loopback-address.js"]);
+    expect(loopbackImports).toEqual(["./domain/network/loopback-address.js"]);
   });
 });

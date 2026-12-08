@@ -4,7 +4,7 @@ import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SeatCredentialAnswer } from "../domain/seat-identity/seat-credentials.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
 import { requestPeer } from "../middleware/peer-trust-gate.js";
-import { isAnotherHost } from "../domain/remote-write-policy.js";
+import { isAnotherHost } from "../domain/network/remote-write-policy.js";
 import { relayedActorReceived } from "../domain/seat-identity/relayed-actor.js";
 
 /**

@@ -55,7 +55,7 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
 
-// packages/daemon/src/domain/loopback-address.ts
+// packages/daemon/src/domain/network/loopback-address.ts
 function isLoopbackAddress(address) {
   if (!address) return false;
   const a = address.trim().toLowerCase().replace(/^\[|\]$/g, "");

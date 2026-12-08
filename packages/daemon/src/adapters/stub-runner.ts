@@ -19,7 +19,7 @@ import nodePath from "node:path";
 import { pathToFileURL } from "node:url";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import { networkInterfaces } from "node:os";
-import { tailnetAddressAmong } from "../domain/tailnet-address.js";
+import { tailnetAddressAmong } from "../domain/network/tailnet-address.js";
 import {
   stubPreseedPath,
   stubSeatAlivePath,

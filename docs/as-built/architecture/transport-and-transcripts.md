@@ -219,11 +219,11 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   The daemon listens only on this host's tailnet address, and holds no terminal, operator or activity token.
   - **Listeners.** The default bind is this host's tailnet address and nothing else (`domain/bind-plan.ts`). With no tailnet address
     there is no listener, so nothing answers, not even `/healthz`, until one appears (`index.ts` startTailnetListenerWatch); a
-    client names the missing address instead of a bare refusal (`domain/daemon-endpoint.ts`, NO_TAILNET_ADDRESS_REASON). A
+    client names the missing address instead of a bare refusal (`domain/network/daemon-endpoint.ts`, NO_TAILNET_ADDRESS_REASON). A
     listening daemon's `/healthz` `bind.tailnet` is `bound`, or `off` on the test listener. An explicit bind (`--host`, `daemon.host`, `OPENRIG_BIND_HOST`) must be one of this host's tailnet
     addresses, or the start is refused (D1). A loopback listener exists only for tests: `OPENRIG_TEST_LISTENER=loopback`, honoured only
     when `OPENRIG_HOME` is not the account's default home and refused beside an explicit bind (D2).
-  - **The trust rule** (`domain/remote-write-policy.ts` requestPeerOf, applied by `middleware/peer-trust-gate.ts`). A request is judged
+  - **The trust rule** (`domain/network/remote-write-policy.ts` requestPeerOf, applied by `middleware/peer-trust-gate.ts`). A request is judged
     by its socket's remote and local addresses only, never a forwarded header: an in-process call, this host (a loopback peer on the
     test listener, or a peer whose address is the listener's own: a client on this host dialing the tailnet address arrives from it),
     or another tailnet host (100.64.0.0/10, fd7a:115c:a1e0::/48) is trusted for every read and write. Anything else is outside and is

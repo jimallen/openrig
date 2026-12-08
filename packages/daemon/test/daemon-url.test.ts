@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatDaemonHostForUrl } from "../src/domain/daemon-url.js";
+import { formatDaemonHostForUrl } from "../src/domain/network/daemon-url.js";
 import { formatDaemonHostForUrl as formatAdapterHost } from "../src/adapters/daemon-url.js";
 
 describe("formatDaemonHostForUrl (Issue #493)", () => {
@@ -29,7 +29,7 @@ describe("formatDaemonHostForUrl (Issue #493)", () => {
     expect(parsed.port).toBe("7433");
   });
 
-  it("adapters/daemon-url behaves identically to domain/daemon-url", () => {
+  it("adapters/daemon-url behaves identically to domain/network/daemon-url", () => {
     expect(formatAdapterHost("::1")).toBe("[::1]");
     expect(formatAdapterHost("127.0.0.1")).toBe("127.0.0.1");
     expect(formatAdapterHost("[::1]")).toBe("[::1]");

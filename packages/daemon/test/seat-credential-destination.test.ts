@@ -3,7 +3,7 @@
 // (the gate adapter, middleware/peer-trust-gate.ts, delegates to it).
 import { describe, expect, it } from "vitest";
 import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "../src/domain/seat-identity/seat-credential-destination.js";
-import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/tailnet-address.js";
+import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/network/tailnet-address.js";
 import { findTailscaleIpInInterfaces } from "../src/middleware/peer-trust-gate.js";
 
 const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null, port: null };

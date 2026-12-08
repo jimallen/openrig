@@ -10,7 +10,7 @@
 //
 // All probes + the clock are injected so the verdict is deterministically testable.
 
-import { formatDaemonHostForUrl } from "../daemon-url.js";
+import { formatDaemonHostForUrl } from "../network/daemon-url.js";
 
 export type DaemonState = "up" | "down" | "unverified";
 

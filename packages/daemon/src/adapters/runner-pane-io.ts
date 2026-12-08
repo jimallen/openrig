@@ -22,7 +22,7 @@ import { PassThrough } from "node:stream";
 import { StringDecoder } from "node:string_decoder";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import { networkInterfaces } from "node:os";
-import { tailnetAddressAmong } from "../domain/tailnet-address.js";
+import { tailnetAddressAmong } from "../domain/network/tailnet-address.js";
 import { rawWriterOf } from "./runner-pane-guard.js";
 import type { PaneFrame } from "./runner-pane-frame.js";
 
