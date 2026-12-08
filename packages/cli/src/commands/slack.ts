@@ -15,7 +15,7 @@ import { getOpenRigHome } from "../openrig-compat.js";
 import { nodeCredentialFileReader } from "@openrig/daemon/credential-file";
 import { setOff } from "@openrig/daemon/command-text";
 import { Command } from "commander";
-import { printJsonRefusal, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonServerError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 import type {
@@ -223,6 +223,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       }
       let observation: SlackStatusObservation = { state: "unknown", reason: "daemon-unavailable" };
       let refusalBody: unknown = null;
+      let refusalStatus = 403;
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // Default client's identity lookup and request each have a <=900ms bound.
@@ -232,8 +233,9 @@ export function slackCommand(deps: SlackDeps = {}): Command {
           client.get?.<SlackStatusObservation>("/api/gateway/slack/status", { timeoutMs: 900 }),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
         ]);
-        if (response && refusalHintLine(response.data) !== null) {
+        if (response && (isGuidedRedirect(response) || refusalHintLine(response.data) !== null)) {
           refusalBody = response.data;
+          refusalStatus = response.status;
         } else if (response?.status === 200 && response.data && typeof response.data.state === "string") {
           observation = response.data;
         }
@@ -245,6 +247,12 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       } else {
         log(`slack-connector configuration checks (config: ${cfg.enabled ? "enabled" : "disabled"}; delivery runs IN-DAEMON — S10 subsystem)`);
         for (const r of readiness) log(`  ${r.ok ? "✓" : "✗"} ${r.label}: ${r.detail}`);
+        if (refusalBody !== null) {
+          console.error(formatHumanRefusal(refusalBody, refusalStatus));
+          printRefusalHint(refusalBody);
+          process.exitCode = isDaemonServerError({ status: refusalStatus, data: refusalBody }) ? 2 : 1;
+          return;
+        }
         log(`Daemon: ${observation.state}${observation.reason ? ` (${observation.reason})` : ""}`);
         const connector = observation.connector;
         if (connector) {
@@ -502,6 +510,12 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       try {
         const res = await clientFactory().post<{ ok: boolean; seeded: number; onlineStatus: string }>("/api/gateway/slack/enable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
         if (reportGuidedRedirect(res, false)) return;
+        if (refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = isDaemonServerError(res) ? 2 : 1;
+          return;
+        }
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
         log(res.data.onlineStatus);
       } catch (e) {
@@ -519,6 +533,12 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       try {
         const res = await clientFactory().post<{ ok: boolean }>("/api/gateway/slack/disable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
         if (reportGuidedRedirect(res, false)) return;
+        if (refusalHintLine(res.data) !== null) {
+          console.error(formatHumanRefusal(res.data, res.status));
+          printRefusalHint(res.data);
+          process.exitCode = isDaemonServerError(res) ? 2 : 1;
+          return;
+        }
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
         log("slack connector disabled");
       } catch (e) {

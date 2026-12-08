@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { ConfigStore } from "../config-store.js";
-import { parseSubprocessGuidedRefusal, printJsonRefusal } from "../daemon-refusal.js";
+import { formatHumanRefusal, parseSubprocessGuidedRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 
 type Row = Record<string, unknown>;
 type Reference = { seat: string; host: string };
@@ -157,7 +157,7 @@ export function rosterCommand(deps: Deps = {}): Command {
         } else {
           const inventory = deps.inventory
             ? await deps.inventory()
-            : await readRosterInventory({ stopOnRefusal: Boolean(opts.json) });
+            : await readRosterInventory({ stopOnRefusal: true });
           const matches = selected.flatMap(r => r.members.filter(m => verb === "show" ||
             [m.seat, ...m.capabilities].some(s => s.toLowerCase().includes(query.toLowerCase())))
             .map(m => ({ roster: { id: r.id, name: r.name, purpose: r.purpose, curator: r.curator }, ...enrichRosterMember(m, inventory) })));
@@ -168,6 +168,12 @@ export function rosterCommand(deps: Deps = {}): Command {
           }) } } : { query, matches }),
             observations: { readAt: inventory.readAt, sources: inventory.sources }, warnings };
           if (opts.json && inventory.refusal && printJsonRefusal(inventory.refusal, result)) return;
+          if (!opts.json && inventory.refusal) {
+            console.error(formatHumanRefusal(inventory.refusal, typeof inventory.refusal["status"] === "number" ? inventory.refusal["status"] : 403));
+            printRefusalHint(inventory.refusal);
+            process.exitCode = 1;
+            return;
+          }
         }
       }
       if (opts.json) console.log(JSON.stringify(result));

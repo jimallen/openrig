@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { guidedRedirectPolicy, redirectPolicyFetch } from "@openrig/daemon/credential-transport";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonServerError, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -38,6 +38,12 @@ async function withClient<T>(
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json && printJsonRefusal(body)) return;
+  if (!json && refusalHintLine(body) !== null) {
+    console.error(formatHumanRefusal(body, status));
+    printRefusalHint(body);
+    process.exitCode = isDaemonServerError({ status, data: body }) ? 2 : 1;
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -200,28 +206,42 @@ export function streamCommand(depsOverride?: StreamDeps): Command {
           });
           if (!res.ok) {
             const rawBody = await res.text().catch(() => "");
-            if (reportGuidedRedirect({ status: res.status, data: rawBody }, Boolean(opts.json))) return;
-            if (opts.json && printJsonRefusal(rawBody)) return;
+            const payload = decodeRefusalPayload(rawBody);
+            if (reportGuidedRedirect({ status: res.status, data: payload }, Boolean(opts.json))) return;
+            if (opts.json && printJsonRefusal(payload)) return;
+            if (!opts.json && refusalHintLine(payload) !== null) {
+              console.error(`Watch failed (HTTP ${res.status}): ${formatHumanRefusal(payload, res.status)}`);
+              printRefusalHint(payload);
+              process.exitCode = isDaemonServerError({ status: res.status, data: payload }) ? 2 : 1;
+              return;
+            }
             console.error(`Watch failed (HTTP ${res.status})`);
             process.exitCode = isDaemonServerError({ status: res.status, data: null }) ? 2 : 1;
             return;
           }
+          if (!res.body) {
+            console.error("Watch failed: response body missing");
+            process.exitCode = 2;
+            return;
+          }
           const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
-          if (opts.json && !contentType.includes("text/event-stream")) {
+          if (!contentType.includes("text/event-stream")) {
             const rawBody = await res.text().catch(() => "");
-            if (printJsonRefusal(rawBody)) return;
+            const payload = decodeRefusalPayload(rawBody);
+            if (opts.json && printJsonRefusal(payload)) return;
+            if (!opts.json && refusalHintLine(payload) !== null) {
+              console.error(formatHumanRefusal(payload, res.status));
+              printRefusalHint(payload);
+              process.exitCode = 1;
+              return;
+            }
             const replay = new ReadableStream<Uint8Array>({
               start(controller) {
                 if (rawBody.length > 0) controller.enqueue(new TextEncoder().encode(rawBody));
                 controller.close();
               },
             });
-            await consumeWatch(replay, true);
-            return;
-          }
-          if (!res.body) {
-            console.error("Watch failed: response body missing");
-            process.exitCode = 2;
+            await consumeWatch(replay, Boolean(opts.json));
             return;
           }
           await consumeWatch(res.body, opts.json ?? false);

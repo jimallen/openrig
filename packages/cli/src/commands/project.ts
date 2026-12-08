@@ -1,7 +1,7 @@
 import { prepareWorker, ProjectWorkerRefusal, runProjectWake, type WakeOptions } from "./project-worker.js";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -38,6 +38,12 @@ async function withClient<T>(
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json && printJsonRefusal(body)) return;
+  if (!json && refusalHintLine(body) !== null) {
+    console.error(formatHumanRefusal(body, status));
+    printRefusalHint(body);
+    process.exitCode = isDaemonServerError({ status, data: body }) ? 2 : 1;
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -136,6 +142,13 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             if (error instanceof ProjectWorkerRefusal) {
               if (reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;
               if (opts.json && printJsonRefusal(error.body)) return;
+              if (!opts.json) {
+                const payload = error.body ?? { error: "worker_unavailable", message: error.message, what_to_do: error.whatToDo };
+                console.error(formatHumanRefusal(payload, error.status));
+                printRefusalHint(payload);
+                process.exitCode = isDaemonServerError({ status: error.status, data: payload }) ? 2 : 1;
+                return;
+              }
             }
             console.log(JSON.stringify({error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}));
             process.exitCode = 1;

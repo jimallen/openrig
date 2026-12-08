@@ -1,5 +1,5 @@
 import { Command, Option } from "commander";
-import { isDaemonResponseError, printJsonRefusal, printRefusalHint, reportGuidedRedirect } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../client.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
@@ -75,10 +75,21 @@ interface RigSummary {
   nodeCount: number;
 }
 
+function handleChatroomGuidedRefusal(res: { status: number; data: unknown }, json: boolean): boolean {
+  if (reportGuidedRedirect(res, json)) return true;
+  if (json && printJsonRefusal(res.data)) return true;
+  if (!json && refusalHintLine(res.data) !== null) {
+    console.error(formatHumanRefusal(res.data, res.status));
+    printRefusalHint(res.data);
+    process.exitCode = isDaemonServerError(res) ? 2 : 1;
+    return true;
+  }
+  return false;
+}
+
 async function resolveRigId(client: DaemonClient, rigName: string, json = false): Promise<string | null> {
   const res = await client.get<RigSummary[]>("/api/rigs/summary");
-  if (reportGuidedRedirect(res, json)) return null;
-  if (json && printJsonRefusal(res.data)) return null;
+  if (handleChatroomGuidedRefusal(res, json)) return null;
   if (isDaemonResponseError(res) || !Array.isArray(res.data)) {
     throw new Error(`Failed to list rigs (HTTP ${res.status})`);
   }
@@ -145,7 +156,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         `/api/rigs/${encodeURIComponent(rigId)}/chat/send`,
         { body: message },
       );
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
@@ -193,8 +204,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const res = await client.get<Array<{ kind?: string; topic?: string; sender?: string; body?: string }>>(
         `/api/rigs/${encodeURIComponent(rigId)}/chat/history${qs ? `?${qs}` : ""}`,
       );
-      if (reportGuidedRedirect(res, Boolean(opts.json))) return;
-      if (opts.json && printJsonRefusal(res.data)) return;
+      if (handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));
@@ -282,14 +292,34 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
           headers: { Accept: "text/event-stream" },
         });
 
-        if (!res.ok || !res.body) {
+        if (!res.ok) {
+          const rawBody = await res.text().catch(() => "");
+          const payload = decodeRefusalPayload(rawBody);
+          if (handleChatroomGuidedRefusal({ status: res.status, data: payload }, false)) return;
           console.error(`Watch failed (HTTP ${res.status})`);
-          if (!res.ok) printRefusalHint(await res.json().catch(() => null));
+          process.exitCode = isDaemonServerError({ status: res.status, data: payload }) ? 2 : 1;
+          return;
+        }
+        const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+        let streamBody: ReadableStream<Uint8Array> | null = res.body;
+        if (!contentType.includes("text/event-stream")) {
+          const rawBody = await res.text().catch(() => "");
+          const payload = decodeRefusalPayload(rawBody);
+          if (handleChatroomGuidedRefusal({ status: res.status, data: payload }, false)) return;
+          streamBody = new ReadableStream<Uint8Array>({
+            start(controller) {
+              if (rawBody.length > 0) controller.enqueue(new TextEncoder().encode(rawBody));
+              controller.close();
+            },
+          });
+        }
+        if (!streamBody) {
+          console.error(`Watch failed (HTTP ${res.status})`);
           process.exitCode = 1;
           return;
         }
 
-        const reader = res.body.getReader();
+        const reader = streamBody.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
 
@@ -353,7 +383,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         `/api/rigs/${encodeURIComponent(rigId)}/chat/topic`,
         { topic: topicName, body: opts.body },
       );
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
         console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
@@ -447,8 +477,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         }
         if (controller.signal.aborted || Date.now() - start >= timeoutMs) break;
 
-        if (res && reportGuidedRedirect(res, Boolean(opts.json))) return;
-        if (res && opts.json && printJsonRefusal(res.data)) return;
+        if (res && handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
         if (res && isDaemonResponseError(res)) {
           console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${res.status})`);
           process.exitCode = 1;
@@ -498,7 +527,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (!rigId) return;
 
       const res = await client.post<{ ok: boolean; deleted: number }>(`/api/rigs/${encodeURIComponent(rigId)}/chat/clear`, {});
-      if (reportGuidedRedirect(res, false)) return;
+      if (handleChatroomGuidedRefusal(res, false)) return;
 
       if (isDaemonResponseError(res)) {
         console.error(`Clear failed (HTTP ${res.status})`);

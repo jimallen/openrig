@@ -221,44 +221,29 @@ const humanInvarianceRows: Array<{
   args: string[];
   target: string;
   responses?: Record<string, Answer>;
-  mode: "empty-stdout" | "pretty-json-no-ok-false" | "worker-envelope";
-  expectStderrContains?: string;
+  expectStderrContains: string;
 }> = [
-  { name: "chatroom history resolve human 403", args: ["chatroom", "history", "ob79"], target: rigSummary, mode: "empty-stdout", expectStderrContains: "Failed to list rigs (HTTP 403)" },
-  { name: "chatroom history human 403", args: ["chatroom", "history", "ob79"], target: "GET /api/rigs/ob79/chat/history?limit=50", responses: { [rigSummary]: rigSummaryBody }, mode: "empty-stdout", expectStderrContains: GUIDED_REFUSAL.error },
-  { name: "chatroom wait human 403", args: ["chatroom", "wait", "ob79", "--after", "01", "--timeout", "2"], target: "GET /api/rigs/ob79/chat/history?after=01", responses: { [rigSummary]: rigSummaryBody }, mode: "empty-stdout", expectStderrContains: GUIDED_REFUSAL.error },
-  { name: "project candidates sources human 403", args: ["project", "candidates", "--project", "ob79", "--taxonomy", "$HOME/tax.yaml", "--classifier-version", "v1", "--evidence-epoch", "e1"], target: workerSourcesUrl, mode: "worker-envelope" },
-  { name: "project lease-show human 403", args: ["project", "lease-show"], target: "GET /api/projects/lease", mode: "pretty-json-no-ok-false" },
-  { name: "queue create human 403", args: ["queue", "create", "--id", "qitem-ob79-h", "--destination", "a@ob79", "--body", "hi"], target: "POST /api/queue/create", mode: "pretty-json-no-ok-false" },
-  { name: "queue list human 403", args: ["queue", "list", "-A"], target: "GET /api/queue/list?activeOnly=1&compact=1&limit=100", mode: "pretty-json-no-ok-false" },
-  { name: "queue show human 403", args: ["queue", "show", "q1"], target: "GET /api/queue/q1", mode: "pretty-json-no-ok-false" },
-  { name: "queue claim human 403", args: ["queue", "claim", "q1"], target: "POST /api/queue/q1/claim", mode: "pretty-json-no-ok-false" },
+  { name: "chatroom history resolve human 403", args: ["chatroom", "history", "ob79"], target: rigSummary, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "chatroom history human 403", args: ["chatroom", "history", "ob79"], target: "GET /api/rigs/ob79/chat/history?limit=50", responses: { [rigSummary]: rigSummaryBody }, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "chatroom wait human 403", args: ["chatroom", "wait", "ob79", "--after", "01", "--timeout", "2"], target: "GET /api/rigs/ob79/chat/history?after=01", responses: { [rigSummary]: rigSummaryBody }, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "project candidates sources human 403", args: ["project", "candidates", "--project", "ob79", "--taxonomy", "$HOME/tax.yaml", "--classifier-version", "v1", "--evidence-epoch", "e1"], target: workerSourcesUrl, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "project lease-show human 403", args: ["project", "lease-show"], target: "GET /api/projects/lease", expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "queue create human 403", args: ["queue", "create", "--id", "qitem-ob79-h", "--destination", "a@ob79", "--body", "hi"], target: "POST /api/queue/create", expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "queue list human 403", args: ["queue", "list", "-A"], target: "GET /api/queue/list?activeOnly=1&compact=1&limit=100", expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "queue show human 403", args: ["queue", "show", "q1"], target: "GET /api/queue/q1", expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "queue claim human 403", args: ["queue", "claim", "q1"], target: "POST /api/queue/q1/claim", expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
 ];
 
 it.each(humanInvarianceRows)(
-  "$name keeps human-mode stdout/stderr unchanged (never emits ob79 JSON refusal doc)",
-  async ({ args, target, responses, mode, expectStderrContains }) => {
+  "$name prints human-mode refusal hint on stderr without emitting ob79 JSON refusal doc on stdout",
+  async ({ args, target, responses, expectStderrContains }) => {
     const daemon = await guidedRefusalDaemon({ responses: { ...responses, [target]: { status: 403, body: GUIDED_REFUSAL } } });
     try {
       await writeFixtures(daemon.home);
       const result = await daemon.run(args.map((arg) => arg.replaceAll("$HOME", daemon.home)), undefined, { json: false });
       expect(result.exit).not.toBe(0);
-      if (mode === "empty-stdout") {
-        expect(result.stdout).toBe("");
-        expect(result.stderr).not.toContain("what to do:");
-      } else if (mode === "pretty-json-no-ok-false") {
-        expect(result.stdout).not.toContain('"ok":false');
-        expect(result.stdout).not.toContain('"ok": false');
-        expect(result.stderr).not.toContain("what to do:");
-      } else {
-        const parsed: unknown = JSON.parse(result.stdout);
-        expect(parsed).toMatchObject({ error: "worker_unavailable", what_to_do: GUIDED_REFUSAL.what_to_do });
-        expect(result.stdout).not.toContain('"ok":false');
-        expect(result.stderr).not.toContain("what to do:");
-      }
-      if (expectStderrContains) {
-        expect(result.stderr).toContain(expectStderrContains);
-      }
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(expectStderrContains);
     } finally { await daemon.close(); }
   },
   20_000,

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import { Command, InvalidArgumentError } from "commander";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError, DaemonResponseError, transportErrorMayHaveArrived } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonResponseOk, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonResponseOk, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { sessionRigOf, isHumanSeatSessionRef } from "../session-name.js";
@@ -365,6 +365,14 @@ async function withItemClient<T>(
   }
 }
 
+function handleHumanQueueRefusal(body: unknown, status: number): boolean {
+  if (refusalHintLine(body) === null) return false;
+  console.error(formatHumanRefusal(body, status));
+  printRefusalHint(body);
+  process.exitCode = isDaemonServerError({ status, data: body }) ? 2 : 1;
+  return true;
+}
+
 function printResult(json: boolean, body: unknown, status: number): boolean {
   if (reportGuidedRedirect({ status, data: body }, json)) return true;
   if (isDaemonResponseError({ status, data: body }) && body && typeof body === "object"
@@ -373,6 +381,7 @@ function printResult(json: boolean, body: unknown, status: number): boolean {
     console.error("The write outcome is INDETERMINATE if the request may have reached a daemon — reconcile by ID before any retry.");
   }
   if (json && printJsonRefusal(body)) return true;
+  if (!json && handleHumanQueueRefusal(body, status)) return true;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -422,6 +431,7 @@ async function settleReceiptHost(client: DaemonClient, receipt: ReceiptContext):
 async function printWriteResult(client: DaemonClient, json: boolean, body: unknown, status: number, receipt: ReceiptContext | null): Promise<void> {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json && printJsonRefusal(body)) return;
+  if (!json && handleHumanQueueRefusal(body, status)) return;
   const settled = receipt && isDaemonResponseOk({ status, data: body }) ? await settleReceiptHost(client, receipt) : null;
   const projected = settled ? buildWriteReceipt(body, settled) : null;
   if (!projected) {
@@ -444,6 +454,7 @@ async function printQueueItemResult(
     && (body as { error?: unknown }).error === "qitem_not_found") {
     if (reportGuidedRedirect({ status, data: body }, json)) return;
     if (json && printJsonRefusal(body)) return;
+    if (!json && handleHumanQueueRefusal(body, status)) return;
     let selfHostId: string | undefined;
     try {
       const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
@@ -957,11 +968,13 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
         if (isDaemonResponseOk(res) && createWarning?.code === "qitem_body_not_saved" && typeof createWarning.message === "string") {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
+          if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
           console.error(`Warning: ${createWarning.message}`);
         }
         if (opts.verify && isDaemonResponseOk(res)) {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
+          if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
           const created = res.data;
           const qitemId = typeof created.qitemId === "string" ? created.qitemId : null;
           const delivery = qitemId
@@ -1421,6 +1434,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         const item = res.data;
         if (reportGuidedRedirect(res, json)) return;
         if (json && printJsonRefusal(item)) return;
+        if (!json && handleHumanQueueRefusal(item, res.status)) return;
         // --full is a pure passthrough of today's COMPLETE item shape (the
         // compatibility contract — body byte-identical to pre-0.4.3.03). Also
         // passthrough on error responses / non-object payloads, where there is
@@ -1462,6 +1476,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/transitions`);
         if (reportGuidedRedirect(res, opts.json ?? false)) return;
         if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
+        if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
         // Slice 15 P3: with output.compact on, the recent story; the notice goes to stderr so it stays
         // visible when the array is piped through jq.
         if (!opts.full && isDaemonResponseOk(res) && Array.isArray(res.data) && compactOutputEnabled()) {

@@ -131,9 +131,9 @@ const humanInvarianceRows: Array<{
   { name: "spec show as-template human 403", args: ["spec", "show", "ob79", "--as-template"], target: "GET /api/rigs/ob79/spec", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "shrink human 403", args: ["shrink", "ob79", "main"], target: "DELETE /api/rigs/ob79/pods/main", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "stream watch human 403", args: ["stream", "watch"], target: "GET /api/stream/sse", expectEmptyStdout: true, expectStderrContains: "Watch failed (HTTP 403)" },
-  { name: "stream list human 403", args: ["stream", "list"], target: "GET /api/stream/list?limit=100", expectEmptyStdout: false, expectStderrContains: "" },
-  { name: "terminal status human 403", args: ["terminal", "status"], target: "GET /api/terminal/status", expectEmptyStdout: false, expectStderrContains: "" },
-  { name: "terminal open human 403", args: ["terminal", "open", "ob79"], target: "POST /api/terminal/open", expectEmptyStdout: false, expectStderrContains: "" },
+  { name: "stream list human 403", args: ["stream", "list"], target: "GET /api/stream/list?limit=100", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "terminal status human 403", args: ["terminal", "status"], target: "GET /api/terminal/status", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
+  { name: "terminal open human 403", args: ["terminal", "open", "ob79"], target: "POST /api/terminal/open", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "transcript local human 403", args: ["transcript", "main.worker@ob79"], target: "GET /api/transcripts/main.worker%40ob79/tail?lines=50", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "unarchive human 403", args: ["unarchive", "ob79"], target: "POST /api/rigs/ob79/unarchive", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
 ];

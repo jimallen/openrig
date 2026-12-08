@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { StreamClassificationWorker, ClassifierLeaseError, ClassificationAttemptError, ProjectClassifierError,
   LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision } from "@openrig/daemon/stream-classifier";
 import type { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect, isNonSuccessStatus } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect } from "../daemon-refusal.js";
 
 type Client = Pick<DaemonClient, "get" | "post">;
 export interface WakeOptions { project: string; taxonomy: string; classifierVersion: string; evidenceEpoch: string; decisions?: string; limit?: string; json?: boolean }
@@ -33,13 +33,13 @@ function trimmedField(record: Record<string, unknown> | null, key: string): stri
 export class ProjectWorkerRefusal extends Error {
   constructor(message: string, readonly whatToDo: string, readonly status = 403, readonly body?: unknown) { super(message); }
 }
-function response<T>(r: {status: number; data: T}, json = false): T {
+function response<T>(r: {status: number; data: T}): T {
   const record = isRecord(r.data) ? r.data : null;
   if (isGuidedRedirect(r)) {
     throw new ProjectWorkerRefusal(formatHumanRefusal(r.data, r.status), trimmedField(record, "what_to_do") ?? "", r.status, r.data);
   }
   const todo = trimmedField(record, "what_to_do");
-  if (json && todo !== null) {
+  if (todo !== null) {
     const code = trimmedField(record, "error") ?? "daemon_refusal";
     const message = trimmedField(record, "what_failed") ?? trimmedField(record, "message") ?? code;
     throw new ProjectWorkerRefusal(`${code}: ${message}`, todo, r.status, r.data);
@@ -47,7 +47,6 @@ function response<T>(r: {status: number; data: T}, json = false): T {
   if (isDaemonResponseOk(r)) return r.data;
   const code = trimmedField(record, "error") ?? "http_error";
   const message = trimmedField(record, "what_failed") ?? trimmedField(record, "message") ?? code;
-  if (isNonSuccessStatus(r.status) && todo !== null) throw new ProjectWorkerRefusal(`${code}: ${message}`, todo, r.status, r.data);
   if (code.startsWith("lease_") || ["no_active_lease", "occupant_changed", "occupant_unavailable"].includes(code)) throw new ClassifierLeaseError(code, message);
   if (code.startsWith("attempt_") || code === "already_classified") throw new ClassificationAttemptError(code, message);
   if (code === "idempotency_violation") throw new ProjectClassifierError(code, message);
@@ -64,7 +63,7 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read = lo
   if (!isRecord(taxonomy) || typeof taxonomy.version !== "string" || !taxonomy.version.trim()) throw Error("taxonomy version is required");
   const taxonomyVersion = taxonomy.version;
   const rawFields = isRecord(taxonomy.fields) ? taxonomy.fields : {};
-  const snapshot = response(await client.get<SourceSnapshot>(`/api/projects/worker-sources?project=${encodeURIComponent(opts.project)}`), Boolean(opts.json));
+  const snapshot = response(await client.get<SourceSnapshot>(`/api/projects/worker-sources?project=${encodeURIComponent(opts.project)}`));
   const occupant = snapshot.occupant;
   if (!occupant?.session || !occupant.generation || !occupant.nodeId) throw Error("real classifier occupant unavailable");
   const values: ClassificationCandidates["values"] = {classificationType: [], classificationUrgency: [], classificationMaturity: [], classificationConfidence: [], classificationDestination: [], area: [], scopeRef: []};
@@ -82,7 +81,7 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read = lo
     duplicateCandidates: snapshot.sources.recent.map(x => ({streamItemId: x.streamItemId, evidenceRef: x.evidenceRef})), relatedRefs: [],
   };
   const query = new URLSearchParams({classifierVersion: opts.classifierVersion, taxonomyVersion, evidenceEpoch: opts.evidenceEpoch, limit: opts.limit ?? "20", expectedOccupant: occupant.generation});
-  const eligible = response(await client.get<{items: {streamItemId: string}[]; nextAfterSortKey: string | null}>(`/api/projects/eligible?${query.toString()}`), Boolean(opts.json));
+  const eligible = response(await client.get<{items: {streamItemId: string}[]; nextAfterSortKey: string | null}>(`/api/projects/eligible?${query.toString()}`));
   return {snapshot, candidates, taxonomy: {version: taxonomyVersion, source: opts.taxonomy, hash: hash(text), questions}, eligible};
 }
 
@@ -98,11 +97,11 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
   let refusalHint: string | undefined;
   let guidedRefusal: ProjectWorkerRefusal | undefined;
   function rememberRefusal<T>(result: { status: number; data: T }): T {
-    try { return response(result, Boolean(opts.json)); }
+    try { return response(result); }
     catch (error) {
       if (error instanceof ProjectWorkerRefusal) {
         refusalHint = error.whatToDo;
-        if (isGuidedRedirect({ status: error.status, data: error.body }) || Boolean(opts.json)) guidedRefusal = error;
+        guidedRefusal = error;
       }
       throw error;
     }

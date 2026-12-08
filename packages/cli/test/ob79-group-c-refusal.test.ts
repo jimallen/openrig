@@ -441,7 +441,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     }
   }, 20_000);
 
-  it("F2: heartbeat --nudge in human mode runs all targets (no early break) and does not force --json on child send", async () => {
+  it("F2: heartbeat --nudge in human mode stops on guided refusal and does not force --json on child send", async () => {
     const daemonFail = await guidedRefusalDaemon({
       responses: { "POST /api/transport/send": { status: 403, body: GUIDED_REFUSAL } },
     });
@@ -451,8 +451,10 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         json: false,
         extraEnv: { OPENRIG_SHARED_DOCS_ROOT: join(daemonFail.home, "shared-docs") },
       });
-      // Four stalled items across two queue files in the fixture: human mode must attempt all 4 (no early break).
-      expect(daemonFail.requests.filter((r) => r === "POST /api/transport/send")).toHaveLength(4);
+      // ob79.10: human mode stops after the first guided refusal and reports what to do on stderr.
+      expect(daemonFail.requests.filter((r) => r === "POST /api/transport/send")).toHaveLength(1);
+      expect(rFail.exit).toBe(1);
+      expect(rFail.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       expect(() => { JSON.parse(rFail.stdout); }).toThrow();
     } finally {
       await daemonFail.close();
@@ -481,7 +483,7 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
     }
   }, 20_000);
 
-  it("F2: roster show in human mode still runs the --all-hosts pass after a local refusal", async () => {
+  it("F2: roster show in human mode stops before --all-hosts on a guided refusal and prints what to do", async () => {
     const daemon = await guidedRefusalDaemon({
       responses: { "GET /api/ps": { status: 403, body: GUIDED_REFUSAL } },
     });
@@ -497,8 +499,10 @@ describe("workspaces-ob79.2 Slice C fixes: F1 retained/api-ps, F2 human-mode & n
         ["roster", "show", "team", "--folder", join(daemon.home, "rosters")],
         { json: false },
       );
-      // Local ps + remote --all-hosts pass must both run in human mode.
-      expect(daemon.requests.filter((r) => r === "GET /api/ps").length).toBeGreaterThanOrEqual(2);
+      // ob79.10: human mode stops on the first guided refusal before running --all-hosts.
+      expect(daemon.requests.filter((r) => r === "GET /api/ps")).toHaveLength(1);
+      expect(res.exit).toBe(1);
+      expect(res.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
       expect(() => { JSON.parse(res.stdout); }).toThrow();
     } finally {
       await daemon.close();

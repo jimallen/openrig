@@ -136,9 +136,11 @@ describe("supported occupant wake entry",()=>{
     setExperiment(config, true, { maxRequests: 1 });
     f.setRefusal("/lease/acquire");
     const provider = vi.fn(() => Promise.reject(new Error("provider must not be called")));
-    const out: unknown = await f.command("wake", ["--experiment", config], { experimentEnv: { OPENROUTER_API_KEY: "synthetic" }, experimentFetch: provider });
+    const res = await f.commandRaw("wake", ["--experiment", config], { experimentEnv: { OPENROUTER_API_KEY: "synthetic" }, experimentFetch: provider });
     expect(f.requests.some((request) => request.url.includes("/lease/acquire"))).toBe(true);
-    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+    expect(res.exitCode).toBe(1);
+    expect(res.out).toEqual([]);
+    expect(res.err.join("\n")).toContain("what to do: Connect the violet observatory.");
     expect(provider).not.toHaveBeenCalled();
   });
   it.each(["heartbeat", "abstain", "fail"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake keeps %s refusal guidance (json=%s)", async (route, json) => {
@@ -152,9 +154,15 @@ describe("supported occupant wake entry",()=>{
     }
     if (route === "fail") f.setHook((url) => { if (url.includes("/api/stream/")) throw new Error("fixture stream unavailable"); });
     f.setRefusal(`/${route}`);
-    const out: unknown = await f.command("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
+    const res = await f.commandRaw("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
     expect(f.requests.some((request) => request.url.includes(`/${route}`))).toBe(true);
-    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+    expect(res.exitCode).toBe(1);
+    expect(res.err.join("\n")).toContain("what to do: Connect the violet observatory.");
+    if (json) {
+      expect(JSON.parse(res.out.at(-1) ?? "")).toMatchObject({ ok: false, what_to_do: "Connect the violet observatory." });
+    } else {
+      expect(res.out).toEqual([]);
+    }
   });
   it.each(["/lease/acquire", "/attempts/begin", "/api/stream/", "/projects/project"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake stops on guided 302 at %s without follow-up requests (json=%s)", async (route, json) => {
     const f = fixture();
@@ -184,26 +192,32 @@ describe("supported occupant wake entry",()=>{
     const f = fixture();
     await f.decisions();
     f.setRefusal(route, route === "/eligible?" ? 1 : 0);
-    const out: unknown = await f.command("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
+    const res = await f.commandRaw("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
     expect(f.requests.some((request) => request.url.includes(route))).toBe(true);
-    expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+    expect(res.exitCode).toBe(1);
+    expect(res.err.join("\n")).toContain("what to do: Connect the violet observatory.");
+    if (json) {
+      expect(JSON.parse(res.out.at(-1) ?? "")).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
+    } else {
+      expect(res.out).toEqual([]);
+    }
     if (route === "/api/stream/") {
       const failure = f.requests.find((request) => request.url.includes("/fail"));
-      if (json) {
-        expect(failure).toBeUndefined();
-        expect(out).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
-      } else {
-        expect(failure).toBeDefined();
-        expect(failure?.body).not.toContain("Connect the violet observatory.");
-      }
+      expect(failure).toBeUndefined();
     }
   });
   it.each(["candidates", "wake"].flatMap((verb) => ["worker-sources", "eligible"].flatMap((route) => [false, true].map((json) => [verb, route, json] as const))))("%s keeps %s refusal guidance (json=%s)", async (verb, route, json) => {
     const f = fixture();
     f.setRefusal(`/api/projects/${route}`);
-    const out: unknown = await f.command(verb, json ? ["--json"] : []);
+    const res = await f.commandRaw(verb, json ? ["--json"] : []);
     expect(f.requests.some((request) => request.url.includes(`/api/projects/${route}`))).toBe(true);
-    expect((out as { what_to_do?: unknown }).what_to_do).toBe("Connect the violet observatory.");
+    expect(res.exitCode).toBe(1);
+    expect(res.err.join("\n")).toContain("what to do: Connect the violet observatory.");
+    if (json) {
+      expect(JSON.parse(res.out.at(-1) ?? "")).toMatchObject({ ok: false, what_to_do: "Connect the violet observatory." });
+    } else {
+      expect(res.out).toEqual([]);
+    }
   });
   it.each(["true", "false", "__unknown__", ["true"], true, ["__unknown__"]].map(choice=>({choice})))("F1 stream choice $choice preserves typed truth or abstains",async({choice})=>{
     const f=fixture(),config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});

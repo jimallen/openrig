@@ -18,7 +18,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, isDaemonResponseError, isDaemonServerError, printJsonRefusal, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -61,6 +61,12 @@ async function withClient<T>(
 function printResult(json: boolean, body: unknown, status: number): void {
   if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json && printJsonRefusal(body)) return;
+  if (!json && refusalHintLine(body) !== null) {
+    console.error(formatHumanRefusal(body, status));
+    printRefusalHint(body);
+    process.exitCode = isDaemonServerError({ status, data: body }) ? 2 : 1;
+    return;
+  }
   console.log(json ? JSON.stringify(body) : JSON.stringify(body, null, 2));
   const exitCode = daemonResponseExitCode({ status, data: body });
   if (exitCode !== 0) process.exitCode = exitCode;
@@ -86,6 +92,12 @@ function humanOpen(r: OpenViewResult): string {
 function printOpen(json: boolean, r: OpenViewResult, status: number): void {
   if (reportGuidedRedirect({ status, data: r }, json)) return;
   if (json && printJsonRefusal(r)) return;
+  if (!json && refusalHintLine(r) !== null) {
+    console.error(formatHumanRefusal(r, status));
+    printRefusalHint(r);
+    process.exitCode = isDaemonServerError({ status, data: r }) ? 2 : 1;
+    return;
+  }
   if (json) {
     console.log(JSON.stringify(r));
   } else {

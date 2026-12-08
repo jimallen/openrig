@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolveSharedDocsRoot as sharedDocsRootByRule } from "../openrig-compat.js";
-import { parseSubprocessGuidedRefusal, printJsonRefusal } from "../daemon-refusal.js";
+import { formatHumanRefusal, parseSubprocessGuidedRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { Command } from "commander";
@@ -153,7 +153,7 @@ to stalled/unproven owners; it does not modify queue files or reroute work.`);
       if (opts.nudge) {
         const jsonMode = Boolean(opts.json);
         const send = deps.send ?? ((session: string, text: string) => defaultSend(session, text, jsonMode));
-        const nudged = await sendHeartbeatNudgesWithRefusal(result.items, send, { stopOnRefusal: jsonMode });
+        const nudged = await sendHeartbeatNudgesWithRefusal(result.items, send, { stopOnRefusal: true });
         result.nudgeResults = nudged.results;
         nudgeRefusal = nudged.refusal;
       }
@@ -161,6 +161,13 @@ to stalled/unproven owners; it does not modify queue files or reroute work.`);
       if (opts.json) {
         if (nudgeRefusal && printJsonRefusal(nudgeRefusal, { ...result })) return;
         console.log(JSON.stringify(result, null, 2));
+        return;
+      }
+
+      if (nudgeRefusal) {
+        console.error(formatHumanRefusal(nudgeRefusal, typeof nudgeRefusal["status"] === "number" ? nudgeRefusal["status"] : 403));
+        printRefusalHint(nudgeRefusal);
+        process.exitCode = 1;
         return;
       }
 
@@ -534,12 +541,10 @@ function defaultSend(session: string, text: string, json = false): Promise<{ ok:
     const cliEntry = fileURLToPath(new URL("../index.js", import.meta.url));
     const args = json ? [cliEntry, "send", session, text, "--json"] : [cliEntry, "send", session, text];
     execFile(process.execPath, args, { timeout: 10_000 }, (error, stdout, stderr) => {
-      if (json) {
-        const refusal = parseSubprocessGuidedRefusal(stdout, stderr);
-        if (refusal) {
-          resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
-          return;
-        }
+      const refusal = parseSubprocessGuidedRefusal(stdout, stderr);
+      if (refusal) {
+        resolve({ ok: false, message: (stderr || stdout || error?.message || "daemon_refusal").trim(), refusal });
+        return;
       }
       if (error) {
         resolve({ ok: false, message: (stderr || error.message).trim() });

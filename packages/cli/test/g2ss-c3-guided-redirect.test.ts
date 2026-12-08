@@ -88,9 +88,10 @@ it.each([false, true])("mode set handles guided 201 defaults behavior (json=%s)"
       expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
       expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     } else {
-      expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget, setTarget]);
-      expect(result.exit).toBe(0);
-      expect(result.stderr).not.toContain(GUIDED_REFUSAL.what_to_do);
+      expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget]);
+      expect(result.exit).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
     }
   } finally { await daemon.close(); }
 }, 20_000);

@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { printJsonRefusal } from "../daemon-refusal.js";
+import { formatHumanRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { parseDuration, renderSweepReport, sweepWorktrees, type SweepReport } from "../worktree-sweep.js";
 import type { WorktreeSeatInventory } from "../worktree-seat-inventory.js";
 import { gcWorktrees, renderGcReport, type GcRunReport } from "../worktree-gc.js";
@@ -49,11 +49,19 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
         apply: opts.apply === true,
         ...(opts.owner === undefined ? {} : { owner: opts.owner.trim() }),
       });
+      const refusal = seatInventory.lastRefusal?.();
       if (opts.json) {
-        const refusal = seatInventory.lastRefusal?.();
         if (refusal && printJsonRefusal(refusal, { ...report })) return;
         console.log(JSON.stringify(report, null, 2));
-      } else console.log(renderSweepReport(report));
+      } else {
+        console.log(renderSweepReport(report));
+        if (refusal) {
+          console.error(formatHumanRefusal(refusal, typeof refusal["status"] === "number" ? refusal["status"] : 403));
+          printRefusalHint(refusal);
+          process.exitCode = 1;
+          return;
+        }
+      }
       const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
       if (failed) process.exitCode = 1;
     });
@@ -101,11 +109,19 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
         ownerGone: opts.ownerGone,
         ...(opts.owner === undefined ? {} : { owner: opts.owner.trim() }),
       });
+      const refusal = seatInventory.lastRefusal?.();
       if (opts.json) {
-        const refusal = seatInventory.lastRefusal?.();
         if (refusal && printJsonRefusal(refusal, { ...report })) return;
         console.log(JSON.stringify(report, null, 2));
-      } else console.log(renderGcReport(report));
+      } else {
+        console.log(renderGcReport(report));
+        if (refusal) {
+          console.error(formatHumanRefusal(refusal, typeof refusal["status"] === "number" ? refusal["status"] : 403));
+          printRefusalHint(refusal);
+          process.exitCode = 1;
+          return;
+        }
+      }
       const failed = report.repos.some((r) => r.error !== null || r.worktrees.some((w) => w.reasons.some((x) => x.code === "remove-refused")));
       if (failed) process.exitCode = 1;
     });
