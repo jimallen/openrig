@@ -1,6 +1,6 @@
 import { basename, dirname } from "node:path";
 import type { ResolvedStartupFile } from "./runtime-adapter.js";
-import type { SessionSourceRebuildSpec } from "./types.js";
+import type { SessionSourceRebuildSpec } from "./session-source-types.js";
 
 /**
  * Result of resolving a `session_source.mode: rebuild` artifact set into the

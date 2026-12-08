@@ -1413,7 +1413,7 @@ function validateContinuityPolicy(raw: unknown, prefix: string): string[] {
 
 // -- Normalization helpers --
 
-function normalizeStarterRef(raw: unknown): import("./types.js").StarterRefSpec | undefined {
+function normalizeStarterRef(raw: unknown): import("./session-source-types.js").StarterRefSpec | undefined {
   if (raw === null || typeof raw !== "object") return undefined;
   const sr = raw as Record<string, unknown>;
   const name = sr["name"];
@@ -1421,7 +1421,7 @@ function normalizeStarterRef(raw: unknown): import("./types.js").StarterRefSpec 
   return { name };
 }
 
-function normalizeSessionSource(raw: unknown): import("./types.js").SessionSourceSpec | undefined {
+function normalizeSessionSource(raw: unknown): import("./session-source-types.js").SessionSourceSpec | undefined {
   if (raw === null || typeof raw !== "object") return undefined;
   const ss = raw as Record<string, unknown>;
   const mode = ss["mode"];

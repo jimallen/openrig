@@ -10,8 +10,8 @@ import type {
 import type {
   RigSpec,
   LegacyRigSpec,
-  SessionSourceSpec,
 } from "./types.js";
+import type { SessionSourceSpec } from "./session-source-types.js";
 
 // OPR.0.5.6.23 — the presence-invariant serialization seam for the
 // sessionSource union: ONE enumeration of the union's optional ref fields

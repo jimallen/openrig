@@ -1,5 +1,5 @@
 // Tier 1 schema/normalization/codec proof for the Agent Starter v1
-// vertical M1: types.ts adds StarterRefSpec + starterRef? on
+// vertical M1: session-source-types.ts owns StarterRefSpec and types.ts adds starterRef? on
 // RigSpecPodMember; rigspec-schema.ts adds validateStarterRef +
 // normalizeStarterRef. The packet enforces three rejection rules at v0:
 // (1) starter_ref + session_source.mode="fork"; (2) terminal runtime +

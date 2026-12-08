@@ -110,7 +110,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
       // permission_policy R2 precedent, applied to session_source).
       const hasSessionSource = readMemberSpelling(m, "session_source", "sessionSource").present;
       const rawSessionSource: unknown = readMemberSpelling(m, "session_source", "sessionSource").value;
-      let sessionSource: import("../domain/types.js").SessionSourceSpec | undefined;
+      let sessionSource: import("../domain/session-source-types.js").SessionSourceSpec | undefined;
       if (rawSessionSource !== undefined && rawSessionSource !== null && typeof rawSessionSource === "object") {
         const ss = rawSessionSource as Record<string, unknown>;
         const mode = ss["mode"];
@@ -154,7 +154,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
       // typed shape carries RAW so the canonical validator rejects it structurally
       // — never converted to absence.
       if (hasSessionSource && sessionSource === undefined) {
-        sessionSource = rawSessionSource as import("../domain/types.js").SessionSourceSpec;
+        sessionSource = rawSessionSource as import("../domain/session-source-types.js").SessionSourceSpec;
       }
       const agentRef = readMemberSpelling(m, "agent_ref", "agentRef");
       const codexConfigProfile = readMemberSpelling(m, "codex_config_profile", "codexConfigProfile");
