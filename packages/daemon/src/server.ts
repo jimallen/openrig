@@ -46,7 +46,7 @@ import type { ComposedRigSpecExporter, ComposedRigSpecPreflight } from "./adapte
 import type { ComposedPodRigInstantiator, ComposedRigInstantiator } from "./adapters/sqlite-running-name-composition.js";
 import type { PodBundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
 import type { BundleIo } from "./domain/bundle/bundle-io.js";
-import type { PackageRepository } from "./domain/package-repository.js";
+import type { PackageRepository } from "./domain/bundle/package-repository.js";
 import type { InstallRepository } from "./domain/install-repository.js";
 import type { InstallEngine } from "./domain/install-engine.js";
 import type { InstallVerifier } from "./domain/install-verifier.js";

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import type { Package, PackageSummary, PackageRepository } from "../domain/package-repository.js";
+import type { Package, PackageSummary, PackageRepository } from "../domain/bundle/package-repository.js";
 import { timeTextOf } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import nodePath from "node:path";
 import { createRouteApp } from "../middleware/json-body-error.js";
-import type { PackageRepository } from "../domain/package-repository.js";
+import type { PackageRepository } from "../domain/bundle/package-repository.js";
 import type { InstallRepository } from "../domain/install-repository.js";
 import type { InstallEngine } from "../domain/install-engine.js";
 import type { InstallVerifier } from "../domain/install-verifier.js";

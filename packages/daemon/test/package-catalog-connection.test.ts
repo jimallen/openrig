@@ -8,7 +8,7 @@ import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity
 import { composePackageInstallService, SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
 import { InstallEngine } from "../src/domain/install-engine.js";
 import { InstallVerifier } from "../src/domain/install-verifier.js";
-import type { PackageRepository } from "../src/domain/package-repository.js";
+import type { PackageRepository } from "../src/domain/bundle/package-repository.js";
 import { PackageInstallService } from "../src/domain/bundle/package-install-service.js";
 
 const SRC_ROOT = resolve(import.meta.dirname, "../src");

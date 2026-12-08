@@ -78,7 +78,7 @@ import { BootstrapRepository, type BootstrapRecords } from "../src/domain/bootst
 import { ExternalInstallExecutor, type ExternalInstallJournal } from "../src/domain/external-install-executor.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import type { RuntimeVerifications } from "../src/domain/runtime-verifications.js";
-import type { PackageRepository } from "../src/domain/package-repository.js";
+import type { PackageRepository } from "../src/domain/bundle/package-repository.js";
 import type { InstallRepository } from "../src/domain/install-repository.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";

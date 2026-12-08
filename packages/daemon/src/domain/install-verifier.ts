@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { InstallRepository } from "./install-repository.js";
-import type { PackageRepository } from "./package-repository.js";
+import type { PackageRepository } from "./bundle/package-repository.js";
 
 export interface Check {
   name: string;

@@ -18,7 +18,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
-import type { PackageRepository } from "../src/domain/package-repository.js";
+import type { PackageRepository } from "../src/domain/bundle/package-repository.js";
 import type { InstallRepository } from "../src/domain/install-repository.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";

@@ -1,4 +1,4 @@
-import type { TimeText } from "./time-values.js";
+import type { TimeText } from "../time-values.js";
 
 export interface Package {
   id: string;

@@ -1,4 +1,4 @@
-import type { PackageRepository } from "../package-repository.js";
+import type { PackageRepository } from "./package-repository.js";
 import type { InstallRepository } from "../install-repository.js";
 import type { InstallEngine, InstallResult } from "../install-engine.js";
 import type { InstallVerifier } from "../install-verifier.js";

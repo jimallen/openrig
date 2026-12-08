@@ -1,7 +1,8 @@
-// workspaces-pocg.10.16: 4 root package-* modules live in domain/bundle/ with zero root shims or old-path references.
+// workspaces-pocg.10.16 & workspaces-pocg.10.32: all 5 package-* modules live in domain/bundle/ with zero root package-*.ts files, shims, or old-path references.
+// Threat: flat root package-*.ts shims or stale old-path imports split the bundle bounded context across two directories and let persistence-boundary checks read a stale or missing file.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ const BUNDLE_DIR = join(DOMAIN, "bundle");
 const MOVED = [
   "package-install-service",
   "package-manifest",
+  "package-repository",
   "package-resolve-helper",
   "package-resolver",
 ] as const;
@@ -63,9 +65,13 @@ function oldTextReferences(file: string, text: string): string[] {
   return hits;
 }
 
-describe("workspaces-pocg.10.16: package-* modules live in domain/bundle/", () => {
-  it("moves the 4 package-* modules into domain/bundle/ with zero root shims or old-path references", () => {
-    expect(MOVED).toHaveLength(4);
+describe("workspaces-pocg.10.16 & workspaces-pocg.10.32: package-* modules live in domain/bundle/", () => {
+  it("moves all 5 package-* modules into domain/bundle/ with zero root package-*.ts files, shims, or old-path references", () => {
+    expect(MOVED).toHaveLength(5);
+    expect(
+      readdirSync(DOMAIN).filter((entry) => /^package-.*\.ts$/.test(entry)),
+      "zero root package-*.ts files remaining",
+    ).toEqual([]);
     for (const name of MOVED) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), `root file absent: ${name}`).toBe(false);
       const target = join(BUNDLE_DIR, `${name}.ts`);
@@ -103,16 +109,18 @@ describe("workspaces-pocg.10.16: package-* modules live in domain/bundle/", () =
     const fixture = join(DOMAIN, "fixture.ts");
     const relInstall = "./" + "package-install-service.js";
     const relManifest = "./" + "package-manifest.js";
+    const relRepo = "./" + "package-repository.js";
     const relHelper = "./" + "package-resolve-helper.js";
     const relResolver = "./" + "package-resolver.js";
     const snippet = [
       `import "${relInstall}";`,
       `export * from "${relManifest}";`,
+      `import type { PackageRepository } from "${relRepo}";`,
       `type T = import("${relHelper}").ResolveResult;`,
       `void import("${relResolver}");`,
       `vi.mock("${relInstall}");`,
     ].join(" ");
-    expect(oldReferences(fixture, snippet)).toHaveLength(5);
+    expect(oldReferences(fixture, snippet)).toHaveLength(6);
 
     const escaped = 'import "./package' + String.fromCharCode(92) + 'u002dresolver.js";';
     expect(oldReferences(fixture, escaped)).toEqual([relResolver]);
@@ -120,26 +128,29 @@ describe("workspaces-pocg.10.16: package-* modules live in domain/bundle/", () =
     const probe = join(ROOT, "scripts", "probe.mjs");
     const oldImport = "../packages/daemon/src/" + "domain/" + "package-resolver.js";
     const oldSource = "packages/daemon/src/" + "domain/" + "package-install-service.ts";
+    const oldRepoSource = "packages/daemon/src/" + "domain/" + "package-repository.ts";
     expect(oldTextReferences(probe, `import "${oldImport}";`)).not.toEqual([]);
     expect(oldTextReferences(probe, `readFileSync("${oldSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(probe, `readFileSync("${oldRepoSource}");`)).not.toEqual([]);
     expect(oldTextReferences(probe, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
   });
 
-  it("negative control: accepts new domain/bundle/ paths and excluded root package-repository.js", () => {
+  it("negative control: accepts new domain/bundle/ paths and adapters/sqlite-package-repository.js", () => {
     const fixture = join(DOMAIN, "fixture.ts");
     const lawful = [
       'import "./bundle/package-install-service.js";',
       'import "./bundle/package-manifest.js";',
+      'import "./bundle/package-repository.js";',
       'import "./bundle/package-resolve-helper.js";',
       'import "./bundle/package-resolver.js";',
-      'import "./package-repository.js";',
+      'import "../adapters/sqlite-package-repository.js";',
     ].join("\n");
     expect(oldReferences(fixture, lawful)).toEqual([]);
     expect(oldTextReferences(fixture, lawful)).toEqual([]);
 
     const probe = join(ROOT, "scripts", "probe.mjs");
     expect(
-      oldTextReferences(probe, 'import "../packages/daemon/src/domain/bundle/package-resolver.js";'),
+      oldTextReferences(probe, 'import "../packages/daemon/src/domain/bundle/package-repository.js"; import "../packages/daemon/src/adapters/sqlite-package-repository.js";'),
     ).toEqual([]);
   });
 });
