@@ -4,15 +4,17 @@ import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, piModelOverridesErrors
 import { piSkillsErrors, normalizePiSkills } from "./pi-skills.js";
 import { claudeConfigDirShapeError } from "./provider/claude/claude-config-dir.js";
 import type {
+  RigServicesSpec,
+  RigServicesWaitTarget,
+  RigServicesSurface,
+  RigServicesCheckpointHook,
+} from "./rig-services-types.js";
+import type {
   LegacyRigSpec,
   LegacyRigSpecNode,
   LegacyRigSpecEdge,
   RigSpec,
   RigSpecPod,
-  RigServicesSpec,
-  RigServicesWaitTarget,
-  RigServicesSurface,
-  RigServicesCheckpointHook,
   ValidationResult,
   WorkspaceSpec,
   WorkspaceRepoSpec,

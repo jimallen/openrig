@@ -1,6 +1,6 @@
 import type { RigRepository } from "./rig-repository.js";
 import type { ComposeServicesPort } from "./compose-services-port.js";
-import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./types.js";
+import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./rig-services-types.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 import type { RigId } from "./rig-id.js";
 import { instantOf } from "./time-values.js";
@@ -208,7 +208,7 @@ export class ServiceOrchestrator {
   private buildReceipt(
     record: RigServicesRecord,
     services: Array<{ name: string; state: string; status: string; health: string | null }>,
-    waitResults: Array<{ target: import("./types.js").RigServicesWaitTarget; status: string; detail: string | null }>,
+    waitResults: Array<{ target: import("./rig-services-types.js").RigServicesWaitTarget; status: string; detail: string | null }>,
   ): EnvReceipt {
     return {
       kind: "compose",

@@ -15,7 +15,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
-import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain/topology-converge.js";
+import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain/topology/topology-converge.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";

@@ -34,7 +34,7 @@ const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
 
 // file (relative to src) :: holder :: call -> [class, count]
 const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
-  "domain/topology-converge.ts::convergeOp::addMemberToPod": ["GATED", 1],
+  "domain/topology/topology-converge.ts::convergeOp::addMemberToPod": ["GATED", 1],
   "domain/rigspec-instantiator.ts::addMemberToPod::materializeValidatedSpec": ["GATED", 1],
   "domain/rigspec-instantiator.ts::materializeValidatedSpecSync::materializeTopology": ["GUARDED", 1],
   "adapters/sqlite-rig-materialization-store.ts::materializeTopology::addNode": ["SHARED", 1],
@@ -104,7 +104,7 @@ describe("seat creation census (gy8r PR-B)", () => {
   });
 
   it("the GATED path is the only route to addMemberToPod, and it hands the admission gate down", () => {
-    const converge = readFileSync(join(SRC, "domain/topology-converge.ts"), "utf-8");
+    const converge = readFileSync(join(SRC, "domain/topology/topology-converge.ts"), "utf-8");
     const call = converge.slice(converge.indexOf(".addMemberToPod("));
     expect(call.slice(0, call.indexOf("});"))).toMatch(/\badmit:\s*async\s*\(seat\)\s*=>\s*\(admission \? admitSeat\(seat, op\.task, admission\) : noAdmissionWired\(seat\)\)/);
   });

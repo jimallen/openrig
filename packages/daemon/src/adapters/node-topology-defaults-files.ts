@@ -1,5 +1,5 @@
 import * as fs from "node:fs";
-import type { TopologyDefaultsFsOps } from "../domain/topology-defaults-installer.js";
+import type { TopologyDefaultsFsOps } from "../domain/topology/topology-defaults-installer.js";
 
 /** Production filesystem adapter for installTopologyDefaults. */
 export const nodeTopologyDefaultsFsOps: TopologyDefaultsFsOps = {

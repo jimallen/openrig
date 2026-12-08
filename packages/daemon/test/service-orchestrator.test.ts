@@ -6,7 +6,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "../src/domain/services-readiness.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
-import type { RigServicesSpec } from "../src/domain/types.js";
+import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {

@@ -4,7 +4,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
-import type { RigServicesSpec } from "../src/domain/types.js";
+import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return (cmd: string) => {

@@ -1,5 +1,5 @@
 import type { ComposeServicesPort, ComposeServiceStatus } from "./compose-services-port.js";
-import type { RigServicesWaitTarget } from "./types.js";
+import type { RigServicesWaitTarget } from "./rig-services-types.js";
 
 export interface WaitTargetResult {
   target: RigServicesWaitTarget;

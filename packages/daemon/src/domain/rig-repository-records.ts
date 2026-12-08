@@ -1,7 +1,8 @@
 import type { RigRefLookup } from "./rig-ref.js";
 import type { StoredTime } from "./time-values.js";
 import type { AgentsManagedBlockDestination, ClaudeManagedBlockFile } from "./managed-blocks.js";
-import type { Rig, Node, Edge, RigWithRelations, RigServicesRecord, SessionSourceSpec } from "./types.js";
+import type { RigServicesRecord } from "./rig-services-types.js";
+import type { Rig, Node, Edge, RigWithRelations, SessionSourceSpec } from "./types.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { RigArchiveFilter, NodeOptions } from "./rig-repository.js";
 import type { PiModelOverrides } from "./runner-vocabulary.js";

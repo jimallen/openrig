@@ -31,7 +31,7 @@ import { createRestoreCheckService } from "./restore-check.js";
 import type { KernelState } from "../domain/kernel-boot-tracker.js";
 import type { RecoveryPlan } from "../domain/restore-check-service.js";
 import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
-import { convergeOp } from "../domain/topology-converge.js";
+import { convergeOp } from "../domain/topology/topology-converge.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";

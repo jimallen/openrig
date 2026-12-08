@@ -1,4 +1,5 @@
-import type { Checkpoint, ContinuityState, Edge, EnvReceipt, NodeWithBinding, Pod, Rig, Session } from "./types.js";
+import type { EnvReceipt } from "./rig-services-types.js";
+import type { Checkpoint, ContinuityState, Edge, NodeWithBinding, Pod, Rig, Session } from "./types.js";
 import type { RestoreSnapshotSelection, RestoreSnapshotSummary } from "./restore-result.js";
 import type { StartupAction } from "./startup-block.js";
 import type { NodeId } from "./node-id.js";

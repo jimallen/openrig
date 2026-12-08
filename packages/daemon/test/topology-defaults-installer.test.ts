@@ -5,7 +5,7 @@
 // never thrown (a rig launch must not die on a defaults copy).
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
-import { installTopologyDefaults, type TopologyDefaultsFsOps } from "../src/domain/topology-defaults-installer.js";
+import { installTopologyDefaults, type TopologyDefaultsFsOps } from "../src/domain/topology/topology-defaults-installer.js";
 
 const SPEC = "/specs/product-team";
 const ROOT = "/inst/topology";

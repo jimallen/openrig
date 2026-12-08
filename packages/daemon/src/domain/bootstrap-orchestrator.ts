@@ -984,7 +984,7 @@ export class BootstrapOrchestrator {
       // operator-actionable.
       if (outcome.code === "attention_required") {
         const attentionMsg = (outcome as { message: string }).message;
-        const attentionNodes = (outcome as { attentionNodes: import("./types.js").AttentionNode[] }).attentionNodes;
+        const attentionNodes = (outcome as { attentionNodes: import("./attention-node.js").AttentionNode[] }).attentionNodes;
         // workspaces-o9o.89: the seats' pane tails reach the caller in the stage detail (a response, never stored), as o9o.3's do.
         const attentionPaneTails = (outcome as { paneTails?: { logicalId: string; paneTail: string }[] }).paneTails;
         stages.push({
@@ -1036,7 +1036,7 @@ export class BootstrapOrchestrator {
     const finalStatus: BootstrapStatus = anyFailed || anyAttention ? "partial" : "completed";
 
     if (anyAttention) {
-      const attentionNodes: import("./types.js").AttentionNode[] = result.nodes
+      const attentionNodes: import("./attention-node.js").AttentionNode[] = result.nodes
         .filter((n) => n.status === "attention_required")
         .map((n) => ({
           logicalId: n.logicalId,

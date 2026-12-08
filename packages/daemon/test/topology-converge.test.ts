@@ -12,7 +12,7 @@ import {
   type DeclaredMember,
   type LiveMember,
   type TopologyOp,
-} from "../src/domain/topology-converge.js";
+} from "../src/domain/topology/topology-converge.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.3.3.24 Chunk 2b — the converge spine (AC-6 scaffold).

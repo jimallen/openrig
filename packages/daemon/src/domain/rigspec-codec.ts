@@ -2,13 +2,15 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { serializeMcpServer } from "./provider/codex/codex-mcp-servers.js";
 import { serializeRigSpecHosts } from "./rigspec-host-overlay.js";
 import type {
-  RigSpec,
-  LegacyRigSpec,
-  SessionSourceSpec,
   RigServicesSpec,
   RigServicesWaitTarget,
   RigServicesSurface,
   RigServicesCheckpointHook,
+} from "./rig-services-types.js";
+import type {
+  RigSpec,
+  LegacyRigSpec,
+  SessionSourceSpec,
 } from "./types.js";
 
 // OPR.0.5.6.23 — the presence-invariant serialization seam for the

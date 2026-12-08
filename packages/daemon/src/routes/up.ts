@@ -46,7 +46,7 @@ export function buildAttentionResponse(result: {
   stages: Array<{ stage: string; status: string; detail?: unknown }>;
 }, attachCommandFor: (sessionName: string) => string | null = tmuxAttachCommand): {
   error: { fact: string; consequence: string; action: string };
-  attentionNodes: import("../domain/types.js").AttentionNode[];
+  attentionNodes: import("../domain/attention-node.js").AttentionNode[];
 } | null {
   const attentionStage = result.stages.find(
     (s) => s.stage === "import_rig"
@@ -57,7 +57,7 @@ export function buildAttentionResponse(result: {
   const detail = attentionStage.detail as {
     code: string;
     message: string;
-    attentionNodes: import("../domain/types.js").AttentionNode[];
+    attentionNodes: import("../domain/attention-node.js").AttentionNode[];
   };
   const nodeCount = detail.attentionNodes.length;
   const sessionAttachHints = detail.attentionNodes

@@ -14,7 +14,7 @@ import {
   attachAgentActivity,
   attachTerminalActivityAndWork,
 } from "../domain/node-inventory.js";
-import { convergeOp } from "../domain/topology-converge.js";
+import { convergeOp } from "../domain/topology/topology-converge.js";
 import { launchStatusIsRunning } from "../domain/launch-status.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";

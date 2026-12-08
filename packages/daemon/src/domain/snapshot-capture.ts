@@ -155,11 +155,11 @@ export class SnapshotCapture {
 
     // 4b. Get env receipt from services record if services exist
     const servicesRecord = this.rigRepo.getServicesRecord(rigId);
-    let envReceipt: import("./types.js").EnvReceipt | null = null;
+    let envReceipt: import("./rig-services-types.js").EnvReceipt | null = null;
     if (servicesRecord?.latestReceiptJson) {
       try {
         const parsed: unknown = JSON.parse(servicesRecord.latestReceiptJson);
-        envReceipt = parsed as import("./types.js").EnvReceipt | null;
+        envReceipt = parsed as import("./rig-services-types.js").EnvReceipt | null;
       } catch { /* receipt_only — no checkpoint available */ }
     }
 

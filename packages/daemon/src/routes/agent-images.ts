@@ -22,7 +22,7 @@ import type { AgentImageLibraryService, ImageRootChoice } from "../domain/agent-
 import { evaluateProtection } from "../domain/agent-images/evidence-guard.js";
 import type { SpecLibrarySource } from "../domain/agent-images/agent-image-ports.js";
 import type { ForkSources } from "../domain/agent-images/fork-sources.js";
-import { convergeOp } from "../domain/topology-converge.js";
+import { convergeOp } from "../domain/topology/topology-converge.js";
 import { admitSeat, noAdmissionWired, type SeatAdmissionVerdict } from "../domain/seat-tasks/seat-admission.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import { deriveCanonicalSessionName } from "../domain/session-name.js";

@@ -1,4 +1,4 @@
-import type { RigServicesRecord } from "./types.js";
+import type { RigServicesRecord } from "./rig-services-types.js";
 import type { RestoreValidationBlocker } from "./restore-result.js";
 import type { SnapshotData, NodeStartupSnapshot } from "./snapshot-repository.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";

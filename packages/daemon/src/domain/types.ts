@@ -5,7 +5,8 @@ import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
-import type { Instant, StoredTime, TimeText } from "./time-values.js";
+import type { Instant, TimeText } from "./time-values.js";
+import type { RigServicesSpec } from "./rig-services-types.js";
 import type { PiSkillOverride } from "./pi-skills.js";
 import type { SessionName } from "./session-name.js";
 import type { PluginType } from "./runtime.js";
@@ -1072,68 +1073,6 @@ export interface RigSpec {
   hosts?: import("./rigspec-host-overlay.js").RigSpecHostsMap;
 }
 
-export interface RigServicesWaitTarget {
-  service?: string;
-  condition?: "healthy";
-  url?: string;
-  tcp?: string;
-}
-
-interface RigServicesSurfaceUrl {
-  name: string;
-  url: string;
-}
-
-interface RigServicesSurfaceCommand {
-  name: string;
-  command: string;
-}
-
-export interface RigServicesSurface {
-  urls?: RigServicesSurfaceUrl[];
-  commands?: RigServicesSurfaceCommand[];
-}
-
-export interface RigServicesCheckpointHook {
-  id: string;
-  exportCommand: string;
-  importCommand?: string;
-}
-
-export interface RigServicesSpec {
-  kind: "compose";
-  composeFile: string;
-  projectName?: string;
-  profiles?: string[];
-  downPolicy?: "leave_running" | "down" | "down_and_volumes";
-  waitFor?: RigServicesWaitTarget[];
-  surfaces?: RigServicesSurface;
-  checkpoints?: RigServicesCheckpointHook[];
-}
-
-export interface EnvReceipt {
-  kind: "compose";
-  composeFile: string;
-  projectName: string;
-  services: Array<{ name: string; status: string; health?: string | null }>;
-  waitFor: Array<{ target: RigServicesWaitTarget; status: "healthy" | "unhealthy" | "pending"; detail?: string | null }>;
-  /** When the daemon read the compose state, off its own clock (workspaces-pocg.15.3). A stored receipt holds it as the text toISOString wrote. */
-  capturedAt: Instant;
-}
-
-export interface RigServicesRecord {
-  rigId: RigId;
-  kind: "compose";
-  specJson: string;
-  rigRoot: string;
-  composeFile: string;
-  projectName: string;
-  latestReceiptJson: string | null;
-  /** The row's text, read through storedTimeOf in the adapter (workspaces-yn3o.3). */
-  createdAt: StoredTime;
-  updatedAt: StoredTime;
-}
-
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -1148,13 +1087,6 @@ export interface PreflightResult {
   errors: string[];
   /** Additive per-seat prefix token estimates when requested (`includeFootprints: true`). */
   seatFootprints?: import("./seat-prefix-footprint.js").SeatPrefixFootprint[];
-}
-
-export interface AttentionNode {
-  logicalId: LogicalId;
-  sessionName: string; // "" for a member that never got a session: a sentinel, not a name
-  evidence?: string;
-  reason: string;
 }
 
 // -- Context usage types --
