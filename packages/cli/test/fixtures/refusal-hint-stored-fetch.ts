@@ -350,3 +350,55 @@ export function cw6kSshHostEntryExcluded(injected: typeof fetch, entry: SshHostE
   const saved = injected;
   return saved(`${entry.target}/api/ssh-not-http`);
 }
+
+// workspaces-cw6k F001 & F002 pins: 2-arg new URL with dynamic first arg + literal base,
+// and + concatenation with template-literal RHS / bare allowlisted origin + dynamic suffix.
+export function cw6kNewUrlTwoArgTemplate(injected: typeof fetch, id: string) {
+  const saved = injected;
+  return saved(new URL(`/api/rigs/${id}`, "http://127.0.0.1:7433"));
+}
+export function cw6kNewUrlTwoArgConcat(injected: typeof fetch, id: string) {
+  const saved = injected;
+  return saved(new URL("/api/rigs/" + id, "http://127.0.0.1:7433"));
+}
+export function cw6kNewUrlTwoArgAbsoluteDynamicOverridesAllowlistedBase(injected: typeof fetch, id: string) {
+  const saved = injected;
+  return saved(new URL(`http://127.0.0.1:7433/api/rigs/${id}`, "https://openrouter.ai"));
+}
+export function cw6kNewRequestNewUrlTwoArgTemplate(injected: typeof fetch, id: string) {
+  const saved = injected;
+  return saved(new Request(new URL(`/api/rigs/${id}`, "http://127.0.0.1:7433")));
+}
+export function cw6kNewUrlTwoArgOpaqueDynamicFirstLiteralBase(injected: typeof fetch, route: string) {
+  const saved = injected;
+  return saved(new URL(route, "http://127.0.0.1:7433"));
+}
+export function cw6kAllowlistedNewUrlTwoArgTemplate(injected: typeof fetch, model: string) {
+  const saved = injected;
+  return saved(new URL(`/api/v1/${model}`, "https://openrouter.ai"));
+}
+export function cw6kAllowlistedNewUrlTwoArgOpaqueDynamicFirst(injected: typeof fetch, route: string) {
+  const saved = injected;
+  return saved(new URL(route, "https://openrouter.ai"));
+}
+export function cw6kConcatOriginTemplateSuffix(injected: typeof fetch, id: string) {
+  const saved = injected;
+  return saved("http://127.0.0.1:7433" + `/api/rigs/${id}`);
+}
+export function cw6kConcatDaemonUrlTemplateSuffix(injected: typeof fetch, status: DaemonStatus, id: string) {
+  const saved = injected;
+  const base = getDaemonUrl(status);
+  return saved(base + `/api/rigs/${id}`);
+}
+export function cw6kConcatHttpHostEntryTemplateSuffix(injected: typeof fetch, entry: HttpHostEntry, id: string) {
+  const saved = injected;
+  return saved(entry.url + `/api/rigs/${id}`);
+}
+export function cw6kAllowlistedBareOriginConcatDynamic(injected: typeof fetch, model: string) {
+  const saved = injected;
+  return saved("https://openrouter.ai" + "/api/v1/" + model);
+}
+export function cw6kAllowlistedBareOriginConcatTemplate(injected: typeof fetch, model: string) {
+  const saved = injected;
+  return saved("https://openrouter.ai" + `/api/v1/${model}`);
+}

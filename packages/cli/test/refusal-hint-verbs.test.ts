@@ -39,27 +39,63 @@ const KNOWN_NON_DAEMON_API_ORIGINS: Record<string, string> = {
   "https://openrouter.ai": "Jev advisory classifier endpoint (packages/cli/src/commands/project-jev.ts)",
 };
 
+type DaemonCallsResult = { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> };
+const parsedConfigsCache = new Map<string, ts.ParsedCommandLine[]>();
+const baseProgramCache = new Map<string, ts.Program>();
+const programCache = new Map<string, ts.Program>();
+const daemonCallsCache = new Map<string, DaemonCallsResult>();
+
 /** Resolve calls by their declaration, including aliases and callback parameters. */
 function daemonCalls(
   root: string,
   extraFile?: string,
   overlay?: { file: string; text: string },
   options?: { knownNonDaemonOrigins?: ReadonlySet<string> },
-): { files: Set<string>; sites: Map<string, number>; matchedNonDaemonOrigins: Set<string> } {
+): DaemonCallsResult {
   const knownNonDaemonOrigins = options?.knownNonDaemonOrigins ?? new Set(Object.keys(KNOWN_NON_DAEMON_API_ORIGINS));
+  const programKey = JSON.stringify([root, extraFile ?? "", overlay?.file ?? "", overlay?.text ?? ""]);
+  const resultKey = JSON.stringify([programKey, [...knownNonDaemonOrigins].sort()]);
+  const cachedResult = daemonCallsCache.get(resultKey);
+  if (cachedResult) return cachedResult;
   const matchedNonDaemonOrigins = new Set<string>();
-  const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
-  const parsed = configs.map((file) => {
-    const config = ts.readConfigFile(path.join(root, file), (configFile) => ts.sys.readFile(configFile));
-    if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
-    const result = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(path.join(root, file)));
-    if (result.errors.length) throw new Error(result.errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
-    return result;
-  });
-  const host = ts.createCompilerHost(parsed[0]!.options);
-  const readFile = host.readFile.bind(host);
-  host.readFile = (file) => overlay && path.resolve(file) === path.resolve(root, overlay.file) ? overlay.text : readFile(file);
-  const program = ts.createProgram([...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])], parsed[0]!.options, host);
+  let parsed = parsedConfigsCache.get(root);
+  if (!parsed) {
+    const configs = ["packages/cli/tsconfig.json", "packages/tui/tsconfig.json"];
+    parsed = configs.map((file) => {
+      const config = ts.readConfigFile(path.join(root, file), (configFile) => ts.sys.readFile(configFile));
+      if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
+      const result = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(path.join(root, file)));
+      if (result.errors.length) throw new Error(result.errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, "\n")).join("\n"));
+      return result;
+    });
+    parsedConfigsCache.set(root, parsed);
+  }
+  let baseProgram = baseProgramCache.get(root);
+  if (!baseProgram) {
+    const baseRootNames = [...new Set(parsed.flatMap((p) => p.fileNames))];
+    const baseHost = ts.createCompilerHost(parsed[0]!.options);
+    baseProgram = ts.createProgram(baseRootNames, parsed[0]!.options, baseHost);
+    baseProgramCache.set(root, baseProgram);
+    programCache.set(JSON.stringify([root, "", "", ""]), baseProgram);
+  }
+  let program = programCache.get(programKey);
+  if (!program) {
+    const rootNames = [...new Set([...parsed.flatMap((p) => p.fileNames), ...(extraFile ? [path.join(root, extraFile)] : [])])];
+    const host = ts.createCompilerHost(parsed[0]!.options);
+    const readFile = host.readFile.bind(host);
+    const overlayAbs = overlay ? path.resolve(root, overlay.file) : null;
+    host.readFile = (file) => overlayAbs !== null && path.resolve(file) === overlayAbs ? overlay!.text : readFile(file);
+    const origGetSourceFile = host.getSourceFile.bind(host);
+    host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
+      if (!shouldCreateNewSourceFile && path.resolve(fileName) !== overlayAbs) {
+        const reused = baseProgram.getSourceFile(fileName);
+        if (reused) return reused;
+      }
+      return origGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+    };
+    program = ts.createProgram(rootNames, parsed[0]!.options, host, baseProgram);
+    programCache.set(programKey, program);
+  }
   const checker = program.getTypeChecker();
   const daemonFile = program.getSourceFile(path.join(root, "packages/cli/src/client.ts"));
   const daemonClass = daemonFile?.statements.find((node): node is ts.ClassDeclaration => ts.isClassDeclaration(node) && node.name?.text === "DaemonClient");
@@ -507,6 +543,27 @@ function daemonCalls(
     }
     return null;
   };
+  const materializeSyntheticString = (expr: ts.Expression, visited = new Set<ts.Node>()): string | null => {
+    const cur = unwrapFetchInput(expr);
+    if (visited.has(cur)) return null;
+    const nextVisited = new Set(visited);
+    nextVisited.add(cur);
+    if (ts.isStringLiteralLike(cur)) return cur.text;
+    if (ts.isIdentifier(cur)) {
+      const decl = resolveSymbol(cur)?.valueDeclaration;
+      if (isConstVariableDeclaration(decl)) return materializeSyntheticString(decl.initializer, nextVisited);
+      return null;
+    }
+    if (ts.isTemplateExpression(cur)) {
+      return cur.head.text + cur.templateSpans.map((s) => (materializeSyntheticString(s.expression, nextVisited) ?? "__dyn__") + s.literal.text).join("");
+    }
+    if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const parts = flattenPlus(cur).map((p) => materializeSyntheticString(p, nextVisited));
+      if (parts.every((p) => p === null)) return null;
+      return parts.map((p) => p ?? "__dyn__").join("");
+    }
+    return null;
+  };
   const isMutableUrlVariable = (expr: ts.Expression): string | null => {
     const cur = unwrapExpr(expr);
     if (!ts.isIdentifier(cur)) return null;
@@ -737,29 +794,37 @@ function daemonCalls(
       const firstStatic = resolveStaticString(cur.arguments[0]!);
       if (firstStatic !== null) {
         if (hasSchemeOrProtocolRelative(firstStatic)) return classifyStaticUrl(firstStatic);
-        return classifyDynamicBase(cur.arguments[1]!, firstStatic, contextFile, nextVisited);
+        const normalizedPath = firstStatic.startsWith("/") ? firstStatic : `/${firstStatic}`;
+        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
       }
-      return daemonBase(cur.arguments[1]!, contextFile) ? "counted" : "forwarded";
+      const firstSynthetic = materializeSyntheticString(cur.arguments[0]!, nextVisited);
+      if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
+        if (hasSchemeOrProtocolRelative(firstSynthetic)) return classifyStaticUrl(firstSynthetic);
+        const normalizedPath = firstSynthetic.startsWith("/") ? firstSynthetic : `/${firstSynthetic}`;
+        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
+      }
+      const firstVerdict = classifyArg(cur.arguments[0]!, contextFile, nextVisited);
+      if (firstVerdict === "counted") return "counted";
+      const baseVerdict = classifyDynamicBase(cur.arguments[1]!, "/api/__dyn__", contextFile, nextVisited);
+      if (baseVerdict === "counted" || baseVerdict === "excluded-allowlisted") return baseVerdict;
+      return "forwarded";
     }
     if (ts.isTemplateExpression(cur)) {
       if (cur.head.text !== "") {
         if (isRelativeApiPrefix(cur.head.text)) return "counted";
-        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(cur.head.text)) {
-          let synthetic = cur.head.text;
-          for (const span of cur.templateSpans) {
-            synthetic += (resolveStaticString(span.expression) ?? "__dyn__") + span.literal.text;
-          }
-          return classifyStaticUrl(synthetic);
+        const rest = cur.templateSpans.map((s) => (materializeSyntheticString(s.expression, nextVisited) ?? "__dyn__") + s.literal.text).join("");
+        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+(?:\/|$)/i.test(cur.head.text) &&
+            (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(cur.head.text) || rest.startsWith("/"))) {
+          return classifyStaticUrl(cur.head.text + rest);
         }
         if (hasSchemeOrProtocolRelative(cur.head.text)) {
-          const allText = cur.head.text + cur.templateSpans.map((s) => (resolveStaticString(s.expression) ?? "__dyn__") + s.literal.text).join("");
-          return containsApiSegment(allText) ? "counted" : "excluded-non-api";
+          return containsApiSegment(cur.head.text + rest) ? "counted" : "excluded-non-api";
         }
         return "excluded-non-api";
       }
       const firstSpan = cur.templateSpans[0];
       if (!firstSpan) return "excluded-non-api";
-      const suffix = firstSpan.literal.text + cur.templateSpans.slice(1).map((s) => (resolveStaticString(s.expression) ?? "__dyn__") + s.literal.text).join("");
+      const suffix = firstSpan.literal.text + cur.templateSpans.slice(1).map((s) => (materializeSyntheticString(s.expression, nextVisited) ?? "__dyn__") + s.literal.text).join("");
       if (suffix === "" && cur.templateSpans.length === 1) return classifyArg(firstSpan.expression, contextFile, nextVisited);
       if (isApiSuffix(suffix)) return classifyDynamicBase(firstSpan.expression, suffix, contextFile, nextVisited);
       return "excluded-non-api";
@@ -767,20 +832,32 @@ function daemonCalls(
     if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
       const parts = flattenPlus(cur);
       const firstStatic = resolveStaticString(parts[0]!);
+      const suffix = parts.slice(1).map((p) => materializeSyntheticString(p, nextVisited) ?? "__dyn__").join("");
       if (firstStatic !== null) {
         if (isRelativeApiPrefix(firstStatic)) return "counted";
-        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(firstStatic)) {
-          const synthetic = firstStatic + parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
-          return classifyStaticUrl(synthetic);
+        if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+(?:\/|$)/i.test(firstStatic) &&
+            (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]+\//i.test(firstStatic) || suffix.startsWith("/"))) {
+          return classifyStaticUrl(firstStatic + suffix);
         }
         if (hasSchemeOrProtocolRelative(firstStatic)) {
-          const allText = firstStatic + parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
-          return containsApiSegment(allText) ? "counted" : "excluded-non-api";
+          return containsApiSegment(firstStatic + suffix) ? "counted" : "excluded-non-api";
         }
         return "excluded-non-api";
       }
-      const suffix = parts.slice(1).map((p) => resolveStaticString(p) ?? "__dyn__").join("");
       if (isApiSuffix(suffix)) return classifyDynamicBase(parts[0]!, suffix, contextFile, nextVisited);
+      const firstSynthetic = materializeSyntheticString(parts[0]!, nextVisited);
+      if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
+        const combined = firstSynthetic + suffix;
+        if (isRelativeApiPrefix(combined)) return "counted";
+        if (hasSchemeOrProtocolRelative(firstSynthetic)) {
+          const schemeEnd = firstSynthetic.indexOf("://");
+          const slashAfterHost = schemeEnd >= 0 ? firstSynthetic.indexOf("/", schemeEnd + 3) : -1;
+          if (slashAfterHost >= 0 && !firstSynthetic.slice(0, slashAfterHost).includes("__dyn__")) {
+            return classifyStaticUrl(combined);
+          }
+          return containsApiSegment(combined) ? "counted" : "excluded-non-api";
+        }
+      }
       return "excluded-non-api";
     }
     if (ts.isIdentifier(cur)) {
@@ -835,7 +912,9 @@ function daemonCalls(
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
   for (const { node, method, source } of references) recordSite(node, source, `${method}#reference`);
-  return { files, sites, matchedNonDaemonOrigins };
+  const result: DaemonCallsResult = { files, sites, matchedNonDaemonOrigins };
+  daemonCallsCache.set(resultKey, result);
+  return result;
 }
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
@@ -1570,6 +1649,14 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "cw6kMutableLetAllowlistedBase",
       "cw6kMalformedSchemeApi",
       "cw6kProtocolRelativeApi",
+      "cw6kNewUrlTwoArgTemplate",
+      "cw6kNewUrlTwoArgConcat",
+      "cw6kNewUrlTwoArgAbsoluteDynamicOverridesAllowlistedBase",
+      "cw6kNewRequestNewUrlTwoArgTemplate",
+      "cw6kNewUrlTwoArgOpaqueDynamicFirstLiteralBase",
+      "cw6kConcatOriginTemplateSuffix",
+      "cw6kConcatDaemonUrlTemplateSuffix",
+      "cw6kConcatHttpHostEntryTemplateSuffix",
     ];
     const mustExclude = [
       "cw6kAllowlistedInline",
@@ -1578,6 +1665,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
       "cw6kAllowlistedNewUrl",
       "cw6kAllowlistedNewRequest",
       "cw6kAllowlistedCanonicalOrigin",
+      "cw6kAllowlistedNewUrlTwoArgTemplate",
+      "cw6kAllowlistedNewUrlTwoArgOpaqueDynamicFirst",
+      "cw6kAllowlistedBareOriginConcatDynamic",
+      "cw6kAllowlistedBareOriginConcatTemplate",
       "unrelated",
       "cw6kNonApiLoopback",
       "cw6kHealthzLoopback",
