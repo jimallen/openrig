@@ -7,7 +7,6 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
-  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import fs from "node:fs";
 import { DaemonClient } from "../client.js";
@@ -23,7 +22,6 @@ const LONG_RUNNING_IMPORT_TIMEOUT_MS = 120_000;
 
 function handleImportGuidedRefusal(response: { status: number; data: unknown }): boolean {
   if (reportGuidedRedirect(response, false)) return true;
-  if (reportWithheldCredentialRefusal(response)) return true;
   const payload = decodeRefusalPayload(response.data);
   if (refusalHintLine(payload) === null) return false;
   console.error(formatHumanRefusal(payload, response.status));

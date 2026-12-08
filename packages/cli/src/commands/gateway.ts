@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
@@ -63,7 +63,6 @@ function handleGatewayGuidedRefusal(
   partial?: Record<string, unknown>,
 ): boolean {
   if (reportGuidedRedirect(response, json, partial)) return true;
-  if (reportWithheldCredentialRefusal(response)) return true;
   if (json && printJsonRefusal(response.data, partial)) {
     const code = daemonResponseExitCode(response);
     process.exitCode = code === 0 ? 1 : code;

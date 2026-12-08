@@ -1137,7 +1137,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
   it("detects a lost occurrence reassigned to another follow-up surface", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const rows = (JSON.parse(fs.readFileSync(path.join(root, "packages/cli/test/fixtures/refusal-hint-occurrences.json"), "utf8")) as { occurrences: AuditRow[] }).occurrences;
-    const index = rows.findIndex((row) => row.classification === "hint lost" && row.follow_up_surface === "cli-communication");
+    const index = rows.findIndex((row) => row.classification === "hint lost" && row.follow_up_surface === "shared-cli");
     expect(index).toBeGreaterThanOrEqual(0);
     expect(rows.some((row) => row.follow_up_surface === "tui")).toBe(true);
     const reassigned = rows.map((row, i) => i === index ? { ...row, follow_up_surface: "tui" } : row);

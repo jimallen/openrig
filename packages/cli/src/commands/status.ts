@@ -6,7 +6,6 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
-  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import {
@@ -41,7 +40,6 @@ function formatSnapshotAge(snapshotAt: string | null): string {
 
 function handleStatusGuidedRefusal(response: { status: number; data: unknown }): boolean {
   if (reportGuidedRedirect(response, false)) return true;
-  if (reportWithheldCredentialRefusal(response)) return true;
   const payload = decodeRefusalPayload(response.data);
   if (refusalHintLine(payload) === null) return false;
   console.error(formatHumanRefusal(payload, response.status));

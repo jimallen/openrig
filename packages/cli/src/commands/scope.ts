@@ -20,7 +20,6 @@ import {
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
-  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { attestationLineage, type AttestationLineage } from "../lib/scope/attestation-lineage.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, statusGuardMessage } from "../daemon-lifecycle.js";
@@ -111,7 +110,6 @@ function handleScopeGuidedRefusal(
   json: boolean,
   out: Stdout,
 ): boolean {
-  if (reportWithheldCredentialRefusal(res)) return true;
   const payload = decodeRefusalPayload(res.data);
   if (!isGuidedRedirect(res) && refusalHintLine(payload) === null) return false;
   if (json) {

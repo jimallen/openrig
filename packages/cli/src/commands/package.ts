@@ -9,7 +9,6 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
-  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -17,7 +16,6 @@ import type { StatusDeps } from "./status.js";
 
 function handlePackageGuidedRefusal(response: { status: number; data: unknown }): boolean {
   if (reportGuidedRedirect(response, false)) return true;
-  if (reportWithheldCredentialRefusal(response)) return true;
   const payload = decodeRefusalPayload(response.data);
   if (refusalHintLine(payload) === null) return false;
   console.error(formatHumanRefusal(payload, response.status));

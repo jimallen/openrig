@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isDaemonResponseOk, isDaemonServerError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isDaemonResponseOk, isDaemonServerError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -224,7 +224,6 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   // A 4xx (e.g. 404 unknown provider / 400 invalid target) is an ERROR, never a success.
   function handleHttpError(res: { status: number; data: unknown }, label: string, json = false): boolean {
     if (reportGuidedRedirect(res, json)) return true;
-    if (reportWithheldCredentialRefusal(res)) return true;
     if (json && printJsonRefusal(res.data)) {
       const code = daemonResponseExitCode(res);
       process.exitCode = code === 0 ? 1 : code;

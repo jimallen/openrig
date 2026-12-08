@@ -15,7 +15,7 @@ import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
-import { asPlainRecord, isDaemonRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines } from "../daemon-refusal.js";
+import { asPlainRecord, isDaemonRefusal, printJsonRefusal, printRefusalHint, refusalHintLines } from "../daemon-refusal.js";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
 import { notThisInstanceCore, readThisInstanceCore, type ThisInstanceCore } from "@openrig/daemon/hc";
 import { findIgnoredVendoredPlugins } from "@openrig/daemon/vendored-plugin-conflicts";
@@ -319,9 +319,8 @@ async function readHealthGuidedRefusal(
   const body = await res.json().catch(() => null);
   const status = typeof res.status === "number" ? res.status : (res.ok ? 200 : 500);
   if (!isDaemonRefusal({ status, data: body })) return null;
-  const hint = refusalHintLine(body);
   const hints = refusalHintLines(body);
-  const whatToDo = hint !== null ? hint.slice("what to do: ".length) : hints.join(" ");
+  const whatToDo = hints.map((line) => line.replace(/^what to do:\s*/, "")).join(" ");
   const record = asPlainRecord(body);
   if (whatToDo === "" || record === null) return null;
   return { whatToDo, refusal: record };
@@ -549,16 +548,13 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
     .option("--spec <path>", "Rig spec to check against the running rig of the same name (spec-vs-live topology)")
     .option("--no-seat-shell", "Skip the host check that starts one login shell the way a seat launch does")
     .action(async (opts: { json?: boolean; spec?: string; seatShell?: boolean }) => {
-      let topologyRefused = false;
       const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null> => {
         const base = depsOverride?.topologyBase ?? homeDaemonBase();
         if (base === null) return null;
         const guidedFrom = (status: number, body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
           if (!isDaemonRefusal({ status, data: body })) return null;
-          topologyRefused = true;
-          const hint = refusalHintLine(body);
           const hints = refusalHintLines(body);
-          const whatToDo = hint !== null ? hint.slice("what to do: ".length) : hints.join(" ");
+          const whatToDo = hints.map((line) => line.replace(/^what to do:\s*/, "")).join(" ");
           const record = asPlainRecord(body) ?? { error: `HTTP ${status}` };
           return whatToDo !== "" ? { whatToDo, refusal: record } : null;
         };
@@ -567,7 +563,7 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const rigsRes = await protectedFetch(`${base}/api/rigs`);
           const rigsBody: unknown = await rigsRes.json().catch(() => null);
           const rigsGuided = guidedFrom(rigsRes.status, rigsBody);
-          if (rigsGuided !== null || topologyRefused) return rigsGuided;
+          if (rigsGuided !== null) return rigsGuided;
           if (!rigsRes.ok || !Array.isArray(rigsBody)) return null;
           const rig: unknown = rigsBody.find((entry: unknown) => {
             const rec = asPlainRecord(entry);
@@ -578,7 +574,7 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const nodesRes = await protectedFetch(`${base}/api/rigs/${rigId}/nodes`);
           const nodesBody: unknown = await nodesRes.json().catch(() => null);
           const nodesGuided = guidedFrom(nodesRes.status, nodesBody);
-          if (nodesGuided !== null || topologyRefused) return nodesGuided;
+          if (nodesGuided !== null) return nodesGuided;
           if (!nodesRes.ok || !Array.isArray(nodesBody)) return null;
           return nodesBody.map((entry: unknown) => {
             const logicalId = asPlainRecord(entry)?.["logicalId"];
@@ -628,23 +624,15 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       const { checks, asyncChecks } = runDoctorChecks(trackedDeps, providerChecks);
       const resolvedAsync = await Promise.all(asyncChecks);
       const seatShell = opts.seatShell !== false;
-      const hostChecks = topologyRefused || guidedRefusals.length > 0 ? [] : await runHostReadinessChecks(trackedDeps, { seatShell });
+      const hostChecks = guidedRefusals.length > 0 ? [] : await runHostReadinessChecks(trackedDeps, { seatShell });
       const allChecks = [...checks, ...resolvedAsync, ...hostChecks];
       const seatShellRan = seatShell && hostChecks.some((c) => c.name === "seat_shell" && c.status !== "skipped");
       const guidedRefusal = guidedRefusals[0];
-      const healthy = !topologyRefused && guidedRefusal === undefined && allChecks.every((c) => c.status !== "fail");
+      const healthy = guidedRefusal === undefined && allChecks.every((c) => c.status !== "fail");
 
       if (opts.json) {
         const report = { healthy, checks: allChecks, ...(seatShellRan ? { note: SEAT_SHELL_NOTE } : {}) };
         if (guidedRefusal && printJsonRefusal(guidedRefusal, report)) return;
-        if (guidedRefusal) {
-          const error = typeof guidedRefusal["error"] === "string" && guidedRefusal["error"].trim() !== ""
-            ? guidedRefusal["error"] : "daemon_refusal";
-          console.log(JSON.stringify({ ...report, ...guidedRefusal, ok: false, error }, null, 2));
-          printRefusalHint(guidedRefusal);
-          process.exitCode = 1;
-          return;
-        }
         console.log(JSON.stringify(report, null, 2));
         if (!healthy) process.exitCode = 1;
         return;
@@ -665,6 +653,15 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       console.log("Inspect your team with `rig ps --nodes --rig <rig>` and `rig capture <seat> --lines 30`.");
       if (seatShellRan) console.log(SEAT_SHELL_NOTE);
       if (guidedRefusal) {
+        const errorToken = typeof guidedRefusal["error"] === "string" && guidedRefusal["error"].trim() !== ""
+          ? guidedRefusal["error"].trim() : "daemon_refusal";
+        const detail = typeof guidedRefusal["what_failed"] === "string" && guidedRefusal["what_failed"].trim() !== ""
+          ? guidedRefusal["what_failed"].trim()
+          : typeof guidedRefusal["message"] === "string" && guidedRefusal["message"].trim() !== ""
+            ? guidedRefusal["message"].trim() : null;
+        console.error(detail !== null && !detail.includes(errorToken)
+          ? `Daemon refused the request (${errorToken}): ${detail}`
+          : `Daemon refused the request: ${detail ?? errorToken}`);
         printRefusalHint(guidedRefusal);
         process.exitCode = 1;
       } else if (!healthy) {

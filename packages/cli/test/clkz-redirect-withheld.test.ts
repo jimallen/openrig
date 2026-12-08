@@ -73,7 +73,12 @@ it("reports a real cross-origin withheld credential response at HTTP 401 through
   try {
     const program = new Command(); program.addCommand(contextCommand(deps));
     await program.parseAsync(["node", "rig", "context", "list", "--json"]);
-    expect(log).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
+      ok: false,
+      error: "seat_credential_required",
+      withheld_reason: "cross-origin-redirect",
+    });
     expect(error.mock.calls.flat().join("\n")).toContain("The credential was not sent after a redirect to a different origin.");
     expect(process.exitCode).toBe(1);
   } finally { error.mockRestore(); log.mockRestore(); process.exitCode = previousExit; }

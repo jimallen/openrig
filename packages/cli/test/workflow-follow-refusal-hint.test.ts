@@ -67,7 +67,7 @@ it("reports a cross-origin redirect withholding from the stream on a non-403 err
   const client = asDaemonClient({ baseUrl: "http://127.0.0.1:7777", get: () => Promise.resolve({ status: 200, data: { instance: { instanceId: "fixture", status: "completed" }, trail: [] } }) });
   const io: FollowIo = { out: line => { out.push(line); }, err: line => { err.push(line); }, sleep: () => Promise.resolve(), fetchImpl: () => Promise.resolve(new Response(JSON.stringify({ error: "refused", withheld_reason: "cross-origin-redirect" }), { status: 401 })) };
   expect(await followInstance(client, "fixture", { json: true, io })).toBe(1);
-  expect(out).toEqual([]);
+  expect(JSON.parse(out.join("\n")) as unknown).toMatchObject({ ok: false, error: "refused", withheld_reason: "cross-origin-redirect" });
   expect(err.join("\n")).toContain("The credential was not sent after a redirect to a different origin.");
 });
 

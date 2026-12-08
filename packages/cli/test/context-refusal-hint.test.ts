@@ -191,7 +191,7 @@ describe("context non-refusal failures", () => {
   });
 });
 
-it("reports a cross-origin redirect withholding on a non-403 error without changing JSON stdout", async () => {
+it("reports a cross-origin redirect withholding on a non-403 error as a JSON refusal document", async () => {
   const body = { error: "refused", withheld_reason: "cross-origin-redirect" };
   const deps = {
     lifecycleDeps: asLifecycleDeps({
@@ -208,7 +208,8 @@ it("reports a cross-origin redirect withholding on a non-403 error without chang
   try {
     const program = new Command(); program.addCommand(contextCommand(deps));
     await program.parseAsync(["node", "rig", "context", "list", "--json"]);
-    expect(stdout).toEqual([]); expect(process.exitCode).toBe(1);
+    expect(JSON.parse(stdout.join("\n")) as unknown).toMatchObject({ ok: false, ...body });
+    expect(process.exitCode).toBe(1);
     expect(stderr.join("\n")).toContain("The credential was not sent after a redirect to a different origin.");
   } finally { log.mockRestore(); error.mockRestore(); process.exitCode = previousExit; }
 });

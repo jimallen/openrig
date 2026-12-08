@@ -29,8 +29,7 @@ describe("spec-source set non-success guidance", () => {
         const program = new Command(); program.addCommand(specSourceCommand(deps));
         await program.parseAsync(["node", "rig", "spec-source", "set", "fixture", "fixture.yaml", ...(json ? ["--json"] : [])]);
         expect(requests).toEqual(["/api/rigs/summary?includeArchived=true", "/api/rigs/fixture/spec-source"]);
-        if (json && code === 302) expect(JSON.parse(stdout.join("\n")) as unknown).toMatchObject({ ok: false, ...body });
-        if (json && code === 401) expect(stdout).toEqual([]);
+        if (json) expect(JSON.parse(stdout.join("\n")) as unknown).toMatchObject({ ok: false, ...body });
         expect(process.exitCode).toBe(1);
         const hint = code === 302 ? "Connect before setting the spec source." : "The credential was not sent after a redirect to a different origin.";
         expect(stderr.join("\n")).toContain(hint);

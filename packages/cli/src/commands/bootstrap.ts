@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { Command } from "commander";
-import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -18,7 +18,6 @@ function reportBootstrapLibraryRefusal(response: { status: number; data: unknown
 
 function handleBootstrapGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
   if (reportGuidedRedirect(response, json)) return true;
-  if (reportWithheldCredentialRefusal(response)) return true;
   if (json && printJsonRefusal(response.data)) {
     process.exitCode = response.status === 409 ? 1 : (isDaemonResponseError(response) && !isGuidedRedirect(response) ? 2 : 1);
     return true;

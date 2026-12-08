@@ -152,6 +152,8 @@ describe("rig doctor — spec vs live conformance", () => {
         expect(parsed.checks?.find((c) => c.name === "spec_live_conformance")?.fix).toContain(expectedSentence);
       } else {
         expect(stdout.join("\n")).toContain(expectedSentence);
+        expect([stdout.join("\n"), stderr.join("\n")].join("\n")).toContain("seat_credential_required");
+        expect(stderr.join("\n")).toContain("seat_credential_required");
       }
     } finally {
       logSpy.mockRestore();

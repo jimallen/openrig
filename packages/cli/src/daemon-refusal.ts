@@ -143,8 +143,11 @@ export function isNonSuccessStatus(status: number): boolean {
 /** A guided response stops regardless of status; transport withholding remains a refusal on error responses. */
 export function isDaemonRefusal(response: { status: number; data: unknown }): boolean {
   const payload = decodeRefusalPayload(response.data);
-  return refusalHintLine(payload) !== null
-    || ((response.status < 200 || response.status >= 300) && refusalHintLines(payload).length > 0);
+  if (typeof payload === "object" && payload !== null) {
+    const todo: unknown = Reflect.get(payload, "what_to_do");
+    if (typeof todo === "string" && todo.trim() !== "") return true;
+  }
+  return (response.status < 200 || response.status >= 300) && refusalHintLines(payload).length > 0;
 }
 
 /** A guided successful HTTP response is a refusal, never a result document. */
@@ -154,22 +157,6 @@ export function isGuidedSuccess(response: { status: number; data: unknown }): bo
 
 /** A refusal already explained at the shared spec-resolution boundary. */
 export class DaemonRefusalError extends Error {}
-
-/**
- * Handle a non-2xx transport credential-withholding refusal (`withheld_reason: "cross-origin-redirect"`)
- * carrying no `what_to_do` field. Prints the explanation to stderr, sets exitCode (2 on 5xx, 1 otherwise),
- * and returns true so callers stop without printing a bogus result document.
- */
-export function reportWithheldCredentialRefusal(
-  response: { status: number; data: unknown },
-): boolean {
-  const payload = decodeRefusalPayload(response.data);
-  if (refusalHintLine(payload) !== null || !isDaemonRefusal(response)) return false;
-  console.error(formatHumanRefusal(payload, response.status));
-  printRefusalHint(payload);
-  process.exitCode = isDaemonServerError(response) ? 2 : 1;
-  return true;
-}
 
 /** Standard CLI exit code for a classified daemon response: 0 on ok, 2 on 5xx, 1 on guided 3xx or 4xx. */
 export function daemonResponseExitCode(response: { status: number; data: unknown }): 0 | 1 | 2 {

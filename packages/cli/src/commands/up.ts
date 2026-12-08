@@ -19,7 +19,6 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
-  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
@@ -462,7 +461,7 @@ release rather than from the repository.
         } catch (resolveErr) {
           if (resolveErr instanceof GuidedLibrarySpecRefusalError) {
             const refusal = { status: resolveErr.status, data: resolveErr.payload };
-            if (!reportGuidedRedirect(refusal, Boolean(opts.json)) && !reportWithheldCredentialRefusal(refusal)) {
+            if (!reportGuidedRedirect(refusal, Boolean(opts.json))) {
               if (opts.json && printJsonRefusal(refusal.data)) {
                 const code = daemonResponseExitCode(refusal);
                 process.exitCode = code === 0 ? 1 : code;
