@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { performance } from "node:perf_hooks";
-import { Worker } from "node:worker_threads";
 
 export const SLOW_OPERATION_BARRIER_TIMEOUT_MS = 250;
 export const SLOW_OPERATION_THRESHOLD_MS = 250;
@@ -17,7 +15,7 @@ export interface SlowOperationSnapshot {
 
 /**
  * OPR.0.4.3.21 (51elv2) — the named terminal-failure signal. A rejected
- * flush/close carries this error after the recorder Worker is lost, so a
+ * flush/close carries this error after the recorder sink is lost, so a
  * caller can never mistake a settled-but-lost drain for a successful durable
  * one (see the terminal transition in {@link SlowOpRecorder}).
  */
@@ -30,7 +28,7 @@ export class SlowOpRecorderTerminatedError extends Error {
 
 /**
  * OPR.0.4.3.21 (51elv2) — the named acknowledged-write-failure signal. The
- * Worker is still alive (distinct from {@link SlowOpRecorderTerminatedError}),
+ * sink is still alive (distinct from {@link SlowOpRecorderTerminatedError}),
  * but it acknowledged that a record could not be durably written; flush()/close()
  * reject with this so a known-lost record can never read as a clean durable drain.
  */
@@ -39,6 +37,40 @@ export class SlowOpRecorderWriteError extends Error {
     super(`slow-operation recorder write failed: ${reason}`);
     this.name = "SlowOpRecorderWriteError";
   }
+}
+
+export type SlowOpSyncBarrierOutcome =
+  | { readonly kind: "ok" }
+  | { readonly kind: "timed_out" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "terminated"; readonly reason: string };
+
+export type SlowOpSinkWriteOutcome = "ok" | "failed" | "terminated";
+
+export interface SlowOpSinkObserver {
+  /** Called once when an unrecoverable sink loss happens (error / unexpected exit / post failure). */
+  onTerminated(reason: string, site?: string): void;
+  /** Called when the sink acknowledges that a write could not be durably persisted. */
+  onWriteFailure(reason: string): void;
+}
+
+/**
+ * Outbound persistence port for {@link SlowOpRecorder} (workspaces-pocg.32.7, F008).
+ * The domain decides what is slow, what to record, health degradation, liveness,
+ * and diagnostic backpressure; an adapter owns the worker thread and file writes.
+ */
+export interface SlowOpSink {
+  readonly maxBytes?: number;
+  readonly rotationCount?: number;
+  setObserver?(observer: SlowOpSinkObserver): void;
+  /** Synchronous blocking durable append for `beginSyncSpan`, bounded by `barrierTimeoutMs`. */
+  appendSync(record: Record<string, unknown>, barrierTimeoutMs: number): SlowOpSyncBarrierOutcome;
+  /** Asynchronous durable append; invokes `onSettled` when acknowledged or lost. */
+  append(record: Record<string, unknown>, onSettled?: (outcome: SlowOpSinkWriteOutcome) => void): void;
+  /** Drain all previously submitted appends; rejects on terminal sink loss. */
+  flush(): Promise<void>;
+  /** Tear down underlying sink resources finitely. */
+  close(): Promise<void>;
 }
 
 export interface SlowOperationInstrumentation {
@@ -53,8 +85,8 @@ export interface SlowOperationInstrumentation {
   recordDiagnostic?(record: Record<string, unknown>): boolean;
   snapshot?(): SlowOperationSnapshot;
   /** Epoch ms of the recorder's last proof of life: read time when caught up, the post time of its oldest
-   * unacknowledged write when the Worker is behind or stuck, null when it cannot persist records (closed,
-   * Worker lost, a write acknowledged as failed). OF-73: the RSI slow-op source anchors its recent
+   * unacknowledged write when the sink is behind or stuck, null when it cannot persist records (closed,
+   * sink lost, a write acknowledged as failed). OF-73: the RSI slow-op source anchors its recent
    * hour here, so an alive recorder on a quiet instance reads quiet. */
   lastAliveAt?(): number | null;
   setDegradedHandler?(handler: (snapshot: Required<Pick<SlowOperationSnapshot, "reason" | "site">>) => void): void;
@@ -64,8 +96,8 @@ export interface SlowOperationInstrumentation {
   close?(): Promise<void>;
 }
 
-interface SlowOpRecorderOptions {
-  logPath: string;
+export interface SlowOpRecorderOptions {
+  sink: SlowOpSink;
   maxBytes?: number;
   rotationCount?: number;
   slowThresholdMs?: number;
@@ -78,78 +110,23 @@ interface Span {
   startedAt: number;
 }
 
-const WORKER_SOURCE = String.raw`
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const { parentPort } = require("node:worker_threads");
-
-  function rotate(logPath, rotationCount) {
-    for (let index = rotationCount; index >= 1; index -= 1) {
-      const source = index === 1 ? logPath : logPath + "." + (index - 1);
-      const target = logPath + "." + index;
-      if (!fs.existsSync(source)) continue;
-      if (fs.existsSync(target)) fs.rmSync(target, { force: true });
-      fs.renameSync(source, target);
-      fs.chmodSync(target, 0o600);
-    }
-  }
-
-  function append(message) {
-    const line = JSON.stringify(message.record) + "\n";
-    fs.mkdirSync(path.dirname(message.logPath), { recursive: true, mode: 0o700 });
-    let size = 0;
-    try { size = fs.statSync(message.logPath).size; } catch {}
-    if (size > 0 && size + Buffer.byteLength(line) > message.maxBytes) {
-      rotate(message.logPath, message.rotationCount);
-    }
-    const fd = fs.openSync(message.logPath, "a", 0o600);
-    try {
-      fs.chmodSync(message.logPath, 0o600);
-      fs.writeSync(fd, line);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
-    }
-  }
-
-  parentPort.on("message", (message) => {
-    let ok = true;
-    let error;
-    try {
-      if (message.type === "append") append(message);
-    } catch (caught) {
-      ok = false;
-      error = caught instanceof Error ? caught.message : String(caught);
-    }
-    if (message.signal) {
-      const state = new Int32Array(message.signal);
-      Atomics.store(state, 0, ok ? 1 : 2);
-      Atomics.notify(state, 0);
-    } else if (message.id) {
-      parentPort.postMessage({ id: message.id, ok, error });
-    }
-  });
-`;
-
 export class SlowOpRecorder implements SlowOperationInstrumentation {
-  private readonly worker: Worker;
-  private readonly logPath: string;
+  private readonly sink: SlowOpSink;
   private readonly maxBytes: number;
   private readonly rotationCount: number;
   private readonly slowThresholdMs: number;
   private readonly barrierTimeoutMs: number;
-  private readonly pending = new Map<string, { resolve: () => void; reject: (error: unknown) => void; postedAt: number }>();
+  private readonly pending = new Map<string, number>();
   private degraded: SlowOperationSnapshot = { healthy: true };
   private degradedHandler?: (snapshot: Required<Pick<SlowOperationSnapshot, "reason" | "site">>) => void;
   private closed = false;
-  // OPR.0.4.3.21 (51elv2) — set once the Worker is lost (error / unexpected
-  // exit / messageerror / synchronous postMessage failure). Distinct from
-  // `closed` (an expected caller-initiated teardown): a terminal recorder
-  // rejects every future post/flush so nothing waits forever or reports a
-  // false durable drain.
+  // OPR.0.4.3.21 (51elv2) — set once the sink is lost (error / unexpected
+  // exit / messageerror / synchronous post failure). Distinct from `closed`
+  // (an expected caller-initiated teardown): a terminal recorder rejects every
+  // future flush so nothing waits forever or reports a false durable drain.
   private terminalReason: string | null = null;
-  // OPR.0.4.3.21 (51elv2) — sticky latch set once the Worker acknowledges a
-  // record it could not durably write (ok:false). The Worker stays alive, but
+  // OPR.0.4.3.21 (51elv2) — sticky latch set once the sink acknowledges a
+  // record it could not durably write (ok:false). The sink stays alive, but
   // durability is lost, so flush()/close() must refuse to report a clean drain.
   private acknowledgedWriteFailure = false;
 
@@ -157,39 +134,15 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   private diagnostic = { offered: 0, enqueued: 0, dropped: 0, acknowledged: 0, failed: 0 };
 
   constructor(options: SlowOpRecorderOptions) {
-    // workspaces-pxrb: resolve once at construction so a later process.chdir cannot
-    // redirect relative logPath writes (e.g. OPENRIG_HOME=home-rel) into another directory.
-    this.logPath = path.resolve(options.logPath);
-    this.maxBytes = options.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
-    this.rotationCount = options.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
+    this.sink = options.sink;
+    this.maxBytes = options.maxBytes ?? options.sink.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
+    this.rotationCount = options.rotationCount ?? options.sink.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;
     this.barrierTimeoutMs = options.barrierTimeoutMs ?? SLOW_OPERATION_BARRIER_TIMEOUT_MS;
-    this.worker = new Worker(WORKER_SOURCE, { eval: true, execArgv: [] });
-    this.worker.unref();
-    this.worker.on("message", (message: { id?: string; ok?: boolean }) => {
-      if (!message.id) return;
-      if (this.diagnosticIds.delete(message.id)) {
-        if (message.ok === false) this.diagnostic.failed++;
-        else this.diagnostic.acknowledged++;
-      }
-      if (message.ok === false) {
-        // Latch the lost durability BEFORE resolving this waiter (the write
-        // attempt is done, just failed): keep the one-shot degraded signal and
-        // waiter resolution, but flush()/close() will now refuse a clean drain.
-        this.acknowledgedWriteFailure = true;
-        this.markDegraded("recorder_write_failed", "recorder.worker");
-      }
-      this.pending.get(message.id)?.resolve();
-      this.pending.delete(message.id);
+    this.sink.setObserver?.({
+      onTerminated: (reason, site) => this.handleTerminalFailure(reason, site),
+      onWriteFailure: () => this.handleWriteFailure(),
     });
-    // One terminal transition for every unrecoverable Worker-loss trigger.
-    this.worker.on("error", () => this.handleTerminalFailure("recorder_worker_failed"));
-    // An unexpected exit (any code — 0 included) while the recorder is still
-    // open is a loss; a normal close() sets `closed` first, so we skip it.
-    this.worker.on("exit", () => {
-      if (!this.closed) this.handleTerminalFailure("recorder_worker_exited");
-    });
-    this.worker.on("messageerror", () => this.handleTerminalFailure("recorder_worker_message_error"));
   }
 
   setDegradedHandler(handler: (snapshot: Required<Pick<SlowOperationSnapshot, "reason" | "site">>) => void): void {
@@ -202,10 +155,10 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
 
   /**
    * The last moment the recorder is known to have been persisting, epoch ms; null when it cannot.
-   * - null once it is closed, its Worker is lost, or a write was acknowledged as failed;
+   * - null once it is closed, its sink is lost, or a write was acknowledged as failed;
    * - read time when it is caught up (no write awaits acknowledgement), so an idle recorder is alive;
-   * - otherwise the post time of the OLDEST write still unacknowledged. The Worker handles messages
-   *   in order, so everything posted before that write has been acknowledged. A Worker stuck in a
+   * - otherwise the post time of the OLDEST write still unacknowledged. The sink handles messages
+   *   in order, so everything posted before that write has been acknowledged. A sink stuck in a
    *   syscall (a FIFO log path) or far behind therefore stops advancing this, instead of reading as
    *   alive while records are lost. Diagnostic appends are in the same queue.
    * snapshot() health is deliberately not an input: it is a sticky one-shot latch, so one transient
@@ -214,33 +167,24 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
    */
   lastAliveAt(): number | null {
     if (this.closed || this.terminalReason !== null || this.acknowledgedWriteFailure) return null;
-    for (const waiter of this.pending.values()) return waiter.postedAt;
+    for (const postedAt of this.pending.values()) return postedAt;
     return Date.now();
   }
 
   beginSyncSpan(site: string): Span {
     const span: Span = { spanId: randomUUID(), site, startedAt: performance.now() };
-    const signal = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
-    const state = new Int32Array(signal);
+    if (this.closed) return span;
+    const record = { v: 1, ts: new Date().toISOString(), spanId: span.spanId, phase: "begin", site };
+    let outcome: SlowOpSyncBarrierOutcome;
     try {
-      this.worker.postMessage({
-        type: "append",
-        signal,
-        logPath: this.logPath,
-        maxBytes: this.maxBytes,
-        rotationCount: this.rotationCount,
-        record: { v: 1, ts: new Date().toISOString(), spanId: span.spanId, phase: "begin", site },
-      });
+      outcome = this.sink.appendSync(record, this.barrierTimeoutMs);
     } catch {
-      // Synchronous postMessage failure means the Worker is gone: degrade
-      // through the terminal transition but still return the span so the
-      // wrapped operation runs to completion (its value/error stays exact).
       this.handleTerminalFailure("recorder_post_failed", site);
       return span;
     }
-    const wait = Atomics.wait(state, 0, 0, this.barrierTimeoutMs);
-    if (wait === "timed-out") this.markDegraded("begin_barrier_timeout", site);
-    else if (Atomics.load(state, 0) !== 1) this.markDegraded("begin_barrier_failed", site);
+    if (outcome.kind === "timed_out") this.markDegraded("begin_barrier_timeout", site);
+    else if (outcome.kind === "failed") this.markDegraded("begin_barrier_failed", site);
+    else if (outcome.kind === "terminated") this.handleTerminalFailure(outcome.reason, site);
     return span;
   }
 
@@ -284,7 +228,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   }
 
   recordMeasurement(site: string, durationMs: number, outcome: "ok" | "failed" = "ok"): void {
-    this.appendAsync({
+    this.enqueueAppend({
       v: 1,
       ts: new Date().toISOString(),
       spanId: randomUUID(),
@@ -302,26 +246,42 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
 
   recordDiagnostic(record: Record<string, unknown>): boolean {
     this.diagnostic.offered++;
-    const coverage = { ...this.diagnostic, pending: this.diagnosticIds.size,
-      recorderHealthy: this.degraded.healthy, maxBytes: this.maxBytes, rotationCount: this.rotationCount };
+    const coverage = {
+      ...this.diagnostic,
+      pending: this.diagnosticIds.size,
+      recorderHealthy: this.degraded.healthy,
+      maxBytes: this.maxBytes,
+      rotationCount: this.rotationCount,
+    };
     let bytes: number;
     try { bytes = Buffer.byteLength(JSON.stringify({ ...record, coverage })); }
     catch { this.diagnostic.dropped++; return false; }
     if (this.closed || this.terminalReason !== null || this.diagnosticIds.size >= 1024 || bytes > 1024) {
-      this.diagnostic.dropped++; return false;
+      this.diagnostic.dropped++;
+      return false;
     }
     this.diagnostic.enqueued++;
-    void this.postAndWait({ type: "append", logPath: this.logPath, maxBytes: this.maxBytes,
-      rotationCount: this.rotationCount, record: { ...record, coverage } }, true).catch(() => {});
+    this.enqueueAppend({ ...record, coverage }, true);
     return true;
   }
 
   async flush(): Promise<void> {
     if (this.closed) return;
-    // Rejects with SlowOpRecorderTerminatedError when the Worker is lost —
+    if (this.terminalReason !== null) throw this.terminalError();
+    // Rejects with SlowOpRecorderTerminatedError when the sink is lost —
     // finite, and never a false durable-drain success.
-    await this.postAndWait({ type: "flush" });
-    // The marker round-tripped, but if the Worker earlier acknowledged a write
+    try {
+      await this.sink.flush();
+    } catch (error) {
+      if (error instanceof SlowOpRecorderTerminatedError) {
+        this.handleTerminalFailure(this.terminalReason ?? "recorder_terminated");
+        throw error;
+      }
+      this.handleTerminalFailure("recorder_terminated");
+      throw this.terminalError();
+    }
+    if (this.terminalReason !== null) throw this.terminalError();
+    // The marker round-tripped, but if the sink earlier acknowledged a write
     // it could not persist, durability is unproven — reject so flush()/close()
     // (and the production drain) never report a clean drain over a lost record.
     if (this.acknowledgedWriteFailure) {
@@ -331,7 +291,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
 
   async close(): Promise<void> {
     if (this.closed) return;
-    // Best-effort drain that still tears the Worker down and finishes finitely,
+    // Best-effort drain that still tears the sink down and finishes finitely,
     // but preserves a terminal drain failure for the caller (index.ts maps it
     // to a nonzero exit so a lost drain never looks like a clean shutdown).
     let drainError: Error | undefined;
@@ -341,12 +301,12 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
       drainError = error instanceof Error ? error : new Error(String(error));
     }
     this.closed = true;
-    await this.worker.terminate();
+    await this.sink.close();
     if (drainError) throw drainError;
   }
 
   private endSpan(span: Span, outcome: "ok" | "failed"): void {
-    this.appendAsync({
+    this.enqueueAppend({
       v: 1,
       ts: new Date().toISOString(),
       spanId: span.spanId,
@@ -357,37 +317,33 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     });
   }
 
-  private appendAsync(record: Record<string, unknown>): void {
-    if (this.closed) return;
-    // Fire-and-forget: a terminal Worker loss rejects this promise, so we
-    // internalize that outcome — Worker loss must never surface as an
-    // unhandled rejection on a measurement path.
-    void this.postAndWait({
-      type: "append",
-      logPath: this.logPath,
-      maxBytes: this.maxBytes,
-      rotationCount: this.rotationCount,
-      record,
-    }).catch(() => {});
+  private enqueueAppend(record: Record<string, unknown>, diagnostic = false): void {
+    if (this.closed || this.terminalReason !== null) return;
+    const id = randomUUID();
+    this.pending.set(id, Date.now());
+    if (diagnostic) this.diagnosticIds.add(id);
+    let settled = false;
+    const onSettled = (outcome: SlowOpSinkWriteOutcome): void => {
+      if (settled) return;
+      settled = true;
+      this.pending.delete(id);
+      if (this.diagnosticIds.delete(id)) {
+        if (outcome === "ok") this.diagnostic.acknowledged++;
+        else this.diagnostic.failed++;
+      }
+      if (outcome === "failed") this.handleWriteFailure();
+    };
+    try {
+      this.sink.append(record, onSettled);
+    } catch {
+      onSettled("terminated");
+      this.handleTerminalFailure("recorder_post_failed");
+    }
   }
 
-  private postAndWait(message: Record<string, unknown>, diagnostic = false): Promise<void> {
-    if (this.closed) return Promise.resolve();
-    if (this.terminalReason !== null) return Promise.reject(this.terminalError());
-    const id = randomUUID();
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, postedAt: Date.now() });
-      if (diagnostic) this.diagnosticIds.add(id);
-      try {
-        this.worker.postMessage({ ...message, id });
-      } catch {
-        // Synchronous postMessage failure — the Worker is gone. Same terminal
-        // transition; this waiter is rejected along with any others.
-        this.pending.delete(id);
-        this.handleTerminalFailure("recorder_post_failed");
-        reject(this.terminalError());
-      }
-    });
+  private handleWriteFailure(): void {
+    this.acknowledgedWriteFailure = true;
+    this.markDegraded("recorder_write_failed", "recorder.worker");
   }
 
   private terminalError(): SlowOpRecorderTerminatedError {
@@ -395,17 +351,14 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   }
 
   /**
-   * The single terminal-failure transition for every unrecoverable Worker-loss
+   * The single terminal-failure transition for every unrecoverable sink-loss
    * trigger. Idempotent (settles pending exactly once), marks health degraded
-   * with the one-shot high-urgency signal, and rejects every pending waiter so
-   * no flush hangs or reports a false durable drain.
+   * with the one-shot high-urgency signal, and clears pending diagnostic writes.
    */
   private handleTerminalFailure(reason: string, site = "recorder.worker"): void {
     if (this.terminalReason !== null) return;
     this.terminalReason = reason;
     this.markDegraded(reason, site);
-    const error = this.terminalError();
-    for (const waiter of this.pending.values()) waiter.reject(error);
     this.pending.clear();
     this.diagnostic.failed += this.diagnosticIds.size;
     this.diagnosticIds.clear();

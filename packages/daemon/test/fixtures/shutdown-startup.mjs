@@ -16,6 +16,7 @@ export async function createDaemon({ dbPath }) {
   const { SqliteRigEventLog } = await load('adapters/sqlite-rig-event-log');
   const { WatchdogScheduler } = await load('domain/watchdog-scheduler');
   const { SlowOpRecorder } = await load('domain/slow-op-recorder');
+  const { SlowOpWorkerSink } = await load('adapters/slow-op-worker-sink');
   const db = createDb(dbPath); migrate(db, ALL_MIGRATIONS);
   const store = new SqliteDaemonLifecycle(db);
   const epoch = `fixture-${process.pid}`; store.recordBoot(epoch, new Date().toISOString());
@@ -33,7 +34,7 @@ export async function createDaemon({ dbPath }) {
   else {
     const logPath = `${process.env.OPENRIG_HOME}/measurements-${process.pid}.jsonl`;
     if (mode === 'recorder-failure') fs.mkdirSync(logPath); // real Worker write fails
-    recorder = new SlowOpRecorder({ logPath }); recorder.recordMeasurement('shutdown.consumer', 300);
+    recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }) }); recorder.recordMeasurement('shutdown.consumer', 300);
   }
   const app = new Hono(); app.get('/healthz', c => c.json({ status: 'ok' }));
   return { app, db,

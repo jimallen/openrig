@@ -28,6 +28,9 @@ function loadIndex() {
 function loadRecorder() {
   return import("../src/domain/slow-op-recorder.js");
 }
+function loadWorkerSink() {
+  return import("../src/adapters/slow-op-worker-sink.js");
+}
 async function readRecords(logPath: string): Promise<Array<Record<string, unknown>>> {
   const text = await fs.promises.readFile(logPath, "utf8").catch(() => "");
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
@@ -37,8 +40,9 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
   it("returns exit 0 and persists queued records when a real recorder drains cleanly", async () => {
     const { drainSlowOpRecorderOnShutdown } = await loadIndex();
     const { SlowOpRecorder } = await loadRecorder();
+    const { SlowOpWorkerSink } = await loadWorkerSink();
     const logPath = path.join(tempDir(), "drain.jsonl");
-    const recorder = new SlowOpRecorder({ logPath });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }) });
     recorder.recordMeasurement("test.drain.a", 300);
     recorder.recordMeasurement("test.drain.b", 300);
     // Generous explicit bound: the drain is clean, but the recorder's Worker
@@ -68,11 +72,12 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
   it("returns nonzero and logs when the recorder acknowledged a lost write (durability not clean)", async () => {
     const { drainSlowOpRecorderOnShutdown } = await loadIndex();
     const { SlowOpRecorder } = await loadRecorder();
+    const { SlowOpWorkerSink } = await loadWorkerSink();
     // Deterministic real Worker ok:false — log parent is a regular file (ENOTDIR).
     const dir = tempDir();
     const notADir = path.join(dir, "regular-file");
     fs.writeFileSync(notADir, "x");
-    const recorder = new SlowOpRecorder({ logPath: path.join(notADir, "slow-operations.jsonl") });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }) });
     recorder.recordMeasurement("test.write.fail", 300);
     const logs: string[] = [];
     const code = await drainSlowOpRecorderOnShutdown(recorder, { timeoutMs: HEAVY_LOAD_CEILING_MS - 20_000, log: (m: string) => logs.push(m) });

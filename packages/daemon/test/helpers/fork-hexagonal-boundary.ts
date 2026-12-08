@@ -156,7 +156,7 @@ function importBinds(decl: ts.ImportDeclaration, name: string): boolean {
 
 /** Infrastructure modules the domain may not import, by the name the scan normalises a specifier to. */
 export const INFRASTRUCTURE_MODULES: ReadonlySet<string> = new Set([
-  "better-sqlite3", "hono", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os",
+  "better-sqlite3", "hono", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os", "node:worker_threads",
 ]);
 
 export type BoundaryRule =

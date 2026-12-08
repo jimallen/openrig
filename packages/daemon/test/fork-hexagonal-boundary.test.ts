@@ -259,7 +259,7 @@ describe("the rule: which targets a domain file may not import", () => {
     expect(classifyEdge("src/domain/gateway/b.ts", "../../adapters/hc-client.js")).toEqual({ target: "src/adapters/hc-client.js", rule: "domain-imports-adapter" });
     expect(classifyEdge("src/domain/a.ts", "../db/connection.js")).toEqual({ target: "src/db/connection.js", rule: "domain-imports-db" });
     expect(classifyEdge("src/domain/a.ts", "../db/migrations/001_x.js")?.rule).toBe("domain-imports-db");
-    for (const spec of ["better-sqlite3", "fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process", "net", "node:net", "http", "node:http", "os", "node:os"]) {
+    for (const spec of ["better-sqlite3", "fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process", "net", "node:net", "http", "node:http", "os", "node:os", "worker_threads", "node:worker_threads"]) {
       expect(classifyEdge("src/domain/a.ts", spec)?.rule, spec).toBe("domain-imports-infrastructure");
     }
     expect(classifyEdge("src/domain/a.ts", "fs")?.target).toBe("node:fs");

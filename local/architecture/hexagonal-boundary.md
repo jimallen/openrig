@@ -32,7 +32,7 @@ A file in `packages/daemon/src/domain/` must not import:
 1. **an adapter**: any module under `packages/daemon/src/adapters/` or `packages/daemon/src/middleware/` (rule `domain-imports-adapter`);
 2. **the database layer**: any module under `packages/daemon/src/db/` (rule `domain-imports-db`);
 3. **an infrastructure module** (rule `domain-imports-infrastructure`): `better-sqlite3` (and its subpaths), `hono` (plus `hono/*` and `@hono/*`, workspaces-ktio),
-   `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`. The bare names (`fs`, `os`, ...)
+   `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`, `node:worker_threads` (`workspaces-pocg.32.7`). The bare names (`fs`, `os`, `worker_threads`, ...)
    are the same modules.
 4. **the global `fetch`** (rule `domain-uses-global-fetch`, workspaces-o9o.183): HTTP from the domain needs no import, so the
    import rules alone let it pass. A domain file that reaches the global `fetch` as a value is a violation, recorded as the
@@ -125,14 +125,15 @@ over synthetic probes.
   the module one hop away. The two paths this list held at `eb2fe398` are closed: no domain file imports
   `src/openrig-compat.ts` at `14205b91c`, and `src/domain/project-classifier.ts` no longer type-imports a route (see the
   routes rule).
-- **Modules allowed for now.** At `eb2fe398` the domain also imports `node:worker_threads` (1 statement), `node:perf_hooks`
+- **Modules allowed for now.** At `eb2fe398` the domain also imports `node:perf_hooks`
   (4) and `tar` (1, which reads and writes files). `hono` (previously allowed at `eb2fe398`) is now forbidden domain-wide
-  under rule 3 above (`workspaces-ktio`, baseline 0).
-- **Code the scanner cannot see.** `src/domain/slow-op-recorder.ts` builds a worker from a `String.raw` template that
-  calls `require("node:fs")`; that file I/O is invisible to a parser by construction. An independent regex scan, which
-  does read strings, found no other forbidden module named inside a string at `eb2fe398`. Two more forms are invisible
-  and not even reported as unresolvable: a `require` made with `createRequire(...)` (`createRequire(import.meta.url)("node:fs")`)
-  and code compiled at run time with `new Function(...)`. There are 0 of either in the domain at `eb2fe398`.
+  under rule 3 above (`workspaces-ktio`, baseline 0), and `node:worker_threads` (1 statement at `eb2fe398`) is now forbidden
+  domain-wide under rule 3 above (`workspaces-pocg.32.7`, baseline 0).
+- **Code the scanner cannot see.** The `String.raw` worker in `src/domain/slow-op-recorder.ts` moved behind the `SlowOpSink`
+  port to `src/adapters/slow-op-worker-sink.ts` (`workspaces-pocg.32.7`), leaving 0 forbidden modules named inside strings
+  in the domain. Two forms remain invisible to the static import scanner and not reported as unresolvable: a `require` made
+  with `createRequire(...)` (`createRequire(import.meta.url)("node:fs")`) and code compiled at run time with
+  `new Function(...)`. There are 0 of either in the domain at `eb2fe398`.
 - **An import the parser cannot resolve**: a dynamic `import()` or `require()` whose argument is not a string literal. At
   `eb2fe398` there is one, `src/domain/skill/skill-mirror-drift.ts` (`import(pathToFileURL(scriptPath).href)`); the test pins
   that list, so a new one fails the test.

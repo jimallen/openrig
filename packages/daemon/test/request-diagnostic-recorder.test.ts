@@ -3,9 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
+import { SlowOpWorkerSink, type SlowOpWorkerSinkOptions } from "../src/adapters/slow-op-worker-sink.js";
 const dirs: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const p of dirs.splice(0)) fs.rmSync(p, { force: true, recursive: true }); });
-function fixture(options = {}) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "request-records-")); dirs.push(dir); const file = path.join(dir, "slow.jsonl"); return { dir, file, recorder: new SlowOpRecorder({ logPath: file, ...options }) }; }
+function fixture(options: Partial<Omit<SlowOpWorkerSinkOptions, "logPath">> = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "request-records-"));
+  dirs.push(dir);
+  const file = path.join(dir, "slow.jsonl");
+  const sink = new SlowOpWorkerSink({ logPath: file, ...options });
+  return { dir, file, sink, recorder: new SlowOpRecorder({ sink }) };
+}
 interface DiagnosticRow {
   coverage?: { offered: number; enqueued: number; dropped: number; acknowledged: number; pending: number };
 }
@@ -42,7 +49,7 @@ it("retains write-failure and worker-loss drain refusal", async () => {
   } finally { await recorder.close().catch(() => {}); }
   expect(recorder.recordDiagnostic({ phase: "after_close" })).toBe(false);
   const second = fixture();
-  await (Reflect.get(second.recorder, "worker") as { terminate(): Promise<number> }).terminate();
+  await (Reflect.get(second.sink, "worker") as { terminate(): Promise<number> }).terminate();
   expect(second.recorder.recordDiagnostic({ phase: "lost" })).toBe(false);
   await expect(second.recorder.flush()).rejects.toThrow("terminated");
   await second.recorder.close().catch(() => {});
