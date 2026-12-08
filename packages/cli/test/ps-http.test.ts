@@ -88,10 +88,8 @@ describe("rig ps --host HTTP", () => {
     expect(output.stderr.join("\n")).toContain("Connect the violet observatory.");
     if (json) {
       expect(JSON.parse(output.stdout.join(""))).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: "Connect the violet observatory." });
-      expect(process.exitCode).toBe(1);
-    } else {
-      expect(process.exitCode).toBeUndefined();
     }
+    expect(process.exitCode).toBe(1);
   });
   it.each([false, true])("keeps remote resources refusal guidance (json=%s)", async (json) => {
     const client = mockClient({ "/api/ps/resources": { status: 403, data: { error: "outside_tailnet", what_to_do: "Connect the violet observatory." } } });

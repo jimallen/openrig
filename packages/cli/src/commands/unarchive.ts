@@ -39,7 +39,7 @@ export function unarchiveCommand(depsOverride?: StatusDeps): Command {
       // A guided redirect is the daemon's answer; do not present its body as a successful result.
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
-      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+      if (!opts.json && refusalHintLine(res.data) !== null) {
         console.error(formatHumanRefusal(res.data, res.status));
         printRefusalHint(res.data);
         process.exitCode = 1;

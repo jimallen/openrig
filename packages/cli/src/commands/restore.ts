@@ -69,7 +69,13 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
         { timeoutMs: LONG_RUNNING_TIMEOUT_MS },
       );
 
-      if (res.status === 404) {
+      if (reportGuidedRedirect(res, false)) {
+        return;
+      } else if (refusalHintLine(res.data) !== null) {
+        console.error(formatHumanRefusal(res.data, res.status));
+        printRefusalHint(res.data);
+        process.exitCode = 1;
+      } else if (res.status === 404) {
         console.error(`Snapshot "${snapshotId}" or rig "${rigId}" not found. List snapshots with ${setOff(`rig snapshot list --rig ${shellWord(rigId)}`)}.`);
         process.exitCode = 1;
       } else if (res.status === 409) {
@@ -87,14 +93,8 @@ export function restoreCommand(depsOverride?: StatusDeps): Command {
           console.error(`Restore conflict: ${(res.data as { error?: string }).error ?? "rig may still be running"}. Stop the rig first with ${setOff(`rig down ${shellWord(rigId)}`)}.`);
         }
         process.exitCode = 1;
-      } else if (reportGuidedRedirect(res, false)) {
-        return;
       } else if (isDaemonResponseError(res)) {
         console.error(`Restore failed: ${(res.data as { error?: string }).error ?? "unknown error"} (HTTP ${res.status}). Check daemon logs or try a different snapshot.`);
-        printRefusalHint(res.data);
-        process.exitCode = 1;
-      } else if (refusalHintLine(res.data) !== null) {
-        console.error(formatHumanRefusal(res.data, res.status));
         printRefusalHint(res.data);
         process.exitCode = 1;
       } else if (res.data.attemptId !== undefined) {

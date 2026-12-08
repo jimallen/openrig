@@ -46,7 +46,7 @@ export function archiveCommand(depsOverride?: StatusDeps): Command {
 
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
-      if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
+      if (!opts.json && refusalHintLine(res.data) !== null) {
         console.error(formatHumanRefusal(res.data, res.status));
         printRefusalHint(res.data);
         process.exitCode = 1;

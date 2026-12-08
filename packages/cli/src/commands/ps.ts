@@ -1274,6 +1274,13 @@ async function handleNodes(
     if (reportGuidedRedirect(nodesRes, Boolean(opts.json), partial)) return;
     if (emitPsJsonRefusal(nodesRes, opts.json, partial)) return;
     if (isDaemonResponseError(nodesRes)) {
+      if (refusalHintLine(nodesRes.data) !== null) {
+        console.error(formatHumanRefusal(nodesRes.data, nodesRes.status));
+        printRefusalHint(nodesRes.data);
+        const code = daemonResponseExitCode(nodesRes);
+        process.exitCode = code === 0 ? 1 : code;
+        return;
+      }
       console.error(`Warning: failed to fetch nodes for rig "${rig.rigName ?? rig.name}" (HTTP ${nodesRes.status}). List rigs with: rig ps`);
       printRefusalHint(nodesRes.data);
       continue;
@@ -1877,9 +1884,6 @@ async function runFanOutPs(
       hosts: hostStatuses,
     };
     console.log(JSON.stringify(payload));
-    for (const r of results) {
-      if (r.refusal !== undefined) printRefusalHint(r.refusal);
-    }
   } else {
     for (const r of results) {
       if (r.ok) {
@@ -1889,6 +1893,9 @@ async function runFanOutPs(
         console.log(`\n[host=${r.host}] FAILED (${r.failedStep}): ${r.error}`);
       }
     }
+  }
+  for (const r of results) {
+    if (r.refusal !== undefined) printRefusalHint(r.refusal);
   }
 
   if (hasFailure) process.exitCode = 3;

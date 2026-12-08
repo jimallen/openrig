@@ -321,3 +321,106 @@ describe("workspaces-ob79.10 Slice 2: early-wave human-mode guided-2xx refusal p
     }
   }, 20_000);
 });
+
+describe("workspaces-ob79.10 slice 2 review fixes (F1-F4 and sweep)", () => {
+  it.each([
+    { status: 403, expectedExit: 1 },
+    { status: 500, expectedExit: 2 },
+  ])("F1: ps --nodes -A human mode exits non-zero and stops fetching rigs on guided HTTP $status", async ({ status, expectedExit }) => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        "GET /api/ps": { status: 200, body: [{ rigId: "r1", rigName: "r1" }, { rigId: "r2", rigName: "r2" }] },
+        "GET /api/rigs/r1/nodes": { status, body: GUIDED_REFUSAL },
+        "GET /api/rigs/r2/nodes": { status: 200, body: [] },
+      },
+    });
+    try {
+      const result = await daemon.run(["ps", "--nodes", "-A"], undefined, { json: false });
+      expect(daemon.requests).toContain("GET /api/rigs/r1/nodes");
+      expect(daemon.requests).not.toContain("GET /api/rigs/r2/nodes");
+      expect(result.exit).toBe(expectedExit);
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+      expect(result.stdout.trim()).toBe("");
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it.each([200, 307, 403])("F2: ps --hosts h1 human mode prints guided refusal hint on stderr for HTTP %s", async (status) => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        "GET /api/ps": {
+          status,
+          body: status === 200 ? { ok: true, ...GUIDED_REFUSAL } : GUIDED_REFUSAL,
+          ...(status === 307 ? { headers: { location: "/redirected-hosts" } } : {}),
+        },
+        "GET /redirected-hosts": { status: 200, body: [] },
+      },
+    });
+    try {
+      await writeFile(join(daemon.home, "hosts.yaml"), `hosts:\n  - id: h1\n    transport: http\n    url: ${daemon.url}\n`);
+      const result = await daemon.run(["ps", "--hosts", "h1"], undefined, { json: false });
+      expect(daemon.requests).toContain("GET /api/ps");
+      expect(daemon.requests).not.toContain("GET /redirected-hosts");
+      expect(result.exit).toBe(3);
+      expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it.each([
+    { name: "archive human guided 404", args: ["archive", "ob79"], target: "POST /api/rigs/ob79/archive", status: 404, forbidText: "Rig not found" },
+    { name: "archive human guided 409", args: ["archive", "ob79"], target: "POST /api/rigs/ob79/archive", status: 409, forbidText: "Error: outside_tailnet" },
+    { name: "unarchive human guided 404", args: ["unarchive", "ob79"], target: "POST /api/rigs/ob79/unarchive", status: 404, forbidText: "Rig not found" },
+    { name: "restore human guided 404", args: ["restore", "snap-1", "--rig", "ob79"], target: "POST /api/rigs/ob79/restore/snap-1", status: 404, forbidText: "not found" },
+    { name: "restore human guided 409", args: ["restore", "snap-1", "--rig", "ob79"], target: "POST /api/rigs/ob79/restore/snap-1", status: 409, forbidText: "Stop the rig first" },
+    { name: "spec show human guided 404", args: ["spec", "show", "ob79"], target: "GET /api/rigs/ob79/spec", status: 404, forbidText: "was not found" },
+    { name: "grow lookup human guided 404", args: ["grow", "ob79", "w1", "--pod", "main", "--agent-ref", "path:/agents/reviewer", "--task", "workspaces-ob79.10"], target: "GET /api/rigs/ob79/nodes", status: 404, forbidText: "was not found" },
+  ])("F3: $name prints what to do without misleading prose", async ({ name, args, target, status, forbidText }) => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        [target]: { status, body: GUIDED_REFUSAL },
+      },
+    });
+    try {
+      const result = await daemon.run(args, undefined, { json: false });
+      expect(daemon.requests, `${name} reached target`).toContain(target);
+      expectHumanRefusal(result, name);
+      expect(result.stderr, `${name} must not print misleading prose`).not.toContain(forbidText);
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+
+  it.each([200, 307, 403])("F4: grow multi-member human mode stops after first guided HTTP %s refusal", async (status) => {
+    const daemon = await guidedRefusalDaemon({
+      responses: {
+        "GET /api/rigs/ob79/nodes": { status: 200, body: [{ nodeId: "n1", rigName: "ob79", podNamespace: "main" }] },
+        "POST /api/rigs/ob79/pods/main/members": {
+          status,
+          body: status === 200 ? { ok: true, result: { node: { logicalId: "main.worker1", status: "launched" } }, ...GUIDED_REFUSAL } : GUIDED_REFUSAL,
+          ...(status === 307 ? { headers: { location: "/redirected-grow" } } : {}),
+        },
+        "POST /redirected-grow": { status: 200, body: { ok: true } },
+        "GET /redirected-grow": { status: 200, body: { ok: true } },
+      },
+    });
+    try {
+      const result = await daemon.run(
+        ["grow", "ob79", "worker1", "worker2", "--pod", "main", "--agent-ref", "path:/agents/reviewer", "--task", "workspaces-ob79.10"],
+        undefined,
+        { json: false },
+      );
+      const postCount = daemon.requests.filter((r) => r === "POST /api/rigs/ob79/pods/main/members").length;
+      expect(postCount).toBe(1);
+      expect(daemon.requests).not.toContain("POST /redirected-grow");
+      expect(daemon.requests).not.toContain("GET /redirected-grow");
+      expectHumanRefusal(result, `grow multi-member HTTP ${status}`);
+      const hintMatches = result.stderr.match(/what to do:/g) ?? [];
+      expect(hintMatches).toHaveLength(1);
+    } finally {
+      await daemon.close();
+    }
+  }, 20_000);
+});

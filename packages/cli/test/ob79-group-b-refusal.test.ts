@@ -100,7 +100,7 @@ it.each(rows.filter((row) => row.host !== true))("$name emits one guided refusal
   } finally { await daemon.close(); }
 }, 20_000);
 
-it.each([302, 403, 503])("grow reports both member outcomes after the first member is refused with HTTP %s", async (status) => {
+it.each([302, 403, 503])("grow stops after the first member receives a guided HTTP %s refusal", async (status) => {
   const target = "POST /api/rigs/ob79/pods/main/members";
   const accepted = { ok: true, result: { node: { logicalId: "main.second", status: "launched" } } };
   const daemon = await guidedRefusalDaemon({ responses: {
@@ -109,15 +109,13 @@ it.each([302, 403, 503])("grow reports both member outcomes after the first memb
   } });
   try {
     const result = await daemon.run(["grow", "ob79", "first", "second", "--pod", "main", "--agent-ref", "path:/agents/reviewer"]);
-    expect(daemon.requests.filter((entry) => entry === target)).toHaveLength(2);
-    expect(typeof result.exit).toBe("number");
-    expect(result.exit).not.toBe(0);
+    expect(daemon.requests.filter((entry) => entry === target)).toHaveLength(1);
+    expect(result.exit).toBe(1);
     const document = JSON.parse(result.stdout) as { nodes?: Array<{ logicalId: string; status: string }> };
     expect(document).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
-    expect(document.nodes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ logicalId: "main.first", status: "failed" }),
-      expect.objectContaining({ logicalId: "main.second", status: "launched" }),
-    ]));
+    if (status !== 302) {
+      expect(document.nodes).toEqual([expect.objectContaining({ logicalId: "main.first", status: "failed" })]);
+    }
     expect(result.stderr).toContain(`what to do: ${GUIDED_REFUSAL.what_to_do}`);
   } finally { await daemon.close(); }
 }, 20_000);

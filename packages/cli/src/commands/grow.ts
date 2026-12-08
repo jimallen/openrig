@@ -109,7 +109,7 @@ Examples:
       const rigRes = await client.get<RigNode[]>(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
       if (reportGuidedRedirect(rigRes, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(rigRes.data)) return;
-      if (!opts.json && !isDaemonResponseError(rigRes) && refusalHintLine(rigRes.data) !== null) {
+      if (!opts.json && refusalHintLine(rigRes.data) !== null) {
         console.error(formatHumanRefusal(rigRes.data, rigRes.status));
         printRefusalHint(rigRes.data);
         process.exitCode = 1;
@@ -223,7 +223,9 @@ Examples:
             { member, rigRoot: cwd, ...(cultureFile !== undefined ? { cultureFile } : {}), ...(opts.task !== undefined ? { task: opts.task } : {}) },
             { timeoutMs: 120_000 },
           );
-          if (refusalHintLine(res.data) !== null) refusals.push(res.data);
+          if (reportGuidedRedirect(res, Boolean(opts.json))) return;
+          const guidedRefusal = refusalHintLine(res.data) !== null;
+          if (guidedRefusal) refusals.push(res.data);
           const responseDetail = res.data.errors?.join("; ")
             ?? res.data.message
             ?? res.data.error
@@ -235,9 +237,10 @@ Examples:
             error: responseDetail,
           };
           nodes.push(node);
-          if (isDaemonResponseError(res) || !res.data.ok || node.status !== "launched" || refusalHintLine(res.data) !== null) {
+          if (isDaemonResponseError(res) || !res.data.ok || node.status !== "launched" || guidedRefusal) {
             failures.push(`${member.id}: ${responseDetail}`);
           }
+          if (guidedRefusal) break;
         }
         ok = failures.length === 0;
         detail = failures.join("; ") || undefined;

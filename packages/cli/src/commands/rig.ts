@@ -31,13 +31,15 @@ function guardedCultureRead(path: string): string {
 }
 
 function reportSpecFailure(rigId: string, status: number, body: unknown): void {
+  const parsed = decodeRefusalPayload(body);
+  if (refusalHintLine(parsed) !== null) {
+    console.error(formatHumanRefusal(parsed, status));
+    printRefusalHint(parsed);
+    return;
+  }
   if (status === 404) {
     console.error(`Rig ${rigId} was not found.`);
     return;
-  }
-  let parsed = body;
-  if (typeof body === "string") {
-    try { parsed = JSON.parse(body) as unknown; } catch { /* The daemon may return non-JSON text. */ }
   }
   const detail = typeof parsed === "object" && parsed !== null && "error" in parsed ? String(parsed.error) : String(body);
   console.error(`Failed to show rig ${rigId} (HTTP ${status}): ${detail}`);
