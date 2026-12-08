@@ -410,4 +410,66 @@ describe("workspaces-vgjv.1: fail-closed seen/ retention policy", () => {
     expect(existsSync(partSeen)).toBe(true);
     expect(existsSync(deliveredSeen)).toBe(false);
   });
+
+  it("N1a: prunes expired durable settled record when gate.json is absent (ENOENT) with [null] transcripts", () => {
+    const home = tempHome();
+    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const oldRollout = join(home, "old-rollout.jsonl");
+    const seenFile = writeSeenRecord(home, SEAT, {
+      id: "m-enoent-gate",
+      nonce: NONCE,
+      recordedAt: EXPIRED_ISO,
+      via: "hook",
+      agentPid: null,
+      transcriptPath: oldRollout,
+      durable: true,
+    });
+    // No gate.json exists (ENOENT): absent declaredTranscript permits pruning.
+    const res = reconcileCodexSeatGate(store, SEAT, null, { isMessageOpen: () => false });
+    expect(res.pruned).toEqual([{ id: "m-enoent-gate", nonce: NONCE }]);
+    expect(existsSync(seenFile)).toBe(false);
+  });
+
+  it("N1b: fails closed (0 pruned) when gate.json is corrupt JSON with [null] transcripts", () => {
+    const home = tempHome();
+    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const declaredRollout = join(home, "declared-rollout.jsonl");
+    const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
+    mkdirSync(seatDir, { recursive: true });
+    writeFileSync(join(seatDir, "gate.json"), "{corrupt-json");
+    const seenFile = writeSeenRecord(home, SEAT, {
+      id: "m-corrupt-gate",
+      nonce: NONCE,
+      recordedAt: EXPIRED_ISO,
+      via: "hook",
+      agentPid: null,
+      transcriptPath: declaredRollout,
+      durable: true,
+    });
+
+    const res = reconcileCodexSeatGate(store, SEAT, null, { isMessageOpen: () => false });
+    expect(res.pruned).toEqual([]);
+    expect(existsSync(seenFile)).toBe(true);
+  });
+
+  it("N1c: fails closed (0 pruned) when gate.json is unreadable (EISDIR) with [null] transcripts", () => {
+    const home = tempHome();
+    const store = new HookSeenStore(seatGateRoot(home), () => new Date(NOW_MS));
+    const declaredRollout = join(home, "declared-rollout.jsonl");
+    const seatDir = join(seatGateRoot(home), seatGateFolder(SEAT));
+    mkdirSync(join(seatDir, "gate.json"), { recursive: true });
+    const seenFile = writeSeenRecord(home, SEAT, {
+      id: "m-unreadable-gate",
+      nonce: NONCE,
+      recordedAt: EXPIRED_ISO,
+      via: "hook",
+      agentPid: null,
+      transcriptPath: declaredRollout,
+      durable: true,
+    });
+
+    const res = reconcileCodexSeatGate(store, SEAT, null, { isMessageOpen: () => false });
+    expect(res.pruned).toEqual([]);
+    expect(existsSync(seenFile)).toBe(true);
+  });
 });

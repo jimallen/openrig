@@ -53,6 +53,10 @@ function isSeenRecord(value: unknown): value is SeenRecord {
 }
 
 export type SeenRead = { kind: "seen"; record: SeenRecord } | { kind: "not_seen" } | { kind: "unavailable"; cause: string };
+export type DeclaredTranscriptRead =
+  | { readonly kind: "declared"; readonly transcriptPath: string }
+  | { readonly kind: "absent" }
+  | { readonly kind: "unreadable" };
 
 export class HookSeenStore {
   constructor(private readonly root: string, private readonly now: () => Date = () => new Date()) {}
@@ -72,12 +76,31 @@ export class HookSeenStore {
     } catch { return null; }
   }
 
+  /** Distinguishes a missing `gate.json` (ENOENT or no `transcriptPath`) from a corrupt or unreadable one, matching `transcriptMarkers()`. */
+  readDeclaredTranscript(seat: string): DeclaredTranscriptRead {
+    let raw: string;
+    try {
+      raw = fs.readFileSync(nodePath.join(this.seatDir(seat), "gate.json"), "utf8");
+    } catch (err) {
+      return (err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "absent" } : { kind: "unreadable" };
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { kind: "unreadable" };
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { kind: "unreadable" };
+    const { transcriptPath } = parsed as { transcriptPath?: unknown };
+    if (transcriptPath === undefined || transcriptPath === null) return { kind: "absent" };
+    if (typeof transcriptPath !== "string") return { kind: "unreadable" };
+    return transcriptPath.length > 0 ? { kind: "declared", transcriptPath } : { kind: "absent" };
+  }
+
   /** Where the relay said this seat's prompts land: the daemon's way to a Codex rollout whose thread it never learned. */
   declaredTranscript(seat: string): string | null {
-    try {
-      const value = JSON.parse(fs.readFileSync(nodePath.join(this.seatDir(seat), "gate.json"), "utf8")) as { transcriptPath?: unknown };
-      return typeof value.transcriptPath === "string" ? value.transcriptPath : null;
-    } catch { return null; }
+    const read = this.readDeclaredTranscript(seat);
+    return read.kind === "declared" ? read.transcriptPath : null;
   }
 
   /** Holds a long message's text for the seat's gate hook, under its (id, nonce). Whole and on disk before this returns, so it is there before a
@@ -341,13 +364,13 @@ export function reconcileSeen(input: {
     result.cleared.push(marker);
   }
   if (input.retention !== undefined) {
-    if (!complete) {
+    const declared = input.store.readDeclaredTranscript(input.seat);
+    if (!complete || declared.kind === "unreadable") {
       result.pruned = [];
     } else {
       const activeTranscripts = new Set<string>();
       for (const path of input.transcripts) if (path) activeTranscripts.add(path);
-      const declared = input.store.declaredTranscript(input.seat);
-      if (declared) activeTranscripts.add(declared);
+      if (declared.kind === "declared") activeTranscripts.add(declared.transcriptPath);
       result.pruned = input.store.prune(input.seat, {
         activeTranscripts,
         presentKeys: new Set(present.keys()),
