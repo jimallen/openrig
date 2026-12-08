@@ -217,7 +217,7 @@ remote daemon's ordinary local routes; the cross-host logic is in the CLI.
   (`remote-host-ops.ts:47`), never a fallback.
 - **Trust by socket address, no tokens (workspaces-06u5, Jim 2026-12-03: "Trust the tailnet"; "writes and reads need no token").**
   The daemon listens only on this host's tailnet address, and holds no terminal, operator or activity token.
-  - **Listeners.** The default bind is this host's tailnet address and nothing else (`domain/bind-plan.ts`). With no tailnet address
+  - **Listeners.** The default bind is this host's tailnet address and nothing else (`domain/network/bind-plan.ts`). With no tailnet address
     there is no listener, so nothing answers, not even `/healthz`, until one appears (`index.ts` startTailnetListenerWatch); a
     client names the missing address instead of a bare refusal (`domain/network/daemon-endpoint.ts`, NO_TAILNET_ADDRESS_REASON). A
     listening daemon's `/healthz` `bind.tailnet` is `bound`, or `off` on the test listener. An explicit bind (`--host`, `daemon.host`, `OPENRIG_BIND_HOST`) must be one of this host's tailnet

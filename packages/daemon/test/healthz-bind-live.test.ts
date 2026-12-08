@@ -2,7 +2,7 @@
 // `bind.tailnet`; the boot plan is only the fallback when no live reader is wired.
 import { describe, it, expect } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import type { BindPlan } from "../src/domain/bind-plan.js";
+import type { BindPlan } from "../src/domain/network/bind-plan.js";
 
 const BOOT: BindPlan = { mode: "default", hosts: ["127.0.0.1"], tailscaleDetected: false, tailnet: "waiting" };
 const LATE: BindPlan = { mode: "default", hosts: ["127.0.0.1", "100.64.7.8"], tailscaleDetected: true, tailnet: "bound" };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { daemonEndpoint, endpointOfBindPlan, isOwnHostAddress, NO_TAILNET_ADDRESS_REASON } from "../src/domain/network/daemon-endpoint.js";
-import { resolveBindPlan, type BindPlanInput } from "../src/domain/bind-plan.js";
+import { resolveBindPlan, type BindPlanInput } from "../src/domain/network/bind-plan.js";
 
 // workspaces-06u5 slice 1 (the seam): the daemon listens only on this host's tailnet address (Jim, 2026-12-03), so every client on this
 // host reaches it there. This resolver names that endpoint from the host's interface addresses, by the same rule the listener picks its

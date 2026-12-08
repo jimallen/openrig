@@ -8,7 +8,7 @@
 //
 // workspaces-06u5 (decision D3): there is no activity hook token. The daemon trusts a report by the address it came from.
 
-import type { BindPlan } from "./bind-plan.js";
+import type { BindPlan } from "./network/bind-plan.js";
 import { formatDaemonHostForUrl } from "./network/daemon-url.js";
 
 /** The file names under the daemon state dir; the files themselves are read and written by adapters/activity-endpoint-file.ts

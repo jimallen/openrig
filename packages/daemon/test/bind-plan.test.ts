@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, type BindPlan, type BindPlanInput } from "../src/domain/bind-plan.js";
+import { resolveBindPlan, tailnetListenerToOpen, withTailnetListener, type BindPlan, type BindPlanInput } from "../src/domain/network/bind-plan.js";
 
 // OPR.0.5.5.20 — bind intent has unambiguous provenance. The incident shape (operator
 // baton qitem-20260827070400): a maintenance command in a managed environment carried

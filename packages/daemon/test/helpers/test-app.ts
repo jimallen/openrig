@@ -366,8 +366,8 @@ export function createTestApp(
     eventLoopMonitor?: import("../../src/domain/event-loop-monitor.js").EventLoopMonitor;
     routeTimingRecorder?: import("../../src/domain/route-timing-recorder.js").RouteTimingRecorder;
     /** workspaces-annq: the boot bind plan and the live one /healthz serves. */
-    bindPlan?: import("../../src/domain/bind-plan.js").BindPlan;
-    bindStatus?: () => import("../../src/domain/bind-plan.js").BindPlan;
+    bindPlan?: import("../../src/domain/network/bind-plan.js").BindPlan;
+    bindStatus?: () => import("../../src/domain/network/bind-plan.js").BindPlan;
     /** workspaces-8en0: the per-seat launch credentials, as startup.ts wires them; omitted, none is minted or read. */
     seatCredentials?: import("../../src/domain/seat-identity/seat-credentials.js").SeatCredentials;
     pendingRenewals?: import("../../src/domain/seat-pending-renewal.js").PendingRenewalStore;

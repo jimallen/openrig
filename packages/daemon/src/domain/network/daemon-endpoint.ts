@@ -6,7 +6,7 @@
 // rule the daemon's listener picks its address with, so client and listener agree by construction. A host with no tailnet address has
 // no endpoint, and the reason says so instead of leaving a bare connection refusal (decision D6).
 
-import type { BindPlanResult } from "../bind-plan.js";
+import type { BindPlanResult } from "./bind-plan.js";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import { tailnetAddressAmong } from "./tailnet-address.js";
 import { isLoopbackAddress } from "./loopback-address.js";

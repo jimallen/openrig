@@ -429,9 +429,9 @@ interface DaemonOptions {
   /** S20 — the effective bind plan (mode/hosts/tailscaleDetected/ignoredRoutingHost),
    *  computed once in index.ts and exposed on /healthz so adoption gates verify
    *  listeners by binding evidence. Absent (tests/legacy) = healthz body unchanged. */
-  bindPlan?: import("./domain/bind-plan.js").BindPlan;
+  bindPlan?: import("./domain/network/bind-plan.js").BindPlan;
   /** workspaces-annq: the bind plan as it is now, after a late tailnet listener (index.ts owns it); healthz reads it per request. */
-  bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
+  bindStatus?: () => import("./domain/network/bind-plan.js").BindPlan;
   /** workspaces-06u5: the port the daemon listens on (index.ts), for the URL seats reach it at. Absent: OPENRIG_PORT, else 7433. */
   listenPort?: number;
   tmuxExec?: ExecFn;

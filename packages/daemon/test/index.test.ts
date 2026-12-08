@@ -691,13 +691,13 @@ describe("daemon startServer", () => {
     it.each([
       ["default", "100.64.7.8"], ["explicit", "100.64.7.8"], ["default", "fd7a:115c:a1e0::936:1928"], ["test", "127.0.0.1"], ["test", "100.64.7.8"],
     ] as const)("a %s plan listening on %s passes", async (mode, address) => {
-      const { listenerAddressProblem } = await import("../src/domain/bind-plan.js");
+      const { listenerAddressProblem } = await import("../src/domain/network/bind-plan.js");
       expect(listenerAddressProblem({ mode }, address)).toBeNull();
     });
     it.each([
       ["default", "127.0.0.1"], ["explicit", "::1"], ["default", "0.0.0.0"], ["explicit", "192.168.1.20"], ["test", "192.168.1.20"], ["test", "::"],
     ] as const)("a %s plan listening on %s stops", async (mode, address) => {
-      const { listenerAddressProblem } = await import("../src/domain/bind-plan.js");
+      const { listenerAddressProblem } = await import("../src/domain/network/bind-plan.js");
       expect(listenerAddressProblem({ mode }, address)).toContain(`listening on ${address}, which is not this host's tailnet address`);
     });
   });

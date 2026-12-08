@@ -213,9 +213,9 @@ export interface AppDeps {
   authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
-  bindPlan?: import("./domain/bind-plan.js").BindPlan;
+  bindPlan?: import("./domain/network/bind-plan.js").BindPlan;
   /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
-  bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
+  bindStatus?: () => import("./domain/network/bind-plan.js").BindPlan;
   /** workspaces-d3a7: applied database schema version read through the persistence port (absent = legacy healthz body). */
   schemaVersion?: import("./domain/schema-version.js").SchemaVersionReader;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */

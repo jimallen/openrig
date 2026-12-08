@@ -1,14 +1,17 @@
-// workspaces-pocg.10.17: daemon network/address/peer-trust modules live under domain/network/ with zero root shims or old-path references.
+// workspaces-pocg.10.17 + workspaces-pocg.10.33: all 6 daemon network/address/bind-plan modules live under
+// domain/network/ with zero root bind-*.ts files, shims, or old-path references.
+// Threat line: Flat root bind-*.ts shims or stale domain/bind-* imports split daemon bind-provenance policy across
+// two directories and let network-boundary audits miss the moved module.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
-const NETWORK = ["daemon-endpoint", "daemon-url", "loopback-address", "tailnet-address", "remote-write-policy"] as const;
+const NETWORK = ["bind-plan", "daemon-endpoint", "daemon-url", "loopback-address", "tailnet-address", "remote-write-policy"] as const;
 const OLD = new Set(NETWORK.map((name) => join(DOMAIN, `${name}.js`)));
 const OLD_BASE = new Set(NETWORK.map((name) => join(DOMAIN, name)));
 
@@ -43,13 +46,14 @@ function oldTextReferences(file: string, text: string): string[] {
   return hits;
 }
 
-describe("domain/network/ bounded context folder census", () => {
-  it("moves the 5 daemon network/address/peer-trust modules into domain/network/ with zero root shims or old-path references", () => {
-    expect(NETWORK).toHaveLength(5);
+describe("domain/network/ bounded context folder census (threat: flat root bind-*.ts shims or stale domain/bind-* imports split daemon bind-provenance policy across two directories and let network-boundary audits miss the moved module)", () => {
+  it("moves all 6 daemon network/address/bind-plan modules into domain/network/ with zero root bind-*.ts files, shims, or old-path references", () => {
+    expect(NETWORK).toHaveLength(6);
     for (const name of NETWORK) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), name).toBe(false);
       expect(existsSync(join(DOMAIN, "network", `${name}.ts`)), name).toBe(true);
     }
+    expect(readdirSync(DOMAIN).filter((entry) => /^bind-.*\.ts$/.test(entry))).toEqual([]);
   });
 
   it("has no tracked AST or text reference to an old domain/network-* root path", () => {
@@ -76,13 +80,13 @@ describe("domain/network/ bounded context folder census", () => {
     expect(
       oldReferences(
         fixture,
-        'import "./daemon-endpoint.js"; export * from "./daemon-url.js"; type T = import("./loopback-address.js").T; void import("./tailnet-address.js"); vi.mock("./remote-write-policy.js");',
+        'import "./bind-plan.js"; import "./daemon-endpoint.js"; export * from "./daemon-url.js"; type T = import("./loopback-address.js").T; void import("./tailnet-address.js"); vi.mock("./remote-write-policy.js");',
       ),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     expect(
       oldReferences(
         fixture,
-        'import "./network/daemon-endpoint.js"; import "../adapters/daemon-url.js"; import "../daemon-endpoint-surface.js";',
+        'import "./network/bind-plan.js"; import "./network/daemon-endpoint.js"; import "../adapters/daemon-url.js"; import "../daemon-endpoint-surface.js";',
       ),
     ).toEqual([]);
     const escaped = 'import "./loopback' + String.fromCharCode(92) + 'u002daddress.js";';
@@ -93,9 +97,12 @@ describe("domain/network/ bounded context folder census", () => {
     const fixture = join(ROOT, "scripts", "probe.mjs");
     const oldImport = "../packages/daemon/src/" + "domain/" + "daemon-endpoint.js";
     const oldSource = "packages/daemon/src/" + "domain/" + "remote-write-policy.ts";
+    const oldBindPlan = "packages/daemon/src/" + "domain/" + "bind-plan.ts";
     expect(oldTextReferences(fixture, `import "${oldImport}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `readFileSync("${oldSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `readFileSync("${oldBindPlan}");`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/network/bind-plan.js";')).toEqual([]);
     expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/network/daemon-endpoint.js";')).toEqual([]);
     expect(oldTextReferences(fixture, 'import "../packages/daemon/src/adapters/daemon-url.js";')).toEqual([]);
     expect(oldTextReferences(fixture, 'readFileSync("packages/daemon/src/daemon-endpoint-surface.ts");')).toEqual([]);
