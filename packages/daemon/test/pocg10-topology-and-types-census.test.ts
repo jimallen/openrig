@@ -1,10 +1,10 @@
-// workspaces-pocg.10.11: Tier-3(i) structural reshaping census.
+// workspaces-pocg.10.11 & workspaces-pocg.10.19: Tier-3(i) structural reshaping census.
 // Enforces:
 //   1. Zero `topology-*.ts` files remain at `packages/daemon/src/domain/` root; the moved
 //      `topology-converge.ts` and `topology-defaults-installer.ts` live under `domain/topology/`.
 //   2. Zero tracked text files reference the moved root topology module paths (AST + text scan).
-//   3. `packages/daemon/src/domain/types.ts` exports (or re-exports) none of the 7 extracted
-//      RigServices*, EnvReceipt, or AttentionNode symbols.
+//   3. `packages/daemon/src/domain/types.ts` exports (or re-exports) none of the 13 extracted
+//      RigServices*, EnvReceipt, AttentionNode, ContinuityState, or lifecycle-projection symbols.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -26,8 +26,20 @@ const EXTRACTED_TYPES = [
   "EnvReceipt",
   "RigServicesRecord",
   "AttentionNode",
+  "ContinuityState",
+  "NodeRestoreOutcome",
+  "NodeOriented",
+  "NodeRecoveryGuidance",
+  "NodeLifecycleState",
+  "RigLifecycleState",
 ] as const;
 const EXTRACTED_SET = new Set<string>(EXTRACTED_TYPES);
+const EXTRACTED_MODULES = [
+  "rig-services-types",
+  "attention-node",
+  "continuity-states",
+  "lifecycle-state-types",
+] as const;
 
 /** Inspect literal module references, including import types, dynamic imports, require, and vi.mock. */
 function oldModuleReferences(file: string, text: string): string[] {
@@ -101,7 +113,7 @@ function exportedSymbolsOf(file: string, text: string): string[] {
       } else if (!stmt.exportClause && stmt.moduleSpecifier && ts.isStringLiteralLike(stmt.moduleSpecifier)) {
         // Flag any wildcard re-export from the extracted modules too.
         const spec = stmt.moduleSpecifier.text;
-        if (spec.includes("rig-services-types") || spec.includes("attention-node")) {
+        if (EXTRACTED_MODULES.some((mod) => spec.includes(mod))) {
           exported.push(`export*:${spec}`);
         }
       }
@@ -130,20 +142,30 @@ describe("workspaces-pocg.10.11: topology folder & types.ts extraction census", 
     expect(oldTextReferences(scriptFixture, 'readFileSync("packages/daemon/src/domain/topology/topology-converge.ts");')).toEqual([]);
 
     expect(
-      exportedSymbolsOf("types.ts", 'export interface AttentionNode { reason: string; }\nexport type { RigServicesSpec } from "./rig-services-types.js";')
-        .filter((s) => EXTRACTED_SET.has(s)),
-    ).toEqual(["AttentionNode", "RigServicesSpec"]);
+      exportedSymbolsOf(
+        "types.ts",
+        'export interface AttentionNode { reason: string; }\nexport type { RigServicesSpec } from "./rig-services-types.js";\nexport type { ContinuityState } from "./continuity-states.js";\nexport type { RigLifecycleState } from "./lifecycle-state-types.js";',
+      ).filter((s) => EXTRACTED_SET.has(s)),
+    ).toEqual(["AttentionNode", "RigServicesSpec", "ContinuityState", "RigLifecycleState"]);
     expect(
-      exportedSymbolsOf("types.ts", 'export * from "./rig-services-types.js";')
-        .filter((s) => s.startsWith("export*:")),
-    ).toEqual(['export*:./rig-services-types.js']);
+      exportedSymbolsOf(
+        "types.ts",
+        'export * from "./rig-services-types.js";\nexport * from "./continuity-states.js";\nexport * from "./lifecycle-state-types.js";',
+      ).filter((s) => s.startsWith("export*:")),
+    ).toEqual([
+      "export*:./rig-services-types.js",
+      "export*:./continuity-states.js",
+      "export*:./lifecycle-state-types.js",
+    ]);
     expect(
-      exportedSymbolsOf("types.ts", 'import type { RigServicesSpec } from "./rig-services-types.js";\nexport interface RigSpec { services?: RigServicesSpec; }')
-        .filter((s) => EXTRACTED_SET.has(s) || s.startsWith("export*:")),
+      exportedSymbolsOf(
+        "types.ts",
+        'import type { RigServicesSpec } from "./rig-services-types.js";\nimport type { NodeLifecycleState } from "./lifecycle-state-types.js";\nexport interface RigSpec { services?: RigServicesSpec; state?: NodeLifecycleState; }',
+      ).filter((s) => EXTRACTED_SET.has(s) || s.startsWith("export*:")),
     ).toEqual([]);
   });
 
-  it("zero topology-*.ts at domain root with zero old-path references, and types.ts exports none of RigServices*, EnvReceipt, or AttentionNode", () => {
+  it("zero topology-*.ts at domain root with zero old-path references", () => {
     // 1. Zero topology-*.ts at domain/ root; both moved modules live under domain/topology/.
     const rootTopologyFiles = readdirSync(DOMAIN).filter((name) => name.startsWith("topology-") && name.endsWith(".ts"));
     expect(rootTopologyFiles).toEqual([]);
@@ -170,8 +192,10 @@ describe("workspaces-pocg.10.11: topology folder & types.ts extraction census", 
     console.log(`pocg10.11 topology old-path census: tracked=${tracked.length} text=${textFiles} binary=${tracked.length - textFiles}`);
     expect(textFiles).toBeGreaterThan(1000);
     expect(offenders).toEqual([]);
+  });
 
-    // 3. AST export census of domain/types.ts exports none of the 7 extracted symbols (no re-export shims).
+  it("types.ts exports none of the 13 extracted RigServices, EnvReceipt, AttentionNode, ContinuityState, or lifecycle-projection symbols", () => {
+    // 3. AST export census of domain/types.ts exports none of the 13 extracted symbols (no re-export shims).
     const typesFile = join(DOMAIN, "types.ts");
     const typesExports = exportedSymbolsOf(typesFile, readFileSync(typesFile, "utf8"));
     expect(typesExports.length).toBeGreaterThan(20); // anti-vacuity

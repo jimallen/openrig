@@ -10,7 +10,8 @@ import type { NodeId } from "../node-id.js";
 import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Snapshot } from "../snapshot-repository.js";
-import type { Binding, NodeOriented, SeatIdentityVerdictKind } from "../types.js";
+import type { NodeOriented } from "../lifecycle-state-types.js";
+import type { Binding, SeatIdentityVerdictKind } from "../types.js";
 import type { SeatId, SeatIdentity } from "./seat.js";
 
 /** The persisted identity evidence the generation-record gate needs, with its stored time spelling retained. */

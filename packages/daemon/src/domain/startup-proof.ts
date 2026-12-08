@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
-import type { NodeOriented } from "./types.js";
+import type { NodeOriented } from "./lifecycle-state-types.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
@@ -26,7 +26,7 @@ import type { NodeId } from "./node-id.js";
 // so later startup-file drift cannot change proof truth (the persisted
 // contractHash freezes the launch-time contract).
 
-export type { NodeOriented } from "./types.js";
+export type { NodeOriented } from "./lifecycle-state-types.js";
 
 /** Per-reason reject code (append-only audit; never collapses into ready). */
 export type ProofRejectReason =

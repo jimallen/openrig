@@ -15,7 +15,8 @@ import type { EventBus } from "./event-bus.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
 import type { Committed, RigRecords, UnarchiveCommitted } from "./rig-records.js";
 import type { RemovedSeat } from "./simulator-lifecycle.js";
-import { identityVerdictConfirmsSessionMissing, type NodeLifecycleState, type PersistedEvent, type RigLifecycleState } from "./types.js";
+import type { NodeLifecycleState, RigLifecycleState } from "./lifecycle-state-types.js";
+import { identityVerdictConfirmsSessionMissing, type PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
 
 // ---- the precondition ---------------------------------------------------------------------------------------------------------------

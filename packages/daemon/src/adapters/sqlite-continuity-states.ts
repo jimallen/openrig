@@ -1,8 +1,7 @@
 import type Database from "better-sqlite3";
-import type { ContinuityStates } from "../domain/continuity-states.js";
+import type { ContinuityState, ContinuityStates } from "../domain/continuity-states.js";
 import type { NodeId } from "../domain/node-id.js";
 import { timeTextOf } from "../domain/time-values.js";
-import type { ContinuityState } from "../domain/types.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface ContinuityStateRow { pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }

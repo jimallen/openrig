@@ -21,7 +21,7 @@
 // the "composed, not inferred; source state visible in debug/test" contract. It
 // is derived from real backend data, never from pane text.
 
-import type { NodeLifecycleState } from "./types.js";
+import type { NodeLifecycleState } from "./lifecycle-state-types.js";
 import type { RestorePlanPreview } from "./restore-plan-preview.js";
 import type { ResumeTokenState } from "./restore-plan-preview.js";
 import type { RecoveryPlan } from "./restore-check-service.js";

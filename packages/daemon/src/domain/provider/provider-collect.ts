@@ -12,7 +12,7 @@ import { rollupHostUsage } from "./host-usage-rollup.js";
 import { assembleFourBlock, type RawSeatBinding } from "./provider-read-model.js";
 import { claudeStatuslineSignals } from "./provider-signals.js";
 import type { FourBlockReadModel, ProviderAccount, ProviderSignal } from "./provider-types.js";
-import type { NodeLifecycleState } from "../types.js";
+import type { NodeLifecycleState } from "../lifecycle-state-types.js";
 
 /** One seat in the fleet (the universe to bind), sourced from node-inventory across rigs. */
 export interface ProviderSeat {
