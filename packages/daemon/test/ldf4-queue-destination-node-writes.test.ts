@@ -570,6 +570,44 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     }
   });
 
+  it("3f. rigsHasArchivedAt caches positively per DB handle (at most 1 PRAGMA table_info(rigs) across 10 fate() calls on a full DB, while still seeing a later migration on a partial DB)", () => {
+    const fullDb = createDb();
+    try {
+      migrate(fullDb, ALL_MIGRATIONS);
+      fullDb.prepare("INSERT INTO rigs (id, name) VALUES ('r-cache', 'cache-rig')").run();
+      fullDb.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n-cache', 'r-cache', 'dev.impl')").run();
+      const dir = testOutboxPorts(fullDb).seatDirectory;
+      const prepareSpy = vi.spyOn(fullDb, "prepare");
+      for (let i = 0; i < 5; i++) {
+        dir.fate("dev-impl@cache-rig");
+        dir.fate("ghost@cache-rig");
+      }
+      const pragmaRigsCalls = prepareSpy.mock.calls.filter(([sql]) => /PRAGMA\s+table_info\s*\(\s*rigs\s*\)/i.test(sql)).length;
+      expect(pragmaRigsCalls).toBe(1);
+    } finally {
+      fullDb.close();
+    }
+
+    // Positive-only cache control: a partial DB that later adds rigs.archived_at sees the column on the next call.
+    const partialDb = createDb();
+    try {
+      migrate(partialDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
+      partialDb.prepare("INSERT INTO rigs (id, name) VALUES ('r-grow', 'grow-rig')").run();
+      const dir = testOutboxPorts(partialDb).seatDirectory;
+      expect(dir.fate("ghost@grow-rig").kind).toBe("gone");
+      partialDb.exec("ALTER TABLE rigs ADD COLUMN archived_at TEXT");
+      partialDb.prepare("UPDATE rigs SET archived_at = '2026-01-01T00:00:00Z' WHERE id = 'r-grow'").run();
+      // With archived_at now recognized, the archived rig is no longer listed as a live rig.
+      const fateAfterArchive = dir.fate("ghost@grow-rig");
+      expect(fateAfterArchive.kind).toBe("gone");
+      if (fateAfterArchive.kind === "gone") {
+        expect(fateAfterArchive.reason).toBe("no seat ghost@grow-rig exists");
+      }
+    } finally {
+      partialDb.close();
+    }
+  });
+
   it("4. AST boundary census: every INSERT INTO queue_items and recordFallbackRoute in sqlite-queue-items.ts writes destination_node_id and destination_node_recorded (threat: node-blind queue writes reopen qat8 split-brain)", () => {
     const adapterSource = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-queue-items.ts", import.meta.url)), "utf8");
     const real = scanQueueItemDestinationNodeWriters(adapterSource);

@@ -2,17 +2,17 @@ import type Database from "better-sqlite3";
 import { currentConversationOfRows, type SeatRow } from "../domain/seat-messaging/seat-occupant.js";
 import type { NodeId } from "../domain/node-id.js";
 import { occupantTenuresSchemaShape } from "./sqlite-session-records.js";
-import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
+import { resolveStoredSeatName, rigsHasArchivedAt } from "./sqlite-seat-name-resolver.js";
 
 const tenuresShape = new WeakMap<Database.Database, { exists: boolean; hasConversation: boolean }>();
 
 function seatRowsByNodes(db: Database.Database, nodes: readonly NodeId[]): SeatRow[] {
   if (nodes.length === 0) return [];
-  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((c) => c.name === "archived_at");
+  const hasArchive = rigsHasArchivedAt(db);
   let shape = tenuresShape.get(db);
   if (shape === undefined) {
     shape = occupantTenuresSchemaShape(db);
-    tenuresShape.set(db, shape);
+    if (shape.exists && shape.hasConversation) tenuresShape.set(db, shape);
   }
   const placeholders = nodes.map(() => "?").join(", ");
   const latest = (column: string) => shape.exists
