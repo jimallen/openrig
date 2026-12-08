@@ -1,7 +1,8 @@
 import { jsonBody } from "./json-body.js";
 import type { Hono, Context } from "hono";
 import { createRouteApp, unreadableRowErrorResponse } from "../middleware/json-body-error.js";
-import { TargetNodeAdmissionError } from "../domain/seat-messaging/target-node.js";
+import { TargetNodeAdmissionError, targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
+import { isPriorNodeDestination, type DestinationNodeStatus } from "../domain/queue/queue-destination-node.js";
 import { streamSSE } from "hono/streaming";
 import type { EventBus } from "../domain/event-bus.js";
 import type {
@@ -97,6 +98,37 @@ export function unmatchedDestinationAdvisory(unmatched: UnmatchedDestinationSeat
       + `Available destinations: ${availableDestinations.join(", ") || "(none)"}. `
       + "The row keeps the exact destination as typed; this warning does not guarantee pickup or delivery.",
   };
+}
+
+export interface QueueDestinationNodeMeta {
+  destinationNodeId: string | null;
+  destinationNodeStatus: DestinationNodeStatus;
+}
+
+function destinationNodeMetaFor(
+  repo: QueueRepository,
+  item: { qitemId: QitemId; destinationSession: string },
+  targets?: ReadonlyMap<QitemId, TargetNode>,
+): QueueDestinationNodeMeta {
+  const target = targets
+    ? (targets.get(item.qitemId) ?? targetNode.unrecorded("missing row"))
+    : repo.destinationTargetOf(item.qitemId);
+  return {
+    destinationNodeId: target.kind === "node" ? target.nodeId : null,
+    destinationNodeStatus: repo.classifyDestinationTarget(item.destinationSession, target),
+  };
+}
+
+function withDestinationNodeMeta<T extends { qitemId: QitemId; destinationSession: string }>(
+  repo: QueueRepository,
+  items: readonly T[],
+): Array<T & QueueDestinationNodeMeta> {
+  if (items.length === 0) return [];
+  const targets = repo.destinationTargetsByIds(items.map((item) => item.qitemId));
+  return items.map((item) => ({
+    ...item,
+    ...destinationNodeMetaFor(repo, item, targets),
+  }));
 }
 
 export function queueRoutes(): Hono {
@@ -866,8 +898,19 @@ export function queueRoutes(): Hono {
     // projection, so a second in-progress baton past the cap would be invisible and the
     // ambiguity refusal would degrade into a confident wrong answer. The derivation reads
     // the unbounded in-progress set, which makes it independent of recentLimit.
-    const inProgress = repo.listInProgressForDestination(session);
-    const derived = deriveCurrentWork(inProgress, missionsRoot, nodeCurrentWorkFiles);
+    const enrichedRecent = withDestinationNodeMeta(repo, position.asDestination.recent);
+    const currentRecent = enrichedRecent.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
+    const enrichedInProgress = withDestinationNodeMeta(repo, repo.listInProgressForDestination(session));
+    const currentInProgress = enrichedInProgress.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
+
+    const priorById = new Map<QitemId, QueueItem & QueueDestinationNodeMeta>();
+    for (const item of [...enrichedRecent, ...enrichedInProgress]) {
+      if (isPriorNodeDestination(item.destinationNodeStatus) && !priorById.has(item.qitemId)) {
+        priorById.set(item.qitemId, item);
+      }
+    }
+
+    const derived = deriveCurrentWork(currentInProgress, missionsRoot, nodeCurrentWorkFiles);
     let role: RoleOrientation = { state: "unknown", reason: "calling node unavailable", files: [] };
     try {
       const identity = c.get("whoamiService")
@@ -879,13 +922,29 @@ export function queueRoutes(): Hono {
     // from the same unbounded read as the derivation; held and next work are bounded display lists.
     // Each list gets its own bound, so newer pending rows can never push a set-aside row out of
     // "held" (a parked row silently missing there is the costliest miss).
+    // workspaces-ldf4.4: exclude removed/replaced prior-seat rows from current-seat next/held/recent
+    // and surface them explicitly in priorSeatItems with destinationNodeId + destinationNodeStatus.
     if (c.req.query("candidates") === "1") {
-      const held = repo.list({ destinationSession: session, state: ["blocked"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 });
-      const next = repo.list({ destinationSession: session, state: ["pending"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 });
-      const heldTruncated = held.length > WORK_CANDIDATE_LIST_LIMIT;
-      const nextTruncated = next.length > WORK_CANDIDATE_LIST_LIMIT;
+      const heldRaw = withDestinationNodeMeta(repo, repo.list({ destinationSession: session, state: ["blocked"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 }));
+      const nextRaw = withDestinationNodeMeta(repo, repo.list({ destinationSession: session, state: ["pending"], limit: WORK_CANDIDATE_LIST_LIMIT + 1 }));
+      for (const item of [...heldRaw, ...nextRaw]) {
+        if (isPriorNodeDestination(item.destinationNodeStatus) && !priorById.has(item.qitemId)) {
+          priorById.set(item.qitemId, item);
+        }
+      }
+      const currentHeld = heldRaw.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
+      const currentNext = nextRaw.filter((item) => !isPriorNodeDestination(item.destinationNodeStatus));
+      const heldTruncated = currentHeld.length > WORK_CANDIDATE_LIST_LIMIT;
+      const nextTruncated = currentNext.length > WORK_CANDIDATE_LIST_LIMIT;
+      const candidateMetaById = new Map<QitemId, QueueDestinationNodeMeta>();
+      for (const item of [...currentInProgress, ...currentHeld, ...currentNext]) {
+        candidateMetaById.set(item.qitemId, {
+          destinationNodeId: item.destinationNodeId,
+          destinationNodeStatus: item.destinationNodeStatus,
+        });
+      }
       const workCandidates = deriveWorkCandidates(
-        [...inProgress, ...held.slice(0, WORK_CANDIDATE_LIST_LIMIT), ...next.slice(0, WORK_CANDIDATE_LIST_LIMIT)],
+        [...currentInProgress, ...currentHeld.slice(0, WORK_CANDIDATE_LIST_LIMIT), ...currentNext.slice(0, WORK_CANDIDATE_LIST_LIMIT)],
         missionsRoot,
         {
           getRow: (qitemId) => repo.getById(qitemId) ?? null,
@@ -893,11 +952,53 @@ export function queueRoutes(): Hono {
         },
         nodeCurrentWorkFiles,
       );
-      return c.json({ ...position, ...derived, role,
+      const priorSeatItems = [...priorById.values()];
+      const priorPendingCount = priorSeatItems.filter((item) => item.state === "pending").length;
+      const priorBlockedCount = priorSeatItems.filter((item) => item.state === "blocked").length;
+      const adjustedPosition = {
+        ...position,
+        asDestination: {
+          pending: Math.max(0, position.asDestination.pending - priorPendingCount),
+          inProgress: currentInProgress.length,
+          blocked: Math.max(0, position.asDestination.blocked - priorBlockedCount),
+          recent: currentRecent,
+        },
+      };
+      return c.json({
+        ...adjustedPosition,
+        ...derived,
+        role,
+        priorSeatItems,
         // heldAndNextTruncated stays for trace scripts that predate the per-list flags.
-        workCandidates: { ...workCandidates, heldTruncated, nextTruncated, heldAndNextTruncated: heldTruncated || nextTruncated } });
+        workCandidates: {
+          ...workCandidates,
+          held: workCandidates.held.map((entry) => {
+            const meta = entry.qitemId ? candidateMetaById.get(entry.qitemId) : undefined;
+            return meta ? { ...entry, ...meta } : entry;
+          }),
+          next: workCandidates.next.map((entry) => {
+            const meta = entry.qitemId ? candidateMetaById.get(entry.qitemId) : undefined;
+            return meta ? { ...entry, ...meta } : entry;
+          }),
+          heldTruncated,
+          nextTruncated,
+          heldAndNextTruncated: heldTruncated || nextTruncated,
+        },
+      });
     }
-    return c.json({ ...position, ...derived, role });
+    const priorSeatItems = [...priorById.values()];
+    const priorPendingCount = priorSeatItems.filter((item) => item.state === "pending").length;
+    const priorBlockedCount = priorSeatItems.filter((item) => item.state === "blocked").length;
+    const adjustedPosition = {
+      ...position,
+      asDestination: {
+        pending: Math.max(0, position.asDestination.pending - priorPendingCount),
+        inProgress: currentInProgress.length,
+        blocked: Math.max(0, position.asDestination.blocked - priorBlockedCount),
+        recent: currentRecent,
+      },
+    };
+    return c.json({ ...adjustedPosition, ...derived, role, priorSeatItems });
   });
 
   // GET /list — list with filters. MUST precede /:qitemId so the literal path wins.
@@ -964,8 +1065,9 @@ export function queueRoutes(): Hono {
         ? ["pending", "in-progress", "blocked"]
         : undefined;
 
+    const repo = getRepo(c);
     if (!attention) {
-      const items = getRepo(c).list({
+      const items = repo.list({
         destinationSession,
         sourceSession,
         state,
@@ -976,7 +1078,7 @@ export function queueRoutes(): Hono {
         rig,
         activeOnly,
       });
-      return c.json(items);
+      return c.json(withDestinationNodeMeta(repo, items));
     }
 
     // OPR.0.3.2.20 — attention path goes through
@@ -995,7 +1097,7 @@ export function queueRoutes(): Hono {
     // dropped composition). Scoped attention queries (e.g.,
     // attention=1&destinationSession=...) return ONLY the matching
     // attention items.
-    const items = getRepo(c).listAttention({
+    const items = repo.listAttention({
       limit: userLimit,
       state,
       destinationSession,
@@ -1005,7 +1107,7 @@ export function queueRoutes(): Hono {
     // Defense-in-depth: refine with the JS predicate so the SQL
     // LIKE superset cannot leak a malformed destination through.
     const filtered = items.filter(isAttentionItem);
-    return c.json(filtered);
+    return c.json(withDestinationNodeMeta(repo, filtered));
   });
 
   // GET /overdue — surfaces in-progress qitems past closure_required_at.
@@ -1122,6 +1224,7 @@ export function queueRoutes(): Hono {
     // is also a seat with a pane is pane-bound, yet the gateway may still post the row to them.
     return c.json({
       ...item,
+      ...destinationNodeMetaFor(repo, item),
       destinationClass: repo.classifyDestinationOf(item.destinationSession).class,
       ownerNotificationLevel: repo.transitionLog.latestOwnerNotificationForQitem(qitemId)?.ownerNotificationLevel ?? null,
       wakeReturnNotice: repo.transitionLog.listForQitem(qitemId).reverse().find((transition) =>

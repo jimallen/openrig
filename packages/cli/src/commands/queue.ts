@@ -401,6 +401,47 @@ function printListResult(json: boolean, body: unknown, status: number, kind: Dam
   if (isDaemonResponseOk({ status, data: body })) warnWithheldBodies(kind, body);
 }
 
+/** workspaces-ldf4.4: badge for queue items targeting a prior/removed seat node (null = no label noise). */
+export function formatDestinationNodeBadge(status: unknown): "[prior-seat]" | "[removed-seat]" | null {
+  if (status === "replaced") return "[prior-seat]";
+  if (status === "removed") return "[removed-seat]";
+  return null;
+}
+
+/** workspaces-ldf4.4: human-readable label lines for prior/removed seat rows in `rig queue list`. */
+export function formatPriorSeatListLabels(body: unknown): string[] {
+  if (!Array.isArray(body)) return [];
+  const lines: string[] = [];
+  for (const entry of body) {
+    if (!entry || typeof entry !== "object") continue;
+    const row = entry as Record<string, unknown>;
+    const badge = formatDestinationNodeBadge(row["destinationNodeStatus"]);
+    if (!badge) continue;
+    const id = typeof row["qitemId"] === "string" ? row["qitemId"] : "(unknown)";
+    const dest = typeof row["destinationSession"] === "string" ? row["destinationSession"] : "(unknown)";
+    const nodeId = typeof row["destinationNodeId"] === "string" && row["destinationNodeId"] ? row["destinationNodeId"] : null;
+    lines.push(`${badge} ${id} -> ${dest}${nodeId ? ` (node ${nodeId})` : ""}`);
+  }
+  return lines;
+}
+
+/** workspaces-ldf4.4: human-readable destination node summary and fallback hint for `rig queue show`. */
+export function formatDestinationNodeShowLines(item: unknown, qitemId: string): string[] {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+  const row = item as Record<string, unknown>;
+  const nodeId = typeof row["destinationNodeId"] === "string" && row["destinationNodeId"] ? row["destinationNodeId"] : null;
+  const status = typeof row["destinationNodeStatus"] === "string" && row["destinationNodeStatus"] ? row["destinationNodeStatus"] : null;
+  const lines: string[] = [];
+  const isMismatched = status === "removed" || status === "replaced" || status === "no_local_node";
+  if (nodeId !== null || isMismatched) {
+    lines.push(`Destination Node: ${nodeId ?? "(none)"} (${status ?? "unknown"})`);
+  }
+  if (status === "removed" || status === "replaced") {
+    lines.push(`Hint: destination node is ${status}; reroute with: rig queue fallback ${qitemId} --destination <live-seat>`);
+  }
+  return lines;
+}
+
 /** Slice 15: the receipt context when a write should print its receipt — the
  *  `output.compact` switch is on and `--full` was not given — else null (today's
  *  output). Error responses always print whole, whatever this returns. */
@@ -1441,6 +1482,9 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         // no string body to preview.
         if (opts.full || isDaemonResponseError(res) || !isRecordWithStringBody(item)) {
           await printQueueItemResult(client, qitemId, json, item, res.status);
+          if (!json && isDaemonResponseOk(res)) {
+            for (const line of formatDestinationNodeShowLines(item, qitemId)) console.log(line);
+          }
           return;
         }
         const { preview, bodyBytes, bodyTruncated } = previewBody(item.body);
@@ -1452,6 +1496,9 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
         // Slice 15 P2: with output.compact on, the empty fields are left out and counted.
         const compact = compactOutputEnabled() ? compactShow(transformed) : null;
         printResult(json, compact ? compact.item : transformed, res.status);
+        if (!json) {
+          for (const line of formatDestinationNodeShowLines(item, qitemId)) console.log(line);
+        }
         if (bodyTruncated) {
           // workspaces-13ru: in --json the line goes to stderr, so a reader that takes only `.body` (or pipes stdout
           // through jq) still sees that the body was cut; stdout stays one JSON document.
@@ -1585,6 +1632,9 @@ Examples:
         const res = await client.get<unknown>(`/api/queue/list?${params.toString()}`);
         const useJson = opts.json || opts.o === "json";
         printListResult(useJson, res.data, res.status, "queue item");
+        if (!useJson && isDaemonResponseOk(res)) {
+          for (const line of formatPriorSeatListLabels(res.data)) console.log(line);
+        }
       }, { json: opts.json || opts.o === "json" });
     });
 

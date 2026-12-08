@@ -49,7 +49,11 @@ Five host-scoped tables back the primitive, one per migration `023`–`027` in
   `pending | in-progress | done | blocked | failed | denied | canceled |
   handed-off`. Carries `closure_reason`, `closure_target`,
   `closure_required_at`, `chain_of_record` (JSON), `blocked_on`,
-  `handed_off_to`/`handed_off_from`, nudge/heartbeat columns.
+  `handed_off_to`/`handed_off_from`, nudge/heartbeat columns, and
+  `destination_node_id` / `destination_node_recorded` (migration `149_queue_items_destination_node.ts`,
+  `workspaces-ldf4`), which record the destination seat's `TargetNode` identity at admission and
+  fallback reroute so work addressed to a removed seat is never silently attributed to a replacement
+  seat reusing that name.
 - **`queue_transitions`** (`025_queue_transitions.ts`) — L3 append-only
   transition log; authoritative audit trail for state evolution. Domain code
   never updates its rows. The one delete is the retention runner, which moves
@@ -384,6 +388,44 @@ a daemon route or reconnect policy.
   `/inbox/:id/absorb`, `/inbox/:id/deny` and `GET /inbox/pending`,
   `/inbox/list` (`:1076`–`1152`); outbox routes `POST /outbox/record` and
   `GET /outbox/list` (`:1161`, `:1190`).
+
+### Destination node provenance on queue reads and CLI (`workspaces-ldf4.4`)
+
+Queue HTTP read surfaces (`GET /api/queue/list`, `GET /api/queue/:qitemId`, and
+`GET /api/queue/whoami`) classify each item's persisted `TargetNode`
+(`destination_node_id`, `destination_node_recorded`) against the live
+`SeatDirectory` through `classifyDestinationNode`
+(`packages/daemon/src/domain/queue/queue-destination-node.ts`) and attach two
+additive fields to every returned queue row:
+
+- `destinationNodeId`: `string | null` (the recorded `nodeId` when
+  `target.kind === "node"`, else `null`).
+- `destinationNodeStatus`: `"current" | "removed" | "replaced" | "unrecorded" | "no_local_node"`:
+  - `"current"` — recorded node is still the live seat (including across planned
+    occupant handovers on the same node).
+  - `"removed"` — recorded node was removed and no live seat currently holds the name.
+  - `"replaced"` — a different live seat now holds the destination name (either
+    the recorded node was replaced, or a row recorded with `noLocalNode` later saw
+    a live seat take that name).
+  - `"unrecorded"` — pre-migration-149 legacy row or write without `SeatDirectory`.
+  - `"no_local_node"` — recorded with no local seat at admission and still absent.
+
+On `GET /api/queue/whoami`, rows whose `destinationNodeStatus` is `"removed"` or
+`"replaced"` are excluded from the replacement seat's unlabelled `asDestination.recent`,
+`currentWork`, and `workCandidates.{next,held}` lists and surfaced instead in a
+top-level `priorSeatItems` array carrying their `destinationNodeId` and
+`destinationNodeStatus`.
+
+In the CLI (`packages/cli/src/commands/queue.ts`):
+
+- `rig queue list` prints `[prior-seat]` for `"replaced"` rows and
+  `[removed-seat]` for `"removed"` rows (no label noise on `"current"` or
+  `"unrecorded"` rows); `--json` / `-o json` emits pure JSON preserving
+  `destinationNodeId` and `destinationNodeStatus`.
+- `rig queue show` prints `Destination Node: <id> (<status>)` when recorded or
+  mismatched, and for `"removed"` / `"replaced"` rows prints an actionable hint:
+  `rig queue fallback <qitemId> --destination <live-seat>`. `--json` preserves
+  pure JSON without prose lines on stdout.
 
 The three message-body listings, `GET /inbox/pending`, `GET /inbox/list` and
 `GET /outbox/list`, return bodies only to the exact seat the listing names
