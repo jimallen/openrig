@@ -170,7 +170,7 @@ export interface StuckSweepFindingAction {
   kind: StuckFindingKind;
   qitemId: QitemId;
   findingQitemId: QitemId;
-  action: "created" | "refreshed" | "closed" | "unreadable";
+  action: "created" | "refreshed" | "closed" | "close-failed" | "unreadable";
 }
 
 export interface StuckSweepResult {
@@ -704,8 +704,11 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     }
 
     // Resolution: an open finding whose underlying condition is no longer detected closes
-    // with its reason — the sweep cleans up after itself, no human unwind.
+    // with its reason — the sweep cleans up after itself, no human unwind. Each close is
+    // isolated so one failing finding never aborts remaining closures; failures are still
+    // reported loudly on the tick outcome and status surface (workspaces-ldf4.5 F3).
     const openFindings = deps.queueRepo.itemReads.openSweepFindings(STUCK_SWEEP_FINDING_TAG);
+    const resolutionErrors: string[] = [];
     for (const f of openFindings) {
       let tags: string[] = [];
       try {
@@ -722,26 +725,46 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (!dedupTag || liveDedupTags.has(dedupTag)) continue;
       const [, kind, stuckId] = dedupTag.match(/^stuck-sweep:([a-z-]+):(.+)$/) ?? [];
       if (stuckId && unreadableIds.has(stuckId)) continue; // not detected because unreadable: the finding stays open
-      deps.queueRepo.update({
-        qitemId: f.qitemId,
-        actorSession: f.sourceSession,
-        viaDaemonInternal: true,
-        state: "done",
-        closureReason: "no-follow-on",
-        transitionNote: `stuck-sweep resolved: ${kind ?? "finding"} on ${stuckId ?? "row"} no longer detected`,
-      });
-      if (kind && stuckId) {
-        findings.push({
-          kind: kind as StuckFindingKind,
-          qitemId: mintQitemId(stuckId),
-          findingQitemId: f.qitemId,
-          action: "closed",
+      try {
+        deps.queueRepo.update({
+          qitemId: f.qitemId,
+          actorSession: f.sourceSession,
+          viaDaemonInternal: true,
+          state: "done",
+          closureReason: "no-follow-on",
+          transitionNote: `stuck-sweep resolved: ${kind ?? "finding"} on ${stuckId ?? "row"} no longer detected`,
         });
+        if (kind && stuckId) {
+          findings.push({
+            kind: kind as StuckFindingKind,
+            qitemId: mintQitemId(stuckId),
+            findingQitemId: f.qitemId,
+            action: "closed",
+          });
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        log(`[stuck-sweep] ${f.qitemId} close failed (continuing tick): ${message}`);
+        resolutionErrors.push(`${f.qitemId}: ${message}`);
+        if (kind && stuckId) {
+          findings.push({
+            kind: kind as StuckFindingKind,
+            qitemId: mintQitemId(stuckId),
+            findingQitemId: f.qitemId,
+            action: "close-failed",
+          });
+        }
       }
     }
 
+    const routedCount = findings.filter((f) => f.action === "created" || f.action === "refreshed").length;
+    if (resolutionErrors.length > 0) {
+      const error = `failed to close ${resolutionErrors.length} resolved finding(s): ${resolutionErrors.join("; ")}`;
+      status?.record("failed", { error, findings: routedCount });
+      return { outcome: "failed", findings, error };
+    }
     const outcome = findings.length > 0 ? "findings" : "clean";
-    status?.record(outcome, { findings: findings.filter((f) => f.action !== "closed" && f.action !== "unreadable").length });
+    status?.record(outcome, { findings: routedCount });
     return { outcome, findings };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

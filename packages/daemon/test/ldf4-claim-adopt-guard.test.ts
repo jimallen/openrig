@@ -4,12 +4,16 @@
 // Threat line: "A replacement seat claiming or closing a removed predecessor node's qitem
 // without explicit --adopt or coordinator --fallback silently misattributes work across node lifetimes."
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { nodeHealthPolicyFiles } from "../src/adapters/node-health-files.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -17,20 +21,30 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
+import { HealthDiagnosisService } from "../src/domain/health/health-diagnosis.js";
+import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
+import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health/health-projection.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import type { Instant } from "../src/domain/time-values.js";
+import { healthDiagnosisRoutes } from "../src/routes/health-diagnosis.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { createStuckSweepStatus, runStuckSweep, STUCK_SWEEP_FINDING_TAG } from "../src/domain/queue/queue-stuck-sweep.js";
 import { composeRunWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { setContextValue } from "./helpers/context.js";
+import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const openDbs: Database.Database[] = [];
+const tempDirs: string[] = [];
 
 function setupWorld() {
   const db = createDb();
@@ -73,6 +87,7 @@ function setupWorld() {
 
 afterEach(() => {
   for (const db of openDbs.splice(0)) db.close();
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and update", () => {
@@ -533,5 +548,238 @@ describe("workspaces-ldf4.5 (Option 3b): explicit --adopt guard on claim and upd
     expect(queue.getById(p7WakeAgg.qitemId)?.state).toBe("done");
     expect(queue.getById(p6PromptAgg.qitemId)?.state).toBe("done");
     expect(queue.getById(p7PromptAgg.qitemId)?.state).toBe("done");
+  });
+
+  it("RED 7 (F3 / T1): stuck-sweep resolution loop isolates a throwing finding close, closes all remaining findings, and reports failure on tick outcome", async () => {
+    const { db, queue } = setupWorld();
+
+    const resolvedWork = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "already resolved work",
+    });
+    queue.update({
+      qitemId: resolvedWork.qitemId,
+      actorSession: "exec-cos@openrig",
+      state: "done",
+      closureReason: "no-follow-on",
+    });
+
+    const f0 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "finding 0",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:unclaimed-obligation:${resolvedWork.qitemId}`],
+    });
+    const f1 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "finding 1 (injected transition insert failure)",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:overdue-claim:${resolvedWork.qitemId}`],
+    });
+    const f2 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "finding 2 (must still be closed)",
+      tags: [STUCK_SWEEP_FINDING_TAG, `stuck-sweep:undelivered-wake:${resolvedWork.qitemId}`],
+    });
+
+    // Inject a SQLite failure on f1's transition insert (verify-sec T1 shape).
+    db.exec(
+      `CREATE TRIGGER fail_f1_transition BEFORE INSERT ON queue_transitions
+       WHEN NEW.qitem_id = '${f1.qitemId}'
+       BEGIN SELECT RAISE(ABORT, 'injected transition insert failure'); END;`,
+    );
+
+    const status = createStuckSweepStatus();
+    const result = await runStuckSweep({
+      hostRegistryPath: testHostRegistryPath,
+      credentialFiles: NO_CREDENTIAL_FILES,
+      queueRepo: queue,
+      status,
+      log: () => undefined,
+    });
+
+    expect(queue.getById(f0.qitemId)?.state).toBe("done");
+    expect(queue.getById(f1.qitemId)?.state).toBe("pending");
+    expect(queue.getById(f2.qitemId)?.state).toBe("done");
+    expect(result.outcome).toBe("failed");
+    expect(result.error).toContain(f1.qitemId);
+    expect(status.snapshot().lastOutcome).toBe("failed");
+    expect(status.snapshot().lastError).toContain(f1.qitemId);
+    expect(result.findings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ findingQitemId: f0.qitemId, action: "closed" }),
+        expect.objectContaining({ findingQitemId: f1.qitemId, action: "close-failed" }),
+        expect.objectContaining({ findingQitemId: f2.qitemId, action: "closed" }),
+      ]),
+    );
+  });
+
+  it("RED 8 (F3): wake-ladder retirement loops (:688 and :1138) isolate a throwing aggregate close, retire all remaining aggregates, and report failure on tick outcome", async () => {
+    const { db, queue } = setupWorld();
+
+    const closedObligation = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "resolved baton",
+    });
+    queue.update({
+      qitemId: closedObligation.qitemId,
+      actorSession: "exec-cos@openrig",
+      state: "done",
+      closureReason: "no-follow-on",
+    });
+
+    const w0 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "wake agg 0",
+      tags: ["wake-escalation", `recovery-for:${closedObligation.qitemId}`],
+    });
+    const w1 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "wake agg 1 (injected fail)",
+      tags: ["wake-escalation", `recovery-for:${closedObligation.qitemId}`],
+    });
+    const w2 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "wake agg 2 (must still retire)",
+      tags: ["wake-escalation", `recovery-for:${closedObligation.qitemId}`],
+    });
+
+    const p0 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "prompt agg 0",
+      tags: ["wake-escalation", "wake-prompt-refusal", "prompt-destination:build-gone@openrig", "prompt-episode:build-gone@openrig|10"],
+    });
+    const p1 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "prompt agg 1 (injected fail)",
+      tags: ["wake-escalation", "wake-prompt-refusal", "prompt-destination:build-gone@openrig", "prompt-episode:build-gone@openrig|11"],
+    });
+    const p2 = await queue.create({
+      sourceSession: "exec-cos@openrig",
+      destinationSession: "exec-cos@openrig",
+      body: "prompt agg 2 (must still retire)",
+      tags: ["wake-escalation", "wake-prompt-refusal", "prompt-destination:build-gone@openrig", "prompt-episode:build-gone@openrig|12"],
+    });
+
+    db.exec(
+      `CREATE TRIGGER fail_w1_p1_transition BEFORE INSERT ON queue_transitions
+       WHEN NEW.qitem_id IN ('${w1.qitemId}', '${p1.qitemId}')
+       BEGIN SELECT RAISE(ABORT, 'injected transition insert failure'); END;`,
+    );
+
+    const tickResult = await composeRunWakeLadderTick({
+      db,
+      queueRepo: queue,
+      attemptWake: () => Promise.resolve("verified"),
+      resolveOrchestrator: () => "exec-cos@openrig",
+      log: () => undefined,
+    });
+
+    expect(queue.getById(w0.qitemId)?.state).toBe("done");
+    expect(queue.getById(w1.qitemId)?.state).toBe("pending");
+    expect(queue.getById(w2.qitemId)?.state).toBe("done");
+    expect(queue.getById(p0.qitemId)?.state).toBe("done");
+    expect(queue.getById(p1.qitemId)?.state).toBe("pending");
+    expect(queue.getById(p2.qitemId)?.state).toBe("done");
+    expect(tickResult.outcome).toBe("failed");
+    expect(tickResult.error).toContain(w1.qitemId);
+    expect(tickResult.error).toContain(p1.qitemId);
+  });
+
+  it("RED 9 (N1): HTTP POST /api/health-diagnosis/evaluate { apply: true } from a replacement seat on its own prior-node diagnosis row is refused (no viaDaemonInternal on HTTP path)", async () => {
+    const { rigs, sessions, queue, rig, oldNode } = setupWorld();
+    const home = mkdtempSync(join(tmpdir(), "ldf4-health-diag-"));
+    tempDirs.push(home);
+
+    let now = "2026-12-08T18:00:00.000Z";
+    const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
+    const currentPolicy = policy.read().policy;
+    policy.apply(
+      { ...currentPolicy, diagnosis: { ...currentPolicy.diagnosis, enabled: true, owner: "build-impl@openrig", cooldownSeconds: 60 } },
+      "exec-cos@openrig",
+    );
+
+    const makeObservation = (ts: string) => ({
+      kind: "coordination-lineage" as const,
+      scope: { type: "rig" as const, rigId: mintRigId("openrig") },
+      episodeStartedAt: "2026-12-08T18:00:00.000Z",
+      lastObservedAt: ts,
+      lineageId: mintQitemId("lineage-n1"),
+      coordinationTransitions: 257,
+      productStateChanges: 0,
+      boundedAuthority: false,
+      reviewReturns: 0,
+      candidateChanges: 0,
+      newRiskClasses: 0,
+      source: boundHealthEvidence(
+        [
+          adaptQueueTransitionEvidence(
+            {
+              transitionId: 1,
+              qitemId: mintQitemId("lineage-n1"),
+              ts: ts as Instant,
+              state: "in-progress",
+              actorSession: "build-impl@openrig",
+              identityProvenance: "transport:v1",
+            },
+            0,
+          ),
+        ],
+        { source: "mixed", startedAt: ts, endedAt: ts, limit: 200, retentionSeconds: 86400 },
+        deriveHealthSourceFreshness({ evaluatedAt: ts, newestSourceAt: ts, maxAgeSeconds: 600, available: true }),
+      ),
+    });
+
+    const projection = new HealthProjectionService({ read: () => [makeObservation(now)] }, () => policy.read(), delegatedPostureFixture);
+    const service = new HealthDiagnosisService({
+      queue,
+      projection,
+      policy,
+      now: () => now,
+      authority: () => [{ path: "project/SPEC.md", state: "unavailable" as const }],
+    });
+
+    // Create the diagnosis row while oldNode owns build-impl@openrig.
+    await service.evaluate("exec-cos@openrig", true);
+    const diagRows = queue.list({ destinationSession: "build-impl@openrig", tag: "health-diagnosis", limit: 10 });
+    expect(diagRows).toHaveLength(1);
+    const diagId = diagRows[0]!.qitemId;
+    const transitionsBefore = queue.listTransitions(diagId).length;
+
+    // Replace build.impl@openrig so diagId now belongs to replaced oldNode.
+    rigs.deleteNode(oldNode.id);
+    const newNode = rigs.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "pi" });
+    const newSession = sessions.registerSession(newNode.id, mintSessionName("build-impl@openrig"));
+    forceSessionStatus(sessions, newSession.id, "running");
+
+    // Advance past cooldown so evaluate(..., true) attempts to represent (receipt write at health-diagnosis.ts:161) on diagId.
+    now = "2026-12-08T18:05:00.000Z";
+
+    const diagApp = new Hono();
+    diagApp.use("*", async (c, next) => {
+      setContextValue(c, "healthDiagnosis", service);
+      setContextValue(c, "healthPolicy", policy);
+      await next();
+    });
+    diagApp.route("/api/health-diagnosis", healthDiagnosisRoutes());
+
+    const res = await diagApp.request("/api/health-diagnosis/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "build-impl@openrig" },
+      body: JSON.stringify({ apply: true }),
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string; message: string };
+    expect(body.error).toBe("health_diagnosis_refused");
+    expect(body.message).toContain(`belongs to replaced node ${oldNode.id}`);
+    expect(queue.listTransitions(diagId)).toHaveLength(transitionsBefore);
   });
 });

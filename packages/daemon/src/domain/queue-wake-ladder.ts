@@ -675,6 +675,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         return null;
       }
     };
+    const resolutionErrors: string[] = [];
     for (const aggregate of aggregates) {
       const aggregateTags = readStoredJsonStrings(aggregate.tags);
       if (aggregateTags === null) {
@@ -686,7 +687,15 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       if (ids.length && ids.every(id => {
         const row = readRow(id);
         return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.createdAt.text));
-      })) deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
+      })) {
+        try {
+          deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          log(`[wake-ladder] ${aggregate.qitemId} retirement failed (continuing tick): ${message}`);
+          resolutionErrors.push(`${aggregate.qitemId}: ${message}`);
+        }
+      }
     }
     const intervalS = deps.retryIntervalSeconds ?? resolveWakeRetryIntervalSeconds(deps.settings ?? DEFAULT_SETTINGS);
     const cap = deps.retryCap ?? resolveWakeRetryCap(deps.settings ?? DEFAULT_SETTINGS);
@@ -709,7 +718,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
     const actions: WakeLadderAction[] = [];
     try {
-      await advancePromptRefusals(deps, now, intervalS, graceS, resolveOrch, attemptWake, actions);
+      await advancePromptRefusals(deps, now, intervalS, graceS, resolveOrch, attemptWake, actions, resolutionErrors);
     } catch (err) {
       log(`[wake-ladder] prompt refusal pass failed; continuing existing ladder: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -999,6 +1008,11 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     }
 
     const escalationsOpen = deps.queueRepo.itemReads.openWakeEscalationCount(WAKE_ESCALATION_TAG);
+    if (resolutionErrors.length > 0) {
+      const error = `failed to retire ${resolutionErrors.length} resolved aggregate(s): ${resolutionErrors.join("; ")}`;
+      status?.record("failed", { error, active: activeLadders, escalations: escalationsOpen, exhausted: exhaustedThisTick });
+      return { outcome: "failed", actions, error };
+    }
     const outcome = actions.length > 0 ? "actions" : "clean";
     status?.record(outcome, { active: activeLadders, escalations: escalationsOpen, exhausted: exhaustedThisTick });
     return { outcome, actions };
@@ -1064,6 +1078,7 @@ async function advancePromptRefusals(
   resolveOrch: (destination: string) => string | null,
   attemptWake: (qitemId: QitemId, target: string) => Promise<string>,
   actions: WakeLadderAction[],
+  resolutionErrors: string[],
 ): Promise<void> {
   const groups = new Map<string, { keys: string[]; rows: Map<string, QueueItem>; refusedAt: string }>();
   const unreadableDestinations = new Set<string>();
@@ -1137,8 +1152,14 @@ async function advancePromptRefusals(
     const tags = aggregate.tags;
     const sameEpisode = group?.keys.some(key => tags.includes(key));
     if (!sameEpisode || promptState(dest) === "clear") {
-      deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done",
-        closureReason: "no-follow-on", transitionNote: PROMPT_RETIRED_NOTE });
+      try {
+        deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, viaDaemonInternal: true, state: "done",
+          closureReason: "no-follow-on", transitionNote: PROMPT_RETIRED_NOTE });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        (deps.log ?? console.error)(`[wake-ladder] ${qitemId} prompt retirement failed (continuing tick): ${message}`);
+        resolutionErrors.push(`${qitemId}: ${message}`);
+      }
     }
   }
 

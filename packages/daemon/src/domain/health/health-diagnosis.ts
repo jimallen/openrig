@@ -30,7 +30,7 @@ export class HealthDiagnosisService {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.evaluate("system:health", true).then((result) => { this.lastEvaluation = { at: this.now(), error: null, coverage: result.coverage }; }, (error: unknown) => { this.lastEvaluation = { at: this.now(), error: String(error), coverage: null }; });
+      void this.evaluateScheduled().then((result) => { this.lastEvaluation = { at: this.now(), error: null, coverage: result.coverage }; }, (error: unknown) => { this.lastEvaluation = { at: this.now(), error: String(error), coverage: null }; });
     }, 60000);
     this.timer.unref();
   }
@@ -101,12 +101,17 @@ export class HealthDiagnosisService {
       return { ...o, finding, authority: this.deps.authority(finding), authorityReadAt: this.now() };
     });
   }
-  evaluate(actor: string, apply: boolean): Promise<{ policyVersion: string; enabled: boolean; actions: DiagnosisAction[]; coverage: HealthSourceCoverage[] | null }> {
-    const work = this.pending.then(() => this.evaluateOnce(actor, apply));
+  private evaluateScheduled(): Promise<{ policyVersion: string; enabled: boolean; actions: DiagnosisAction[]; coverage: HealthSourceCoverage[] | null }> {
+    const work = this.pending.then(() => this.evaluateOnce("system:health", true, true));
     this.pending = work.catch(() => undefined);
     return work;
   }
-  private async evaluateOnce(actor: string, apply: boolean) {
+  evaluate(actor: string, apply: boolean): Promise<{ policyVersion: string; enabled: boolean; actions: DiagnosisAction[]; coverage: HealthSourceCoverage[] | null }> {
+    const work = this.pending.then(() => this.evaluateOnce(actor, apply, false));
+    this.pending = work.catch(() => undefined);
+    return work;
+  }
+  private async evaluateOnce(actor: string, apply: boolean, scheduled: boolean) {
     const effective = this.deps.policy.read();
     const policy = effective.policy.diagnosis;
     const actions: DiagnosisAction[] = [];
@@ -126,7 +131,7 @@ export class HealthDiagnosisService {
       if (old && finding.status !== "active" && !suspected) {
         if (old.finding.status !== finding.status) {
           actions.push({ ...base, action: "observe" });
-          if (apply) this.receipt(qitemId, actor, { action: "observed", finding }, null, true);
+          if (apply) this.receipt(qitemId, actor, { action: "observed", finding }, null, scheduled);
         }
         continue;
       }
@@ -148,7 +153,7 @@ export class HealthDiagnosisService {
         && !this.deps.queue.getById(this.humanId(finding.id))) {
         if (!apply) actions.push({ ...base, action: "notify" });
         else {
-          try { await this.notifyOccurrence(qitemId, actor, null, true); actions.push({ ...base, action: "notify" }); }
+          try { await this.notifyOccurrence(qitemId, actor, null, true, scheduled); actions.push({ ...base, action: "notify" }); }
           catch (error) { actions.push({ ...base, action: "notification-deferred", reason: String(error) }); }
         }
       }
@@ -164,7 +169,7 @@ export class HealthDiagnosisService {
       if (!apply) continue;
       if (old) {
         // Reserve before awaiting transport: restart or another evaluation cannot re-send blindly.
-        this.receipt(qitemId, actor, { action: "presented", finding, authority: this.deps.authority(finding) }, null, true);
+        this.receipt(qitemId, actor, { action: "presented", finding, authority: this.deps.authority(finding) }, null, scheduled);
         await this.deps.queue.maybeNudge(qitemId, old.row.destinationSession, true, actor);
       } else {
         const packet: Packet = { schema: "openrig.health-diagnosis/v0alpha1", finding, policyVersion: effective.version,
@@ -251,9 +256,9 @@ export class HealthDiagnosisService {
     return evidence;
   }
   async notify(qitemId: QitemId, actor: string, identityProvenance: string | null = null) {
-    return this.notifyOccurrence(qitemId, actor, identityProvenance, false);
+    return this.notifyOccurrence(qitemId, actor, identityProvenance, false, false);
   }
-  private async notifyOccurrence(qitemId: QitemId, actor: string, identityProvenance: string | null, automatic: boolean) {
+  private async notifyOccurrence(qitemId: QitemId, actor: string, identityProvenance: string | null, automatic: boolean, viaDaemonInternal = false) {
     const diagnosis = automatic ? this.show(qitemId) : this.requireOwner(qitemId, actor);
     if (diagnosis.finding.category === "process" && diagnosis.finding.operatingPosture?.posture !== "delegated") throw new Error("health_process_posture_does_not_admit");
     if (automatic && diagnosis.row.destinationSession !== this.deps.policy.read().policy.diagnosis.owner) throw new Error("health_diagnosis_owner_required");
@@ -267,7 +272,7 @@ export class HealthDiagnosisService {
     const existing = this.deps.queue.getById(id);
     if (existing) return { qitemId: existing.qitemId, deliveryOutcome: existing.deliveryOutcome ?? "pending", nextInspection: `rig queue transitions ${id}` };
     const ready = await this.deps.humanReadiness?.(human.address) ?? { ready: false, reason: "no verified delivery readiness" };
-    if (healthHash(diagnosis.notificationReadiness) !== healthHash(ready)) this.receipt(qitemId, actor, { action: "notification-readiness", notificationReadiness: ready }, identityProvenance, automatic);
+    if (healthHash(diagnosis.notificationReadiness) !== healthHash(ready)) this.receipt(qitemId, actor, { action: "notification-readiness", notificationReadiness: ready }, identityProvenance, viaDaemonInternal);
     if (!ready?.ready) throw new Error(`health_human_readiness_unavailable: ${ready?.reason ?? "no verified delivery readiness"}`);
     // Recheck the live finding and custody after readiness I/O; no stale confirmation may post.
     const current = automatic ? this.show(qitemId) : this.requireOwner(qitemId, actor);
