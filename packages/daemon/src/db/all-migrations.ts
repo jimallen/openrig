@@ -164,6 +164,7 @@ import { watchdogDeliveryRetrySchema } from "./migrations/146_watchdog_delivery_
 import { nodePiSkillsSchema } from "./migrations/147_node_pi_skills.js";
 import { workflowIdentityProvenanceSchema } from "./migrations/148_workflow_identity_provenance.js";
 import { queueItemsDestinationNodeSchema } from "./migrations/149_queue_items_destination_node.js";
+import { queueRecoveryLinksSchema } from "./migrations/150_queue_recovery_links.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -312,4 +313,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   nodePiSkillsSchema,
   workflowIdentityProvenanceSchema,
   queueItemsDestinationNodeSchema,
+  queueRecoveryLinksSchema,
 ];

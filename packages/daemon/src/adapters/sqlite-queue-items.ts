@@ -69,7 +69,17 @@ export function isSqliteQitemPrimaryKeyConflict(err: unknown): boolean {
   return code === "" || code === "SQLITE_CONSTRAINT_PRIMARYKEY" || code === "SQLITE_CONSTRAINT_UNIQUE";
 }
 
-const compactQueueColumns = "qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
+/** Connections known to carry migration 150's queue_recovery_links. Only a positive answer is kept: the table is never
+ *  dropped, and a database built from a partial migration list is asked again rather than pinned to the fallback. */
+const connectionsWithRecoveryLinks = new WeakSet<Database.Database>();
+function hasRecoveryLinks(db: Database.Database): boolean {
+  if (connectionsWithRecoveryLinks.has(db)) return true;
+  const found = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'queue_recovery_links'").get() !== undefined;
+  if (found) connectionsWithRecoveryLinks.add(db);
+  return found;
+}
+
+const compactQueueColumns ="qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, tier, tags, blocked_on, handed_off_to, handed_off_from, expires_at, closure_reason, closure_target, closure_required_at, claimed_at, last_nudge_attempt, last_nudge_result, last_heartbeat, resolution";
 
 function queueListRecord(row: QueueItemRow, projection: "full"): FullQueueListRecord;
 function queueListRecord(row: QueueItemRow, projection: "compact"): Extract<QueueListRecord, { projection: "compact" }>;
@@ -1054,12 +1064,16 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   recoveryCandidatesOf(tag: string, readable: boolean): QueueRecoveryCandidate[] {
-    // Repeat migration 099's predicate exactly so SQLite can use the partial index.
-    const candidates = `(tags LIKE '%"recovery-for:%' OR tags LIKE '%\\%')`;
-    const predicate = readable ? "json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)" : `NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`;
-    const rows = this.db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items
-    WHERE ${candidates} AND ${predicate}
-    `).all(tag) as Array<{ qitem_id: string; state: string; ts_updated: string }>;
+    // Readable tags: migration 150's link table holds exactly the rows whose decoded tags contain a `recovery-for:` tag,
+    // so the read is a key search that no longer grows with every recovery row ever written. A database without the
+    // table (one built from a partial migration list) and any other tag keep the pre-150 read, which is the reference.
+    // Damaged tags: `NOT json_valid(tags)` is migration 150's partial index predicate, so only those rows are read.
+    const sql = !readable
+      ? `SELECT qitem_id, state, ts_updated FROM queue_items WHERE NOT json_valid(tags) AND instr(tags, '"' || ? || '"') > 0`
+      : tag.startsWith("recovery-for:") && hasRecoveryLinks(this.db)
+        ? "SELECT q.qitem_id, q.state, q.ts_updated FROM queue_recovery_links l JOIN queue_items q ON q.qitem_id = l.holder_qitem_id WHERE l.tag = ?"
+        : "SELECT qitem_id, state, ts_updated FROM queue_items WHERE json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)";
+    const rows = this.db.prepare(sql).all(tag) as Array<{ qitem_id: string; state: string; ts_updated: string }>;
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), state: row.state, updatedAt: storedTimeOf(row.ts_updated) }));
   }
 

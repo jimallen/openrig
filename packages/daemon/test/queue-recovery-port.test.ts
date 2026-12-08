@@ -24,6 +24,9 @@ describe("Queue recovery item reads", () => {
     const items = new SqliteQueueItems(db);
     expect(items.recoveryCandidatesOf("recovery-for:source", true)).toEqual([{ qitemId: "readable", state: "blocked", updatedAt: { text: "2026-01-02T00:00:00Z", at: "2026-01-02T00:00:00.000Z" } }]);
     expect(items.recoveryCandidatesOf("recovery-for:source", false)).toEqual([{ qitemId: "damaged", state: "pending", updatedAt: { text: "bad time", at: null } }]);
+    // The port answers for any tag: one outside migration 150's `recovery-for:` links keeps the exact membership read.
+    insert.run("noted", "2026-01-03T00:00:00Z", "pending", JSON.stringify(["note:source"]), null, null);
+    expect(items.recoveryCandidatesOf("note:source", true).map(c => c.qitemId)).toEqual(["noted"]);
     expect(items.failedWakeAttemptOf(qitemId("source"))).toEqual({ text: "2026-01-01 01:02:03", at: "2026-01-01T01:02:03.000Z" });
     db.prepare("UPDATE queue_items SET last_nudge_result='retained:typing' WHERE qitem_id='source'").run();
     expect(items.failedWakeAttemptOf(qitemId("source"))?.text).toBe("2026-01-01 01:02:03");

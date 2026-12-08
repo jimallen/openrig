@@ -36,7 +36,9 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
   }
   const plan = (sql: string, ...args: unknown[]) =>
     (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>).map((r) => r.detail).join(" | ");
-  const isRecoveryLookup = (sql: string) => sql.includes("json_each(tags) WHERE value = ?") && sql.includes("SELECT qitem_id, state, ts_updated FROM queue_items");
+  // Since migration 150 (workspaces-epw2) the readable recovery lookup searches queue_recovery_links by tag.
+  const isRecoveryLookup = (sql: string) => sql.includes("FROM queue_recovery_links l JOIN queue_items q");
+  const LINK_SEARCH = "SEARCH l USING PRIMARY KEY (tag=?)";
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -44,19 +46,19 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
-  it("findQueueRecovery's statement reads the index rather than scanning queue_items", () => {
+  it("findQueueRecovery's statement searches the link table rather than scanning queue_items", () => {
     row("source", "pending");
     const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source")));
     expect(sql).toBeDefined();
-    expect(plan(sql!, recoveryTag(mintQitemId("source")))).toContain(INDEX);
-    expect(plan(sql!, recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN queue_items(?! USING)/);
+    expect(plan(sql!, recoveryTag(mintQitemId("source")))).toContain(LINK_SEARCH);
+    expect(plan(sql!, recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN/);
   });
 
-  it("the projection path (getById of a pending row, and so list and whoami) reads the index", () => {
+  it("the projection path (getById of a pending row, and so list and whoami) searches the link table", () => {
     row("source", "pending");
     const seen = preparedDuring(isRecoveryLookup, () => repo.getById(mintQitemId("source")));
     expect(seen.length).toBeGreaterThan(0);
-    for (const sql of seen) expect(plan(sql, recoveryTag(mintQitemId("source")))).toContain(INDEX);
+    for (const sql of seen) expect(plan(sql, recoveryTag(mintQitemId("source")))).toContain(LINK_SEARCH);
   });
 
   it("the stuck sweep's dedup lookup reads the index", async () => {
