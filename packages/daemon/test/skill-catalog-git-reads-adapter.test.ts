@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
-import type { CatalogRepositoryReads } from "../src/domain/skill-catalog-repository-reads.js";
-import { catalogGitDirs } from "../src/domain/skill-catalog.js";
+import type { CatalogRepositoryReads } from "../src/domain/skill/skill-catalog-repository-reads.js";
+import { catalogGitDirs } from "../src/domain/skill/skill-catalog.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const roots: string[] = [];

@@ -20,7 +20,7 @@ import { execFileSync } from "node:child_process";
 import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
 import { nodePluginVendorFs } from "../src/adapters/plugin-vendor-fs.js";
 import { resolvePluginPath, type ProjectionEntry, type ProjectionPlan } from "../src/domain/projection-planner.js";
-import { resolvePluginSkills } from "../src/domain/skill-catalog.js";
+import { resolvePluginSkills } from "../src/domain/skill/skill-catalog.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";

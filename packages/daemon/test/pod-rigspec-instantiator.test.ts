@@ -33,7 +33,7 @@ import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_pri
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
+import { reconcileSkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";

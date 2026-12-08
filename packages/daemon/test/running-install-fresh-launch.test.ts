@@ -38,7 +38,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
-import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
+import { reconcileSkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";

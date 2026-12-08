@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
+import { SkillLibraryDiscoveryService } from "../src/domain/skill/skill-library-discovery.js";
 import { nodeSkillLibraryFiles } from "../src/adapters/node-skill-library-files.js";
 import { skillsRoutes } from "../src/routes/skills.js";
 

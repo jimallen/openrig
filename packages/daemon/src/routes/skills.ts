@@ -22,7 +22,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { nodeSkillAuditFiles } from "../adapters/node-skill-audit-files.js";
-import type { SkillLibraryDiscoveryService } from "../domain/skill-library-discovery.js";
+import type { SkillLibraryDiscoveryService } from "../domain/skill/skill-library-discovery.js";
 import {
   PathSafety,
   FilePathSafetyError,

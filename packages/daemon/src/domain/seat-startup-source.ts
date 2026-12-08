@@ -17,7 +17,7 @@ import type { StartupAction } from "./startup-block.js";
 import { resolveStartupProof } from "./startup-resolver.js";
 import { serializeStartupContext } from "./startup-orchestrator.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
-import type { SkillLoadout } from "./skill-catalog.js";
+import type { SkillLoadout } from "./skill/skill-catalog.js";
 import type { NativeRuntime } from "./runtime.js";
 import { newestUsableSnapshotCopy, startupContextUnusable, unreadableSnapshotsNote, type UsableSnapshotCopy } from "./own-startup-replay.js";
 import { rigAdviceHandle, type StartupRigNames } from "./rig-ref.js";

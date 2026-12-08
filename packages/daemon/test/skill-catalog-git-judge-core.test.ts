@@ -7,9 +7,9 @@ import { lstatSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import type { PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
-import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../src/domain/skill-catalog-repository-reads.js";
-import type { CatalogTreeReads } from "../src/domain/skill-catalog-tree-reads.js";
-import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill-catalog.js";
+import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../src/domain/skill/skill-catalog-repository-reads.js";
+import type { CatalogTreeReads } from "../src/domain/skill/skill-catalog-tree-reads.js";
+import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill/skill-catalog.js";
 const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
 const NO_GUARDED_READ: GuardedReadOps = { realpath: noGuardedRead, openNoFollow: noGuardedRead, fstat: noGuardedRead, read: noGuardedRead, close: noGuardedRead, pathIdentity: noGuardedRead };
 

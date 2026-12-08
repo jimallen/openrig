@@ -154,8 +154,8 @@ import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd,
 import nodePath from "node:path";
 import { checkCultureFileWith, checkGuardedFileWith, resolveCultureFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
-import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
-import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
+import type { CatalogRepositoryReads } from "./skill/skill-catalog-repository-reads.js";
+import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./provider/claude/claude-activity-hooks.js";
 import {
   resolvePermissionPolicyAttachment,

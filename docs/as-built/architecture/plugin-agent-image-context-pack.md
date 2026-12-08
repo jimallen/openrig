@@ -121,7 +121,7 @@ skills; it is seeded when missing.
 recap is kept byte-for-byte under `recap-superseded/`. A recap that isn't addressable Markdown
 is refused; the other content checks are advisory.
 
-`packages/daemon/src/domain/skill-catalog.ts` resolves a seat's skill loadout from the
+`packages/daemon/src/domain/skill/skill-catalog.ts` resolves a seat's skill loadout from the
 catalog at `skills.root` (`catalog.yaml`, schema `openrig.skill-catalog/v1`) and the system,
 topology and project selections. It projects skills into `<cwd>/.claude/skills` or
 `<cwd>/.agents/skills` and tracks what it owns in

@@ -10,8 +10,8 @@ import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import type { HostEnvVars } from "./host-environment.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter } from "./skill/skill-discovery.js";
-import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
-import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogRepositoryReads, type SkillLoadout } from "./skill-catalog.js";
+import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogRepositoryReads, type SkillLoadout } from "./skill/skill-catalog.js";
 import { isNativeRuntime, isSkillRuntime } from "./runtime.js";
 import { resolvePluginPath } from "./projection-planner.js";
 

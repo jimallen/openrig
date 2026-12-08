@@ -1,14 +1,26 @@
-// workspaces-pocg.10.14: pure skill modules live under domain/skill/ with zero root shims or old-path references.
+// workspaces-pocg.10.14 + workspaces-pocg.10.31: all 8 skill-* domain modules live under domain/skill/ with zero root
+// skill-*.ts files, shims, or old-path references.
+// Threat line: Flat root skill-*.ts shims or stale domain/skill-* imports split the skill bounded context across two
+// directories and let path/trust guards miss moved modules.
 import { execFileSync } from "node:child_process";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const DOMAIN = join(ROOT, "packages/daemon/src/domain");
-const SKILL = ["skill-audit", "skill-catalog-git-judge", "skill-discovery", "skill-mirror-drift"] as const;
+const SKILL = [
+  "skill-audit",
+  "skill-catalog",
+  "skill-catalog-git-judge",
+  "skill-catalog-repository-reads",
+  "skill-catalog-tree-reads",
+  "skill-discovery",
+  "skill-library-discovery",
+  "skill-mirror-drift",
+] as const;
 const OLD = new Set(SKILL.map((name) => join(DOMAIN, `${name}.js`)));
 const OLD_BASE = new Set(SKILL.map((name) => join(DOMAIN, name)));
 
@@ -43,13 +55,14 @@ function oldTextReferences(file: string, text: string): string[] {
   return hits;
 }
 
-describe("domain/skill/ bounded context folder census", () => {
-  it("moves the 4 pure skill modules into domain/skill/ with zero root shims or old-path references", () => {
-    expect(SKILL).toHaveLength(4);
+describe("domain/skill/ bounded context folder census (threat: flat root skill-*.ts shims or stale domain/skill-* imports split the skill bounded context across two directories and let path/trust guards miss moved modules)", () => {
+  it("moves all 8 skill-* modules into domain/skill/ with zero root skill-*.ts files, shims, or old-path references", () => {
+    expect(SKILL).toHaveLength(8);
     for (const name of SKILL) {
       expect(existsSync(join(DOMAIN, `${name}.ts`)), name).toBe(false);
       expect(existsSync(join(DOMAIN, "skill", `${name}.ts`)), name).toBe(true);
     }
+    expect(readdirSync(DOMAIN).filter((entry) => /^skill-.*\.ts$/.test(entry))).toEqual([]);
   });
 
   it("has no tracked AST or text reference to an old domain/skill-* root path", () => {
@@ -71,27 +84,38 @@ describe("domain/skill/ bounded context folder census", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("detects planted old-path module references and accepts domain/skill/ paths", () => {
+  it("detects planted old-path module references and accepts domain/skill/ and adapters/skill-catalog-* paths", () => {
     const fixture = join(DOMAIN, "fixture.ts");
     expect(
       oldReferences(
         fixture,
-        'import "./skill-audit.js"; export * from "./skill-catalog-git-judge.js"; type T = import("./skill-discovery.js").T; void import("./skill-mirror-drift.js"); vi.mock("./skill-discovery.js");',
+        'import "./skill-audit.js"; export * from "./skill-catalog-git-judge.js"; type T = import("./skill-discovery.js").T; void import("./skill-mirror-drift.js"); vi.mock("./skill-discovery.js"); import "./skill-catalog.js"; import "./skill-library-discovery.js"; import "./skill-catalog-repository-reads.js"; import "./skill-catalog-tree-reads.js";',
       ),
-    ).toHaveLength(5);
-    expect(oldReferences(fixture, 'import "./skill/skill-audit.js"; import "./skill/skill-discovery.js";')).toEqual([]);
+    ).toHaveLength(9);
+    expect(
+      oldReferences(
+        fixture,
+        'import "./skill/skill-audit.js"; import "./skill/skill-catalog.js"; import "./skill/skill-discovery.js"; import "./skill/skill-library-discovery.js"; import "../adapters/skill-catalog-tree-reads.js"; import "../adapters/skill-catalog-git-reads.js";',
+      ),
+    ).toEqual([]);
     const escaped = 'import "./skill' + String.fromCharCode(92) + 'u002daudit.js";';
     expect(oldReferences(fixture, escaped)).toEqual(["./skill-audit.js"]);
   });
 
-  it("detects non-TypeScript imports and source paths, and accepts domain/skill/ paths", () => {
+  it("detects non-TypeScript imports and source paths, and accepts domain/skill/ and adapters/skill-catalog-* paths", () => {
     const fixture = join(ROOT, "scripts", "probe.mjs");
     const oldImport = "../packages/daemon/src/" + "domain/" + "skill-discovery.js";
     const oldSource = "packages/daemon/src/" + "domain/" + "skill-audit.ts";
+    const oldCatalog = "packages/daemon/src/" + "domain/" + "skill-catalog.ts";
+    const oldLibrary = "../packages/daemon/src/" + "domain/" + "skill-library-discovery.js";
     expect(oldTextReferences(fixture, `import "${oldImport}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `readFileSync("${oldSource}");`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `readFileSync("${oldCatalog}");`)).not.toEqual([]);
+    expect(oldTextReferences(fixture, `import "${oldLibrary}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, `import "${oldImport.slice(0, -3)}";`)).not.toEqual([]);
     expect(oldTextReferences(fixture, 'import "../packages/daemon/src/domain/skill/skill-discovery.js";')).toEqual([]);
     expect(oldTextReferences(fixture, 'readFileSync("packages/daemon/src/domain/skill/skill-audit.ts");')).toEqual([]);
+    expect(oldTextReferences(fixture, 'import "../packages/daemon/src/adapters/skill-catalog-tree-reads.js";')).toEqual([]);
+    expect(oldTextReferences(fixture, 'import "../packages/daemon/src/adapters/skill-catalog-git-reads.js";')).toEqual([]);
   });
 });

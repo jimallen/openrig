@@ -12,7 +12,7 @@
 
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { CatalogTreeReads } from "../skill-catalog-tree-reads.js";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import type { SkillResource } from "../profile-spec-types.js";
 import type { SkillRuntime } from "../runtime.js";
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { prepareCodexTeamWorkspace } from "../src/domain/provider/codex/codex-team-workspace.js";
 import { commandBinarySha256 } from "../src/domain/provider/codex/codex-mcp-servers.js";
-import { catalogRootVerdict, inspectSkillDirectory } from "../src/domain/skill-catalog.js";
+import { catalogRootVerdict, inspectSkillDirectory } from "../src/domain/skill/skill-catalog.js";
 import { nodePathJudgeIo, pathJudgeTempRoots } from "../src/adapters/node-path-judge-io.js";
 import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";

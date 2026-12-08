@@ -53,14 +53,14 @@ describe("the catalog git judgement's port reaches every production call (worksp
 
   // workspaces-vo33: the reader's and the planner's git questions go to the port; the domain file runs no git, and imports no way to.
   it("the catalog reader runs no git of its own", () => {
-    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill-catalog.ts"), "utf8");
+    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill/skill-catalog.ts"), "utf8");
     expect(text).not.toMatch(/from "(node:)?child_process"/);
     expect(text.match(/(?<![.\w])(execFileSync|execSync|spawnSync|execFile|exec|spawn)\(/g) ?? []).toEqual([]);
   });
 
   // workspaces-je62: the tree reads and the writes go through ports too; the domain file holds no file-system import of its own.
   it("the catalog reader reads and writes no file of its own", () => {
-    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill-catalog.ts"), "utf8");
+    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill/skill-catalog.ts"), "utf8");
     expect(text).not.toMatch(/from "(node:)?fs(\/promises)?"/);
     expect(text.match(/(?<![.\w])(existsSync|lstatSync|statSync|readFileSync|readdirSync|mkdirSync|mkdtempSync|rmSync|renameSync|writeFileSync|openSync)\((?!\w+\??: )/g) ?? []).toEqual([]);
   });
@@ -87,8 +87,8 @@ describe("the port is required wherever the domain declares it (workspaces-jda9)
   it("population: every guarded function and context declares the port", () => {
     const names = new Set(declared.map(where));
     for (const known of [
-      "daemon/src/domain/skill-catalog.ts param of catalogGitDirs", "daemon/src/domain/skill-catalog.ts param of catalogGitProblem",
-      "daemon/src/domain/skill-catalog.ts property of resolveSkillLoadout", "daemon/src/domain/skill-catalog.ts property of reconcileSkillLoadout",
+      "daemon/src/domain/skill/skill-catalog.ts param of catalogGitDirs", "daemon/src/domain/skill/skill-catalog.ts param of catalogGitProblem",
+      "daemon/src/domain/skill/skill-catalog.ts property of resolveSkillLoadout", "daemon/src/domain/skill/skill-catalog.ts property of reconcileSkillLoadout",
       "daemon/src/domain/host-readiness.ts param of judgeCatalogGit",
       "daemon/src/domain/host-readiness.ts property of HostReadinessService", "daemon/src/domain/profile-resolver.ts property of ResolutionContext",
       "daemon/src/domain/rigspec-instantiator.ts property of PodInstantiatorDeps", "daemon/src/domain/rigspec-instantiator.ts property of catalogJudge",

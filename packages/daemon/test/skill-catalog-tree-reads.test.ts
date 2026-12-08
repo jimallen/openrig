@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   inspectSkillDirectory, listPluginSkillNames, readProjectSkillSelection, readSystemSkillSelection, resolvePluginSkills, resolveSkillLoadout,
-} from "../src/domain/skill-catalog.js";
+} from "../src/domain/skill/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fakeTree } from "./helpers/catalog-tree-fake.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";

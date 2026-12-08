@@ -320,7 +320,7 @@ import { SpecLibraryService } from "./domain/spec-library-service.js";
 import { PluginDiscoveryService } from "./domain/plugin-discovery-service.js";
 import { scanVendoredPluginFolders } from "./adapters/vendored-plugin-folders.js";
 // Slice 28 Checkpoint C-3 — skill-library discovery (SC-29 #11 cumulative).
-import { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
+import { SkillLibraryDiscoveryService } from "./domain/skill/skill-library-discovery.js";
 import { createNodeContextPackShelf } from "./adapters/node-context-pack-shelf.js";
 import { createNodeProfileSourceShelf } from "./adapters/node-profile-source-shelf.js";
 import { createLibraryProfileSource } from "./adapters/library-profile-source.js";
@@ -1298,7 +1298,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const bundleIo = createNodeBundleIo(hostEnvironment);
   const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment, archive: bundleIo.archive, reader: bundleIo.reader, writer: bundleIo.writer });
   // Pod-aware instantiator (AgentSpec reboot)
-  const { reconcileSkillLoadout } = await import("./domain/skill-catalog.js");
+  const { reconcileSkillLoadout } = await import("./domain/skill/skill-catalog.js");
   const { ClaudeCodeAdapter } = await import("./adapters/claude-code-adapter.js");
   // P20 — the projection manifest: record-at-apply so the projector can later
   // discriminate a stale re-projection (safe overwrite) from an operator edit (protect).

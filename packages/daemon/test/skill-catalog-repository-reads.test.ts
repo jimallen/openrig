@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
-import { planGitIgnores, readCatalogGitState } from "../src/domain/skill-catalog.js";
+import { planGitIgnores, readCatalogGitState } from "../src/domain/skill/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 import { fakeTree } from "./helpers/catalog-tree-fake.js";
 

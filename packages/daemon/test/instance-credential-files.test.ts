@@ -16,7 +16,7 @@ import type { FileIo } from "../src/domain/files/files-ports.js";
 import { FilePathSafetyError, NO_PROTECTED_PATHS, PathSafety, type AllowlistRoot, type ProtectedPaths } from "../src/domain/files/path-safety.js";
 import { instanceCredentialPaths, RelativeInstanceLocationError } from "../src/domain/instance-credential-paths.js";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
-import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
+import { SkillLibraryDiscoveryService } from "../src/domain/skill/skill-library-discovery.js";
 import { nodeSkillLibraryFiles } from "../src/adapters/node-skill-library-files.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { filesRoutes } from "../src/routes/files.js";

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { judgeCatalogGit } from "../src/domain/host-readiness.js";
-import { CATALOG_GIT_FIX, catalogGitProblem, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, resolveSkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 

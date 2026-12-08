@@ -1,13 +1,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
-import { unprotectedChainProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
-import { parseSkillFrontmatter } from "./skill/skill-discovery.js";
+import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "../credential-file.js";
+import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
+import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
-import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill/skill-catalog-git-judge.js";
+import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
-import { type NativeRuntime, type PluginType, vendorOf } from "./runtime.js";
+import { type NativeRuntime, type PluginType, vendorOf } from "../runtime.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
 const MANIFEST_SCHEMA = "openrig.skill-loadout/v1";
@@ -376,7 +376,7 @@ export function catalogRootRefusal(verdict: Extract<CatalogRootVerdict, { kind: 
 
 // The managed skill catalog's Git judgement is a domain core in skill-catalog-git-judge.ts. Every caller supplies the
 // CatalogRepositoryReads outbound port; the node implementation lives in adapters/skill-catalog-git-reads.ts and is wired at composition roots.
-export { CATALOG_GIT_FIX, type CatalogGitDirs } from "./skill/skill-catalog-git-judge.js";
+export { CATALOG_GIT_FIX, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
 export type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 export type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 

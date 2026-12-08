@@ -1,7 +1,7 @@
 // workspaces-vo33: an in-memory repository for the domain tests of the catalog reader and the git-ignore planner. It answers the
 // CatalogRepositoryReads questions from a description, runs no git and touches no file, and records every question asked (so a row
 // can say which one was put, and with what).
-import type { CatalogRepositoryReads } from "../../src/domain/skill-catalog-repository-reads.js";
+import type { CatalogRepositoryReads } from "../../src/domain/skill/skill-catalog-repository-reads.js";
 
 export interface FakeRepository {
   /** What `repositoryRoot` answers for any folder; null: not in a repository. */

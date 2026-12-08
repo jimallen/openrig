@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
-import type { SkillLibraryFiles } from "../domain/skill-library-discovery.js";
+import type { SkillLibraryFiles } from "../domain/skill/skill-library-discovery.js";
 
 /** Production filesystem adapter for SkillLibraryDiscoveryService. */
 export const nodeSkillLibraryFiles: SkillLibraryFiles = {

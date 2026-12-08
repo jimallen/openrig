@@ -105,7 +105,7 @@ import type { PluginDiscoveryService } from "./domain/plugin-discovery-service.j
 // Slice 28 Checkpoint C-3 — skill-library discovery routes (read-only).
 // SC-29 EXCEPTION #11 cumulative; full declaration in routes/plugins.ts header.
 import { skillsRoutes } from "./routes/skills.js";
-import type { SkillLibraryDiscoveryService } from "./domain/skill-library-discovery.js";
+import type { SkillLibraryDiscoveryService } from "./domain/skill/skill-library-discovery.js";
 import { configRoutes } from "./routes/config.js";
 import { hostsRoutes } from "./routes/hosts.js";
 import { HOSTS_MOUNT } from "./routes/hosts-paths.js";

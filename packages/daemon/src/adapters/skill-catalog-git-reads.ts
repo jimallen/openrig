@@ -1,4 +1,4 @@
-// workspaces-7c2: the node implementation of the catalog's git port, CatalogRepositoryReads (domain/skill-catalog-repository-reads.ts).
+// workspaces-7c2: the node implementation of the catalog's git port, CatalogRepositoryReads (domain/skill/skill-catalog-repository-reads.ts).
 // It answers as git does and judges nothing; (workspaces-je62: every file-system answer moved to the tree adapter); the anti-corruption translation is here: execFileSync's thrown error
 // becomes a "failed" answer carrying git's stderr and the error's message. The composition root (startup.ts) and the CLI (through
 // skill-loadout-surface.ts) hand it to every caller of the judgement.
@@ -6,7 +6,7 @@
 // git command the domain used to run itself, with the same arguments. Git's exit status 1 is the natural "no" of isIgnored and
 // isTracked; every other failure throws.
 import { execFileSync } from "node:child_process";
-import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../domain/skill-catalog-repository-reads.js";
+import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../domain/skill/skill-catalog-repository-reads.js";
 import { REV_PARSE_GIT_DIRECTORIES, REV_PARSE_HEAD, REV_PARSE_SHOW_TOPLEVEL } from "./git-rev-parse.js";
 import { throwIfChildTimedOut } from "./sync-child-bound.js";
 

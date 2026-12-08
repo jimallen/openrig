@@ -14,7 +14,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { planProjection } from "../src/domain/projection-planner.js";
 import { resolveNodeConfig } from "../src/domain/profile-resolver.js";
-import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
+import { reconcileSkillLoadout } from "../src/domain/skill/skill-catalog.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { AgentSpec } from "../src/domain/agent-manifest.js";
 import { mkTemp } from "./helpers/temp-roots.js";

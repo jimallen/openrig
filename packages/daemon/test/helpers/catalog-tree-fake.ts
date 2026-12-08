@@ -1,6 +1,6 @@
 // workspaces-je62: an in-memory file tree for the domain tests of the catalog reader. It answers the CatalogTreeReads questions from a
 // description, touches no disk, and records every question asked.
-import type { CatalogTreeReads, TreeDirent, TreeStat } from "../../src/domain/skill-catalog-tree-reads.js";
+import type { CatalogTreeReads, TreeDirent, TreeStat } from "../../src/domain/skill/skill-catalog-tree-reads.js";
 
 export type FakeNode =
   | { kind: "file"; text: string; mode?: number }

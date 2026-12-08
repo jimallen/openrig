@@ -3,7 +3,7 @@ export {
   readSystemSkillSelection,
   reconcileSkillLoadout,
   resolveSkillLoadout,
-} from "./domain/skill-catalog.js";
+} from "./domain/skill/skill-catalog.js";
 
 // workspaces-n31: the catalog root's path judge, so a CLI command (and its tests) can pass the one a loadout judges with.
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
@@ -15,7 +15,7 @@ export type { PathJudgeIo } from "./domain/provider/codex/codex-mcp-servers.js";
 export { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 // workspaces-je62: the file tree's reads and the projection's file port, for the CLI to pass (the domain holds no node default).
 export { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
-export type { CatalogRepositoryReads } from "./domain/skill-catalog-repository-reads.js";
+export type { CatalogRepositoryReads } from "./domain/skill/skill-catalog-repository-reads.js";
 
 export type {
   CatalogSkill,
@@ -26,5 +26,5 @@ export type {
   SkillProjectionReceipt,
   SkillProjectionStatus,
   SkillSelectionSource,
-} from "./domain/skill-catalog.js";
+} from "./domain/skill/skill-catalog.js";
 export type { NativeRuntime } from "./domain/runtime.js";

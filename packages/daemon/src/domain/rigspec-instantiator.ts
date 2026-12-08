@@ -340,8 +340,8 @@ import type {
   CompactionStrategy,
   ContinuityPolicyMaterializer,
 } from "./continuity-policy-materializer.js";
-import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
-import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill-catalog.js";
+import type { CatalogTreeReads } from "./skill/skill-catalog-tree-reads.js";
+import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill/skill-catalog.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
