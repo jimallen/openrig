@@ -27,7 +27,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { writeSeatBinding } from "../src/adapters/sqlite-seat-binding.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
-import type { SeatIdentityVerdict } from "../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../src/domain/seat/seat-identity-verdict.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

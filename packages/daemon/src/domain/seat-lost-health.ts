@@ -3,7 +3,8 @@ import type { HealthDetectorObservation, HealthObservationSource } from "./healt
 import type { ArchivedRigFacts } from "./archived-rig-facts.js";
 import { rigId } from "./rig-id.js";
 import { attachAgentActivity, type SeatInventory } from "./node-inventory.js";
-import { identityVerdictConfirmsSessionMissing, type NodeInventoryEntry } from "./types.js";
+import type { NodeInventoryEntry } from "./types.js";
+import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 
 const FRESH_SECONDS = 3_600;
 const RETENTION_SECONDS = 30 * 86_400;

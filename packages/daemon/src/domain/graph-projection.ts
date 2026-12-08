@@ -1,4 +1,5 @@
-import type { RigWithRelations, Session, Binding, Pod, SeatIdentityVerdict } from "./types.js";
+import type { RigWithRelations, Session, Binding, Pod } from "./types.js";
+import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
 import type { SeatStatus } from "./seat-status.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { QitemId } from "./qitem-id.js";

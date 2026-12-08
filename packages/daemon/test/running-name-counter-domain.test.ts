@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { makeRunningSessionCounter, type RunningNameFacts } from "../src/domain/running-name-guard.js";
 import type { SeatInventory } from "../src/domain/node-inventory.js";
-import type { NodeInventoryEntry, SeatIdentityVerdict } from "../src/domain/types.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../src/domain/seat/seat-identity-verdict.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";

@@ -22,7 +22,7 @@ import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
-import type { SeatIdentityVerdict } from "../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../src/domain/seat/seat-identity-verdict.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";

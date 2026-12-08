@@ -6,7 +6,7 @@ import { RESUME_SETTLE_MS } from "./resume-settle.js";
 import { randomUUID } from "node:crypto";
 import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
-import type { SeatIdentityVerdict } from "./types.js";
+import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
 import type { SelfHostIdentityRecords } from "./self-host-identity-records.js";
 import { instantOf, type Instant } from "./time-values.js";
 import { identityOfVerdict, seatId, type SeatId } from "./seat/seat.js";

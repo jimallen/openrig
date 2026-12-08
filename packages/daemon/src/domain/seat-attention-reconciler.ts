@@ -6,7 +6,7 @@ import type { SessionRecords } from "./session-records.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
-import type { SeatIdentityVerdict } from "./types.js";
+import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import type { SeatIdentityReader } from "./seat/seat-reader.js";

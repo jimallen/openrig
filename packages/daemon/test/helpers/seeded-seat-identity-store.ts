@@ -7,7 +7,7 @@ import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import type { NodeId } from "../../src/domain/node-id.js";
 import type { SeatIdentity } from "../../src/domain/seat/seat.js";
 import type { SeatIdentityReader } from "../../src/domain/seat/seat-reader.js";
-import type { SeatIdentityVerdict } from "../../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../../src/domain/seat/seat-identity-verdict.js";
 
 export class SeededSeatIdentityStore implements SeatIdentityReader {
   private readonly reader: SqliteSeatReader;

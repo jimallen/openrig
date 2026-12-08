@@ -1,5 +1,5 @@
 import type { SeatInventory } from "./node-inventory.js";
-import { identityVerdictConfirmsSessionMissing } from "./types.js";
+import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
 import { RigId } from "./rig-id.js";

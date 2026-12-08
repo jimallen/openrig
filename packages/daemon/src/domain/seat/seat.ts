@@ -19,7 +19,7 @@ import type { LogicalId } from "../logical-id.js";
 import type { SessionName } from "../session-name.js";
 import type { Runtime } from "../runtime.js";
 import { canTransition, isClosedSessionStatus, isLiveSessionStatus, type SessionStatus, type TransitionVerdict } from "../session-status.js";
-import type { SeatIdentityVerdict } from "../types.js";
+import type { SeatIdentityVerdict } from "./seat-identity-verdict.js";
 import { canTransitionStartup, type StartupStatus, type StartupVerdict } from "../startup-status.js";
 
 /** A seat's identity: its rig and its logical id (pod.member). Unique and stable: a rig has at most one seat per logical id. */

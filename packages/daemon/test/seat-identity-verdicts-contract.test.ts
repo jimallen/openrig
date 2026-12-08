@@ -5,7 +5,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import type { SeatIdentity } from "../src/domain/seat/seat.js";
 import type { SeatReader } from "../src/domain/seat/seat-reader.js";
-import type { SeatIdentityVerdict } from "../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../src/domain/seat/seat-identity-verdict.js";
 import { logicalId, type LogicalId } from "../src/domain/logical-id.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId, type RigId } from "../src/domain/rig-id.js";

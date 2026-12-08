@@ -15,7 +15,7 @@ import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
-import type { SeatIdentityVerdict } from "../src/domain/types.js";
+import type { SeatIdentityVerdict } from "../src/domain/seat/seat-identity-verdict.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
