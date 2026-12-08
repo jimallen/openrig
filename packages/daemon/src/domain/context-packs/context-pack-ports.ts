@@ -54,8 +54,8 @@ export interface ContextPackShelf {
   /** Names of the directories directly under `dir` (a symlinked directory is not one), in listing order; none when `dir` cannot be listed. */
   subdirectoryNames(dir: string): string[];
   hasManifest(dir: string): boolean;
-  /** The pack's real location after resolving links, or null when it cannot be resolved. */
-  physicalLocation(dir: string): string | null;
+  /** The real location of a pack directory or file after resolving links, or null when it cannot be resolved. */
+  physicalLocation(path: string): string | null;
   /** The pack manifest's text; thrown when it cannot be read. */
   readManifestText(packDir: string): string;
   /** A pack file's text; thrown when it cannot be read. */

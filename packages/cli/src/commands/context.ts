@@ -35,6 +35,13 @@ import { enumArg } from "../cli-error.js";
 import { daemonStatusGuard, getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
+  auditContextPackRoots,
+  builtinContextPacksRoot,
+  openRigContextLibraryRoots,
+  type ContextPackLibraryRoot,
+  type EscapingAtomAudit,
+} from "@openrig/daemon/context-pack-audit";
+import {
   NODE_CATALOG_GIT_READS,
   NODE_PATH_JUDGE_IO,
   NODE_CATALOG_TREE_READS,
@@ -298,6 +305,8 @@ Examples:
   rig context add ./my-pack
   rig context rm packs/compaction-restore
   rig context sync
+  rig context check
+  rig context check --local
   rig context profile world-public --situation fresh --runtime claude-code
   rig context work-install --runtime claude-code
   rig context trace --rig factory --seat orch-lead --name LEARNED.md
@@ -898,6 +907,90 @@ Examples:
         if (data.errors.length > 0) {
           console.log(`Encountered ${data.errors.length} parse error(s):`);
           for (const e of data.errors) console.log(`  - ${e.source}: ${e.error}`);
+        }
+      } catch (err) {
+        handleContextError(err, opts.json);
+      }
+    });
+
+  // workspaces-h07j: read-only dry count of library atoms and pack files whose
+  // resolved physical path escapes their pack directory. Works against the
+  // running daemon by default, or daemon-independently with --local / --root so
+  // an operator can measure a host (e.g. stu) before restarting its daemon.
+  const emptyRoots: string[] = [];
+  cmd.command("check")
+    .description("Dry-count library atoms and pack files whose symlinks resolve outside their pack (read-only)")
+    .option("--local", "Scan configured library roots directly without contacting the daemon")
+    .option("--root <path>", "Scan an explicit library root directly (repeatable; implies --local)", (value: string, prev: string[]) => [...prev, value], emptyRoots)
+    .option("--json", "JSON output")
+    .action(async (opts: { local?: boolean; root?: string[]; json?: boolean }) => {
+      try {
+        let audit: EscapingAtomAudit;
+        const explicitRoots = opts.root ?? [];
+        if (opts.local || explicitRoots.length > 0) {
+          let roots: ContextPackLibraryRoot[];
+          if (explicitRoots.length > 0) {
+            roots = explicitRoots.map((rootPath): ContextPackLibraryRoot => ({ path: resolve(rootPath), sourceType: "user_file" }));
+          } else {
+            const store = new ConfigStore();
+            const userPacksRoot = String(store.resolveWithSource("context.root").value);
+            const [contextRoot, systemPacksRoot] = openRigContextLibraryRoots(userPacksRoot);
+            roots = [
+              { path: contextRoot, sourceType: "user_file" },
+              { path: systemPacksRoot, sourceType: "user_file" },
+            ];
+            try {
+              const cfg = store.resolve();
+              const workspacePacksRoot = join(cfg.workspace.root, ".openrig", "context-packs");
+              if (workspacePacksRoot !== userPacksRoot && workspacePacksRoot !== systemPacksRoot) {
+                roots.push({ path: workspacePacksRoot, sourceType: "workspace" });
+              }
+            } catch { /* settings unavailable; fall through with user/system roots */ }
+            const builtinRoot = builtinContextPacksRoot();
+            if (builtinRoot !== null) {
+              roots.unshift({ path: builtinRoot, sourceType: "builtin" });
+            }
+          }
+          audit = auditContextPackRoots(roots);
+        } else {
+          const client = await getClient();
+          const res = await client.get<EscapingAtomAudit>("/api/context-packs/library/escaping-atoms");
+          throwIfGuidedRefusal(res);
+          if (res.status !== 200) throw new Error(`Daemon returned HTTP ${res.status}`);
+          audit = res.data;
+        }
+
+        if (opts.json) {
+          console.log(JSON.stringify(audit, null, 2));
+          return;
+        }
+        console.log(
+          `Checked ${audit.scannedPacks} pack(s), ${audit.scannedAtoms} library atom(s), ` +
+          `${audit.scannedFiles} declared file(s): ${audit.escapingAtomCount} escaping atom(s), ` +
+          `${audit.escapingFileCount} escaping file(s).`,
+        );
+        if (audit.escapingAtoms.length > 0) {
+          console.log("");
+          console.log("Escaping library atoms (refused by shelf):");
+          for (const item of audit.escapingAtoms) {
+            console.log(`  - ${item.packRef} atom '${item.atomId}' (${item.address}): ${item.nominalPath} -> ${item.resolvedTarget}`);
+          }
+        }
+        if (audit.escapingFiles.length > 0) {
+          console.log("");
+          console.log("Escaping declared pack files (refused by shelf):");
+          for (const item of audit.escapingFiles) {
+            console.log(`  - ${item.packRef} file '${item.relativePath}': ${item.nominalPath} -> ${item.resolvedTarget}`);
+          }
+        }
+        if (audit.escapingCount > 0) {
+          console.log("");
+          console.log("Fix: replace each escaping symlink with a regular file inside its pack or move the target into the pack directory.");
+        }
+        if (audit.errors.length > 0) {
+          console.log("");
+          console.log(`Encountered ${audit.errors.length} scan error(s):`);
+          for (const e of audit.errors) console.log(`  - ${e.source}: ${e.error}`);
         }
       } catch (err) {
         handleContextError(err, opts.json);

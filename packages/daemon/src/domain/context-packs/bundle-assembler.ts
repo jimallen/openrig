@@ -126,6 +126,7 @@ export function assembleBundle(opts: AssembleOpts): AssembledBundle {
     try {
       content = reader(f.absolutePath);
     } catch (err) {
+      if (err instanceof ContextPackError && err.code === "file_outside_pack") throw err;
       throw new ContextPackError(
         "file_read_failed",
         `failed to read pack file ${f.absolutePath}: ${(err as Error).message}`,

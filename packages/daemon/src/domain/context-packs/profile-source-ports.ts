@@ -8,12 +8,16 @@ export type SourceRead =
   | { kind: "text"; text: string }
   | {
       kind: "failed";
-      /** dangling-link: the path is a link whose target is gone. missing: nothing at the path. unreadable: anything else. */
-      entry: "dangling-link" | "missing" | "unreadable";
+      /** dangling-link: the path is a link whose target is gone. missing: nothing at the path. escapes-root: resolved path lies outside its pack root. unreadable: anything else. */
+      entry: "dangling-link" | "missing" | "escapes-root" | "unreadable";
       /** Whether the root the path was resolved under is a directory (only meaningful with entry "missing"). */
       rootIsDirectory: boolean;
       /** The disk's own wording of the failure. */
       message: string;
+      /** For `escapes-root`: the resolved physical target outside the pack. */
+      realPath?: string;
+      /** For `escapes-root`: the pack's resolved physical root. */
+      rootRealPath?: string;
     };
 
 export interface ProfileSourceShelf {

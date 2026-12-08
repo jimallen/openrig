@@ -189,6 +189,14 @@ export function contextPacksRoutes(): Hono {
     return { entry };
   };
 
+  // GET /library/escaping-atoms — read-only dry count of library atoms and declared
+  // pack files whose resolved physical path escapes their pack directory (workspaces-h07j).
+  router.get("/library/escaping-atoms", (c) => {
+    const lib = c.get("contextPackLibrary");
+    if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
+    return c.json(lib.auditEscapingAtoms());
+  });
+
   // GET /library/by-ref/preview?ref=<path-like-ref> — assembled bundle (read-only)
   router.get("/library/by-ref/preview", (c) => {
     const lib = c.get("contextPackLibrary");
@@ -197,7 +205,7 @@ export function contextPacksRoutes(): Hono {
     if ("error" in resolved) return c.json(resolved.error.body, resolved.error.status);
     const entry = resolved.entry;
     try {
-      const bundle = assembleBundle({ packEntry: entry, readFile: (path) => lib.readPackFileText(path) });
+      const bundle = assembleBundle({ packEntry: entry, readFile: (path) => lib.readPackFile(entry, path) });
       return c.json({
         id: entry.id,
         name: entry.name,
@@ -209,6 +217,9 @@ export function contextPacksRoutes(): Hono {
         missingFiles: bundle.missingFiles,
       });
     } catch (err) {
+      if (err instanceof ContextPackError && err.code === "file_outside_pack") {
+        return c.json({ error: err.code, message: err.message, details: err.details }, 422);
+      }
       return c.json({ error: (err as Error).message }, 500);
     }
   });
@@ -231,7 +242,10 @@ export function contextPacksRoutes(): Hono {
       try {
         const absolutePath = lib.resolveFileWithinPack(entry, file.path);
         pieces.push({ path: file.path, role: file.role, content: lib.readPackFileText(absolutePath) });
-      } catch {
+      } catch (err) {
+        if (err instanceof ContextPackError && err.code === "file_outside_pack") {
+          return c.json({ error: err.code, message: err.message, details: err.details }, 422);
+        }
         missingFiles.push({ path: file.path, role: file.role });
       }
     }
@@ -299,6 +313,9 @@ export function contextPacksRoutes(): Hono {
     try {
       fileText = lib.readPackFileText(lib.resolveFileWithinPack(entry, filePath));
     } catch (err) {
+      if (err instanceof ContextPackError && err.code === "file_outside_pack") {
+        return c.json({ error: err.code, message: err.message, details: err.details }, 422);
+      }
       return c.json({ error: "file_unreadable", message: `pack '${entry.relativePath}' file '${filePath}': ${(err as Error).message}` }, 422);
     }
     if (parsed.headerPath.length === 0) {

@@ -31,7 +31,12 @@ function virtualShelf(opts: {
     rootPlace: unused("rootPlace"),
     subdirectoryNames: unused("subdirectoryNames"),
     hasManifest: unused("hasManifest"),
-    physicalLocation: (path) => opts.locations?.[path] ?? null,
+    physicalLocation: (path) => {
+      if (opts.locations && path in opts.locations) return opts.locations[path] ?? null;
+      if (path in files) return path;
+      if (Object.keys(files).some((filePath) => filePath.startsWith(`${path}/`))) return path;
+      return null;
+    },
     readManifestText: unused("readManifestText"),
     readFileText: (path) => {
       const text = files[path];
@@ -106,12 +111,11 @@ describe("a library atom is read, located and classified by the shelf that holds
     expect(libraryRead(virtualShelf({ files: { [`${PACK}/a.md`]: "SHELF_BYTES" } }))("a.md")).toBe("SHELF_BYTES");
   });
 
-  it("a link the shelf says points at nothing is the DANGLING diagnosis, with the shelf's wording", () => {
+  it("a link the shelf says points at nothing is the DANGLING diagnosis, without reading file bytes", () => {
     const error = caught(() => libraryRead(virtualShelf({ entries: { [`${PACK}/a.md`]: "link-to-nothing" } }))("a.md"));
     expect(error).toBeInstanceOf(SourceResolutionError);
     expect(error).not.toBeInstanceOf(SourceAbsentError);
     expect(String(error)).toContain("is a DANGLING symlink");
-    expect(String(error)).toContain("shelf holds nothing readable at");
   });
 
   it("nothing at the path under a pack directory the shelf holds is a genuine absence", () => {
@@ -149,15 +153,25 @@ describe("a library atom is read, located and classified by the shelf that holds
     }]);
   });
 
-  it("a file the shelf locates outside the pack's physical location escapes the root", () => {
+  it("a file the shelf locates outside the pack's physical location is refused before reading (workspaces-h07j)", () => {
     const records: SourceReadRecord[] = [];
-    const shelf = virtualShelf({
-      files: { [`${PACK}/a.md`]: "x" },
+    const readCalls: string[] = [];
+    const baseShelf = virtualShelf({
+      files: { [`${PACK}/a.md`]: "SECRET_OUTSIDE" },
       locations: { [PACK]: "/virtual-s3b/store/alpha", [`${PACK}/a.md`]: "/virtual-s3b/elsewhere/a.md" },
     });
-    libraryRead(shelf, (record) => records.push(record))("a.md");
-    expect(records[0]).toMatchObject({ realPath: "/virtual-s3b/elsewhere/a.md", escapesRoot: true });
-    expect(records[0]).not.toHaveProperty("writtenAt");
+    const shelf: ContextPackShelf = {
+      ...baseShelf,
+      readFileText: (path) => { readCalls.push(path); return baseShelf.readFileText(path); },
+    };
+    const error = caught(() => libraryRead(shelf, (record) => records.push(record))("a.md"));
+    expect(error).toBeInstanceOf(SourceResolutionError);
+    expect(error).not.toBeInstanceOf(SourceAbsentError);
+    expect(String(error)).toContain("a.md");
+    expect(String(error)).toContain("/virtual-s3b/elsewhere/a.md");
+    expect(String(error)).toContain("/virtual-s3b/store/alpha");
+    expect(readCalls).toEqual([]);
+    expect(records).toEqual([]);
   });
 });
 

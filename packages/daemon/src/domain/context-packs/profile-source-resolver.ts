@@ -19,9 +19,10 @@
 // (a profile that copies project, seat or mission content into the library is a defect —
 // Q2-Amendment 1(c)).
 
-import { isAbsolute, join, normalize, relative, sep } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 import type { SourceKind } from "./profile-composer.js";
 import { parseAddress } from "../markdown-address.js";
+import { formatEscapingLibraryAtomGuidance, isPathWithinRoot } from "./pack-containment.js";
 import { RECAP_FILENAME } from "./seat-recap-store.js";
 import type { ProfileSourceShelf } from "./profile-source-ports.js";
 
@@ -155,12 +156,20 @@ export function makeProfileReadFile(opts: {
     const source = kind === "library" ? opts.sources.library : opts.sources.tree;
     const result = source.read(abs, base);
     if (result.kind === "failed") {
-      // Name the dangling-symlink state precisely: the path EXISTS as a link
-      // but its target does not — a generic "unreadable" would send an author
-      // hunting for a file that is right there in their listing.
-      const message = result.entry === "dangling-link"
-        ? `source ref '${ref}' (${kind}) is a DANGLING symlink: ${abs} exists but its target does not — ${result.message}`
-        : `source ref '${ref}' (${kind}) did not resolve: ${abs} is unreadable — ${result.message}`;
+      // workspaces-h07j: library atoms whose resolved path escapes their pack are refused fail-closed with guidance.
+      const message = result.entry === "escapes-root"
+        ? formatEscapingLibraryAtomGuidance({
+            atomLabel: `source ref '${ref}' (${kind})`,
+            nominalPath: abs,
+            packRealPath: result.rootRealPath ?? base,
+            targetRealPath: result.realPath ?? result.message,
+          })
+        // Name the dangling-symlink state precisely: the path EXISTS as a link
+        // but its target does not — a generic "unreadable" would send an author
+        // hunting for a file that is right there in their listing.
+        : result.entry === "dangling-link"
+          ? `source ref '${ref}' (${kind}) is a DANGLING symlink: ${abs} exists but its target does not — ${result.message}`
+          : `source ref '${ref}' (${kind}) did not resolve: ${abs} is unreadable — ${result.message}`;
       // Genuinely absent only under a root that exists: a missing seat
       // directory is a wrong or unprovisioned root, never an absent file.
       throw result.entry === "missing" && result.rootIsDirectory ? new SourceAbsentError(message) : new SourceResolutionError(message);
@@ -172,12 +181,8 @@ export function makeProfileReadFile(opts: {
       // A path that raced away post-read keeps its nominal location as the best truth available.
       const realPath = source.realLocation(abs) ?? abs;
       const realBase = source.realLocation(base) ?? base;
-      const relFromBase = relative(realBase, realPath);
-      // SEGMENT comparison, never a prefix test on a path-shaped string (r1
-      // round-3 F1: a file legitimately NAMED '..hidden-notes.md' inside the
-      // root satisfied startsWith('..') — the identical class as
-      // startsWith(base) saying /seat-evil is inside /seat, one level in).
-      const escapesRoot = relFromBase === ".." || relFromBase.startsWith(`..${sep}`) || isAbsolute(relFromBase);
+      // SEGMENT comparison via shared domain predicate (never a bare string prefix).
+      const escapesRoot = !isPathWithinRoot(realBase, realPath);
       const writtenAt = source.modifiedAt(realPath);
       opts.onRead({ ref, kind, base, nominalPath: abs, realPath, escapesRoot, ...(writtenAt !== undefined ? { writtenAt } : {}) });
     }

@@ -7,10 +7,13 @@
 // reconciliation: the operator's filesystem edit always wins on next
 // scan() (matches PL-004 Phase D's contract for workflow_specs).
 
-import { extname, join, relative, resolve, sep } from "node:path";
+import { extname, join, normalize, relative, resolve, sep } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
+import { parseAddress } from "../markdown-address.js";
 import { assemblePlainFiles, type PlainFileAssembly } from "./bundle-assembler.js";
 import type { ContextPackShelf } from "./context-pack-ports.js";
+import { formatEscapingLibraryAtomGuidance, isPathWithinRoot } from "./pack-containment.js";
+import { parseSourceRef } from "./profile-source-resolver.js";
 import { assertSafePackRef } from "./ref-safety.js";
 import { parseManifest } from "./manifest-parser.js";
 import { estimateTokensFromBytes } from "./token-estimate.js";
@@ -46,6 +49,47 @@ export interface ComposeContextPackSource {
 export interface ComposeContextPackResult extends PlainFileAssembly {
   ref: string;
   entry: ContextPackEntry;
+}
+
+export interface EscapingLibraryAtom {
+  packRef: string;
+  sourceType: ContextPackSourceType;
+  packPath: string;
+  packRealPath: string;
+  atomId: string;
+  address: string;
+  relativePath: string;
+  nominalPath: string;
+  resolvedTarget: string;
+}
+
+export interface EscapingPackFile {
+  packRef: string;
+  sourceType: ContextPackSourceType;
+  packPath: string;
+  packRealPath: string;
+  relativePath: string;
+  nominalPath: string;
+  resolvedTarget: string;
+}
+
+export interface EscapingAtomAuditRoot {
+  path: string;
+  sourceType: ContextPackSourceType;
+  exists: boolean;
+}
+
+export interface EscapingAtomAudit {
+  roots: EscapingAtomAuditRoot[];
+  scannedPacks: number;
+  scannedAtoms: number;
+  scannedFiles: number;
+  escapingAtomCount: number;
+  escapingFileCount: number;
+  escapingCount: number;
+  escapingAtoms: EscapingLibraryAtom[];
+  escapingFiles: EscapingPackFile[];
+  errors: Array<{ source: string; error: string }>;
 }
 
 /** Stable opaque id = `context-pack:<ref>` (Slice-03 Atom 5). The path-like ref
@@ -386,14 +430,23 @@ export class ContextPackLibraryService {
     return this.shelf.readFileText(path);
   }
 
-  /** The pack's manifest text, read through the shelf; thrown when it cannot be read. */
+  /** Read a pack member file after proving its physical path stays inside `packEntry.sourcePath` (workspaces-h07j). */
+  readPackFile(packEntry: ContextPackEntry, absolutePath: string): string {
+    const relPath = relative(packEntry.sourcePath, absolutePath);
+    this.assertPhysicalContainment(packEntry.id, packEntry.relativePath, packEntry.sourcePath, relPath, absolutePath);
+    return this.shelf.readFileText(absolutePath);
+  }
+
+  /** The pack's manifest text, read through the shelf after proving containment; thrown when it cannot be read. */
   readPackManifestText(packEntry: ContextPackEntry): string {
+    const manifestPath = join(packEntry.sourcePath, "manifest.yaml");
+    this.assertPhysicalContainment(packEntry.id, packEntry.relativePath, packEntry.sourcePath, "manifest.yaml", manifestPath);
     return this.shelf.readManifestText(packEntry.sourcePath);
   }
 
-  /** Resolve the absolute file path for a pack entry's file, with a
-   *  containment check that prevents path-traversal escaping the pack
-   *  directory. */
+  /** Resolve the absolute file path for a pack entry's file, with both lexical
+   *  and physical (realpath) containment checks that prevent path-traversal or
+   *  escaping symlinks from leaving the pack directory (workspaces-h07j). */
   resolveFileWithinPack(packEntry: ContextPackEntry, relPath: string): string {
     if (relPath.split(/[\\/]/).includes("..") || relPath.startsWith("/")) {
       throw new ContextPackError(
@@ -402,15 +455,198 @@ export class ContextPackLibraryService {
         { packId: packEntry.id, relPath },
       );
     }
-    const abs = join(packEntry.sourcePath, relPath);
-    if (!abs.startsWith(packEntry.sourcePath + "/") && abs !== packEntry.sourcePath) {
+    const abs = normalize(join(packEntry.sourcePath, relPath));
+    if (!isPathWithinRoot(packEntry.sourcePath, abs)) {
       throw new ContextPackError(
         "file_outside_pack",
         `resolved path '${abs}' falls outside pack '${packEntry.sourcePath}'`,
         { packId: packEntry.id, relPath, resolved: abs },
       );
     }
+    this.assertPhysicalContainment(packEntry.id, packEntry.relativePath, packEntry.sourcePath, relPath, abs);
     return abs;
+  }
+
+  /**
+   * Read-only dry count of library atoms and declared pack files whose resolved
+   * physical path escapes their pack directory (workspaces-h07j). Never reads
+   * atom/member file bytes and never mutates disk or the in-memory index.
+   */
+  auditEscapingAtoms(): EscapingAtomAudit {
+    const rootsSummary: EscapingAtomAuditRoot[] = [];
+    const claimedPackDirs = new Set<string>();
+    const escapingAtoms: EscapingLibraryAtom[] = [];
+    const escapingFiles: EscapingPackFile[] = [];
+    const errors: Array<{ source: string; error: string }> = [];
+    let scannedPacks = 0;
+    let scannedAtoms = 0;
+    let scannedFiles = 0;
+
+    for (const root of this.roots) {
+      const exists = this.shelf.rootExists(root.path);
+      rootsSummary.push({ path: root.path, sourceType: root.sourceType, exists });
+      const place = this.shelf.rootPlace(root.path);
+      if (place.kind === "two") {
+        errors.push({ source: root.path, error: `library root ${root.path} names two folders: ${place.lexical} read lexically and ${place.osResolved} as the OS walks it` });
+        continue;
+      }
+      if (place.kind === "unknowable") {
+        errors.push({ source: root.path, error: `library root ${root.path} cannot be resolved as the OS would (${place.reason})` });
+        continue;
+      }
+      for (const { packDir, ref } of this.discoverPackDirs(root.path)) {
+        const physicalPackDir = this.shelf.physicalLocation(packDir);
+        const claimKey = physicalPackDir ?? resolve(packDir);
+        if (claimedPackDirs.has(claimKey)) continue;
+        claimedPackDirs.add(claimKey);
+        try {
+          assertSafePackRef(ref);
+        } catch (err) {
+          errors.push({ source: packDir, error: err instanceof Error ? err.message : String(err) });
+          continue;
+        }
+        scannedPacks += 1;
+        if (physicalPackDir === null) {
+          errors.push({ source: packDir, error: `pack directory '${packDir}' physical location cannot be resolved` });
+          continue;
+        }
+        const manifestPath = join(packDir, "manifest.yaml");
+        const realManifest = this.shelf.physicalLocation(manifestPath);
+        if (realManifest !== null && !isPathWithinRoot(physicalPackDir, realManifest)) {
+          escapingFiles.push({
+            packRef: ref,
+            sourceType: root.sourceType,
+            packPath: packDir,
+            packRealPath: physicalPackDir,
+            relativePath: "manifest.yaml",
+            nominalPath: manifestPath,
+            resolvedTarget: realManifest,
+          });
+          continue;
+        }
+        let manifest;
+        try {
+          const raw = this.shelf.readManifestText(packDir);
+          manifest = parseManifest(raw, manifestPath);
+        } catch (err) {
+          errors.push({
+            source: packDir,
+            error: err instanceof ContextPackError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err),
+          });
+          continue;
+        }
+        for (const mf of manifest.files) {
+          scannedFiles += 1;
+          const nominalPath = normalize(join(packDir, mf.path));
+          const realTarget = this.shelf.physicalLocation(nominalPath);
+          if (realTarget !== null && !isPathWithinRoot(physicalPackDir, realTarget)) {
+            escapingFiles.push({
+              packRef: ref,
+              sourceType: root.sourceType,
+              packPath: packDir,
+              packRealPath: physicalPackDir,
+              relativePath: mf.path,
+              nominalPath,
+              resolvedTarget: realTarget,
+            });
+          }
+        }
+        for (const atom of manifest.atoms ?? []) {
+          let parsedRef: ReturnType<typeof parseSourceRef>;
+          try {
+            parsedRef = parseSourceRef(parseAddress(atom.address).ref);
+          } catch (err) {
+            errors.push({
+              source: `${packDir}#${atom.id}`,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            continue;
+          }
+          if (parsedRef.kind !== "library") continue;
+          scannedAtoms += 1;
+          const nominalPath = normalize(join(packDir, parsedRef.rel));
+          const realTarget = this.shelf.physicalLocation(nominalPath);
+          if (realTarget !== null && !isPathWithinRoot(physicalPackDir, realTarget)) {
+            escapingAtoms.push({
+              packRef: ref,
+              sourceType: root.sourceType,
+              packPath: packDir,
+              packRealPath: physicalPackDir,
+              atomId: atom.id,
+              address: atom.address,
+              relativePath: parsedRef.rel,
+              nominalPath,
+              resolvedTarget: realTarget,
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      roots: rootsSummary,
+      scannedPacks,
+      scannedAtoms,
+      scannedFiles,
+      escapingAtomCount: escapingAtoms.length,
+      escapingFileCount: escapingFiles.length,
+      escapingCount: escapingAtoms.length + escapingFiles.length,
+      escapingAtoms,
+      escapingFiles,
+      errors,
+    };
+  }
+
+  private assertPhysicalContainment(
+    packId: string,
+    packRef: string,
+    packDir: string,
+    relPath: string,
+    absolutePath: string,
+  ): void {
+    const realPack = this.shelf.physicalLocation(packDir);
+    if (realPack === null) {
+      throw new ContextPackError(
+        "file_outside_pack",
+        `pack '${packRef}' directory '${packDir}' physical location cannot be resolved — refusing to read '${relPath}' without proven pack containment`,
+        { packId, packRef, relPath, nominalPath: absolutePath },
+      );
+    }
+    const realFile = this.shelf.physicalLocation(absolutePath);
+    if (realFile === null) {
+      const entry = this.shelf.entryAt(absolutePath);
+      if (entry === "absent") {
+        throw new ContextPackError(
+          "file_read_failed",
+          `pack '${packRef}' file '${relPath}' does not exist at '${absolutePath}'`,
+          { packId, packRef, relPath, nominalPath: absolutePath },
+        );
+      }
+      if (entry === "link-to-nothing") {
+        throw new ContextPackError(
+          "file_read_failed",
+          `pack '${packRef}' file '${relPath}' is a DANGLING symlink: '${absolutePath}' exists but its target does not`,
+          { packId, packRef, relPath, nominalPath: absolutePath },
+        );
+      }
+      throw new ContextPackError(
+        "file_outside_pack",
+        `pack '${packRef}' file '${relPath}' physical location cannot be resolved — refusing to read '${absolutePath}' without proven pack containment`,
+        { packId, packRef, relPath, nominalPath: absolutePath },
+      );
+    }
+    if (!isPathWithinRoot(realPack, realFile)) {
+      throw new ContextPackError(
+        "file_outside_pack",
+        formatEscapingLibraryAtomGuidance({
+          atomLabel: `pack '${packRef}' file '${relPath}'`,
+          nominalPath: absolutePath,
+          packRealPath: realPack,
+          targetRealPath: realFile,
+        }),
+        { packId, packRef, relPath, nominalPath: absolutePath, realPath: realFile, packRealPath: realPack },
+      );
+    }
   }
 
   private readPackEntry(
@@ -419,6 +655,7 @@ export class ContextPackLibraryService {
     root: ContextPackLibraryRoot,
     ref: string,
   ): ContextPackEntry {
+    this.assertPhysicalContainment(contextPackId(ref), ref, packDir, "manifest.yaml", manifestPath);
     const raw = this.shelf.readManifestText(packDir);
     const manifest = parseManifest(raw, manifestPath);
 

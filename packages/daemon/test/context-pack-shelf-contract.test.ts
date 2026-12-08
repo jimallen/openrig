@@ -32,7 +32,7 @@ class FakeShelf implements ContextPackShelf {
     return [...names].filter((n) => !this.links.has(`${dir}/${n}`));
   }
   hasManifest(dir: string): boolean { return this.files.has(`${dir}/manifest.yaml`); }
-  physicalLocation(dir: string): string | null { return this.isDir(dir) ? dir : null; }
+  physicalLocation(path: string): string | null { return this.isDir(path) || this.files.has(path) ? path : null; }
   readManifestText(packDir: string): string { return this.readFileText(`${packDir}/manifest.yaml`); }
   readFileText(path: string): string { const t = this.files.get(path); if (t === undefined) throw new Error(`no such file ${path}`); return t; }
   factsOf(path: string): PackFileFacts | null { const t = this.files.get(path); return t === undefined ? null : { sizeBytes: t.length, modifiedMs: 5000 }; }
