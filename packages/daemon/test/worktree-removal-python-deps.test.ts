@@ -19,7 +19,7 @@ import {
   type PresentTreeFacts,
   type RemovalPolicy,
   type WorktreeRemovalFacts,
-} from "../src/domain/worktree-removal.js";
+} from "../src/domain/worktree/worktree-removal.js";
 
 const GIT_ENV = {
   GIT_CONFIG_GLOBAL: "/dev/null",

@@ -12,7 +12,7 @@
 // reads names only, never a descriptor's contents; it terminates only its own timed-out probes, never surveyed processes.
 import { execFile } from "node:child_process";
 import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
-import { classifyUnreadableCwdProcess, parsePsProcessTable } from "../domain/worktree-process-classification.js";
+import { classifyUnreadableCwdProcess, parsePsProcessTable } from "../domain/worktree/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
 /** Where macOS keeps lsof (/usr/sbin) and ps (/bin). */

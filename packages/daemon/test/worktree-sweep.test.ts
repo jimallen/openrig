@@ -5,7 +5,7 @@ import {
   SWEEP_GC_NOTE, SWEEP_ROWS_MAX, classifyWorktree, escapeSweepField, parseOwnerMarker, renderSweep, shellQuote, sweepRepo, validOwnerMarker,
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
-import { within } from "../src/domain/worktree-removal.js";
+import { within } from "../src/domain/worktree/worktree-removal.js";
 
 const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
 const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };

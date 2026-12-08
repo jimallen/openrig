@@ -7,7 +7,7 @@
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
 import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
-import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree-process-classification.js";
+import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
 export interface ProcCwdsIo {

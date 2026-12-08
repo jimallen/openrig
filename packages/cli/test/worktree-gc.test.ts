@@ -1,6 +1,6 @@
 // workspaces-hcp4: `rig worktree gc --merged --older-than <age> [--into <branch>] [--dry-run]`. Opt-in and bounded: it removes only the
 // linked worktrees of the named repo that sit in <main checkout>/.rig-worktrees, judged by the seat worktree placement rule
-// (domain/worktree-removal.ts) plus gc's own conditions (domain/worktree-gc.ts): merged into the target as an ancestor or with every commit
+// (domain/worktree/worktree-removal.ts) plus gc's own conditions (domain/worktree/worktree-gc.ts): merged into the target as an ancestor or with every commit
 // patch-equivalent, every commit still reachable from a surviving ref, and no symlink in the registered path. Threat line (CoS 2026-12-02,
 // rulings Q1-Q3 on the bead): never a dirty, locked, unmerged, in-use or other repo's tree; never through a symlink out of .rig-worktrees;
 // no recursive delete of a computed path (the delete is `git worktree remove` without --force); --dry-run deletes nothing.
@@ -353,7 +353,7 @@ describe("workspaces-hcp4: the merge proof and reachability (rulings Q1, Q2)", (
 describe("workspaces-hcp4: gc deletes only through git worktree remove, never with --force (threat: no recursive delete of a computed path)", () => {
   it("gc's source files make no file-system delete call and pass no --force; the remover's argv is there exactly once", () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-    const files = ["packages/cli/src/worktree-gc.ts", "packages/cli/src/worktree-seat-inventory.ts", "packages/daemon/src/domain/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
+    const files = ["packages/cli/src/worktree-gc.ts", "packages/cli/src/worktree-seat-inventory.ts", "packages/daemon/src/domain/worktree/worktree-gc.ts", "packages/cli/src/commands/worktree.ts"];
     const lines = files.flatMap((file) => fs.readFileSync(path.join(repoRoot, file), "utf8").split("\n").map((text, i) => ({ file, line: i + 1, text })));
     const DELETE = /\b(rm|rmSync|rmdir|rmdirSync|unlink|unlinkSync|rimraf|trash)\s*\(|["'`](--force|-f|--force-force)["'`]/;
     const hits = lines.filter((l) => DELETE.test(l.text)).map((l) => `${l.file}:${l.line}: ${l.text.trim()}`);

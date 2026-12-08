@@ -16,7 +16,7 @@
 // Every fact that could not be read keeps the tree, with its reason.
 
 import { removalKeepReasons, surelyWithin, type KeepCode, type KeepReason, type Read, type RemovalPolicy, type WorktreeRemovalFacts } from "./worktree-removal.js";
-import { parseOwnerMarker, validOwnerMarker } from "./worktree-sweep.js";
+import { parseOwnerMarker, validOwnerMarker } from "../worktree-sweep.js";
 
 export type GcKeepCode =
   | KeepCode

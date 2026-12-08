@@ -1,5 +1,5 @@
 // workspaces-o2ic.2: `rig worktree sweep` through its real facts adapters, with no injected probe, feeding the domain rule
-// (domain/worktree-removal.ts). The other sweep tests (worktree-sweep.test.ts, unedited) pin the rest.
+// (domain/worktree/worktree-removal.ts). The other sweep tests (worktree-sweep.test.ts, unedited) pin the rest.
 // - The Linux in-use adapter (/proc/<pid>/cwd, readlink only): a process this test spawned, standing in a merged worktree, keeps it; once
 //   that process has exited, the same tree is removed. Linux only: on macOS the adapter is lsof, pinned with an injected runner there.
 // - The ignored-path walk does not descend into a real dependency tree (isUnderDependencyTree, the rule's exemption): a nested `.git`

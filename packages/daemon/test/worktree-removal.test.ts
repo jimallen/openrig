@@ -1,11 +1,11 @@
-// workspaces-o2ic.2: the one worktree-removal rule (domain/worktree-removal.ts), driven through its facts port with an in-memory reader.
+// workspaces-o2ic.2: the one worktree-removal rule (domain/worktree/worktree-removal.ts), driven through its facts port with an in-memory reader.
 // A row per guard, a row per unreadable fact (every refusal stays a refusal), and the order the CLI prints. The CLI's own sweep tests
 // (packages/cli/test/worktree-sweep.test.ts, unedited) pin parity through the real git and process adapters.
 import { describe, expect, it } from "vitest";
 import {
   OPERATION_MARKERS, assessWorktreeRemoval, dependencyTreeParents, dependencyTreeRootParent, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, removalKeepReasons,
   type PresentTreeFacts, type RemovalPolicy, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader,
-} from "../src/domain/worktree-removal.js";
+} from "../src/domain/worktree/worktree-removal.js";
 
 const TREE = "/repo/.rig-worktrees/unit-a";
 const NOW = 1_800_000_000_000;

@@ -3,7 +3,7 @@
 // no longer marks unrelated trees UNREADABLE; any process it cannot classify keeps the fail-closed result.
 import { describe, expect, it } from "vitest";
 import { linuxProcCwds, type ProcCwdsIo } from "../src/adapters/linux-proc-cwds.js";
-import { classifyUnreadableCwdProcess, parseLinuxProcStat } from "../src/domain/worktree-process-classification.js";
+import { classifyUnreadableCwdProcess, parseLinuxProcStat } from "../src/domain/worktree/worktree-process-classification.js";
 import { classifyWorktree, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
 interface FakeProc {

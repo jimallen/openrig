@@ -25,7 +25,7 @@ import {
   classifyUnreadableCwdProcess,
   isZombieProcessState,
   parsePsProcessTable,
-} from "../src/domain/worktree-process-classification.js";
+} from "../src/domain/worktree/worktree-process-classification.js";
 import { classifyWorktree, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
 const ok = (stdout: string, code = 0): CommandRun => ({ code, stdout, stderr: "", error: null });

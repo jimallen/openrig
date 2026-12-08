@@ -1,4 +1,4 @@
-// workspaces-j98a: the worktree sweep report (domain/worktree-sweep.ts) and the removal rule (domain/worktree-removal.ts) must agree on whether a
+// workspaces-j98a: the worktree sweep report (domain/worktree-sweep.ts) and the removal rule (domain/worktree/worktree-removal.ts) must agree on whether a
 // path is inside a worktree, because a process standing in a tree must be LIVE in the report exactly when the rule keeps the tree as in-use.
 // They had two predicates: the report's read `<tree>/..cache` (a child whose name begins with two dots) as outside, the rule's read
 // `/elsewhere/../<tree>/x` (a real traversal) as outside, so each could call a tree idle that the other kept. One predicate now serves both
@@ -12,7 +12,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { linuxProcCwds } from "../src/adapters/linux-proc-cwds.js";
 import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.js";
-import { pathPlacement, removalKeepReasons, surelyWithin, within, type WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
+import { pathPlacement, removalKeepReasons, surelyWithin, within, type WorktreeRemovalFacts } from "../src/domain/worktree/worktree-removal.js";
 import { classifyWorktree, sweepRepo, type ProcessCwds, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
 
 const REPO: SweepRepo = { commonDir: "/repo/.git", mainWorktree: "/repo", mergeTarget: "origin/main" };

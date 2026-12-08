@@ -1,4 +1,4 @@
-// workspaces-hcp4: the gc use case of seat worktree placement (domain/worktree-gc.ts), driven through in-memory fakes of its three ports.
+// workspaces-hcp4: the gc use case of seat worktree placement (domain/worktree/worktree-gc.ts), driven through in-memory fakes of its three ports.
 // The rule: a tree is in scope only when it sits surely inside the canonical <main>/.rig-worktrees and its registered path is its canonical
 // path; it is removable when the placement rule (removalKeepReasons) finds nothing, except that "not-merged" is lifted when every commit is
 // patch-equivalent on the target; and only when every commit stays reachable from a surviving ref. With apply, each removable tree is read
@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import {
   collectMergedWorktrees, evaluateOwnerPresence, gcKeepReasons, scopeKeepReasons, ownerScopeOf, ownerScopeOfSelf, seatMatchesSelf, seatOwnsTree,
   type DaemonSeatInventorySnapshot, type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type SelfSeatIdentity, type WorktreeGcPorts,
-} from "../src/domain/worktree-gc.js";
-import type { WorktreeRemovalFacts } from "../src/domain/worktree-removal.js";
+} from "../src/domain/worktree/worktree-gc.js";
+import type { WorktreeRemovalFacts } from "../src/domain/worktree/worktree-removal.js";
 
 const MAIN = "/w/repo";
 const RIG = "/w/repo/.rig-worktrees";

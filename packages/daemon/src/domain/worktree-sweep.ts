@@ -6,7 +6,7 @@
 // REPORT ONLY. Nothing here removes a tree, deletes a branch or stops a process, and nothing here names git, the file system or /proc: the facts
 // arrive through the ports in worktree-sweep-service.ts and this module turns them into rows.
 //
-// Removal safety uses the same rule, z3's, in domain/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
+// Removal safety uses the same rule, z3's, in domain/worktree/worktree-removal.ts (workspaces-o2ic.2), applied by `rig worktree sweep`:
 // merged into the resolved integration branch, clean, unlocked, not in use, not freshly touched. This core reports
 // the owner, placement and a removal-safety snapshot for a tree whose owner is gone. Every worktree row's next command is
 // `rig worktree gc`'s dry run, which applies that rule and marks each tree REMOVE or KEEP with its reason (workspaces-2kk9 U1, verify-qa F3; it
@@ -30,7 +30,7 @@
 // time are outside it, so a sweep that finds the same leftovers again sends nothing.
 import path from "node:path";
 import { parseSessionName, validateSessionName } from "./session-name.js";
-import { surelyWithin, within } from "./worktree-removal.js";
+import { surelyWithin, within } from "./worktree/worktree-removal.js";
 
 /** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
 export const RIG_WORKTREES_DIR = ".rig-worktrees";

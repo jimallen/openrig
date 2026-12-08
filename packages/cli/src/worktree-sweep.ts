@@ -121,7 +121,7 @@ async function dirSizeKiB(dir: string): Promise<number | null> {
   });
 }
 
-// The secret-looking rule is the domain's (looksSecret, domain/worktree-removal.ts); re-exported for existing importers.
+// The secret-looking rule is the domain's (looksSecret, domain/worktree/worktree-removal.ts); re-exported for existing importers.
 export { looksSecret };
 
 export async function resolveTarget(repo: string, into: string | undefined): Promise<{ ref: string; sha: string } | { error: string }> {

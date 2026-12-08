@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { type Dirent, promises as fs } from "node:fs";
 import * as path from "node:path";
-import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree-removal.js";
+import { OPERATION_MARKERS, PYTHON_DIST_INFO_DIR, dependencyTreeCandidate, dependencyTreeCandidates, isDependencyTreeRoot, isUnderDependencyTree, looksSecret, type DependencyTreeCandidate, type PresentTreeFacts, type WorktreeRemovalFacts, type WorktreeRemovalFactsReader } from "../domain/worktree/worktree-removal.js";
 import { hostProcessCwds } from "./host-process-cwds.js";
 import type { WorktreeProcess } from "../domain/worktree-sweep.js";
 

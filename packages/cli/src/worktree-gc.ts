@@ -1,4 +1,4 @@
-// workspaces-hcp4: `rig worktree gc`, adapters for the GC use case (domain/worktree-gc.ts). Git and process facts are read locally;
+// workspaces-hcp4: `rig worktree gc`, adapters for the GC use case (domain/worktree/worktree-gc.ts). Git and process facts are read locally;
 // owner absence comes from the local daemon. The judgement is the domain's; this file only reads and removes.
 //
 //  - Inventory: `git worktree list --porcelain` from the main checkout, each registered path resolved (fs.realpath), and

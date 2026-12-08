@@ -3,7 +3,7 @@
 Removes eligible git worktrees that seats leave behind once their work has merged. Git and process probes establish the worktree's state;
 the recorded local daemon establishes whether its owner still exists. A tree with no readable, valid owner marker or no readable daemon
 inventory is kept. The removal rule is a pure module the CLI imports from the daemon package,
-[`domain/worktree-removal.ts`](../../packages/daemon/src/domain/worktree-removal.ts). The git and process probes, and the removal itself, are the CLI's:
+[`domain/worktree/worktree-removal.ts`](../../packages/daemon/src/domain/worktree/worktree-removal.ts). The git and process probes, and the removal itself, are the CLI's:
 [`packages/cli/src/worktree-sweep.ts`](../../packages/cli/src/worktree-sweep.ts) and
 [`commands/worktree.ts`](../../packages/cli/src/commands/worktree.ts).
 
@@ -117,7 +117,7 @@ macOS (Linux counts and reports such processes).
 ## `rig worktree gc`
 
 The opt-in removal for seat worktrees (workspaces-hcp4). It applies the same placement rule as the sweep, through the same git and
-process probes, and adds gc's own conditions from [`domain/worktree-gc.ts`](../../packages/daemon/src/domain/worktree-gc.ts):
+process probes, and adds gc's own conditions from [`domain/worktree/worktree-gc.ts`](../../packages/daemon/src/domain/worktree/worktree-gc.ts):
 
 ```sh
 rig worktree gc --merged --older-than 24h --dry-run            # report only

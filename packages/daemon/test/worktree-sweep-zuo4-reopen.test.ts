@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { darwinLsofCwds, nodeLsofCwdsIo, systemCommandRunner, type CommandRun, type LsofCwdsIo } from "../src/adapters/darwin-lsof-cwds.js";
-import { classifyUnreadableCwdProcess, isZombieProcessState, parsePsProcessTable } from "../src/domain/worktree-process-classification.js";
+import { classifyUnreadableCwdProcess, isZombieProcessState, parsePsProcessTable } from "../src/domain/worktree/worktree-process-classification.js";
 import { sweepRepo, type RepoListing, type SweepRepo } from "../src/domain/worktree-sweep.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
