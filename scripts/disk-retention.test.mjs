@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -1852,16 +1852,18 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     const orHome = join(base, "openrig");
     const agyRoot = join(orHome, "state", "agy");
 
-    // 1. Live agy seat -> MUST be kept (live-agy-seat)
+    // 1. Live agy seat -> MUST be kept (live-agy-seat); backdate EVERY file AND nested dir!
     const liveAgy = join(agyRoot, "build-impl3@openrig");
     mkdirSync(join(liveAgy, "workspace"), { recursive: true });
     touchWithAge(join(liveAgy, "workspace", "conversation.jsonl"), "live-agy", OLD_10D);
+    setDirMtime(join(liveAgy, "workspace"), OLD_10D);
     setDirMtime(liveAgy, OLD_10D);
 
-    // 2. Seat present in rig ps under a DIFFERENT runtime (claude-code / codex) -> MUST be kept (live-seat-other-runtime)
+    // 2. Seat present in rig ps under a DIFFERENT runtime (claude-code / codex) -> MUST be kept (live-seat-other-runtime); backdate EVERY file AND nested dir!
     const liveOtherRuntime = join(agyRoot, "verify-sec@openrig");
     mkdirSync(join(liveOtherRuntime, "daemon"), { recursive: true });
     touchWithAge(join(liveOtherRuntime, "daemon", "status.json"), "{}", OLD_10D);
+    setDirMtime(join(liveOtherRuntime, "daemon"), OLD_10D);
     setDirMtime(liveOtherRuntime, OLD_10D);
 
     // 3. Retired seat referenced by an active process -> MUST be kept (in-use-by-process)
@@ -1876,11 +1878,14 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     touchWithAge(join(recentSeat, "conv.db"), "recent", RECENT_2D);
     setDirMtime(recentSeat, RECENT_2D);
 
-    // 5. Symlink inside state/agy -> MUST be kept (symlink-never-touched)
+    // 5. Symlink inside state/agy -> MUST be kept (symlink-never-touched); backdate BOTH symlink itself (lutimesSync) AND target!
     const outsideDir = join(base, "outside-agy");
     mkdirSync(outsideDir, { recursive: true });
     touchWithAge(join(outsideDir, "secret.txt"), "keep", OLD_10D);
-    symlinkSync(outsideDir, join(agyRoot, "retired-link@openrig"));
+    setDirMtime(outsideDir, OLD_10D);
+    const symlinkSeat = join(agyRoot, "retired-link@openrig");
+    symlinkSync(outsideDir, symlinkSeat);
+    lutimesSync(symlinkSeat, new Date(OLD_10D), new Date(OLD_10D));
 
     // 6. Unreadable mode-000 subtree under retired agy seat -> MUST be kept fail-closed + reported in Unreadable paths
     const unreadable000Seat = join(agyRoot, "retired-locked-000@openrig");
@@ -1906,6 +1911,25 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     touchWithAge(join(retiredCandidate, "home", "transcript.jsonl"), "x".repeat(2048), OLD_10D);
     setDirMtime(join(retiredCandidate, "home"), OLD_10D);
     setDirMtime(retiredCandidate, OLD_10D);
+
+    // Non-vacuity fixture invariant: every file, nested directory, and symlink in the old-age fixtures MUST
+    // have lstat mtime <= OLD_10D (strictly older than the 7-day window) BEFORE locking subdirs so no guard
+    // pin can silently pass via `within-age-window`.
+    const assertAllOldNoFollow = (rootPath) => {
+      const st = lstatSync(rootPath);
+      assert.ok(
+        st.mtimeMs <= OLD_10D + 1000,
+        `fixture entry ${rootPath} has wall-clock mtime (${st.mtimeMs} > ${OLD_10D}); would mask guard via within-age-window`,
+      );
+      if (!st.isSymbolicLink() && st.isDirectory()) {
+        for (const name of readdirSync(rootPath)) {
+          assertAllOldNoFollow(join(rootPath, name));
+        }
+      }
+    };
+    for (const p of [liveAgy, liveOtherRuntime, activeProcSeat, symlinkSeat, unreadable000Seat, unreadable0400Seat, retiredCandidate]) {
+      assertAllOldNoFollow(p);
+    }
 
     chmodSync(locked000, 0o000);
     lockedPaths.push(locked000);
@@ -1970,6 +1994,108 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
 
     // Dry-run never mutates disk: candidate still exists untouched.
     assert.equal(existsSync(join(retiredCandidate, "home", "transcript.jsonl")), true);
+
+    // Guard-reach proof (non-vacuity):
+    // (a) With --min-age-days 0, ONLY recentSeat flips to candidate; every other kept seat still stays kept without age.
+    const zeroAgeLogs = [];
+    assert.equal(
+      main(["--openrig-home", orHome, "--min-age-days", "0", "--json"], {
+        ...commonDeps,
+        log: (s) => zeroAgeLogs.push(s),
+        logErr: () => {},
+      }),
+      EXIT_OK,
+    );
+    assert.deepEqual(
+      JSON.parse(zeroAgeLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      [recentSeat, retiredCandidate].sort(),
+      "--min-age-days 0 must select only retiredCandidate + recentSeat; all other guards must hold without age",
+    );
+
+    // (b) Removing each guard input immediately exposes that exact seat as a candidate under the default 7d window,
+    // proving each fixture actually reached its guard rather than failing earlier at within-age-window.
+    const dropLiveAgyLogs = [];
+    assert.equal(
+      main(["--openrig-home", orHome, "--json"], {
+        ...commonDeps,
+        readLiveSeats: () => [{ session: "verify-sec@openrig", runtime: "claude-code" }],
+        log: (s) => dropLiveAgyLogs.push(s),
+        logErr: () => {},
+      }),
+      EXIT_OK,
+    );
+    assert.deepEqual(
+      JSON.parse(dropLiveAgyLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      [liveAgy, retiredCandidate].sort(),
+      "liveAgy must flip to candidate as soon as build-impl3@openrig leaves rig ps",
+    );
+
+    const dropOtherRuntimeLogs = [];
+    assert.equal(
+      main(["--openrig-home", orHome, "--json"], {
+        ...commonDeps,
+        readLiveSeats: () => [{ session: "build-impl3@openrig", runtime: "agy" }],
+        log: (s) => dropOtherRuntimeLogs.push(s),
+        logErr: () => {},
+      }),
+      EXIT_OK,
+    );
+    assert.deepEqual(
+      JSON.parse(dropOtherRuntimeLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      [liveOtherRuntime, retiredCandidate].sort(),
+      "liveOtherRuntime must flip to candidate as soon as verify-sec@openrig leaves rig ps",
+    );
+
+    const dropActiveProcLogs = [];
+    assert.equal(
+      main(["--openrig-home", orHome, "--json"], {
+        ...commonDeps,
+        readActivePaths: () => [],
+        log: (s) => dropActiveProcLogs.push(s),
+        logErr: () => {},
+      }),
+      EXIT_OK,
+    );
+    assert.deepEqual(
+      JSON.parse(dropActiveProcLogs.join("\n")).candidates.map((c) => c.path).sort(),
+      [activeProcSeat, retiredCandidate].sort(),
+      "activeProcSeat must flip to candidate as soon as no active process references it",
+    );
+
+    // (c) Direct buildRetentionPlan reason pins: verify each kept state/agy entry carries its exact guard reason
+    // (never `within-age-window` for any of the guarded entries).
+    const directPlan = buildRetentionPlan({
+      snapshot: {
+        rsiDeploys: [],
+        handover: [],
+        codexSeats: [],
+        piState: [],
+        agyState: [
+          { name: "build-impl3@openrig", path: liveAgy, rootDir: orHome, relPath: "state/agy/build-impl3@openrig", sizeBytes: 100, mtimeMs: OLD_10D, isDir: true, isSymlink: false, unreadable: [] },
+          { name: "verify-sec@openrig", path: liveOtherRuntime, rootDir: orHome, relPath: "state/agy/verify-sec@openrig", sizeBytes: 100, mtimeMs: OLD_10D, isDir: true, isSymlink: false, unreadable: [] },
+          { name: "retired-in-use@openrig", path: activeProcSeat, rootDir: orHome, relPath: "state/agy/retired-in-use@openrig", sizeBytes: 100, mtimeMs: OLD_10D, isDir: true, isSymlink: false, unreadable: [] },
+          { name: "retired-recent@openrig", path: recentSeat, rootDir: orHome, relPath: "state/agy/retired-recent@openrig", sizeBytes: 100, mtimeMs: RECENT_2D, isDir: true, isSymlink: false, unreadable: [] },
+          { name: "retired-link@openrig", path: symlinkSeat, rootDir: orHome, relPath: "state/agy/retired-link@openrig", sizeBytes: 10, mtimeMs: OLD_10D, isDir: false, isSymlink: true, unreadable: [] },
+          { name: "retired-locked-000@openrig", path: unreadable000Seat, rootDir: orHome, relPath: "state/agy/retired-locked-000@openrig", sizeBytes: 100, mtimeMs: OLD_10D, isDir: true, isSymlink: false, unreadable: [{ path: locked000, error: "EACCES" }] },
+          { name: "retired-surge9@openrig", path: retiredCandidate, rootDir: orHome, relPath: "state/agy/retired-surge9@openrig", sizeBytes: 2048, mtimeMs: OLD_10D, isDir: true, isSymlink: false, unreadable: [] },
+        ],
+        workspaceSeats: [],
+        cosGates: [],
+      },
+      options: { openrigHome: orHome, workspacesDir: null, keepDeploys: 10, deployMinAgeHours: 24, minAgeDays: 7, gatesMinAgeDays: 7, keepGates: 20 },
+      liveSeats: commonDeps.readLiveSeats(),
+      activePaths: commonDeps.readActivePaths(),
+      liveDeployInfo: commonDeps.readLiveDeployInfo(),
+      nowMs: NOW,
+    });
+    const keptReasons = new Map(directPlan.kept.map((k) => [k.name, k.reason]));
+    assert.equal(keptReasons.get("build-impl3@openrig"), "live-agy-seat");
+    assert.equal(keptReasons.get("verify-sec@openrig"), "live-seat-other-runtime");
+    assert.equal(keptReasons.get("retired-in-use@openrig"), "in-use-by-process");
+    assert.equal(keptReasons.get("retired-recent@openrig"), "within-age-window");
+    assert.equal(keptReasons.get("retired-link@openrig"), "symlink-never-touched");
+    assert.equal(keptReasons.get("retired-locked-000@openrig"), "unreadable-path");
+    assert.deepEqual(directPlan.candidates.map((c) => c.name), ["retired-surge9@openrig"]);
 
     // Symlinked state/agy directory itself must refuse fail-closed (EXIT_REFUSED).
     const symHome = join(base, "sym-home");
