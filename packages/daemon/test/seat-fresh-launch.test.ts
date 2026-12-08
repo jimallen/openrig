@@ -181,7 +181,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       nodeLauncher,
       startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter, codex: { ...adapter, runtime: "codex" } },
-      occupantInvalidator: { sharesConnectionWith: () => true, invalidateRetiringOccupant: (input) => invalidations.push(input) },
+      occupantInvalidator: { invalidateRetiringOccupant: (input) => invalidations.push(input) },
       activityOracle: { declareOccupantSwap: (nodeId, generation) => activitySwaps.push({ nodeId, generation }) },
     }));
   });

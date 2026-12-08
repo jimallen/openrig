@@ -150,8 +150,6 @@ export interface StartupContextWriteInput {
 
 export interface StartupContextWriter {
   record(input: StartupContextWriteInput): void;
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 /**

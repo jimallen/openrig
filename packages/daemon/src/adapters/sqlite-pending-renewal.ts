@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import type { PendingRenewal } from "../domain/seat-pending-renewal.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** A compare-and-set claim is committed before the existing handover touches the retiring process. */
 export class SqlitePendingRenewal {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   create(row: PendingRenewal): void {
     this.db.prepare(`INSERT INTO pending_renewals (id, seat, requested_at, expires_at, source, reason, requested_by, state)

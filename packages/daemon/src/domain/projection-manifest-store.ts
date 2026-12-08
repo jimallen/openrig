@@ -16,6 +16,4 @@ export interface ProjectionManifest {
   lastHash(targetPath: string): string | null;
   /** False when the manifest cannot be read; never throws. */
   isReadable(): boolean;
-  /** Transitional guard for a collaborator of the same database-backed instantiator. */
-  sharesConnectionWith(handle: unknown): boolean;
 }

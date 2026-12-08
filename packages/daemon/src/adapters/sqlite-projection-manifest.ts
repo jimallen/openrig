@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { storedTimeOf, type TimeText } from "../domain/time-values.js";
 import type { ProjectionManifest, ProjectionManifestEntry } from "../domain/projection-manifest-store.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface Row {
   target_path: string;
@@ -11,9 +12,9 @@ interface Row {
 }
 
 export class SqliteProjectionManifest implements ProjectionManifest {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   record(entry: {
     targetPath: string;

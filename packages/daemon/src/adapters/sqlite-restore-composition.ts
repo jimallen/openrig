@@ -44,7 +44,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!sqliteConnectionOf(deps.seatEffortReads).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatEffortReads must share the same db handle");
   if (deps.personaLaunchWriter && !sqliteConnectionOf(deps.personaLaunchWriter).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: personaLaunchWriter must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
-  if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
+  if (!sqliteConnectionOf(deps.nativePermissions.permissionRecords).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
   if (!sqliteConnectionOf(deps.seatWriter).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
@@ -53,7 +53,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!sqliteConnectionOf(deps.snapshotCapture.captureStore).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
   assertSqliteOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
-  if (!deps.launchObservations.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
+  if (!sqliteConnectionOf(deps.launchObservations).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
   const orchestrator = new RestoreOrchestrator({
     seatEffortReads: deps.seatEffortReads, notifyHeldSeats: deps.notifyHeldSeats, workspaceRepository: deps.workspaceRepository,
     launchObservations: deps.launchObservations, nativePermissions: deps.nativePermissions, continuityStates: deps.continuityStates,

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 
 describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
@@ -46,8 +47,8 @@ describe("ProjectionManifestStore — P20 atom 1 (mig-064)", () => {
   it("shares the supplied connection and sees uncommitted changes without losing rollback", () => {
     const other = createFullTestDb();
     const store = new SqliteProjectionManifest(db);
-    expect(store.sharesConnectionWith(db)).toBe(true);
-    expect(store.sharesConnectionWith(other)).toBe(false);
+    expect(sqliteConnectionOf(store).sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(store).sharesConnectionWith(other)).toBe(false);
     try {
       expect(() => db.transaction(() => {
         store.record({ targetPath: "/tx", lastHash: "inside", writtenAt: timeTextOf("damaged") });

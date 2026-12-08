@@ -7,6 +7,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -20,12 +21,11 @@ function database(): Database.Database {
 function common(db: Database.Database) {
   const same = (handle: unknown) => handle === db;
   type Rig = Parameters<typeof composeRigInstantiator>[0];
-  type Pod = Parameters<typeof composePodRigInstantiator>[0];
   type Bootstrap = Parameters<typeof composeBootstrapOrchestrator>[0];
   return { db, composedRigRepo: composeRigRepository(db), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sessionRecords: new SqliteSessionRecords(db) }),
     eventBus: stubOf<Rig["eventBus"]>({ eventLog: new SqliteRigEventLog(db) }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ sharesConnectionWith: same }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: new SqliteSeatReader(db),
-    projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: inventoryOver(db),
+    projectionManifest: new SqliteProjectionManifest(db), inventory: inventoryOver(db),
     podRepo: new SqlitePodRepository(db),
     bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ sharesConnectionWith: same, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
     installExecutor: stubOf<Bootstrap["installExecutor"]>({ sharesConnectionWith: same }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };

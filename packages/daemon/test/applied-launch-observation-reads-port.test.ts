@@ -5,13 +5,14 @@
 import { describe, expect, it } from "vitest";
 import type { AppliedLaunchObservationReads } from "../src/domain/applied-launch-observation-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import type { SeatStatusService } from "../src/domain/seat-status-service.js";
 import type { SeatHandoverPlanner } from "../src/domain/seat-handover-planner.js";
 import type { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import type { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
-const reads: AppliedLaunchObservationReads = { readCurrent: () => null, sharesConnectionWith: () => true };
+const reads: AppliedLaunchObservationReads = { readCurrent: () => null };
 
 describe("the seat services take launch observations through the AppliedLaunchObservationReads port (workspaces-yn3o.1 N1)", () => {
   it("a structural fake of the port is each service's launchObservations", () => {
@@ -26,8 +27,8 @@ describe("the seat services take launch observations through the AppliedLaunchOb
     const db = createFullTestDb();
     try {
       const port: AppliedLaunchObservationReads = new SqliteAppliedLaunchObservations(db);
-      expect(port.sharesConnectionWith(db)).toBe(true);
-      expect(port.sharesConnectionWith({})).toBe(false);
+      expect(sqliteConnectionOf(port).sharesConnectionWith(db)).toBe(true);
+      expect(sqliteConnectionOf(port).sharesConnectionWith({})).toBe(false);
     } finally {
       db.close();
     }

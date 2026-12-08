@@ -87,7 +87,7 @@ export function composePodRigInstantiator(
   deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs" | "rigRepo" | "nodeLauncher"> & { db: Database.Database; composedRigRepo: ComposedRigRepository; nodeLauncher: ComposedNodeLauncher },
 ): ComposedPodRigInstantiator {
   if (!sqliteConnectionOf(deps.seatEffortReads).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
-  if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
+  if (!sqliteConnectionOf(deps.projectionManifest).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRegistry.sessionRecords).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");

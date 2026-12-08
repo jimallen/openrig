@@ -192,8 +192,8 @@ describe("createDaemon startup composition", () => {
       expect(queuePort).toHaveBeenCalledOnce();
       expect(deps.occupantInvalidator, "AppDeps.occupantInvalidator must be constructed + injected").toBeDefined();
       expect(typeof deps.occupantInvalidator!.invalidateRetiringOccupant).toBe("function");
-      expect(deps.occupantInvalidator!.sharesConnectionWith(db)).toBe(true);
-      expect(deps.occupantInvalidator!.sharesConnectionWith({})).toBe(false);
+      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(deps.occupantInvalidator!).sharesConnectionWith(db)).toBe(true);
+      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(deps.occupantInvalidator!).sharesConnectionWith({})).toBe(false);
     } finally {
       queuePort.mockRestore();
       db.close();

@@ -4,6 +4,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -157,6 +158,7 @@ describe("PodRigInstantiator", () => {
       ...(continuityPolicyMaterializer ? { continuityPolicyMaterializer: stubOf<ContinuityPolicyMaterializer>(continuityPolicyMaterializer) } : {}),
       ...(extraDeps ?? {}),
     };
+    if (extraDeps?.projectionManifest) bindSqliteConnection(extraDeps.projectionManifest, db);
     const seatEffortReads = new SqliteSeatReader(db);
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(instDeps, seatEffortReads));
 
@@ -180,7 +182,7 @@ profiles:
       [target]: "operator content",
     };
     const lastHash = vi.fn(() => "different-hash");
-    const projectionManifest = { sharesConnectionWith: () => true, lastHash, record: () => {}, get: () => null, forget: () => {}, isReadable: () => true };
+    const projectionManifest = { lastHash, record: () => {}, get: () => null, forget: () => {}, isReadable: () => true };
     const { db, inst } = setup(files, undefined, undefined, undefined, undefined, { projectionManifest });
     try {
       const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);

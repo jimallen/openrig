@@ -3,7 +3,6 @@ import type { AppliedLaunchObservationReads } from "./applied-launch-observation
 
 /** Generation-scoped launch evidence and its invalidation. Writes are best-effort. */
 export interface AppliedLaunchObservationWriter {
-  sharesConnectionWith(handle: unknown): boolean;
   recordGeneration(generationUuid: string, observation: AppliedLaunchObservation): boolean;
   invalidateGeneration(generationUuid: string): boolean;
 }

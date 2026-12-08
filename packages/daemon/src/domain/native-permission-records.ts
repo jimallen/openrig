@@ -43,7 +43,4 @@ export interface NativePermissionRecords {
   launchDefaultFactsOf(nodeId: NodeId): LaunchDefaultFacts | undefined;
   nodePolicyOf(nodeId: NodeId): NodePermissionPolicy | undefined;
   rigPolicyOf(rigId: RigId): RigPermissionPolicy | undefined;
-  /** TRANSITIONAL: whether these records run on the given database handle. A permission decision read from another database would
-   *  launch a seat with that database's selection, so every holder of the store refuses a foreign one (workspaces-pocg.15.4 N1). */
-  sharesConnectionWith(handle: unknown): boolean;
 }

@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createDb } from "../src/db/connection.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
+import { sqliteConnectionForOccupantInvalidator } from "../src/adapters/occupant-invalidator-ports.js";
 
 // GHOST-STAGE (e) — the OccupantInvalidator seam the cutover slice calls at SeatHandoverService.commit().
 // Class-A hard-deletes the retiring occupant's name-keyed state (safe by TIMING at commit). Class-B is
@@ -9,16 +12,31 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
   it("checks every present durable participant against the handover connection", () => {
-    const db = {};
-    const other = {};
-    const enforcer = { invalidateOccupant() {} };
-    const contextUsage = { invalidateOccupantSidecar() {} };
-    const watchdog = (handle: unknown) => ({ sharesConnectionWith: (candidate: unknown) => candidate === handle, dropArmedByRegisteringGeneration: () => 0 });
-    const queue = (handle: unknown) => ({ sharesConnectionWith: (candidate: unknown) => candidate === handle, releaseClaimsByGeneration: () => 0 });
-    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage }).sharesConnectionWith(db)).toBe(true);
-    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(db) }).sharesConnectionWith(db)).toBe(true);
-    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(other), queue: queue(db) }).sharesConnectionWith(db)).toBe(false);
-    expect(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(other) }).sharesConnectionWith(db)).toBe(false);
+    const db = createDb();
+    const other = createDb();
+    try {
+      const enforcer = { invalidateOccupant() {} };
+      const contextUsage = { invalidateOccupantSidecar() {} };
+      const watchdog = (handle: typeof db) => {
+        const port = { dropArmedByRegisteringGeneration: () => 0 };
+        bindSqliteConnection(port, handle);
+        return port;
+      };
+      const queue = (handle: typeof db) => {
+        const port = { releaseClaimsByGeneration: () => 0 };
+        bindSqliteConnection(port, handle);
+        return port;
+      };
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage })).sharesConnectionWith(db)).toBe(true);
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(db) })).sharesConnectionWith(db)).toBe(true);
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(other), queue: queue(db) })).sharesConnectionWith(db)).toBe(false);
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: queue(other) })).sharesConnectionWith(db)).toBe(false);
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: { dropArmedByRegisteringGeneration: () => 0 }, queue: queue(db) })).sharesConnectionWith(db)).toBe(false);
+      expect(sqliteConnectionForOccupantInvalidator(new DefaultOccupantInvalidator({ enforcer, contextUsage, watchdog: watchdog(db), queue: { releaseClaimsByGeneration: () => 0 } })).sharesConnectionWith(db)).toBe(false);
+    } finally {
+      db.close();
+      other.close();
+    }
   });
 
   it("Class-A: hard-deletes the RETIRING occupant's enforcer state + context sidecar (by name)", () => {
@@ -59,7 +77,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant: () => {} },
       contextUsage: { invalidateOccupantSidecar: () => {} },
-      watchdog: { sharesConnectionWith: () => true, dropArmedByRegisteringGeneration },
+      watchdog: { dropArmedByRegisteringGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     // No queue dep wired, so no park timers are kept.
@@ -83,7 +101,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant: () => {} },
       contextUsage: { invalidateOccupantSidecar: () => {} },
-      queue: { sharesConnectionWith: () => true, releaseClaimsByGeneration },
+      queue: { releaseClaimsByGeneration },
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     expect(releaseClaimsByGeneration).toHaveBeenCalledWith("gen-retired");

@@ -16,7 +16,7 @@ import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteWatchdogJobs } from "./sqlite-watchdog-jobs.js";
 import { nodeProofFs } from "./node-proof-fs.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
-import { sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
+import { bindSqliteConnection, sqliteConnectionOf, sqliteDbFor } from "./sqlite-connection-identity.js";
 import { SqliteWaitingRecoveryOwner } from "./sqlite-waiting-recovery-owner.js";
 
 /** Adapter-side lookup for composition helpers that need the backing handle of a SQLite-backed QueueRepository. */
@@ -139,7 +139,7 @@ export function composeQueueRepositoryFromPorts(
   const repo = new QueueRepository(new SqliteQueueEventJournal(db, eventBus), queuePorts, opts);
   const baseAttachWatchdog = repo.attachWatchdogJobsRepository.bind(repo);
   const baseAttachOutbox = repo.attachOutbox.bind(repo);
-  return Object.assign(repo, {
+  const composed: ComposedQueueRepository = Object.assign(repo, {
     sharesConnectionWith(handle: unknown): boolean {
       return handle === db;
     },
@@ -162,6 +162,8 @@ export function composeQueueRepositoryFromPorts(
       baseAttachOutbox(outbox, seatDirectory);
     },
   });
+  bindSqliteConnection(composed, db);
+  return composed;
 }
 
 /** Compose the standard SQLite-backed `QueueRepository` over one connection. */

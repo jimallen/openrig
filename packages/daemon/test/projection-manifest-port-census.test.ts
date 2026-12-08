@@ -16,7 +16,7 @@ describe("projection manifest port boundary", () => {
     const composition = source("adapters/sqlite-running-name-composition.ts");
     expect(instantiator).not.toMatch(/new ProjectionManifestStore\(this\.db\)/);
     expect(instantiator).toMatch(/this\.deps\.projectionManifest\.lastHash\(targetPath\)/);
-    expect(composition).toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
+    expect(composition).toMatch(/sqliteConnectionOf\(deps\.projectionManifest\)\.sharesConnectionWith\(deps\.db\)/);
     expect(instantiator).not.toMatch(/projectionManifest\.sharesConnectionWith\(deps\.db\)/);
     expect(startup).toMatch(/new SqliteProjectionManifest\(db\)/);
     expect(startup).toMatch(/projectionManifest:\s*projectionManifestStore/);

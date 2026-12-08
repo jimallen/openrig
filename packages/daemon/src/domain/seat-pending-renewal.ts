@@ -13,7 +13,6 @@ export interface PendingRenewal {
 }
 
 export interface PendingRenewalStore {
-  sharesConnectionWith(handle: unknown): boolean;
   create(row: PendingRenewal): void;
   list(seat?: string): PendingRenewal[];
   pending(): PendingRenewal[];

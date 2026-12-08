@@ -674,7 +674,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     },
   });
   // Hard runtime invariant: all domain services must share the same db handle.
-  if (deps.pendingRenewals && !deps.composedRigRepo.connection.isConnectionSharedBy(deps.pendingRenewals)) {
+  if (deps.pendingRenewals && !deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.pendingRenewals))) {
     throw new Error("createApp: pendingRenewals must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionForEventBus(deps.eventBus))) {

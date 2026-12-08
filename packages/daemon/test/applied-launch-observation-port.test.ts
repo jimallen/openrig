@@ -13,6 +13,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
 
@@ -25,7 +26,7 @@ it("applied launch observation domain owns no SQLite handle or SQL", () => {
 
 
 it("both orchestrators accept a structural observation writer", () => {
-  const fake = new MemoryLaunchObservations({});
+  const fake = new MemoryLaunchObservations();
   const startup: ConstructorParameters<typeof StartupOrchestrator>[0]["launchObservations"] = fake;
   const restore: ConstructorParameters<typeof RestoreOrchestrator>[0]["launchObservations"] = fake;
   expect([startup, restore]).toEqual([fake, fake]);
@@ -36,8 +37,6 @@ class MemoryLaunchObservations implements AppliedLaunchObservations {
   readonly invalid = new Set<string>();
   readonly values = new Map<string, StoredAppliedLaunchObservation>();
   current = new Map<NodeId, string>();
-  constructor(private readonly handle: unknown) {}
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.handle; }
   recordGeneration(generationUuid: string, observation: AppliedLaunchObservation): boolean {
     if (!this.known.has(generationUuid) || this.invalid.has(generationUuid)) return false;
     this.values.set(generationUuid, { ...observation, generationUuid, observedAt: storedTimeOf("2026-01-01 00:00:00") });
@@ -66,13 +65,13 @@ for (const kind of ["memory", "sqlite"] as const) {
       const registry = new SessionRegistry(new SqliteSessionRecords(db));
       registry.registerSession(seat, sessionName("dev-impl@r1"));
       const first = registry.currentOccupantTenure(seat)!.generationUuid;
-      const memory = new MemoryLaunchObservations(db);
+      const memory = new MemoryLaunchObservations();
       memory.known.add(first);
       memory.current.set(seat, first);
       const observations: AppliedLaunchObservations = kind === "sqlite" ? new SqliteAppliedLaunchObservations(db) : memory;
       const effect = observeClaudePermission("--permission-mode acceptEdits");
-      expect(observations.sharesConnectionWith(db)).toBe(true);
-      expect(observations.sharesConnectionWith({})).toBe(false);
+      expect(sqliteConnectionOf(observations).sharesConnectionWith(db)).toBe(kind === "sqlite");
+      expect(sqliteConnectionOf(observations).sharesConnectionWith({})).toBe(false);
       expect(observations.recordGeneration(first, effect)).toBe(true);
       expect(observations.readCurrent(seat)).toMatchObject({ generationUuid: first, value: "acceptEdits" });
       expect(observations.recordGeneration(first, observeClaudePermission("--dangerously-skip-permissions"))).toBe(true);

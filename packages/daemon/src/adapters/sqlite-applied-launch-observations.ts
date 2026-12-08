@@ -5,6 +5,7 @@ import type { StoredAppliedLaunchObservation } from "../domain/applied-launch-ob
 
 import { storedTimeOf } from "../domain/time-values.js";
 import type { AppliedLaunchObservations } from "../domain/applied-launch-observation-store.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 const savedTime = (value: unknown) => typeof value === "string" ? storedTimeOf(value) : { nonText: value };
 
@@ -26,11 +27,8 @@ interface ObservationRow {
  * failed launch.
  */
 export class SqliteAppliedLaunchObservations implements AppliedLaunchObservations {
-  constructor(private readonly db: Database.Database) {}
-
-  /** TRANSITIONAL (workspaces-yn3o.1): the same-connection question a holder of the store asks, as of the other stores. */
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   recordGeneration(generationUuid: string, observation: AppliedLaunchObservation): boolean {

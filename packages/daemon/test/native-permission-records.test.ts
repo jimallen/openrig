@@ -27,7 +27,6 @@ function records(over: Partial<NativePermissionRecords>): NativePermissionRecord
     launchDefaultFactsOf: () => undefined,
     nodePolicyOf: () => undefined,
     rigPolicyOf: () => undefined,
-    sharesConnectionWith: () => true,
     ...over,
   };
 }

@@ -5,12 +5,13 @@ import type {
 import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** The native permission records in the daemon database (workspaces-pocg.15.4): the SQL NativePermissionStore ran before the port. */
 export class SqliteNativePermissionRecords implements NativePermissionRecords {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   selectionOf(nodeId: NodeId): NativePermissionSelectionRecord | null {
     const row = this.db.prepare("SELECT * FROM node_permission_selections WHERE node_id = ?").get(nodeId) as {

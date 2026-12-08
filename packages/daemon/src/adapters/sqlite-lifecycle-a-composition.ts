@@ -79,10 +79,10 @@ export function composeStartupOrchestrator(rig: ComposedRigRepository, deps: Sta
   if (deps.personaLaunchWriter && !sqliteConnectionOf(deps.personaLaunchWriter).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: personaLaunchWriter must share the same db handle");
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: eventBus must share the same db handle");
-  if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
+  if (!sqliteConnectionOf(deps.nativePermissions.permissionRecords).sharesConnectionWith(db)) throw new Error("StartupOrchestrator: nativePermissions must share the same db handle");
   if (!rig.connection.sharesConnectionWith(db)) throw new Error("StartupOrchestrator: rigRepo must share the same db handle");
   const resolvedStartupContext = startupContext ?? new SqliteStartupContextWriter(db);
-  if (!resolvedStartupContext.isConnectionSharedBy(deps.launchObservations)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
+  if (!sqliteConnectionOf(resolvedStartupContext).isConnectionSharedBy(sqliteConnectionOf(deps.launchObservations))) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
   const resolvedSessionTransport = sessionTransport ?? composeSessionTransport(rig, {
     seatInventoryFacts: deps.seatInventoryFacts,
     seatWriter: deps.seatWriter,

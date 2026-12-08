@@ -4,6 +4,7 @@ import {
   type StartupContextWriteInput,
   type StartupContextWriter,
 } from "../domain/startup-orchestrator.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /**
  * The one writer of a node's saved startup context. With `provenance` (a context re-read from the agent spec),
@@ -23,17 +24,11 @@ export function writeStartupContext(db: Database.Database, input: StartupContext
 }
 
 export class SqliteStartupContextWriter implements StartupContextWriter {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   record(input: StartupContextWriteInput): void {
     writeStartupContext(this.db, input);
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
-  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return collaborator.sharesConnectionWith(this.db);
   }
 }
