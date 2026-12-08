@@ -12,7 +12,7 @@ import { PodBundleSourceResolver } from "../src/domain/bundle/bundle-source-reso
 import { materializePodBundle, resolverIo } from "./helpers/bundle-io.js";
 import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { resolveNodeConfig } from "../src/domain/profile-resolver.js";
-import { discoverSkillsForRuntime, discoverSkillsWithProvenance } from "../src/domain/skill-discovery.js";
+import { discoverSkillsForRuntime, discoverSkillsWithProvenance } from "../src/domain/skill/skill-discovery.js";
 import { inspectSkillDirectory, reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { planProjection } from "../src/domain/projection-planner.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";

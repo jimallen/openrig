@@ -33,7 +33,7 @@ describe("@openrig/daemon/verified-freshness surface", () => {
   });
 
   it("the skill audit keeps no window of its own", () => {
-    const src = text("../src/domain/skill-audit.ts");
+    const src = text("../src/domain/skill/skill-audit.ts");
     expect(src).not.toMatch(/FRESHNESS_WINDOW_DAYS\s*=/);
     expect(src).toContain("isPastFreshnessWindow(");
   });

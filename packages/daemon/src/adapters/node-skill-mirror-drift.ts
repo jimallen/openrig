@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { MirrorDriftSafeResult } from "../domain/skill-mirror-drift.js";
+import type { MirrorDriftSafeResult } from "../domain/skill/skill-mirror-drift.js";
 
 const execFileAsync = promisify(execFile);
 

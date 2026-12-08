@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { auditSkills as runAuditSkills, listBundledSkillSources as listBundled } from "../src/domain/skill-audit.js";
+import { auditSkills as runAuditSkills, listBundledSkillSources as listBundled } from "../src/domain/skill/skill-audit.js";
 import { nodeSkillAuditFiles } from "../src/adapters/node-skill-audit-files.js";
-import type { SkillProvenanceEntry, SkillFrontmatter } from "../src/domain/skill-discovery.js";
+import type { SkillProvenanceEntry, SkillFrontmatter } from "../src/domain/skill/skill-discovery.js";
 
 const auditSkills = (
   entries: SkillProvenanceEntry[],

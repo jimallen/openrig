@@ -25,7 +25,7 @@ import {
   discoverSkillsForRuntime,
   parseSkillFrontmatter,
   type SkillDiscoveryPaths,
-} from "../src/domain/skill-discovery.js";
+} from "../src/domain/skill/skill-discovery.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 let tmpRoot: string;

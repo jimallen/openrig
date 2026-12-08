@@ -126,7 +126,7 @@ over synthetic probes.
   and not even reported as unresolvable: a `require` made with `createRequire(...)` (`createRequire(import.meta.url)("node:fs")`)
   and code compiled at run time with `new Function(...)`. There are 0 of either in the domain at `eb2fe398`.
 - **An import the parser cannot resolve**: a dynamic `import()` or `require()` whose argument is not a string literal. At
-  `eb2fe398` there is one, `src/domain/skill-mirror-drift.ts` (`import(pathToFileURL(scriptPath).href)`); the test pins
+  `eb2fe398` there is one, `src/domain/skill/skill-mirror-drift.ts` (`import(pathToFileURL(scriptPath).href)`); the test pins
   that list, so a new one fails the test.
 - **Three seat-messaging repositories, deferred as fork debt (workspaces-f34, CoS 2026-11-19).** `seat-directory.ts`'s
   `DbSeatDirectory` moved to `src/adapters/sqlite-seat-directory-repository.ts` behind the domain `SeatDirectory` port;

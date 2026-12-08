@@ -37,7 +37,7 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
   });
 
   it("the files that hold the trust rules are free of node:fs outright", () => {
-    for (const f of ["provider/codex/codex-mcp-servers", "skill-catalog", "skill-catalog-git-judge", "recorded-spec-source-judge", "agent-ref-guard", "agent-resolver", "host-readiness", "culture-file-ref"]) {
+    for (const f of ["provider/codex/codex-mcp-servers", "skill-catalog", "skill/skill-catalog-git-judge", "recorded-spec-source-judge", "agent-ref-guard", "agent-resolver", "host-readiness", "culture-file-ref"]) {
       expect(FS_IMPORT.test(read(`packages/daemon/src/domain/${f}.ts`)), f).toBe(false);
     }
   });

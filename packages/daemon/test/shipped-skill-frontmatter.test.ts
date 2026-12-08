@@ -10,7 +10,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { parseSkillFrontmatter } from "../src/domain/skill-discovery.js";
+import { parseSkillFrontmatter } from "../src/domain/skill/skill-discovery.js";
 
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const SHIPPED_ROOTS = ["specs", "assets"].map((r) => join(PACKAGE_ROOT, r));

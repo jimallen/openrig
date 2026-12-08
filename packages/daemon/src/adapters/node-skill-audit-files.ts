@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
-import type { SkillAuditFiles } from "../domain/skill-audit.js";
+import type { SkillAuditFiles } from "../domain/skill/skill-audit.js";
 
 /** Production filesystem adapter for skill auditing. */
 export const nodeSkillAuditFiles: SkillAuditFiles = {

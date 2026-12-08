@@ -22,8 +22,8 @@ import { stubOf } from "./helpers/tmux-stub.js";
 // workspaces-n31: skill discovery, passed through unchanged and counted, so a row can show the catalog root is judged before discovery
 // reads anything in it (the root is also discovery's shared library).
 const discovery = vi.hoisted(() => ({ calls: 0 }));
-vi.mock("../src/domain/skill-discovery.js", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/domain/skill-discovery.js")>();
+vi.mock("../src/domain/skill/skill-discovery.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/domain/skill/skill-discovery.js")>();
   return { ...real, discoverSkillsForRuntime: (...args: Parameters<typeof real.discoverSkillsForRuntime>) => { discovery.calls += 1; return real.discoverSkillsForRuntime(...args); } };
 });
 

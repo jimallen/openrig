@@ -171,9 +171,9 @@ export function skillsRoutes(): Hono {
     const service = getService(c);
     if (!service) return c.json({ ok: false, error: "skill_library_unavailable" }, 503);
 
-    const { discoverSkillsWithProvenance } = await import("../domain/skill-discovery.js");
+    const { discoverSkillsWithProvenance } = await import("../domain/skill/skill-discovery.js");
     const { NODE_CATALOG_TREE_READS } = await import("../adapters/skill-catalog-tree-reads.js");
-    const { auditSkills, listBundledSkillSources } = await import("../domain/skill-audit.js");
+    const { auditSkills, listBundledSkillSources } = await import("../domain/skill/skill-audit.js");
     const { getDefaultOpenRigPath } = await import("../openrig-compat.js");
 
     const homedir = c.get("homedir") ?? process.env.HOME ?? "/tmp";

@@ -4,9 +4,9 @@
 // The node implementations are adapters (src/adapters/skill-catalog-git-reads.ts, skill-catalog-tree-reads.ts), handed in by the
 // composition root (startup.ts) and by the CLI. Domain tests drive this core through in-memory fakes of the ports.
 import nodePath from "node:path";
-import { unprotectedChainProblem, type PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
-import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
-import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
+import { unprotectedChainProblem, type PathJudgeIo } from "../provider/codex/codex-mcp-servers.js";
+import type { CatalogRepositoryReads } from "../skill-catalog-repository-reads.js";
+import type { CatalogTreeReads } from "../skill-catalog-tree-reads.js";
 
 export const CATALOG_GIT_FIX = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
   + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
