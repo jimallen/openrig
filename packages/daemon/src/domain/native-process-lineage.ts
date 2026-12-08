@@ -38,11 +38,43 @@ export interface NativeProcessRow {
 export type { NativeRuntime };
 
 /** `ps` flattens argv on whitespace without quoting, so any unquoted non-JSON flag value
- *  (`--plugin-dir`, `--mcp-config`, `--allowedTools`) must remain a single whitespace-free token:
- *  consuming across spaces would allow a positional argument to be swallowed as part of the value
+ *  (`--model`, `--effort`, `--plugin-dir`, `--mcp-config`, `--allowedTools`) must remain a single
+ *  whitespace-free token: consuming across spaces would allow a positional argument or smuggled
+ *  flag (`--fork-session --session-id <other>`) to break or spoof seat identity proof
  *  (workspaces-t2u2 / v5o1 U1). */
 export function psArgvTokenHasWhitespace(value: string): boolean {
   return /\s/.test(value);
+}
+
+export type ClaudeSingleTokenFlag = "--model" | "--effort";
+
+export type ClaudeFlagTokenResult =
+  | { ok: true; value: string | null }
+  | { ok: false; error: string };
+
+/** Validates a Claude CLI flag value (`--model` or `--effort`) that `ps` flattens on whitespace
+ *  without quoting and `claudeSessionIdentity` parses as a single non-flag token. Absent or
+ *  whitespace-only values omit the flag (`value: null`). Non-empty values containing whitespace
+ *  or starting with `-` are refused fail-closed before anything is written or sent. */
+export function validateClaudeSingleTokenFlag(
+  flag: ClaudeSingleTokenFlag,
+  raw: string | null | undefined,
+): ClaudeFlagTokenResult {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return { ok: true, value: null };
+  if (psArgvTokenHasWhitespace(trimmed)) {
+    return {
+      ok: false,
+      error: `Claude Code launch refused: ${flag} value ${JSON.stringify(trimmed)} contains whitespace; ps flattens argv on whitespace, so ${flag} must be a single whitespace-free token to preserve seat identity proof`,
+    };
+  }
+  if (trimmed.startsWith("-")) {
+    return {
+      ok: false,
+      error: `Claude Code launch refused: ${flag} value ${JSON.stringify(trimmed)} starts with "-"; ${flag} must be a single non-flag token`,
+    };
+  }
+  return { ok: true, value: trimmed };
 }
 
 function tokens(command: string): string[] {

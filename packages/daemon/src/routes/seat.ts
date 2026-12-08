@@ -474,7 +474,7 @@ export function seatLifecycleService(
 }
 
 function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
-  if (code === "seat_ref_required" || code === "missing_model" || code === "missing_reason" || code === "fresh_required"
+  if (code === "seat_ref_required" || code === "missing_model" || code === "invalid_model" || code === "missing_reason" || code === "fresh_required"
     || code === "missing_effort" || code === "invalid_effort" || code === "invalid_startup_from" || code === "invalid_hand_over_since"
     || code === "missing_actor" || code === "invalid_mcp_server" || code === "invalid_mcp_state" || code === "invalid_mcp_spec_file" || code === "apply_spec_invalid_spec_file"
     || code === "invalid_claude_config_dir" || code === "invalid_env_passthrough" || code === "env_passthrough_conflict" || code === "env_passthrough_invalid_spec_file" || code === "invalid_despite" || code === "invalid_lease_holder" || code === "invalid_lease_pid") return 400;

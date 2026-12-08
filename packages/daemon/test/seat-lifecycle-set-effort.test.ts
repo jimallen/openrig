@@ -162,6 +162,9 @@ describe("SeatLifecycleService.setEffort", () => {
       [{ seatRef: sessionName, effort: "high", reason: " " }, "missing_reason"],
       [{ seatRef: sessionName, effort: "  ", reason: "x" }, "missing_effort"],
       [{ seatRef: sessionName, effort: "high; rm -rf /", reason: "x" }, "invalid_effort"],
+      [{ seatRef: sessionName, effort: "very high", reason: "x" }, "invalid_effort"],
+      [{ seatRef: sessionName, effort: "high\tnow", reason: "x" }, "invalid_effort"],
+      [{ seatRef: sessionName, effort: "high --fork-session --session-id 99999999-9999-4999-8999-999999999999", reason: "x" }, "invalid_effort"],
       [{ seatRef: "ghost@eff-rig", effort: "high", reason: "x" }, "seat_not_found"],
       [{ seatRef: term.sessionName, effort: "high", reason: "x" }, "effort_unsupported_runtime"],
     ];

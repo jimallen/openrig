@@ -14,7 +14,7 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
-import { launchedProcessOf, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { launchedProcessOf, validateClaudeSingleTokenFlag, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
@@ -118,11 +118,20 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     const guardRefusal = claudeRigBodyGuardRefusal(this.options.rigBodyGuardScript);
     if (guardRefusal) return { ok: false, code: "resume_failed", message: guardRefusal };
 
+    // workspaces-t2u2: --model and --effort are CLAUDE_VALUE_FLAGS parsed by claudeSessionIdentity;
+    // refuse whitespace or flag-like values fail-closed before preparing homes, writing files, or sending commands.
+    const modelCheck = validateClaudeSingleTokenFlag("--model", model);
+    if (!modelCheck.ok) return { ok: false, code: "resume_failed", message: modelCheck.error };
+    const effortCheck = validateClaudeSingleTokenFlag("--effort", effort);
+    if (!effortCheck.ok) return { ok: false, code: "resume_failed", message: effortCheck.error };
+    const validatedModel = modelCheck.value;
+    const validatedEffort = effortCheck.value;
+
     // OPR.0.4.8.2: the RESTORE path uses the SAME launch-posture decision as fresh launch (the
     // unconditional acceptEdits floor when OFF; the full bypass when YOLO is ON) — every seat.
     // 0.5.2-07: --model matches the fresh-launch adapter (claude-code-adapter), emitted after posture.
-    const modelArg = model ? ` --model ${shellQuote(model)}` : "";
-    const effortArg = effort ? ` --effort ${shellQuote(effort)}` : "";
+    const modelArg = validatedModel ? ` --model ${shellQuote(validatedModel)}` : "";
+    const effortArg = validatedEffort ? ` --effort ${shellQuote(validatedEffort)}` : "";
     let managed: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>> | undefined;
     if (selectedPermissionMode !== undefined) {
       try {
@@ -193,7 +202,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
+    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(validatedModel ? ["--model", validatedModel] : []), ...(validatedEffort ? ["--effort", validatedEffort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
       : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and

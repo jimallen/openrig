@@ -7,6 +7,7 @@ import {
   normalizeStartupBlock as sharedNormalizeStartupBlock,
 } from "./startup-validation.js";
 import { parseSessionName, validateSessionName } from "./session-name.js";
+import { psArgvTokenHasWhitespace } from "./native-process-lineage.js";
 
 // workspaces-pocg.10 C3: the AgentSpec aggregate's types live with the module that parses, validates and normalizes it.
 export interface AgentResources {
@@ -206,8 +207,19 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
         advisories.push(...lifecycleResult.advisories);
       }
     }
+    if (typeof defaults["model"] === "string") {
+      const trimmedModel = defaults["model"].trim();
+      if (trimmedModel && (psArgvTokenHasWhitespace(trimmedModel) || trimmedModel.startsWith("-"))) {
+        errors.push(`defaults.model: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedModel)})`);
+      }
+    }
     if (defaults["effort"] !== undefined && (typeof defaults["effort"] !== "string" || !defaults["effort"].trim())) {
       advisories.push(`defaults.effort: non-string value "${formatScalarOrJson(defaults["effort"])}" ignored; effort must be a text value`);
+    } else if (typeof defaults["effort"] === "string" && defaults["effort"].trim()) {
+      const trimmedEffort = defaults["effort"].trim();
+      if (psArgvTokenHasWhitespace(trimmedEffort) || trimmedEffort.startsWith("-")) {
+        errors.push(`defaults.effort: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedEffort)})`);
+      }
     }
   }
 
@@ -235,8 +247,19 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
         const prefs = p["preferences"];
         if (prefs && typeof prefs === "object") {
           const prefsObj = prefs as Record<string, unknown>;
+          if (typeof prefsObj["model"] === "string") {
+            const trimmedModel = prefsObj["model"].trim();
+            if (trimmedModel && (psArgvTokenHasWhitespace(trimmedModel) || trimmedModel.startsWith("-"))) {
+              errors.push(`profiles.${profileName}.preferences.model: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedModel)})`);
+            }
+          }
           if (prefsObj["effort"] !== undefined && (typeof prefsObj["effort"] !== "string" || !prefsObj["effort"].trim())) {
             advisories.push(`profiles.${profileName}.preferences.effort: non-string value "${formatScalarOrJson(prefsObj["effort"])}" ignored; effort must be a text value`);
+          } else if (typeof prefsObj["effort"] === "string" && prefsObj["effort"].trim()) {
+            const trimmedEffort = prefsObj["effort"].trim();
+            if (psArgvTokenHasWhitespace(trimmedEffort) || trimmedEffort.startsWith("-")) {
+              errors.push(`profiles.${profileName}.preferences.effort: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedEffort)})`);
+            }
           }
         }
       }

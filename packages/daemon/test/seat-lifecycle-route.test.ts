@@ -78,11 +78,20 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     expect(await res.json()).toMatchObject({ ok: true, from: "fable", to: "claude-fable-5", changed: true });
   });
 
-  it("set-model 400 on missing model; 400 on missing reason", async () => {
+  it("set-model 400 on missing model, invalid whitespace/flag model, or missing reason", async () => {
     const { sessionName } = seedSeat();
     const noModel = await post("set-model", sessionName, { reason: "x" });
     expect(noModel.status).toBe(400);
     expect((await noModel.json() as { code: string }).code).toBe("missing_model");
+    const spacedModel = await post("set-model", sessionName, { model: "claude opus 4", reason: "x" });
+    expect(spacedModel.status).toBe(400);
+    expect((await spacedModel.json() as { code: string }).code).toBe("invalid_model");
+    const smuggleModel = await post("set-model", sessionName, { model: "claude-opus-4-6 --fork-session --session-id 99999999-9999-4999-8999-999999999999", reason: "x" });
+    expect(smuggleModel.status).toBe(400);
+    expect((await smuggleModel.json() as { code: string }).code).toBe("invalid_model");
+    const flagModel = await post("set-model", sessionName, { model: "--fork-session", reason: "x" });
+    expect(flagModel.status).toBe(400);
+    expect((await flagModel.json() as { code: string }).code).toBe("invalid_model");
     const noReason = await post("set-model", sessionName, { model: "claude-fable-5" });
     expect(noReason.status).toBe(400);
     expect((await noReason.json() as { code: string }).code).toBe("missing_reason");

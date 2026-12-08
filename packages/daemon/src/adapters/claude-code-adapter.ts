@@ -31,7 +31,7 @@ interface ManagedBootstrapOutcome {
   refusals: Array<{ path: string; message: string }>;
   warnings: string[];
 }
-import { launchedProcessOf, observeClaudePaneProcess, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { launchedProcessOf, observeClaudePaneProcess, validateClaudeSingleTokenFlag, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { mergeManagedBlock, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE, type ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
 import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { claudeResumeLaunchEnv, claudeResumeLaunchPrefix } from "./claude-resume-launch.js";
@@ -417,6 +417,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const guardRefusal = claudeRigBodyGuardRefusal(this.rigBodyGuardScript);
     if (guardRefusal) return { ok: false, error: guardRefusal };
 
+    // workspaces-t2u2: --model and --effort are CLAUDE_VALUE_FLAGS parsed by claudeSessionIdentity;
+    // refuse whitespace or flag-like values fail-closed before writing any file or sending any command.
+    const modelCheck = validateClaudeSingleTokenFlag("--model", binding.model);
+    if (!modelCheck.ok) return { ok: false, error: modelCheck.error };
+    const effortCheck = validateClaudeSingleTokenFlag("--effort", binding.effort);
+    if (!effortCheck.ok) return { ok: false, error: effortCheck.error };
+
     // workspaces-o9o.123: a code_mode seat's first Code Mode launch in a Claude home would stop at a one-time picker. The answer is
     // written only into the seat's own home and only where it is absent; anything it does not write is a warning on the launch result
     // (the launch goes ahead, and the picker then shows; nothing is lost).
@@ -464,9 +471,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // the permissionMode/posture flag but never alters it (the D1 model-only fence). Mirrors codex's
     // modelArg (codex-runtime-adapter.ts). NOTE: the restore path (claude-resume.ts) + the native
     // resume-cmd builder are the named A2 restore-parity follow-on, not this atom.
-    const model = binding.model?.trim();
+    const model = modelCheck.value ?? undefined;
     const modelArg = model ? ` --model ${shellQuote(model)}` : "";
-    const effort = binding.effort?.trim();
+    const effort = effortCheck.value ?? undefined;
     const effortArg = effort ? ` --effort ${shellQuote(effort)}` : "";
     // Remote Control: a member that declared `remote_control: true` (resolved onto binding.remoteControl,
     // persisted on the node so restore and successor launches know it) starts every launch with

@@ -45,7 +45,7 @@ import {
   type EffortResolution, type NativeEffortObservation,
 } from "./seat-effort.js";
 import {
-  claudeCommandSessionToken, codexCommandResumeToken, observeClaudePaneRuntime, observeCodexPaneProcess, processArgv,
+  claudeCommandSessionToken, codexCommandResumeToken, observeClaudePaneRuntime, observeCodexPaneProcess, processArgv, psArgvTokenHasWhitespace,
 } from "./native-process-lineage.js";
 import nodePath from "node:path";
 import {
@@ -182,6 +182,7 @@ export interface SeatRefusal {
     | "apply_spec_file_unavailable" | "apply_spec_file_untrusted" | "apply_spec_rig_mismatch" | "apply_spec_host_ambiguous" | "apply_spec_host_identity_unavailable" | "apply_spec_fields_refused" | "apply_spec_not_saved"
     | "apply_spec_code_mode_needs_home" | "code_mode_needs_home"
     | "missing_model"
+    | "invalid_model"
     | "missing_reason"
     | "permission_selection_refused"
     | "no_session"
@@ -498,10 +499,17 @@ export class SeatLifecycleService {
     if (!input.model?.trim()) {
       return { ok: false, code: "missing_model", message: "A target model id is required (--model)." };
     }
+    const model = input.model.trim();
+    if (psArgvTokenHasWhitespace(model) || model.startsWith("-")) {
+      return {
+        ok: false,
+        code: "invalid_model",
+        message: `Model id ${JSON.stringify(model)} is not a valid single token: model ids must not contain whitespace or start with "-".`,
+      };
+    }
     const resolved = this.resolveSeat(input.seatRef);
     if ("code" in resolved) return resolved;
 
-    const model = input.model.trim();
     const seat = this.describe(resolved);
     const from = resolved.entry.model ?? null;
     if (from === model) {

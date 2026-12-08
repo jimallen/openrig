@@ -20,9 +20,12 @@ import {
   findExactNativeResumeProcess,
   observeClaudeDelivery,
   psArgvTokenHasWhitespace,
+  validateClaudeSingleTokenFlag,
   verifyClaudePaneProcess,
   type NativeProcessRow,
 } from "../src/domain/native-process-lineage.js";
+import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { validateAgentSpec } from "../src/domain/agent-manifest.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -848,5 +851,278 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.error).toMatch(/--mcp-config.*whitespace/i);
     }
+
+    expect(validateClaudeSingleTokenFlag("--model", undefined)).toEqual({ ok: true, value: null });
+    expect(validateClaudeSingleTokenFlag("--model", "   ")).toEqual({ ok: true, value: null });
+    expect(validateClaudeSingleTokenFlag("--model", " claude-opus-4-6 ")).toEqual({ ok: true, value: "claude-opus-4-6" });
+    expect(validateClaudeSingleTokenFlag("--effort", "high")).toEqual({ ok: true, value: "high" });
+    for (const bad of ["claude opus 4", "claude\topus", "claude\nopus", `claude-opus-4-6 --fork-session --session-id ${OTHER_TOKEN}`]) {
+      const r = validateClaudeSingleTokenFlag("--model", bad);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/--model.*whitespace/i);
+    }
+    const flagRes = validateClaudeSingleTokenFlag("--effort", "--fork-session");
+    expect(flagRes.ok).toBe(false);
+    if (!flagRes.ok) expect(flagRes.error).toMatch(/--effort.*starts with "-"/i);
+  });
+
+  it.each([
+    ["classic fresh", "--model", "claude opus 4", false, "fresh"],
+    ["classic fresh", "--effort", "very high", false, "fresh"],
+    ["classic resume", "--model", "claude opus 4", false, "resume"],
+    ["classic resume", "--effort", "very high", false, "resume"],
+    ["classic fork", "--model", "claude opus 4", false, "fork"],
+    ["classic fork", "--effort", "very high", false, "fork"],
+    ["managed fresh", "--model", "claude opus 4", true, "fresh"],
+    ["managed fresh", "--effort", "very high", true, "fresh"],
+    ["managed resume", "--model", "claude opus 4", true, "resume"],
+    ["managed resume", "--effort", "very high", true, "resume"],
+    ["managed fork", "--model", "claude opus 4", true, "fork"],
+    ["managed fork", "--effort", "very high", true, "fork"],
+    ["classic fresh tab", "--model", "claude\topus", false, "fresh"],
+    ["classic fresh newline", "--effort", "very\nhigh", false, "fresh"],
+    ["managed fresh leading dash", "--model", "--fork-session", true, "fresh"],
+    ["managed resume leading dash", "--effort", "-high", true, "resume"],
+  ] as const)(
+    "refuses fail-closed (%s) when %s is %j before writing any file, preparing managed launch, or sending tmux commands",
+    async (_label, flag, badValue, managedMode, mode) => {
+      const f = makeLaunchFixture(managedMode);
+      const { tmux, sent } = makeTmuxRecorder();
+      const prepareSpy = vi.fn(() => Promise.resolve({
+        configDir: f.claudeConfigDir,
+        executable: "claude",
+        command: (args: readonly string[]) => `claude ${args.join(" ")}`,
+        assertCurrent: () => {},
+      }));
+      const managed = stubOf<ClaudeManagedLaunch>({
+        seatConfigDir: () => f.claudeConfigDir,
+        knownSeatHomes: () => [f.claudeConfigDir],
+        prepare: prepareSpy,
+      });
+      const adapter = new ClaudeCodeAdapter({
+        tmux,
+        fsOps: f.fsOps,
+        lspWrapperRoot: f.lspWrapperRoot,
+        mcpConfigRoot: f.mcpConfigRoot,
+        readSeatMcpServers: () => f.mcpSelection,
+        mcpTrustIo: f.mcpTrustIo,
+        mcpFilterProxyPath: DIST_PROXY_PATH,
+        claudeConfigDir: f.claudeConfigDir,
+        ...(managedMode ? { claudeManagedLaunch: managed } : {}),
+        sessionIdFactory: () => TOKEN,
+        sleep: () => Promise.resolve(),
+        listProcesses: () => Promise.resolve([]),
+      });
+      const binding = stubOf<NodeBinding>({
+        ...f.binding,
+        ...(flag === "--model" ? { model: badValue } : { effort: badValue }),
+      });
+      const launchOpts = {
+        name: mintSessionName("build-arch@openrig"),
+        ...(mode === "resume" ? { resumeToken: TOKEN } : {}),
+        ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: PARENT_TOKEN } } : {}),
+      };
+      const result = await adapter.launchHarness(binding, launchOpts);
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error("expected fail-closed refusal");
+      expect(result.error).toContain(flag);
+      expect(sent).toEqual([]);
+      expect(prepareSpy).not.toHaveBeenCalled();
+      expect(fs.readdirSync(f.lspWrapperRoot)).toEqual([]);
+      expect(fs.readdirSync(f.mcpConfigRoot)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["classic ClaudeResumeAdapter", "--model", "claude opus 4", false],
+    ["classic ClaudeResumeAdapter", "--effort", "very high", false],
+    ["managed ClaudeResumeAdapter", "--model", "claude opus 4", true],
+    ["managed ClaudeResumeAdapter", "--effort", "very high", true],
+    ["classic ClaudeResumeAdapter tab", "--model", "claude\topus", false],
+    ["managed ClaudeResumeAdapter leading dash", "--effort", "--fork-session", true],
+  ] as const)(
+    "refuses fail-closed (%s) when %s is %j before writing files, preparing managed launch, or sending tmux commands",
+    async (_label, flag, badValue, managedMode) => {
+      const f = makeLaunchFixture(managedMode);
+      const { tmux, sent } = makeTmuxRecorder();
+      const prepareSpy = vi.fn(() => Promise.resolve({
+        configDir: f.claudeConfigDir,
+        executable: "claude",
+        command: (args: readonly string[]) => `claude ${args.join(" ")}`,
+        assertCurrent: () => {},
+      }));
+      const prepareCodeModeSpy = vi.fn(() => []);
+      const managed = stubOf<ClaudeManagedLaunch>({
+        seatConfigDir: () => f.claudeConfigDir,
+        knownSeatHomes: () => [f.claudeConfigDir],
+        prepare: prepareSpy,
+      });
+      const resumeAdapter = new ClaudeResumeAdapter(tmux, {
+        listProcesses: () => Promise.resolve([]),
+        pollMs: 1,
+        maxWaitMs: 50,
+        settleMs: 0,
+        sleep: () => Promise.resolve(),
+        lspWrapperRoot: f.lspWrapperRoot,
+        mcpConfigRoot: f.mcpConfigRoot,
+        readSeatMcpServers: () => f.mcpSelection,
+        mcpTrustIo: f.mcpTrustIo,
+        mcpFilterProxyPath: DIST_PROXY_PATH,
+        claudeConfigDir: f.claudeConfigDir,
+        prepareCodeMode: prepareCodeModeSpy,
+        ...(managedMode ? { claudeManagedLaunch: managed } : {}),
+      });
+      const res = await resumeAdapter.resume(
+        mintSessionName("build-arch@openrig"),
+        "claude_id",
+        TOKEN,
+        f.seatCwd,
+        "full_bypass",
+        flag === "--model" ? badValue : "claude-opus-4-6",
+        managedMode ? "auto" : undefined,
+        f.binding.nodeId,
+        flag === "--effort" ? badValue : "high",
+        undefined,
+        undefined,
+        undefined,
+        true,
+        undefined,
+        true,
+      );
+      expect(res.ok).toBe(false);
+      if (res.ok) throw new Error("expected fail-closed resume refusal");
+      expect(res.code).toBe("resume_failed");
+      expect(res.message).toContain(flag);
+      expect(sent).toEqual([]);
+      expect(prepareSpy).not.toHaveBeenCalled();
+      expect(prepareCodeModeSpy).not.toHaveBeenCalled();
+      expect(fs.readdirSync(f.lspWrapperRoot)).toEqual([]);
+      expect(fs.readdirSync(f.mcpConfigRoot)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["classic resume --model smuggle", false, "resume", "--model", `claude-opus-4-6 --fork-session --session-id ${OTHER_TOKEN}`],
+    ["managed resume --model smuggle", true, "resume", "--model", `claude-opus-4-6 --fork-session --session-id ${OTHER_TOKEN}`],
+    ["classic fresh --model smuggle", false, "fresh", "--model", `claude-opus-4-6 --fork-session --resume ${OTHER_TOKEN}`],
+    ["managed fresh --model smuggle", true, "fresh", "--model", `claude-opus-4-6 --fork-session --resume ${OTHER_TOKEN}`],
+    ["classic resume --effort smuggle", false, "resume", "--effort", `high --fork-session --session-id ${OTHER_TOKEN}`],
+    ["managed resume --effort smuggle", true, "resume", "--effort", `high --fork-session --session-id ${OTHER_TOKEN}`],
+  ] as const)(
+    "blocks identity-spoofing flag smuggle (%s): refused before launch so OTHER_TOKEN is never read as seat identity",
+    async (_label, managedMode, mode, flag, smuggleValue) => {
+      const f = makeLaunchFixture(managedMode);
+      const { tmux, sent } = makeTmuxRecorder();
+      const { managed, getArgv } = makeManagedStub(f.claudeConfigDir);
+      const adapter = new ClaudeCodeAdapter({
+        tmux,
+        fsOps: f.fsOps,
+        lspWrapperRoot: f.lspWrapperRoot,
+        mcpConfigRoot: f.mcpConfigRoot,
+        readSeatMcpServers: () => f.mcpSelection,
+        mcpTrustIo: f.mcpTrustIo,
+        mcpFilterProxyPath: DIST_PROXY_PATH,
+        claudeConfigDir: f.claudeConfigDir,
+        ...(managedMode ? { claudeManagedLaunch: managed } : {}),
+        sessionIdFactory: () => TOKEN,
+        sleep: () => Promise.resolve(),
+        listProcesses: () => Promise.resolve([]),
+      });
+      const binding = stubOf<NodeBinding>({
+        ...f.binding,
+        ...(flag === "--model" ? { model: smuggleValue } : { effort: smuggleValue }),
+      });
+      const launchRes = await adapter.launchHarness(binding, {
+        name: mintSessionName("build-arch@openrig"),
+        ...(mode === "resume" ? { resumeToken: TOKEN } : {}),
+      });
+      expect(launchRes.ok).toBe(false);
+      expect(sent).toEqual([]);
+      expect(getArgv()).toEqual([]);
+
+      // ClaudeResumeAdapter also refuses the same resume smuggle before sending anything.
+      if (mode === "resume") {
+        const { tmux: resumeTmux, sent: resumeSent } = makeTmuxRecorder();
+        const { managed: resumeManaged, getArgv: getResumeArgv } = makeManagedStub(f.claudeConfigDir);
+        const resumeAdapter = new ClaudeResumeAdapter(resumeTmux, {
+          listProcesses: () => Promise.resolve([]),
+          pollMs: 1,
+          maxWaitMs: 50,
+          settleMs: 0,
+          sleep: () => Promise.resolve(),
+          lspWrapperRoot: f.lspWrapperRoot,
+          mcpConfigRoot: f.mcpConfigRoot,
+          readSeatMcpServers: () => f.mcpSelection,
+          mcpTrustIo: f.mcpTrustIo,
+          mcpFilterProxyPath: DIST_PROXY_PATH,
+          claudeConfigDir: f.claudeConfigDir,
+          ...(managedMode ? { claudeManagedLaunch: resumeManaged } : {}),
+        });
+        const resumeRes = await resumeAdapter.resume(
+          mintSessionName("build-arch@openrig"),
+          "claude_id",
+          TOKEN,
+          f.seatCwd,
+          "full_bypass",
+          flag === "--model" ? smuggleValue : "claude-opus-4-6",
+          managedMode ? "auto" : undefined,
+          f.binding.nodeId,
+          flag === "--effort" ? smuggleValue : "high",
+          undefined,
+          undefined,
+          undefined,
+          true,
+        );
+        expect(resumeRes.ok).toBe(false);
+        expect(resumeSent).toEqual([]);
+        expect(getResumeArgv()).toEqual([]);
+      }
+    },
+  );
+
+  it("refuses whitespace-bearing model and effort values at rig-spec and agent-manifest validation", () => {
+    const baseRig = (memberOver: Record<string, unknown>) => ({
+      version: "2",
+      name: "demo",
+      pods: [{
+        id: "build",
+        label: "Build",
+        members: [{
+          id: "impl",
+          agent_ref: "local:agents/impl",
+          profile: "default",
+          runtime: "claude-code",
+          cwd: "/tmp/demo",
+          ...memberOver,
+        }],
+      }],
+    });
+    const badRigModel = RigSpecSchema.validate(baseRig({ model: "claude opus 4" }));
+    expect(badRigModel.valid).toBe(false);
+    expect(badRigModel.errors.some((e) => /model.*whitespace/i.test(e))).toBe(true);
+
+    const badRigEffort = RigSpecSchema.validate(baseRig({ effort: "very high" }));
+    expect(badRigEffort.valid).toBe(false);
+    expect(badRigEffort.errors.some((e) => /effort.*whitespace/i.test(e))).toBe(true);
+
+    const goodRig = RigSpecSchema.validate(baseRig({ model: "claude-opus-4-6", effort: "high" }));
+    expect(goodRig.valid, JSON.stringify(goodRig.errors)).toBe(true);
+
+    const badAgent = validateAgentSpec({
+      version: "1",
+      name: "impl",
+      defaults: { model: "claude opus 4", effort: "very high" },
+      profiles: {
+        default: {
+          preferences: { model: "--fork-session", effort: "high\tnow" },
+          uses: {},
+        },
+      },
+    });
+    expect(badAgent.valid).toBe(false);
+    expect(badAgent.errors.some((e) => /defaults\.model/.test(e))).toBe(true);
+    expect(badAgent.errors.some((e) => /defaults\.effort/.test(e))).toBe(true);
+    expect(badAgent.errors.some((e) => /profiles\.default\.preferences\.model/.test(e))).toBe(true);
+    expect(badAgent.errors.some((e) => /profiles\.default\.preferences\.effort/.test(e))).toBe(true);
   });
 });

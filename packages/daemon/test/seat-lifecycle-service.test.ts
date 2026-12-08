@@ -227,6 +227,20 @@ describe("SeatLifecycleService", () => {
     if (missingModel.ok) throw new Error("expected refusal");
     expect(missingModel.code).toBe("missing_model");
 
+    for (const badModel of [
+      "claude opus 4",
+      "claude\topus",
+      "claude\nopus",
+      "claude-opus-4-6 --fork-session --session-id 99999999-9999-4999-8999-999999999999",
+      "--fork-session",
+    ]) {
+      const invalidModel = await service.setModel({ seatRef: sessionName, model: badModel, reason: "x" });
+      expect(invalidModel.ok, badModel).toBe(false);
+      if (invalidModel.ok) throw new Error("expected refusal");
+      expect(invalidModel.code).toBe("invalid_model");
+      expect(invalidModel.message).toMatch(/whitespace|start with "-"/i);
+    }
+
     const missingReason = await service.setModel({ seatRef: sessionName, model: "claude-fable-5", reason: "" });
     expect(missingReason.ok).toBe(false);
     if (missingReason.ok) throw new Error("expected refusal");

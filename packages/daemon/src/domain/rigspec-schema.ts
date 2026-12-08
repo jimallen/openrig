@@ -33,6 +33,7 @@ import { validatePermissionPolicyRef } from "./permission-policy/policy-ref.js";
 import { validateStartupBlock, normalizeStartupBlock } from "./startup-validation.js";
 import { COMPOSE_PROJECT_NAME_PATTERN, deriveComposeProjectName } from "./compose-project-name.js";
 import { validateMcpServersBlock, normalizeMcpServers } from "./provider/codex/codex-mcp-servers.js";
+import { psArgvTokenHasWhitespace } from "./native-process-lineage.js";
 import * as path from "node:path";
 import { MAX_AUTO_ANSWER_MINUTES } from "./seat-question-limits.js";
 import {
@@ -774,9 +775,20 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
   if (member["mcp_servers"] !== undefined) {
     errors.push(...validateMcpServersBlock(member["mcp_servers"], member["runtime"], prefix));
   }
+  if (typeof member["model"] === "string") {
+    const trimmedModel = member["model"].trim();
+    if (trimmedModel && (psArgvTokenHasWhitespace(trimmedModel) || trimmedModel.startsWith("-"))) {
+      errors.push(`${prefix}.model: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedModel)})`);
+    }
+  }
   if (member["effort"] !== undefined) {
     if (typeof member["effort"] !== "string" || !member["effort"].trim()) {
       advisories.push(`${prefix}.effort: non-string value "${fmt(member["effort"])}" ignored; effort must be a text value`);
+    } else {
+      const trimmedEffort = member["effort"].trim();
+      if (psArgvTokenHasWhitespace(trimmedEffort) || trimmedEffort.startsWith("-")) {
+        errors.push(`${prefix}.effort: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedEffort)})`);
+      }
     }
   }
   errors.push(...validatePiRetainedMemberFields(member, prefix));
@@ -1605,9 +1617,20 @@ export class LegacyRigSpecSchema {
           errors.push(`node ${node["id"]}: unknown runtime '${node["runtime"]}'`);
         }
 
+        if (typeof node["model"] === "string") {
+          const trimmedModel = node["model"].trim();
+          if (trimmedModel && (psArgvTokenHasWhitespace(trimmedModel) || trimmedModel.startsWith("-"))) {
+            errors.push(`nodes.${nodeWhere}.model: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedModel)})`);
+          }
+        }
         if (node["effort"] !== undefined) {
           if (typeof node["effort"] !== "string" || !node["effort"].trim()) {
             advisories.push(`nodes.${nodeWhere}.effort: non-string value "${fmt(node["effort"])}" ignored; effort must be a text value`);
+          } else {
+            const trimmedEffort = node["effort"].trim();
+            if (psArgvTokenHasWhitespace(trimmedEffort) || trimmedEffort.startsWith("-")) {
+              errors.push(`nodes.${nodeWhere}.effort: must be a single token without whitespace or leading "-" (got ${JSON.stringify(trimmedEffort)})`);
+            }
           }
         }
 
