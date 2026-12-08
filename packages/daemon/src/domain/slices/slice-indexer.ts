@@ -22,7 +22,7 @@ import * as path from "node:path";
 import { inMissionView, parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
 import { parseFrontmatter } from "./frontmatter.js";
-import { readMissionStatus } from "./mission-status.js";
+import { readMissionNodeDocumentStatus } from "./mission-status.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
@@ -391,7 +391,7 @@ export class SliceIndexer implements SliceIndex {
    *  missions with at least one INDEXED slice (zero-slice missions have no
    *  indexed slices and never appear here — the tree's discovery walk owns
    *  that population). Read semantics are the slices context's one rule,
-   *  mission-status.ts readMissionStatus (node document front matter, raw
+   *  mission-status.ts readMissionNodeDocumentStatus (node document front matter, raw
    *  string, no enum validation, non-empty-or-null), shared with the
    *  missions route. */
   missionAuthoredStatuses(): Record<string, { authoredStatus: string | null }> {
@@ -425,11 +425,11 @@ export class SliceIndexer implements SliceIndex {
     return statuses;
   }
 
-  /** The mission's node-document status through the slices context's one rule (mission-status.ts readMissionStatus,
+  /** The mission's node-document status through the slices context's one rule (mission-status.ts readMissionNodeDocumentStatus,
    *  which the missions route also calls: workspaces-pocg.32.1). An unreadable document reads as no status here. */
   private readMissionAuthoredStatus(missionPath: string): string | null {
     try {
-      return readMissionStatus({ documentExists: (p) => this.files.exists(p), readDocument: (p) => this.files.readText(p) }, missionPath);
+      return readMissionNodeDocumentStatus({ documentExists: (p) => this.files.exists(p), readDocument: (p) => this.files.readText(p) }, missionPath);
     } catch {
       return null;
     }

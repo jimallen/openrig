@@ -101,24 +101,26 @@ describe("workspaces-pocg.32.1: completeMission writes complete to the one owner
   });
 });
 
-describe("workspaces-pocg.32.1: readMissionStatus reads the node document's front matter", () => {
+describe("workspaces-pocg.32.1: readMissionNodeDocumentStatus reads the node document's front matter", () => {
   it("returns the status string, unquoted; null when there is no node document, no front matter or an empty value", async () => {
-    const { readMissionStatus } = await domain();
-    expect(readMissionStatus(memoryStore({ [`${M}/SPEC.md`]: "---\nstatus: \"complete\"\n---\n" }), M)).toBe("complete");
-    expect(readMissionStatus(memoryStore({ [`${M}/README.md`]: "---\r\nstatus: active\r\n---\r\n" }), M)).toBe("active");
-    expect(readMissionStatus(memoryStore({}), M)).toBeNull();
-    expect(readMissionStatus(memoryStore({ [`${M}/README.md`]: "# no front matter\n" }), M)).toBeNull();
-    expect(readMissionStatus(memoryStore({ [`${M}/README.md`]: "---\nstatus:\n---\n" }), M)).toBeNull();
+    const { readMissionNodeDocumentStatus } = await domain();
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/SPEC.md`]: "---\nstatus: \"complete\"\n---\n" }), M)).toBe("complete");
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/README.md`]: "---\r\nstatus: active\r\n---\r\n" }), M)).toBe("active");
+    expect(readMissionNodeDocumentStatus(memoryStore({}), M)).toBeNull();
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/README.md`]: "# no front matter\n" }), M)).toBeNull();
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/README.md`]: "---\nstatus:\n---\n" }), M)).toBeNull();
+    // the node document half only, as its name says: a manifest that says complete is not read here
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/mission.yaml`]: "metadata:\n  status: complete\n", [`${M}/README.md`]: "---\nstatus: active\n---\n" }), M)).toBe("active");
   });
 
   it("one parser: the slices context's parseFrontmatter (the route's private regex copy is gone), so a `---` opening with trailing spaces still reads", async () => {
-    const { readMissionStatus } = await domain();
-    expect(readMissionStatus(memoryStore({ [`${M}/SPEC.md`]: "---  \nstatus: active\n---\n" }), M)).toBe("active");
+    const { readMissionNodeDocumentStatus } = await domain();
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/SPEC.md`]: "---  \nstatus: active\n---\n" }), M)).toBe("active");
   });
 
   it("SPEC.md wins over README.md", async () => {
-    const { readMissionStatus } = await domain();
-    expect(readMissionStatus(memoryStore({ [`${M}/SPEC.md`]: "---\nstatus: draft\n---\n", [`${M}/README.md`]: "---\nstatus: complete\n---\n" }), M)).toBe("draft");
+    const { readMissionNodeDocumentStatus } = await domain();
+    expect(readMissionNodeDocumentStatus(memoryStore({ [`${M}/SPEC.md`]: "---\nstatus: draft\n---\n", [`${M}/README.md`]: "---\nstatus: complete\n---\n" }), M)).toBe("draft");
   });
 });
 

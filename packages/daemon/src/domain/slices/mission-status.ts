@@ -6,7 +6,7 @@
 //   3. else a new SPEC.md, authored under the current name.
 // Completing a mission writes `complete` to that owner and to no other file.
 //
-// Reads: the manifest half is the proof context's (judgments.ts `historicalStatus`); readMissionStatus here is the node
+// Reads: the manifest half is the proof context's (judgments.ts `historicalStatus`); readMissionNodeDocumentStatus here is the node
 // document half, which the missions route and the slice indexer's status sidecar both call, so the two surfaces read one rule.
 
 import path from "node:path";
@@ -69,8 +69,9 @@ export function readMissionFrontmatter(store: Pick<MissionStatusStore, "document
   return documentPath ? parseFrontmatter(store.readDocument(documentPath)) : null;
 }
 
-/** The node document's `status` (raw string, no enum validation), or null when it has none or it is empty. */
-export function readMissionStatus(store: Pick<MissionStatusStore, "documentExists" | "readDocument">, missionPath: string): string | null {
+/** The node document's `status` (raw string, no enum validation), or null when it has none or it is empty. Not the mission's status:
+ *  mission.yaml metadata.status wins over it, so a caller composes `historicalStatus ?? readMissionNodeDocumentStatus(...)`. */
+export function readMissionNodeDocumentStatus(store: Pick<MissionStatusStore, "documentExists" | "readDocument">, missionPath: string): string | null {
   const value = readMissionFrontmatter(store, missionPath)?.["status"];
   return typeof value === "string" && value.length > 0 ? value : null;
 }

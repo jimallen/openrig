@@ -36,7 +36,7 @@ import type {
 import { parseWorkflowSpecRef } from "../domain/slices/slice-indexer.js";
 import type { WorkflowSpecCache } from "../domain/workflow/workflow-spec-cache.js";
 import { projectSpecGraph } from "../domain/workflow/slice-workflow-projection.js";
-import { completeMission, readMissionFrontmatter, readMissionStatus, type MissionStatusStore } from "../domain/slices/mission-status.js";
+import { completeMission, readMissionFrontmatter, readMissionNodeDocumentStatus, type MissionStatusStore } from "../domain/slices/mission-status.js";
 
 export function missionsRoutes(): Hono {
   const app = createRouteApp();
@@ -75,7 +75,7 @@ export function missionsRoutes(): Hono {
       c.get("workflowSpecCache"),
     );
     const readiness = readMissionReadiness(missionPath, nodeProofFs);
-    const status = readiness.historicalStatus ?? readMissionStatus(store, missionPath);
+    const status = readiness.historicalStatus ?? readMissionNodeDocumentStatus(store, missionPath);
     return c.json({
       missionId,
       missionPath,

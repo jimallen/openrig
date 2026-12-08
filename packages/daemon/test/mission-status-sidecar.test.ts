@@ -8,7 +8,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 // · SliceListEntry key-set carve (green both).
 //
 // Tier B (new-symbol units, t1/t2/t3): the sidecar method + LOCKSTEP with
-// routes/missions.ts readMissionStatus — t1 presence assertion UNCONDITIONAL
+// routes/missions.ts readMissionNodeDocumentStatus — t1 presence assertion UNCONDITIONAL
 // and FIRST (the counted named RED at base), cases conditional, t3
 // executed-count pin at the candidate.
 
@@ -25,7 +25,7 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
-// NOTE: readMissionStatus is imported DYNAMICALLY in Tier B — its export is
+// NOTE: readMissionNodeDocumentStatus is imported DYNAMICALLY in Tier B — its export is
 // candidate-only (the export-keyword visibility change rides the impl SHA,
 // which the RED leg keeps in place; dynamic access keeps this file one-path).
 
@@ -202,19 +202,19 @@ describe("Tier B — missionAuthoredStatuses sidecar (t1 presence FIRST)", () =>
 
   // workspaces-pocg.32.1: the route's read moved to the slices context (domain/slices/mission-status.ts), which the
   // sidecar now calls too; this row keeps pinning that both surfaces agree, through the node file system adapter.
-  it("LOCKSTEP: sidecar read ≡ the missions route's readMissionStatus on every fixture class", async () => {
+  it("LOCKSTEP: sidecar read ≡ the missions route's readMissionNodeDocumentStatus on every fixture class", async () => {
     if (!hasSidecar()) return;
     executed.push("lockstep-agreement");
-    const { readMissionStatus } = await import("../src/domain/slices/mission-status.js");
+    const { readMissionNodeDocumentStatus } = await import("../src/domain/slices/mission-status.js");
     const { nodeMissionStatusStore } = await import("../src/adapters/node-mission-status-store.js");
-    expect(typeof readMissionStatus).toBe("function");
+    expect(typeof readMissionNodeDocumentStatus).toBe("function");
     writeMission("with-status", "---\nstatus: complete\n---\n# M\n", { s1: "---\nstatus: active\n---\n" });
     writeMission("v6-frozen", V6_FROZEN_README, { s2: "---\nstatus: active\n---\n" });
     writeMission("empty-value", "---\nstatus:\ntitle: x\n---\n# M\n", { s3: "---\nstatus: active\n---\n" });
     writeMission("no-readme2", null, { s4: "---\nstatus: active\n---\n" });
     const sidecar = makeIndexer().missionAuthoredStatuses();
     for (const mission of ["with-status", "v6-frozen", "empty-value", "no-readme2"]) {
-      const routeValue = readMissionStatus(nodeMissionStatusStore, path.join(missionsRoot(), mission));
+      const routeValue = readMissionNodeDocumentStatus(nodeMissionStatusStore, path.join(missionsRoot(), mission));
       expect(sidecar[mission]?.authoredStatus ?? null).toBe(routeValue);
     }
   });
