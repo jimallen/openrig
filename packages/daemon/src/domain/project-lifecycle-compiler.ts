@@ -2,7 +2,7 @@ import { JudgmentError, readMissionReadiness, resolveProjectRoot, type MissionRe
 import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml, stringify } from "yaml";
-import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "./workflow/workflow-types.js";
 import { WorkflowSpecError, parseWorkflowSpec } from "./workflow-spec-cache.js";
 import { WorkflowValidator } from "./workflow/workflow-validator.js";
 import {

@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
-import type { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
+import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
 import {
   disarmAllWorkflowKeepalives,
   disarmWorkflowKeepalive,
@@ -22,8 +22,8 @@ import type {
   WorkflowRouteCommit,
   WorkflowRouteCommitResult,
   WorkflowRuntimeCommitter,
-} from "../domain/workflow-runtime-committer.js";
-import type { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+} from "../domain/workflow/workflow-runtime-committer.js";
+import type { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trail-log.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 
 export class SqliteWorkflowRuntimeCommitter implements WorkflowRuntimeCommitter {

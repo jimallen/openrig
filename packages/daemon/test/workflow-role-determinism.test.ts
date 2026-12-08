@@ -27,7 +27,7 @@ import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow/workflow-role-resolver.js";
-import type { WorkflowSpec } from "../src/domain/workflow-types.js";
+import type { WorkflowSpec } from "../src/domain/workflow/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

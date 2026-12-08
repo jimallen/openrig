@@ -84,7 +84,7 @@ const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<str
   // Claude sidecar JSON reader callback shape
   "session-reconciler.ts": { SessionReconcilerDeps: 2 },
   // Workflow YAML spec schema
-  "workflow-types.ts": {
+  "workflow/workflow-types.ts": {
     WorkflowGateSpec: 1,
     WorkflowAcceptanceSpec: 1,
     WorkflowRoleSpec: 2,

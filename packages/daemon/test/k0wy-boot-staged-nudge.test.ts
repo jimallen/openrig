@@ -43,7 +43,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
-import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow/workflow-deadline.js";
 import { fixedHostEnvironment, testHostRegistryPath } from "./helpers/host-environment.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";

@@ -14,8 +14,8 @@ import {
 } from "../domain/workflow-projector.js";
 import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow-runtime.js";
 import { QueueRepositoryError, type QueueRepository } from "../domain/queue-repository.js";
-import type { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
-import type { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+import type { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
+import type { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trail-log.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
 import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow/workflow-keepalive-arming.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";

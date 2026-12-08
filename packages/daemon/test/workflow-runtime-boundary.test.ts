@@ -25,7 +25,7 @@ import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapter
 import { nodeWorkflowGuidanceFiles } from "../src/adapters/node-workflow-guidance-files.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
-import type { WorkflowRuntimeCommitter } from "../src/domain/workflow-runtime-committer.js";
+import type { WorkflowRuntimeCommitter } from "../src/domain/workflow/workflow-runtime-committer.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { workflowStores } from "./helpers/workflow-stores.js";

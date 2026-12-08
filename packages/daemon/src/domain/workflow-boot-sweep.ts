@@ -27,8 +27,8 @@
 
 import type { QueueRepository } from "./queue-repository.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
-import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
-import { evaluateStepDeadline } from "./workflow-deadline.js";
+import type { WorkflowInstanceStore } from "./workflow/workflow-instance-store.js";
+import { evaluateStepDeadline } from "./workflow/workflow-deadline.js";
 import type { EnsureStuckExceptionItem } from "./workflow-exception-escalation.js";
 import { ensureWorkflowKeepaliveArmed } from "./workflow/workflow-keepalive-arming.js";
 

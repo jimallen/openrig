@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
-import type { WorkflowSpec, WorkflowStepSpec } from "../src/domain/workflow-types.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "../src/domain/workflow/workflow-types.js";
 
 function spec(overrides: Partial<WorkflowSpec> = {}): WorkflowSpec {
   return {

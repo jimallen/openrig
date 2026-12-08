@@ -18,10 +18,10 @@ import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-t
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
-import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
+import { WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-store.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
-import { recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
+import { recoverGraphOperation } from "../src/domain/workflow/workflow-reconciliation.js";
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
 import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";

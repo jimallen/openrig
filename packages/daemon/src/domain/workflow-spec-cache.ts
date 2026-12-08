@@ -16,8 +16,8 @@ import { ulid } from "ulid";
 import { RowColumnReader } from "./unreadable-row.js";
 import { parse as parseYaml } from "yaml";
 import { instantOf } from "./time-values.js";
-import type { WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
-import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow-types.js";
+import type { WorkflowSpec, WorkflowSpecRow } from "./workflow/workflow-types.js";
+import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow/workflow-types.js";
 import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
 
 export { RETAINED_STATUS };

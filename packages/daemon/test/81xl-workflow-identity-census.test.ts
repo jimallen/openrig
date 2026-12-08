@@ -109,7 +109,7 @@ describe("workspaces-81xl AST census (Y1 route header boundary + Y5 actor compar
     const files = [
       join(DAEMON_SRC, "domain", "workflow-runtime.ts"),
       join(DAEMON_SRC, "domain", "workflow-projector.ts"),
-      join(DAEMON_SRC, "domain", "workflow-reconciliation.ts"),
+      join(DAEMON_SRC, "domain", "workflow", "workflow-reconciliation.ts"),
       join(DAEMON_SRC, "routes", "workflow.ts"),
     ];
     const comparisons = files.flatMap((file) => findActorComparisonsInFile(file));

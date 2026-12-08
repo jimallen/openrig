@@ -3,8 +3,8 @@ import type Database from "better-sqlite3";
 import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
 import { SqliteWorkflowInstances } from "../../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../../src/adapters/sqlite-workflow-step-trails.js";
-import { WorkflowInstanceStore } from "../../src/domain/workflow-instance-store.js";
-import { WorkflowStepTrailLog } from "../../src/domain/workflow-step-trail-log.js";
+import { WorkflowInstanceStore } from "../../src/domain/workflow/workflow-instance-store.js";
+import { WorkflowStepTrailLog } from "../../src/domain/workflow/workflow-step-trail-log.js";
 
 /** The workflow stores and session-name lookup on one connection, as the runtime asks for them. */
 export function workflowStores(db: Database.Database): { workflowInstances: SqliteWorkflowInstances; workflowStepTrails: SqliteWorkflowStepTrails; sessionNames: SqliteSessionNameLookup } {

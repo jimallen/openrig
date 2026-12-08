@@ -556,7 +556,7 @@ describe("placement and the transitional seam", () => {
     expect(SEAM_CALLERS, "U13 (pocg.9 S29): SqliteMissionControlWriteStore commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-mission-control-write-store.ts");
     expect(SEAM_CALLERS, "U11 (pocg.9 S30): SqliteQueueEventJournal commits via appendEventInTransaction").not.toHaveProperty("adapters/sqlite-queue-ports.ts");
     expect(SEAM_CALLERS, "U12d Slice 3 (pocg.9.57): NodeLauncher commits through NodeLauncherStorage").not.toHaveProperty("domain/node-launcher.ts");
-    expect(SEAM_CALLERS, "U9 Slice 1 (pocg.9.63): reviseGraph commits through WorkflowInstances").not.toHaveProperty("domain/workflow-reconciliation.ts");
+    expect(SEAM_CALLERS, "U9 Slice 1 (pocg.9.63): reviseGraph commits through WorkflowInstances").not.toHaveProperty("domain/workflow/workflow-reconciliation.ts");
     expect(SEAM_CALLERS, "U9 Slice 2 (pocg.9.65): WorkflowProjector commits through WorkflowProjectionCommitter").not.toHaveProperty("domain/workflow-projector.ts");
     expect(SEAM_CALLERS, "U12b (workspaces-pocg.9): SessionReconciler commits through SessionReconcilerStorage").not.toHaveProperty("domain/session-reconciler.ts");
     expect(SEAM_CALLERS, "U9 Slice 3 (pocg.9.66): WorkflowRuntime commits through WorkflowRuntimeCommitter").not.toHaveProperty("domain/workflow-runtime.ts");

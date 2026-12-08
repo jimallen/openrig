@@ -10,8 +10,8 @@ import { insideProject, projectMission, type ProjectRead } from "../domain/works
 import { listProjectsFromContext } from "./project-read-http.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
 import { nodeProofFs } from "../adapters/node-proof-fs.js";
-import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
-import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+import { WorkflowInstanceStore } from "../domain/workflow/workflow-instance-store.js";
+import { WorkflowStepTrailLog } from "../domain/workflow/workflow-step-trail-log.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
 import { plainWords } from "../domain/plain-words.js";

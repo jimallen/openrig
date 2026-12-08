@@ -1,9 +1,9 @@
 import { compareStoredInstants } from "./time-values.js";
 import { resolveNodeFile } from "./scope/node-file.js";
 import { belongsToProject } from "./workspace/project-catalog.js";
-import { inspectGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
+import { inspectGraph, type WorkflowReconciliationFiles } from "./workflow/workflow-reconciliation.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
-import { WorkflowInstanceStore } from "./workflow-instance-store.js";
+import { WorkflowInstanceStore } from "./workflow/workflow-instance-store.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
 import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type ProofReadFs } from "./proof/judgments.js";
 

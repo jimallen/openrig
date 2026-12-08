@@ -7,12 +7,12 @@
 // without filesystem reconciliation: the store is read directly.
 
 import { ulid } from "ulid";
-import type { IdentityProvenance } from "./identity-provenance.js";
-import type { QitemId } from "./qitem-id.js";
-import { instantOf, type Instant } from "./time-values.js";
-import type { PersistedEvent } from "./types.js";
-import type { CommitLifecycleRevisionInput, DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "./workflow-instances.js";
-import { WorkflowSpecError } from "./workflow-spec-cache.js";
+import type { IdentityProvenance } from "../identity-provenance.js";
+import type { QitemId } from "../qitem-id.js";
+import { instantOf, type Instant } from "../time-values.js";
+import type { PersistedEvent } from "../types.js";
+import type { CommitLifecycleRevisionInput, DamagePolicy, FrontierChange, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "../workflow-instances.js";
+import { WorkflowSpecError } from "../workflow-spec-cache.js";
 import type {
   WorkflowFailureOccurrence,
   WorkflowFrontierBinding,

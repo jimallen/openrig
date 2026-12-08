@@ -25,11 +25,11 @@ import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { instantOf, InvalidTimeValueError, parseInstant, type Instant, type StoredTime } from "../src/domain/time-values.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
-import { WorkflowInstanceError, WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
+import { WorkflowInstanceError, WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-store.js";
 import type { CommitLifecycleRevisionInput, CommitLifecycleRevisionOutcome, FrontierChange, NewWorkflowInstance, StoredFailureOccurrence, StoredFrontierBinding, StoredWorkflowInstance, WorkflowInstances } from "../src/domain/workflow-instances.js";
 import { WorkflowSpecError } from "../src/domain/workflow-spec-cache.js";
 import type { NewStepTrail } from "../src/domain/workflow-step-trails.js";
-import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
+import { WorkflowStepTrailLog } from "../src/domain/workflow/workflow-step-trail-log.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
 import { lifecycleObligations } from "../src/domain/lifecycle-obligations.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
@@ -491,7 +491,7 @@ describe("WorkflowStepTrailLog over a fake WorkflowStepTrails (no SQL)", () => {
 
 describe("the domain files that held SQL hold none", () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  const FILES = ["workflow-instance-store.ts", "workflow-step-trail-log.ts", "workflow-frontier-guard.ts", "lifecycle-obligations.ts", "workflow/slice-workflow-binding.ts"];
+  const FILES = ["workflow/workflow-instance-store.ts", "workflow/workflow-step-trail-log.ts", "workflow-frontier-guard.ts", "lifecycle-obligations.ts", "workflow/slice-workflow-binding.ts"];
   it.each(FILES)("%s has no SQL, no better-sqlite3 and no table name", (file) => {
     // Comments are prose and may name the table the adapter holds; the code is what is measured.
     const text = readFileSync(join(here, "../src/domain", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");

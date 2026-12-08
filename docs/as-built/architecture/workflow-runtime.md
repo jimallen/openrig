@@ -28,14 +28,14 @@ All paths in this table are under `packages/daemon/src/`.
 
 | File / symbol | Responsibility |
 |---|---|
-| [`domain/workflow-types.ts`](../../../packages/daemon/src/domain/workflow-types.ts) | Spec, instance, trail, frontier, and failure-occurrence contracts. |
+| [`domain/workflow/workflow-types.ts`](../../../packages/daemon/src/domain/workflow/workflow-types.ts) | Spec, instance, trail, frontier, and failure-occurrence contracts. |
 | [`WorkflowSpecCache`](../../../packages/daemon/src/domain/workflow-spec-cache.ts) | YAML parsing, source-hash cache, stored specs, diagnostics and retention. |
 | [`WorkflowValidator`](../../../packages/daemon/src/domain/workflow/workflow-validator.ts) | Roles, exits, routing/dependency edges, pins, cycles, and advisories. |
 | [`WorkflowRuntime`](../../../packages/daemon/src/domain/workflow-runtime.ts) | Instantiation, inspection, routing, resume, abort, and lifecycle facade. |
 | [`WorkflowProjector`](../../../packages/daemon/src/domain/workflow-projector.ts) | Close the current step and update its successor/frontier state. |
-| [`WorkflowInstanceStore`](../../../packages/daemon/src/domain/workflow-instance-store.ts) | Instances, guarded updates, frontier bindings, and failure occurrences. |
-| [`WorkflowStepTrailLog`](../../../packages/daemon/src/domain/workflow-step-trail-log.ts) | Append/read step history. |
-| [`workflow-reconciliation.ts`](../../../packages/daemon/src/domain/workflow-reconciliation.ts) | Inspect graph changes, apply explicit revisions, recover operation receipts. |
+| [`WorkflowInstanceStore`](../../../packages/daemon/src/domain/workflow/workflow-instance-store.ts) | Instances, guarded updates, frontier bindings, and failure occurrences. |
+| [`WorkflowStepTrailLog`](../../../packages/daemon/src/domain/workflow/workflow-step-trail-log.ts) | Append/read step history. |
+| [`workflow-reconciliation.ts`](../../../packages/daemon/src/domain/workflow/workflow-reconciliation.ts) | Inspect graph changes, apply explicit revisions, recover operation receipts. |
 | [`workflow-keepalive.ts`](../../../packages/daemon/src/domain/policies/workflow-keepalive.ts) | Watchdog evaluation and reminders. |
 
 ## Specification and cache
@@ -195,7 +195,7 @@ to import the workflow domain to evaluate that predicate.
 
 ## Deadlines and exceptions
 
-[`evaluateStepDeadline`](../../../packages/daemon/src/domain/workflow-deadline.ts)
+[`evaluateStepDeadline`](../../../packages/daemon/src/domain/workflow/workflow-deadline.ts)
 derives overdue state from frontier queue rows. Claimed work uses its closure
 deadline, otherwise its claim time plus **4 hours** (creation time if the
 claim time is absent). Pending work uses creation time plus **4 hours**.
@@ -246,7 +246,7 @@ under the same key conflicts. Compilation and an eligible result do not by
 themselves launch work.
 
 `inspectGraph`, `reviseGraph`, and `recoverGraphOperation` in
-[`workflow-reconciliation.ts`](../../../packages/daemon/src/domain/workflow-reconciliation.ts)
+[`workflow-reconciliation.ts`](../../../packages/daemon/src/domain/workflow/workflow-reconciliation.ts)
 separate inspection from explicit graph revision and operation recovery.
 Inspection reports `current`, `source-only`, `compatible`, `incompatible`,
 `unavailable` or `unbound`. Only a live, manifest-bound instance whose specs

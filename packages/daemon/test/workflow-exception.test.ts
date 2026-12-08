@@ -13,8 +13,8 @@ import {
   workflowExceptionTags,
   type FailedInstanceView,
   type GateTripView,
-} from "../src/domain/workflow-exception.js";
-import type { WorkflowDeadlineVerdict } from "../src/domain/workflow-deadline.js";
+} from "../src/domain/workflow/workflow-exception.js";
+import type { WorkflowDeadlineVerdict } from "../src/domain/workflow/workflow-deadline.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const failedView = (over: Partial<FailedInstanceView["instance"]> = {}): FailedInstanceView => ({

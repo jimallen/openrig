@@ -6,7 +6,7 @@ import { RowColumnReader } from "../domain/unreadable-row.js";
 import { qitemId, type QitemId } from "../domain/qitem-id.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import type { NewStepTrail, StoredStepTrail, WorkflowStepTrails } from "../domain/workflow-step-trails.js";
-import type { WorkflowExitKind } from "../domain/workflow-types.js";
+import type { WorkflowExitKind } from "../domain/workflow/workflow-types.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface TrailRow {

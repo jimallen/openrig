@@ -32,8 +32,8 @@
 // time. A dial change applies to FUTURE items only — resolution runs
 // exactly once, at item creation; nothing re-routes live items.
 
-import type { WorkflowExceptionClass } from "../workflow-exception.js";
-import type { WorkflowExceptionDialPosition, WorkflowSpec } from "../workflow-types.js";
+import type { WorkflowExceptionClass } from "./workflow-exception.js";
+import type { WorkflowExceptionDialPosition, WorkflowSpec } from "./workflow-types.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "../workflow-human-destination.js";
 
 /** The ordinary workflow-packet tier (the shipped default the attention

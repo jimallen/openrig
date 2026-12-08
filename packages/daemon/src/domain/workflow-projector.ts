@@ -29,17 +29,17 @@ import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { EventBus } from "./event-bus.js";
 import type { QueueRepository } from "./queue-repository.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
-import type { WorkflowInstanceStore } from "./workflow-instance-store.js";
+import type { WorkflowInstanceStore } from "./workflow/workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
-import type { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";
+import type { WorkflowStepTrailLog } from "./workflow/workflow-step-trail-log.js";
 import type {
   WorkflowExitKind,
   WorkflowInstance,
   WorkflowInstanceStatus,
   WorkflowSpec,
   WorkflowStepSpec,
-} from "./workflow-types.js";
-import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow-deadline.js";
+} from "./workflow/workflow-types.js";
+import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow/workflow-deadline.js";
 import { isHumanSeatSession } from "./human-route-enforcer.js";
 import { selectRoleSeat } from "./workflow/workflow-role-resolver.js";
 import {
@@ -47,7 +47,7 @@ import {
   tryResolveRoleByCapability,
   type RoleResolutionContext,
 } from "./workflow/workflow-role-context.js";
-import { classifyFailureOccurrence, classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
+import { classifyFailureOccurrence, classifyGateTrip, workflowExceptionTags } from "./workflow/workflow-exception.js";
 import { newQitemId } from "./queue-repository.js";
 import { resolveExceptionRoute } from "./workflow/workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
@@ -1012,7 +1012,7 @@ export class WorkflowProjector {
     instance: WorkflowInstance;
     spec: WorkflowSpec;
     currentStep: WorkflowStepSpec;
-    packetBinding: import("./workflow-types.js").WorkflowFrontierBinding;
+    packetBinding: import("./workflow/workflow-types.js").WorkflowFrontierBinding;
     currentOwnerSession: string;
   }): Promise<ProjectStepResult> {
     const { input, instance, spec, currentStep, packetBinding, currentOwnerSession } = args;

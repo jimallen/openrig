@@ -22,7 +22,7 @@ import {
 } from "../src/domain/queue-stuck-sweep.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
-import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow-deadline.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow/workflow-deadline.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { qitemId as toQitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";

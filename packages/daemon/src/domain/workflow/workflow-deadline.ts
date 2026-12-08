@@ -1,5 +1,5 @@
-import type { QitemId } from "./qitem-id.js";
-import { storedInstantMs } from "./time-values.js";
+import type { QitemId } from "../qitem-id.js";
+import { storedInstantMs } from "../time-values.js";
 // OPR.0.4.6.WF1 FR-2: the step-deadline evaluator (pure).
 //
 // Closes G1 — the 0.4.3 dead-seat class: before this slice a dead or

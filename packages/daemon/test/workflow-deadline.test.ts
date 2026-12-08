@@ -45,8 +45,8 @@ import {
   exceedsMaxHops,
   MAX_HOPS_BASELINE_V1,
   WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS,
-} from "../src/domain/workflow-deadline.js";
-import type { WorkflowInstance } from "../src/domain/workflow-types.js";
+} from "../src/domain/workflow/workflow-deadline.js";
+import type { WorkflowInstance } from "../src/domain/workflow/workflow-types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // ── pure-evaluator fixtures ──────────────────────────────────────────

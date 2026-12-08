@@ -1,5 +1,5 @@
-import type { IdentityProvenance } from "./identity-provenance.js";
-import type { QitemId } from "./qitem-id.js";
+import type { IdentityProvenance } from "../identity-provenance.js";
+import type { QitemId } from "../qitem-id.js";
 // PL-004 Phase D: Workflow Runtime shared types.
 //
 // Reverse-engineered from POC `workflow-runtime-v0/lib/workflow-runtime.rb`

@@ -2,11 +2,11 @@
 // Keeps WorkflowRuntime's policy (instantiation, stuck-exception recovery, abort, linear/DAG resume,
 // and re-routing) pure in domain/ while the SQLite adapter owns the multi-aggregate transactions
 // and appendEventInTransaction writes. No db.transaction or begin/commit primitive leaks onto this port.
-import type { IdentityProvenance } from "./identity-provenance.js";
-import type { QitemId } from "./qitem-id.js";
-import type { QueuePriority } from "./queue-repository.js";
-import type { Instant } from "./time-values.js";
-import type { PersistedEvent, RigEvent } from "./types.js";
+import type { IdentityProvenance } from "../identity-provenance.js";
+import type { QitemId } from "../qitem-id.js";
+import type { QueuePriority } from "../queue-repository.js";
+import type { Instant } from "../time-values.js";
+import type { PersistedEvent, RigEvent } from "../types.js";
 import type { CreateWorkflowInstanceInput } from "./workflow-instance-store.js";
 import type { WorkflowInstanceStatus } from "./workflow-types.js";
 

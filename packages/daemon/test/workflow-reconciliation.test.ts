@@ -17,7 +17,7 @@ import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository 
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { inspectGraph, reviseGraph, recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
+import { inspectGraph, reviseGraph, recoverGraphOperation } from "../src/domain/workflow/workflow-reconciliation.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
@@ -267,8 +267,8 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(compiled.exceptionReadiness?.nextAction).toContain("no orchestrator selection is required");
   });
 
-  it("S18 (workspaces-pocg.9.63) AST boundary: domain/workflow-reconciliation.ts invokes zero withNotifyEnvelope or persistWithinTransaction seams", () => {
-    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow-reconciliation.ts");
+  it("S18 (workspaces-pocg.9.63) AST boundary: domain/workflow/workflow-reconciliation.ts invokes zero withNotifyEnvelope or persistWithinTransaction seams", () => {
+    const srcPath = join(dirname(fileURLToPath(import.meta.url)), "../src/domain/workflow/workflow-reconciliation.ts");
     const source = readFileSync(srcPath, "utf8");
     const sf = ts.createSourceFile(srcPath, source, ts.ScriptTarget.Latest, true);
     const forbidden = new Set(["withNotifyEnvelope", "persistWithinTransaction"]);

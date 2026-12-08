@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import type { WorkflowReconciliationFiles } from "../domain/workflow-reconciliation.js";
+import type { WorkflowReconciliationFiles } from "../domain/workflow/workflow-reconciliation.js";
 
 /** Production filesystem adapter for lifecycle manifest validation, compilation, and reconciliation. */
 export const nodeLifecycleFiles: WorkflowReconciliationFiles = {

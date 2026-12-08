@@ -7,7 +7,7 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import {
   WorkflowInstanceError,
   WorkflowInstanceStore,
-} from "../src/domain/workflow-instance-store.js";
+} from "../src/domain/workflow/workflow-instance-store.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";

@@ -5,10 +5,10 @@
 // with ZERO UI-side recomputation of status/deadline/branch (BR-4). The type
 // mirrors below restate the daemon read contracts field-for-field, verified
 // firsthand at 56556dcf (untouched by C1/C2):
-//   WorkflowInstance             domain/workflow-types.ts:177
+//   WorkflowInstance             domain/workflow/workflow-types.ts:177
 //   withDeadline enrichment      domain/workflow-runtime.ts (deadline verdict)
-//   WorkflowStepTrailEntry       domain/workflow-types.ts:224
-//   WorkflowDeadlineVerdict      domain/workflow-deadline.ts
+//   WorkflowStepTrailEntry       domain/workflow/workflow-types.ts:224
+//   WorkflowDeadlineVerdict      domain/workflow/workflow-deadline.ts
 //   /api/workflow/specs rows     routes/workflow.ts:201-212 (HEADERS ONLY — the
 //   workflow SHAPE rides the Library review payload, useSpecLibrary.ts)
 

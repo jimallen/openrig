@@ -10,7 +10,7 @@ import type { QitemId } from "./qitem-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
 import type { WorkflowSpecWrite } from "./workflow-specs.js";
-import type { WorkflowFailureOccurrence, WorkflowFrontierBinding, WorkflowInstance, WorkflowInstanceStatus } from "./workflow-types.js";
+import type { WorkflowFailureOccurrence, WorkflowFrontierBinding, WorkflowInstance, WorkflowInstanceStatus } from "./workflow/workflow-types.js";
 
 /** How a listing treats an instance whose saved JSON columns are damaged (OF-117): refuse it by name, or serve it marked `unreadable`. */
 export type DamagePolicy = "refuse" | "mark";

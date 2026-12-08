@@ -24,7 +24,7 @@ import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
-import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow/workflow-deadline.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

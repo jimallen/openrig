@@ -7,8 +7,8 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_instances.js";
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
-import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
-import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
+import { WorkflowInstanceStore } from "../src/domain/workflow/workflow-instance-store.js";
+import { WorkflowStepTrailLog } from "../src/domain/workflow/workflow-step-trail-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
 

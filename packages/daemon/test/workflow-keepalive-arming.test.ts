@@ -52,7 +52,7 @@ import {
   WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS,
 } from "../src/domain/workflow/workflow-keepalive-arming.js";
 import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
-import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
+import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow/workflow-deadline.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

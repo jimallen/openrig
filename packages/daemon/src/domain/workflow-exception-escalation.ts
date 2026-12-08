@@ -20,12 +20,12 @@ import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js"
 // at startup per the validateRig precedent.
 
 import { QueueRepositoryError, type QueueRepository } from "./queue-repository.js";
-import type { WorkflowDeadlineVerdict } from "./workflow-deadline.js";
+import type { WorkflowDeadlineVerdict } from "./workflow/workflow-deadline.js";
 import {
   classifyDeadlineVerdict,
   workflowExceptionTags,
   type WorkflowExceptionClass,
-} from "./workflow-exception.js";
+} from "./workflow/workflow-exception.js";
 import type { ExceptionRoute } from "./workflow/workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { QitemId } from "./qitem-id.js";

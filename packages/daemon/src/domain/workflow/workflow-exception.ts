@@ -30,7 +30,7 @@
 
 import type { WorkflowDeadlineVerdict, WorkflowStepDeadlineEvidence } from "./workflow-deadline.js";
 import type { WorkflowInstance } from "./workflow-types.js";
-import type { QitemId } from "./qitem-id.js";
+import type { QitemId } from "../qitem-id.js";
 
 export const WORKFLOW_EXCEPTION_CLASSES = [
   "unmapped_failed",

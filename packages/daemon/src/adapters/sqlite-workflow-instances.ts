@@ -24,7 +24,7 @@ import type {
   WorkflowInstances,
 } from "../domain/workflow-instances.js";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
-import type { WorkflowInstanceStatus } from "../domain/workflow-types.js";
+import type { WorkflowInstanceStatus } from "../domain/workflow/workflow-types.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { SqliteWorkflowSpecs } from "./sqlite-workflow-specs.js";

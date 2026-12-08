@@ -11,7 +11,7 @@
 //     current_step_id is null or doesn't resolve
 
 import { describe, it, expect } from "vitest";
-import type { WorkflowSpec } from "../src/domain/workflow-types.js";
+import type { WorkflowSpec } from "../src/domain/workflow/workflow-types.js";
 import {
   projectSpecGraph,
   projectPhaseDefinitions,

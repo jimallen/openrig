@@ -22,7 +22,7 @@
 //      there is no mapping, the event stays untagged (UI renders it in
 //      the "Other" or "Untagged" group).
 
-import type { WorkflowSpec, WorkflowStepSpec } from "../workflow-types.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
 
 export interface SpecGraphNode {
   /** step.id (e.g., "discovery"). */

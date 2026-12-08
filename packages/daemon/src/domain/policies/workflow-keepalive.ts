@@ -28,7 +28,7 @@ import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
 import {
   evaluateStepDeadline,
   type WorkflowDeadlineVerdict,
-} from "../workflow-deadline.js";
+} from "../workflow/workflow-deadline.js";
 import { setOff, shellWord } from "../active-occupant.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import type { QueueItems } from "../queue-items.js";
