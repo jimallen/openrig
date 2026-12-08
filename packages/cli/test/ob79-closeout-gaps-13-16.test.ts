@@ -17,11 +17,17 @@ import { psCommand, type PsDeps } from "../src/commands/ps.js";
 import { startCommand, type StartDeps } from "../src/commands/start.js";
 import { upCommand } from "../src/commands/up.js";
 import { whoamiCommand } from "../src/commands/whoami.js";
+import { importGitHubBundle } from "../src/lib/bundle-source.js";
 import { STATE_FILE, stopDaemon, startDaemon } from "../src/daemon-lifecycle.js";
 import { GuidedHealthRefusalError, WITHHELD_CROSS_ORIGIN_SENTENCE } from "../src/daemon-refusal.js";
 import { fetchDaemonHostRows } from "../src/host-readiness.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+
+vi.mock("../src/lib/bundle-source.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../src/lib/bundle-source.js")>(),
+  importGitHubBundle: vi.fn(),
+}));
 
 const GUIDED_HINT = "Reconnect via tailnet ob79-gap-unique-hint.";
 const GUIDED_403 = {
@@ -292,6 +298,143 @@ describe("workspaces-ob79.13: rig up human guided 2xx and up/down pre-flight ins
     const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig"]).then(() => {}));
     expect(posts).toEqual([]);
     expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain(expectedError);
+    expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
+  });
+
+  it.each([200, 201])("rig up <github-url> human mode refuses guided HTTP %s on POST /api/bundles/install (never exits 0)", async (status) => {
+    const posts: string[] = [];
+    const post = vi.fn((route: string) => {
+      posts.push(route);
+      if (route === "/api/bundles/inspect") return Promise.resolve({ status: 200, data: { manifest: {}, digestValid: true } });
+      return Promise.resolve({ status, data: GUIDED_403 });
+    });
+    vi.mocked(importGitHubBundle).mockResolvedValue({
+      client: asDaemonClient({ post }),
+      bundlePath: "/retained/demo.rigbundle",
+      res: { status: 201, data: { archiveHash: "abc123" } },
+    });
+    const prog = new Command().addCommand(upCommand({
+      lifecycleDeps: runningLifecycleDeps(),
+      clientFactory: () => { throw new Error("must reuse prepared client"); },
+    }));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig"]).then(() => {}));
+    expect(posts).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);
+    expect(out.exitCode).toBe(1);
+    expect(out.stdout).not.toContain("Status:");
+    expect(out.stderr).toContain(`HTTP ${status}`);
+    expect(out.stderr).toContain("outside_tailnet");
+    expect(countOccurrences(out.stderr, `what to do: ${GUIDED_HINT}`)).toBe(1);
+  });
+
+  it.each([
+    { label: "403 what_to_do", status: 403, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "401 withheld_reason", status: 401, body: WITHHELD_401, expectedHint: WITHHELD_CROSS_ORIGIN_SENTENCE, expectedError: "seat_credential_required" },
+    { label: "307 redirect what_to_do", status: 307, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "200 what_to_do", status: 200, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+  ].flatMap((entry) => [false, true].map((json) => ({ ...entry, json }))))(
+    "rig up <github-url> stops on /api/bundles/inspect guided refusal ($label, json=$json) before POST /api/bundles/install",
+    async ({ status, body, expectedHint, expectedError, json }) => {
+      const posts: string[] = [];
+      const post = vi.fn((route: string) => {
+        posts.push(route);
+        if (route === "/api/bundles/inspect") return Promise.resolve({ status, data: body });
+        return Promise.resolve({ status: 201, data: { status: "completed" } });
+      });
+      vi.mocked(importGitHubBundle).mockResolvedValue({
+        client: asDaemonClient({ post }),
+        bundlePath: "/retained/demo.rigbundle",
+        res: { status: 201, data: { archiveHash: "abc123" } },
+      });
+      const prog = new Command().addCommand(upCommand({
+        lifecycleDeps: runningLifecycleDeps(),
+        clientFactory: () => { throw new Error("must reuse prepared client"); },
+      }));
+      const out = await captureCli(() =>
+        prog.parseAsync(["node", "rig", "up", "https://github.com/example/team/tree/main/rig", ...(json ? ["--json"] : [])]).then(() => {}),
+      );
+      expect(posts).toEqual(["/api/bundles/inspect"]);
+      expect(out.exitCode).toBe(1);
+      expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
+      if (json) {
+        expect(JSON.parse(out.stdout) as unknown).toMatchObject({ ok: false, error: expectedError });
+      } else {
+        expect(out.stderr).toContain(`HTTP ${status}`);
+        expect(out.stderr).toContain(expectedError);
+      }
+    },
+  );
+
+  it.each([
+    { label: "401 withheld_reason", status: 401, body: WITHHELD_401, expectedHint: WITHHELD_CROSS_ORIGIN_SENTENCE, expectedError: "seat_credential_required" },
+    { label: "403 what_to_do", status: 403, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "307 redirect what_to_do", status: 307, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "200 what_to_do", status: 200, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+  ].flatMap((entry) => [false, true].map((json) => ({ ...entry, json }))))(
+    "rig up <bundle> --host stops on /api/bundles/inspect guided refusal with real HTTP status ($label, json=$json) before POST /api/up",
+    async ({ status, body, expectedHint, expectedError, json }) => {
+      const posts: string[] = [];
+      const deps = {
+        lifecycleDeps: runningLifecycleDeps(),
+        hostRegistryLoader: () => ({
+          ok: true as const,
+          registry: { hosts: [{ id: "remote-h", transport: "http" as const, url: "http://remote-h.example.invalid:7433" }] },
+        }),
+        clientFactory: () => asDaemonClient({
+          post: (route: string) => {
+            posts.push(route);
+            if (route === "/api/bundles/inspect") return Promise.resolve({ status, data: body });
+            return Promise.resolve({ status: 200, data: { status: "running" } });
+          },
+        }),
+      };
+      const prog = new Command().addCommand(upCommand(deps));
+      const out = await captureCli(() =>
+        prog.parseAsync(["node", "rig", "up", "/remote/demo.rigbundle", "--host", "remote-h", ...(json ? ["--json"] : [])]).then(() => {}),
+      );
+      expect(posts).toEqual(["/api/bundles/inspect"]);
+      expect(out.exitCode).toBe(1);
+      expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
+      if (json) {
+        expect(JSON.parse(out.stdout) as unknown).toMatchObject({ ok: false, error: expectedError });
+      } else {
+        expect(out.stderr).toContain(`HTTP ${status}`);
+        expect(out.stderr).not.toContain("HTTP 500");
+        expect(out.stderr).toContain(expectedError);
+      }
+    },
+  );
+
+  it.each([
+    { label: "401 withheld_reason", status: 401, body: WITHHELD_401, expectedHint: WITHHELD_CROSS_ORIGIN_SENTENCE, expectedError: "seat_credential_required" },
+    { label: "403 what_to_do", status: 403, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "307 redirect what_to_do", status: 307, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+    { label: "200 what_to_do", status: 200, body: GUIDED_403, expectedHint: `what to do: ${GUIDED_HINT}`, expectedError: "outside_tailnet" },
+  ])("rig down <rig> --host stops on /api/rigs/:id/nodes guided refusal with real HTTP status ($label) before POST /api/down", async ({ status, body, expectedHint, expectedError }) => {
+    const posts: string[] = [];
+    const deps = {
+      lifecycleDeps: runningLifecycleDeps(),
+      hostRegistryLoader: () => ({
+        ok: true as const,
+        registry: { hosts: [{ id: "remote-h", transport: "http" as const, url: "http://remote-h.example.invalid:7433" }] },
+      }),
+      clientFactory: () => asDaemonClient({
+        get: (route: string) => {
+          if (route === "/api/ps?includeArchived=true") return Promise.resolve({ status: 200, data: [{ rigId: "rig-1", name: "my-rig" }] });
+          if (route === "/api/rigs/rig-1/nodes") return Promise.resolve({ status, data: body });
+          return Promise.resolve({ status: 200, data: [] });
+        },
+        post: (route: string) => {
+          posts.push(route);
+          return Promise.resolve({ status: 200, data: { rigId: "rig-1", sessionsKilled: 0, snapshotId: null, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] } });
+        },
+      }),
+    };
+    const prog = new Command().addCommand(downCommand(deps));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "remote-h"]).then(() => {}));
+    expect(posts).toEqual([]);
+    expect(out.exitCode).toBe(1);
+    expect(out.stderr).toContain(`HTTP ${status}`);
     expect(out.stderr).toContain(expectedError);
     expect(countOccurrences(out.stderr, expectedHint)).toBe(1);
   });

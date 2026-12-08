@@ -127,7 +127,7 @@ refuses and lists them; name the rig instead.`);
           return;
         }
         if (!opts.json) {
-          let remoteNodesRes: { ok: boolean; data?: unknown } | undefined;
+          let remoteNodesRes: { ok: boolean; status?: number; data?: unknown } | undefined;
           let remoteNodesErr: unknown;
           try {
             remoteNodesRes = await runRemoteHttpOp(opts.host, "GET", `/api/rigs/${encodeURIComponent(rigIdResult.rigId)}/nodes`, undefined, deps, { timeoutMs: 2_000 });
@@ -136,7 +136,7 @@ refuses and lists them; name the rig instead.`);
           }
           if (remoteNodesRes !== undefined) {
             const nodesPayload = decodeRefusalPayload(remoteNodesRes.data);
-            const status = remoteNodesRes.ok ? 200 : 403;
+            const status = remoteNodesRes.status ?? (remoteNodesRes.ok ? 200 : 403);
             if (reportGuidedRedirect({ status, data: nodesPayload }, false)) return;
             if (refusalHintLine(nodesPayload) !== null) {
               console.error(formatHumanRefusal(nodesPayload, status));

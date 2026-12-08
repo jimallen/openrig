@@ -305,7 +305,10 @@ release rather than from the repository.
         if (/\.rigbundle$/i.test(source) && !opts.existing) {
           try {
             const inspected = await runRemoteHttpOp(opts.host, "POST", "/api/bundles/inspect", { bundlePath: source }, deps, opts);
-            remoteInspectRes = { status: inspected.ok ? 200 : 500, data: asPlainRecord(inspected.data) ?? { error: inspected.error } };
+            remoteInspectRes = {
+              status: inspected.status ?? (inspected.ok ? 200 : 500),
+              data: asPlainRecord(decodeRefusalPayload(inspected.data)) ?? { error: inspected.error },
+            };
           } catch (err) {
             remoteInspectErr = err;
           }
