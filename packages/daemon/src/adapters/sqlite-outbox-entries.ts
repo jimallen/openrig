@@ -86,7 +86,8 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   readonly db: Database.Database;
   /** P21 §4: detected once — a curated-migration test DB (or a pre-067 daemon) may lack the
    *  era-stamp column, so the writer degrades (omits it) instead of throwing. */
-  private columns: { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } | undefined;
+  private columns: { outboxTable: boolean; identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } | undefined;
+  private get hasOutboxTable(): boolean { return this.columnFlags().outboxTable; }
   private get hasIdentityProvenanceColumn(): boolean { return this.columnFlags().identityProvenance; }
   private get hasOutcomeLabelColumns(): boolean { return this.columnFlags().outcomeLabels; }
   private get hasSeatMessageColumns(): boolean { return this.columnFlags().seatMessages; }
@@ -98,10 +99,11 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     bindSqliteConnection(this, db);
   }
 
-  /** The three column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
+  /** The column probes, read on first use and kept: a handler that only answers a read-only question (the RSI outbox read's one grouped
    *  statement) never prepares them, and a writer reads them before its first write. */
-  private columnFlags(): { identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } {
+  private columnFlags(): { outboxTable: boolean; identityProvenance: boolean; outcomeLabels: boolean; seatMessages: boolean; targetNode: boolean; farBinding: boolean; messagePause: boolean } {
     return this.columns ??= {
+      outboxTable: this.hasColumn("outbox_id"),
       identityProvenance: this.hasColumn("identity_provenance"),
       outcomeLabels: this.hasColumn("ack_evidence"),
       seatMessages: this.hasColumn("message_id"),
@@ -638,6 +640,25 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN ('waiting_on_person', 'outcome_unknown')`)
       .run(state, state === "delivered" ? new Date().toISOString() : null, label.path, label.evidence, label.detail ?? null, outboxId).changes === 1;
     return settled;
+  }
+
+  /** Whether any open or unsettled delivery/message row exists for `id`. Fails closed (`true`) when the table cannot be read. */
+  hasOpenMessage(id: string): boolean {
+    try {
+      if (!this.hasOutboxTable) return true;
+      const msgClause = this.hasSeatMessageColumns ? "message_state IN ('accepted', 'attempting') OR " : "";
+      const ackClause = this.hasOutcomeLabelColumns
+        ? ` OR (delivery_state = 'indeterminate' AND (ack_evidence = 'native_unconfirmed' OR (delivery_path = 'hc' AND ack_evidence IN (${HC_UNSETTLED_EVIDENCE_SQL}))))`
+        : "";
+      const idClause = this.hasSeatMessageColumns ? "(outbox_id = ? OR message_id = ?)" : "outbox_id = ?";
+      const params = this.hasSeatMessageColumns ? [id, id] : [id];
+      const row = this.db.prepare(
+        `SELECT 1 FROM outbox_entries WHERE ${idClause} AND (${msgClause}delivery_state IN ('pending', 'sending', 'retained')${ackClause}) LIMIT 1`,
+      ).get(...params);
+      return row !== undefined;
+    } catch {
+      return true;
+    }
   }
 
   /** The sweep proved a waiting row's send lost. Only a row still waiting moves; it stays `indeterminate` (see `send_gone`). */

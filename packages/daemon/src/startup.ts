@@ -1056,8 +1056,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatQuestionStore = new SqliteSeatQuestionStore(db);
   // Each consumer registers its own (S4), before the pump starts.
   const messageObligations = new MessageObligations();
+  const seenRetention = { isMessageOpen: (id: string) => outboxHandlerInstance.hasOpenMessage(id) };
   const reconcileCodexSeat = (sessionName: SessionName, threadId: string | null) => {
-    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readCodexTranscriptPath(threadId));
+    const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readCodexTranscriptPath(threadId), seenRetention);
     // Rows in `cleared` did not arrive: the pump resends them.
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
   };
@@ -2256,7 +2257,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     sessionNames: sessionRecords.sessionNameLookup,
     seatDirectory,
     eventLog: eventBus.eventLog,
-    gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), processIsAlive),
+    gate: nativeSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), processIsAlive, seenRetention),
     onGateCleared: (_seat, marker) => { if (messagePumpEnabled) seatMessages.reopenCleared(messageId(marker.id), marker.nonce); },
     onSettled: createNativeSettlementHandler(nativeSettlementDeps),
     // OF-180 N2: a row unacked past the deadline with no prompt boundary since is named in the daemon log, once.

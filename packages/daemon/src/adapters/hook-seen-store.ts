@@ -12,7 +12,14 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodePath from "node:path";
+import {
+  isSeenRecordPrunable,
+  SEEN_RETENTION_MS,
+  type SeenRetentionPolicy,
+} from "../domain/seat-messaging/seen-retention.js";
 import { promptMarkers as markersOfPrompt, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
+
+export { SEEN_RETENTION_MS, type SeenRetentionPolicy };
 
 export const SEEN_RECORD_NAME = /^[a-f0-9]{64}$/;
 
@@ -188,6 +195,32 @@ export class HookSeenStore {
   clear(seat: string, marker: SeatMarker): void {
     fs.rmSync(this.recordPath(seat, marker), { force: true });
   }
+
+  /** Prunes durable seen/ records that satisfy the fail-closed retention policy (`domain/seat-messaging/seen-retention.ts`). */
+  prune(seat: string, input: {
+    activeTranscripts: ReadonlySet<string>;
+    presentKeys: ReadonlySet<string>;
+    isMessageOpen: (messageId: string) => boolean;
+    retentionMs?: number;
+    records?: readonly SeenRecord[];
+  }): SeatMarker[] {
+    const records = input.records ?? this.list(seat);
+    const nowMs = this.now().getTime();
+    const pruned: SeatMarker[] = [];
+    for (const record of records) {
+      if (!isSeenRecordPrunable(record, {
+        nowMs,
+        retentionMs: input.retentionMs,
+        activeTranscripts: input.activeTranscripts,
+        presentKeys: input.presentKeys,
+        isMessageOpen: input.isMessageOpen,
+      })) continue;
+      const marker: SeatMarker = { id: record.id, nonce: record.nonce };
+      this.clear(seat, marker);
+      pruned.push(marker);
+    }
+    return pruned;
+  }
 }
 
 /** Claude stamps a message from another session `origin.kind: "peer"` and adds one paragraph of its own after the prompt's text, past the
@@ -251,11 +284,12 @@ export function transcriptHasPrompt(path: string, needle: string): boolean | nul
   return marker !== undefined && marker.spooled !== true;
 }
 
-export interface SeenReconcile { received: SeatMarker[]; cleared: SeatMarker[]; unsettled: SeatMarker[] }
+export interface SeenReconcile { received: SeatMarker[]; cleared: SeatMarker[]; unsettled: SeatMarker[]; pruned?: SeatMarker[] }
 
 /** Settles a seat's store against the files its prompts land in. `transcripts` are the files every prompt of this seat may be in; a
- *  record's own file is searched too. Safe to run repeatedly. A record stays when its process may be alive, when no process is named,
- *  or when a file could not be read: clearing on doubt could double a message. */
+ *  non-durable record's own file is searched too, whereas historical transcripts referenced only by already-durable records are skipped
+ *  (workspaces-vgjv.1). Safe to run repeatedly. A record stays when its process may be alive, when no process is named, or when a file
+ *  could not be read: clearing on doubt could double a message. */
 export function reconcileSeen(input: {
   store: HookSeenStore; seat: string; transcripts: readonly (string | null | undefined)[];
   processAlive: (pid: number) => boolean; markers?: (path: string) => Map<string, SeatMarker> | null;
@@ -264,12 +298,14 @@ export function reconcileSeen(input: {
   /** The sha256 of every text the agent was given as context, in a file: null when it cannot be read. Given, a record that names its text (`bodySha256`) and whose
    *  file holds the note but not the text is cleared, not settled: the relay was killed after its record, and the agent never had the text. */
   bodies?: (path: string) => Set<string> | null;
+  /** Optional fail-closed retention policy; when omitted, 0 durable records are pruned. */
+  retention?: SeenRetentionPolicy;
 }): SeenReconcile {
   const read = input.markers ?? transcriptMarkers;
   const records = input.store.list(input.seat);
   const paths = new Set<string>();
   for (const path of input.transcripts) if (path) paths.add(path);
-  for (const record of records) if (record.transcriptPath) paths.add(record.transcriptPath);
+  for (const record of records) if (!record.durable && record.transcriptPath) paths.add(record.transcriptPath);
   const present = new Map<string, SeatMarker>();
   let complete = true;
   const bodies = new Set<string>();
@@ -304,13 +340,31 @@ export function reconcileSeen(input: {
     input.store.clear(input.seat, marker);
     result.cleared.push(marker);
   }
+  if (input.retention !== undefined) {
+    if (!complete) {
+      result.pruned = [];
+    } else {
+      const activeTranscripts = new Set<string>();
+      for (const path of input.transcripts) if (path) activeTranscripts.add(path);
+      const declared = input.store.declaredTranscript(input.seat);
+      if (declared) activeTranscripts.add(declared);
+      result.pruned = input.store.prune(input.seat, {
+        activeTranscripts,
+        presentKeys: new Set(present.keys()),
+        isMessageOpen: input.retention.isMessageOpen,
+        retentionMs: input.retention.retentionMs,
+        records,
+      });
+    }
+  }
   return result;
 }
 
 /** The inbox's view of a seat's gate. `processAlive` answers for a pid; a recycled pid only delays a clear, which is the safe way round. */
-export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean) {
+export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number) => boolean, retention?: SeenRetentionPolicy) {
   return {
-    reconcile: (seat: string, transcripts: Array<string | null>) => reconcileSeen({ store, seat, transcripts, processAlive }),
+    reconcile: (seat: string, transcripts: Array<string | null>) =>
+      reconcileSeen({ store, seat, transcripts, processAlive, ...(retention ? { retention } : {}) }),
     seenBy: (seat: string, marker: SeatMarker) => {
       const read = store.read(seat, marker);
       return read.kind === "seen" ? { agentPid: read.record.agentPid, durable: read.record.durable } : null;

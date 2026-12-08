@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import { hookSeatGate } from "./hook-seat-gate.js";
-import { reconcileSeen, type HookSeenStore, type SeenReconcile } from "./hook-seen-store.js";
+import { reconcileSeen, type HookSeenStore, type SeenReconcile, type SeenRetentionPolicy } from "./hook-seen-store.js";
 import { promptMarkers, seatMarkerKey, type SeatMarker } from "./seat-gate-marker.js";
 
 /** The markers of a rollout's user prompts: empty when the file does not exist (Codex writes it with the first prompt), null when it
@@ -91,6 +91,20 @@ export function codexSeatGate(deps: CodexSeatGateDeps): SeatGate {
 }
 
 /** Run on a seat restart, with the old process gone and before the new one starts. A Codex hook names no agent pid. */
-export function reconcileCodexSeatGate(store: HookSeenStore, seat: string, rolloutPath: string | null): SeenReconcile {
-  return reconcileSeen({ store, seat, transcripts: [rolloutPath], processAlive: () => false, markers: codexRolloutMarkers, bodies: codexRolloutBodies, agentGone: true });
+export function reconcileCodexSeatGate(
+  store: HookSeenStore,
+  seat: string,
+  rolloutPath: string | null,
+  retention?: SeenRetentionPolicy,
+): SeenReconcile {
+  return reconcileSeen({
+    store,
+    seat,
+    transcripts: [rolloutPath],
+    processAlive: () => false,
+    markers: codexRolloutMarkers,
+    bodies: codexRolloutBodies,
+    agentGone: true,
+    ...(retention ? { retention } : {}),
+  });
 }
