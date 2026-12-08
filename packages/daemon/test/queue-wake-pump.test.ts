@@ -16,7 +16,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { LADDER_ATTEMPT_PREFIX } from "../src/domain/queue-stuck-sweep.js";
+import { LADDER_ATTEMPT_PREFIX } from "../src/domain/queue/queue-stuck-sweep.js";
 import { WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";

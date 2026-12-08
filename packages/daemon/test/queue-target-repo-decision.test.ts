@@ -1,7 +1,7 @@
 // workspaces-pocg.8 F5: the PL-007 target_repo rule, decided with a fake of the rig workspaces: no HTTP, no database. It answers with a typed
 // decision (no status, no body, no wording); the route's refusal text and statuses are pinned by queue-target-repo-rule.test.ts.
 import { describe, it, expect, vi } from "vitest";
-import { decideTargetRepo, type SourceWorkspaces } from "../src/domain/queue-target-repo.js";
+import { decideTargetRepo, type SourceWorkspaces } from "../src/domain/queue/queue-target-repo.js";
 
 const workspacesOf = (declared: Record<string, readonly string[] | null>): SourceWorkspaces & { asked: string[] } => {
   const asked: string[] = [];

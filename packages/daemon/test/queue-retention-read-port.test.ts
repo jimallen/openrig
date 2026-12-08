@@ -91,7 +91,7 @@ describe("Queue retention reads", () => {
   });
 
   it("keeps retention candidate and total SQL out of the domain", () => {
-    const source = readFileSync(new URL("../src/domain/queue-retention.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/queue/queue-retention.ts", import.meta.url), "utf8");
     expect(source).not.toContain("function archiveCandidatesSql");
     expect(source).not.toContain("SELECT count(*) AS total FROM queue_transitions");
   });

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { archiveAgedTerminalTransitions, pruneWatchdogHistory, pruneUsageSamples, runQueueRetentionSweep } from "../src/adapters/sqlite-storage-retention.js";
-import { DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, type RetentionOptions } from "../src/domain/queue-retention.js";
+import { DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, type RetentionOptions } from "../src/domain/queue/queue-retention.js";
 
 // OPR.0.4.6.FS-1 W2 — queue-retention unit tests. HAND-BUILT minimal schema:
 // only the columns the retention functions touch, NO FKs — an isolated unit test

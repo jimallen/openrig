@@ -31,7 +31,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
+import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue/queue-wake-repository.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import nodePath from "node:path";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
@@ -46,7 +46,7 @@ import {
   STUCK_SWEEP_FINDING_TAG,
   runStuckSweep,
   createStuckSweepStatus,
-} from "../src/domain/queue-stuck-sweep.js";
+} from "../src/domain/queue/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

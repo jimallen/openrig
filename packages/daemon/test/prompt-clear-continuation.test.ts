@@ -12,7 +12,7 @@ import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
 import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
 import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
-import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX } from "../src/domain/queue-stuck-sweep.js";
+import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX } from "../src/domain/queue/queue-stuck-sweep.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

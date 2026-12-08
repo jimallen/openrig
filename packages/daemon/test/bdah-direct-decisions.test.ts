@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { derivePickup, type PickupFacts } from "../src/domain/queue-pickup.js";
+import { derivePickup, type PickupFacts } from "../src/domain/queue/queue-pickup.js";
 import { latestHookMovedOn } from "../src/domain/agent-activity-store.js";
 import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
 

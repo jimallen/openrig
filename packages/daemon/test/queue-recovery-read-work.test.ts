@@ -6,7 +6,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
+import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

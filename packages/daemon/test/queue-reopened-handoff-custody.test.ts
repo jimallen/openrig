@@ -11,7 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { deriveCrossHostSuccessorId } from "../src/domain/queue-repository.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";

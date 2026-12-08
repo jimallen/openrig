@@ -17,7 +17,7 @@ import {
   inheritHandoffSuccessor,
   planCrossHostHandoff,
   type CrossHostHandoffSource,
-} from "../src/domain/queue-handoff-successor.js";
+} from "../src/domain/queue/queue-handoff-successor.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { qitemId } from "../src/domain/qitem-id.js";

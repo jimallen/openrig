@@ -2,7 +2,7 @@
 // view reads comes from an in-memory fake of a port (the queue item, its transition history, its armed wakes, the timer job,
 // the recovery owner), so the rules it applies are the domain's, not a query's.
 import { describe, expect, it } from "vitest";
-import { readWaitingView, type WaitingSources, type WaitTimerJob } from "../src/domain/queue-waiting.js";
+import { readWaitingView, type WaitingSources, type WaitTimerJob } from "../src/domain/queue/queue-waiting.js";
 import type { WaitingItem } from "../src/domain/queue-items.js";
 import { qitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { parseInstant, storedTimeOf, type StoredTime } from "../src/domain/time-values.js";

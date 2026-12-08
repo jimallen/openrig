@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { runQueueRetentionSweepWithBatches } from "../src/domain/queue-retention.js";
+import { runQueueRetentionSweepWithBatches } from "../src/domain/queue/queue-retention.js";
 
 /** Count persistence imports and direct SQLite operations, ignoring comments and strings. */
 function persistenceSites(source: string): string[] {
@@ -24,7 +24,7 @@ describe("queue retention persistence boundary", () => {
       .toEqual(["sqlite import", "prepare", "transaction"]);
   });
   it("keeps SQLite imports and operations out of the domain module", () => {
-    const source = readFileSync(new URL("../src/domain/queue-retention.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/queue/queue-retention.ts", import.meta.url), "utf8");
     expect(persistenceSites(source)).toEqual([]);
   });
 });

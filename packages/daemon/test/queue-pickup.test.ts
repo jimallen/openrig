@@ -111,7 +111,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   });
 
   it("FOUNDER DEFAULT: the pickup resolver's fail-open fallback is also 3 minutes", async () => {
-    const mod = await import("../src/domain/queue-pickup.js");
+    const mod = await import("../src/domain/queue/queue-pickup.js");
     expect(mod.DEFAULT_PICKUP_STALL_THRESHOLD_MINUTES).toBe(3);
   });
 
@@ -151,7 +151,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   });
 
   it("TERMINAL: every closed state derives terminal, and a terminal row is never a stalled finding", async () => {
-    const mod = (await import("../src/domain/queue-pickup.js")) as {
+    const mod = (await import("../src/domain/queue/queue-pickup.js")) as {
       derivePickup: (facts: {
         state: string; claimedAt: string | null; lastHeartbeat: string | null;
         postClaimMotionCount: number; lastMeaningfulAt?: string;
@@ -204,7 +204,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     expect(queueRepository).not.toMatch(rowWriter);
     expect(daemonLifecycle).toContain(daemonWriter);
     expect(daemonEntry).toContain(daemonCall);
-    for (const reader of ["queue-pickup.ts", "queue-stuck-sweep.ts", "queue-wake-ladder.ts"]) {
+    for (const reader of ["queue/queue-pickup.ts", "queue/queue-stuck-sweep.ts", "queue-wake-ladder.ts"]) {
       expect(readFileSync(resolve(DOMAIN_ROOT, reader), "utf8")).toContain(
         "0.5.7 mechanized-pull turn-end hook that knows the in-flight row",
       );
@@ -212,7 +212,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   });
 
   it("S02 SEAM: stalledPickupFinding() is a pure INPUT CONTRACT (kind, claimant target, evidence) — a library shape, not a loop", async () => {
-    const mod = (await import("../src/domain/queue-pickup.js")) as {
+    const mod = (await import("../src/domain/queue/queue-pickup.js")) as {
       stalledPickupFinding: (item: QueueItem) => { kind: string; target: string; qitemId: string; evidence: string } | null;
     };
     const row = await mkRow();

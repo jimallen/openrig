@@ -4,11 +4,11 @@ import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 import type { QueueItems } from "./queue-items.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
-import type { QueueWakes } from "./queue-wake-repository.js";
+import type { QueueWakes } from "./queue/queue-wake-repository.js";
 import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
 import type { WatchdogJobs } from "./watchdog-jobs.js";
 import type { ProofReadFs } from "./proof/judgments.js";
-import type { WaitingRecoveryOwner } from "./queue-waiting.js";
+import type { WaitingRecoveryOwner } from "./queue/queue-waiting.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
 
 /**

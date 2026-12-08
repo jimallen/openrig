@@ -12,7 +12,7 @@ import type {
 import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
-import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue-target-repo.js";
+import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue/queue-target-repo.js";
 import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER, transportSenderSession, requireActingIdentity } from "./require-sender-identity.js";
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
@@ -148,7 +148,7 @@ export function queueRoutes(): Hono {
     return c.get("eventBus");
   }
 
-  /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue-target-repo.ts). Absent when this daemon has
+  /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue/queue-target-repo.ts). Absent when this daemon has
    *  no rig records; null for a rig that is unknown here or has no workspace block (the rule then passes the tag through). */
   function sourceWorkspaces(c: Context): SourceWorkspaces | undefined {
     const rigRepo = c.get("rigRepo");

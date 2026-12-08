@@ -23,17 +23,17 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // share one contract instead of two guesses. S03 owns park/wake honesty: state=blocked rows
 // legitimately wait and are never findings.
 
-import type { QueueTransitions } from "./queue-transition-log.js";
-import type { QueueItems } from "./queue-items.js";
-import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "./queue-repository.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
+import type { QueueItems } from "../queue-items.js";
+import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "../queue-repository.js";
 import { stalledPickupFinding } from "./queue-pickup.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
-import type { CredentialFileReader } from "./credential-file.js";
-import { isUnreadableRowError } from "./unreadable-row.js";
-import { namedRows } from "./named-rows.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { storedInstantMs, storedTimeOf } from "./time-values.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import { loadHostRegistry } from "../hosts/hosts-registry-reader.js";
+import type { CredentialFileReader } from "../credential-file.js";
+import { isUnreadableRowError } from "../unreadable-row.js";
+import { namedRows } from "../named-rows.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import { storedInstantMs, storedTimeOf } from "../time-values.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -167,7 +167,7 @@ export interface StuckSweepResult {
   error?: string;
 }
 
-export { resolveSessionNodeId } from "./queue-owner.js";
+export { resolveSessionNodeId } from "../queue-owner.js";
 
 /** The latest ladder marker is authoritative: a retry after exhaustion makes the
  *  ladder live again. Unrelated transitions do not change the latest marker. */

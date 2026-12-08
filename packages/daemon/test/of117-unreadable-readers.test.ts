@@ -32,7 +32,7 @@ import { composeQueueRepository, type ComposedQueueRepository } from "../src/ada
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";

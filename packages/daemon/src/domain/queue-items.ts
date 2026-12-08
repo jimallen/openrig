@@ -1,7 +1,7 @@
 import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
-import type { QueueState } from "./queue-states.js";
+import type { QueueState } from "./queue/queue-states.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and

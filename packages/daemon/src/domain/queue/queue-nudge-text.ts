@@ -1,4 +1,4 @@
-import type { QitemId } from "./qitem-id.js";
+import type { QitemId } from "../qitem-id.js";
 // The bare body of a queue wake nudge (create / handoff / handoff-and-complete).
 // `wrapPaneEnvelope` wraps it in the From/To/---/body/---/↩ Reply envelope.
 //

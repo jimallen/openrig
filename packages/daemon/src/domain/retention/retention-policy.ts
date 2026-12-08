@@ -1,5 +1,5 @@
 import { ACTIVITY_SCAN_ROWS } from "../agent-activity-store.js";
-import { TERMINAL_QUEUE_STATES } from "../queue-states.js";
+import { TERMINAL_QUEUE_STATES } from "../queue/queue-states.js";
 import { instantOf, timeTextOf, type Instant, type TimeText } from "../time-values.js";
 import { MIN_USAGE_SAMPLES_RETENTION_DAYS } from "./retention-constants.js";
 

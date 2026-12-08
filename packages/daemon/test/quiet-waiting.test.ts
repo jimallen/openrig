@@ -17,10 +17,10 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { makeParkedOwnerConsumerPolicy } from "../src/domain/policies/parked-owner-consumer.js";
-import { recoveryTag } from "../src/domain/queue-recovery.js";
+import { recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";

@@ -506,7 +506,7 @@ activityRoutes.get("/parked", (c) => {
   const queueRepo = c.get("queueRepo") as
     | {
         list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{ qitemId: QitemId; state: string; summary?: string | null }>;
-        getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue-wake-repository.js").ParkWakeStatus | null;
+        getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
   const seatLookup = c.get("seatLookup");

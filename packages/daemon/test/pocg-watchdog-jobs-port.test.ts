@@ -11,7 +11,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { nextDueAt } from "../src/domain/watchdog-due.js";
-import { armQueueWait } from "../src/domain/queue-wait-backoff.js";
+import { armQueueWait } from "../src/domain/queue/queue-wait-backoff.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 describe("watchdog job persistence port", () => {

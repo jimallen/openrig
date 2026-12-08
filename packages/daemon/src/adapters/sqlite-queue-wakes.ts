@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { isQueueWait } from "../domain/queue-wait-backoff.js";
+import { isQueueWait } from "../domain/queue/queue-wait-backoff.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import {
   USAGE_LIMIT_BLOCKER_TAG,
@@ -12,7 +12,7 @@ import {
   type QueueWakes,
   type WakeBoundQitem,
   type WakeBoundQitemState,
-} from "../domain/queue-wake-repository.js";
+} from "../domain/queue/queue-wake-repository.js";
 import { storedTransitionInstant } from "../domain/queue-transition-log.js";
 import type { Instant } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";

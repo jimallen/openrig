@@ -33,10 +33,10 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
-import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
+import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
-import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
-import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
+import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue/queue-stuck-sweep.js";
+import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue/queue-wake-repository.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";

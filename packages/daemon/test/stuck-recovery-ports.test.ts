@@ -58,7 +58,7 @@ describe("stuck-sweep successor and recovery Queue ports", () => {
     db.exec("CREATE TABLE queue_items (broken TEXT)"); for (const read of reads) expect(read).toThrow();
   });
   it("keeps the four raw SQL shapes out of the stuck-sweep domain", () => {
-    const s = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    const s = readFileSync(new URL("../src/domain/queue/queue-stuck-sweep.ts", import.meta.url), "utf8");
     expect(s).not.toMatch(/(?:FROM|UPDATE) queue_items\b/);
   });
 });

@@ -51,7 +51,7 @@ describe("stuck-sweep transition evidence port", () => {
     expect(() => t.sweepLastTransitionOf(Q, ["queue@system"])).toThrow();
   });
   it("keeps transition SQL outside the stuck-sweep domain", () => {
-    const source = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/queue/queue-stuck-sweep.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/SELECT (?:transition_note|ts, transition_note) FROM queue_transitions/);
   });
 });

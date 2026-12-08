@@ -155,8 +155,8 @@ import type { SeatDeliveryGuardStorage } from "../src/domain/seat-delivery-guard
 import type { QueueTransitionTelemetry } from "../src/domain/finite-telemetry.js";
 import type { QueueItems } from "../src/domain/queue-items.js";
 import type { QueueTransitions } from "../src/domain/queue-transition-log.js";
-import type { QueueWakes } from "../src/domain/queue-wake-repository.js";
-import type { WaitingRecoveryOwner } from "../src/domain/queue-waiting.js";
+import type { QueueWakes } from "../src/domain/queue/queue-wake-repository.js";
+import type { WaitingRecoveryOwner } from "../src/domain/queue/queue-waiting.js";
 import type { WatchdogJobs } from "../src/domain/watchdog-jobs.js";
 import type { WorkflowInstances } from "../src/domain/workflow-instances.js";
 import type { WorkflowSpecs } from "../src/domain/workflow-specs.js";

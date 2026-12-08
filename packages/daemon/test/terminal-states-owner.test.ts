@@ -26,8 +26,8 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 // The owner gains a terminal member. Everything else in the module is the real one. The mock is on the owner itself,
 // queue-states.ts, so every consumer sees it: the re-drive guard now lives in queue-handoff-successor.ts (workspaces-egy6.11),
 // which imports the owner directly rather than through queue-repository's re-export.
-vi.mock("../src/domain/queue-states.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/domain/queue-states.js")>();
+vi.mock("../src/domain/queue/queue-states.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/domain/queue/queue-states.js")>();
   return {
     ...actual,
     TERMINAL_QUEUE_STATES: [...actual.TERMINAL_QUEUE_STATES, "canceled"],
@@ -98,7 +98,7 @@ export type PairUse = "comment" | "closure-target-type" | "other-set" | "owner" 
 
 /** What one line that names both terminal states is. A predicate (a re-typed terminal check) is the only class that is a defect. */
 export function classifyPairLine(file: string, line: string): PairUse {
-  if (file.endsWith("domain/queue-states.ts")) return "owner";
+  if (file.endsWith("domain/queue/queue-states.ts")) return "owner";
   if (/^\s*(\/\/|\/?\*)/.test(line)) return "comment";
   if (/["']handed-off["']\s*\|\s*(["'][a-z-]+["']\s*\|\s*)*["']done["']|["']done["']\s*\|\s*(["'][a-z-]+["']\s*\|\s*)*["']handed-off["']/.test(line)) return "closure-target-type";
   if (/["']canceled["']/.test(line)) return "other-set";   // a different set: the guarded-terminal states, the pickup's closed states, the stuck sweep's SQL
@@ -119,7 +119,7 @@ describe("census: no source file re-types the terminal pair as a predicate (work
       'if (entry.queueState === "done" || entry.queueState === "handed-off") {',
       'return ["done", "handed-off"].includes(state);',
     ]) expect(classifyPairLine("packages/daemon/src/x.ts", line), line).toBe("predicate");
-    expect(classifyPairLine("packages/daemon/src/domain/queue-states.ts", 'export const TERMINAL_QUEUE_STATES = ["done", "handed-off"] as const;')).toBe("owner");
+    expect(classifyPairLine("packages/daemon/src/domain/queue/queue-states.ts", 'export const TERMINAL_QUEUE_STATES = ["done", "handed-off"] as const;')).toBe("owner");
     expect(classifyPairLine("a.ts", '  terminalState: "handed-off" | "done";')).toBe("closure-target-type");
     expect(classifyPairLine("a.ts", '  state: "handed-off" | "blocked" | "done";')).toBe("closure-target-type");
     expect(classifyPairLine("a.ts", 'const CLOSED = ["done", "failed", "denied", "canceled", "handed-off"] as const;')).toBe("other-set");
@@ -130,7 +130,7 @@ describe("census: no source file re-types the terminal pair as a predicate (work
     const hits = pairLines();
     const count = (use: PairUse) => hits.filter((h) => h.use === use).length;
     expect(hits.length).toBeGreaterThan(8);
-    expect(hits.some((h) => h.file === "packages/daemon/src/domain/queue-states.ts" && h.use === "owner")).toBe(true);
+    expect(hits.some((h) => h.file === "packages/daemon/src/domain/queue/queue-states.ts" && h.use === "owner")).toBe(true);
     expect(count("closure-target-type")).toBeGreaterThanOrEqual(4);
     expect(count("other-set")).toBeGreaterThanOrEqual(2);
     expect(hits.filter((h) => h.use === "predicate").map((h) => `${h.file}:${h.n}  ${h.line.trim()}`)).toEqual([]);

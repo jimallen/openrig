@@ -56,7 +56,7 @@ Five host-scoped tables back the primitive, one per migration `023`–`027` in
   every transition of a terminal item whose last transition is older than the
   retention window into `queue_transitions_archive`
   (`054_queue_transitions_archive.ts`), insert and delete in one transaction
-  (`packages/daemon/src/domain/queue-retention.ts:203`). Only `done` and
+  (`packages/daemon/src/domain/queue/queue-retention.ts:203`). Only `done` and
   `handed-off` items are archived; the default window is 30 days, and items
   still on a live workflow frontier are skipped (`queue-retention.ts:69`–`75`,
   `:158`–`171`).

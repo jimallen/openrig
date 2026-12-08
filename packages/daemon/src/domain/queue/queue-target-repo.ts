@@ -8,7 +8,7 @@
 // A source with no declared workspace is not constrained: a session that is not a canonical seat name, a rig this daemon does not know, a rig
 // with no workspace block, or a daemon with no rig records at all. There the target_repo stays a free-form tag (back-compat). When several rigs
 // share the source's name, the first one's workspace governs.
-import { parseSessionName } from "./session-name.js";
+import { parseSessionName } from "../session-name.js";
 
 /** What a rig's workspace declares: the repo names of the first rig called `rigName`, or null when there is no such rig or it has no workspace block. */
 export interface SourceWorkspaces { declaredRepos(rigName: string): readonly string[] | null }

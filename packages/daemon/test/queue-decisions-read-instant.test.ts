@@ -14,16 +14,16 @@ import { type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { derivePickup, type PickupFacts } from "../src/domain/queue-pickup.js";
+import { derivePickup, type PickupFacts } from "../src/domain/queue/queue-pickup.js";
 import { WAKE_ESCALATION_TAG, resolveWakeRetryCap, resolveWakeRetryIntervalSeconds, resolveWakeUnconfirmedWindowMinutes } from "../src/domain/queue-wake-ladder.js";
 import { composeReadWakeLadderBackstop as readWakeLadderBackstop, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import {
   LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX, STUCK_SWEEP_FINDING_TAG, createStuckSweepStatus, findingDedupTag, runStuckSweep,
-} from "../src/domain/queue-stuck-sweep.js";
+} from "../src/domain/queue/queue-stuck-sweep.js";
 import { DEFAULT_SETTINGS } from "../src/domain/user-settings/settings-store.js";
 import { instantOf, sqliteUtcOf } from "../src/domain/time-values.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS, evaluateStepDeadline, type DeadlinePacketView } from "../src/domain/workflow/workflow-deadline.js";
-import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
+import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { qitemId as toQitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";

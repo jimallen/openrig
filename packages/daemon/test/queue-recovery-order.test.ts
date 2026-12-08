@@ -3,7 +3,7 @@ import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
+import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 describe("workspaces-8j53 recovery order", () => {

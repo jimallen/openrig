@@ -4,7 +4,7 @@ import type { AgentActivity } from "../domain/agent-activity.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import type { QueueItem } from "../domain/queue-repository.js";
-import type { WaitingRecoveryOwner, WaitingView } from "../domain/queue-waiting.js";
+import type { WaitingRecoveryOwner, WaitingView } from "../domain/queue/queue-waiting.js";
 import {
   makePromptStateReader,
   queueRecoveryOwnsWake,

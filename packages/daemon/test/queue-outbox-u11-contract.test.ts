@@ -12,8 +12,8 @@ import type { QueueItems, FullQueueListRecord } from "../src/domain/queue-items.
 import type { QueueEventJournal, QueuePorts, QueueUnitOfWork } from "../src/domain/queue-ports.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import type { QueueTransition, QueueTransitions } from "../src/domain/queue-transition-log.js";
-import type { QueueWakes } from "../src/domain/queue-wake-repository.js";
-import type { WaitingRecoveryOwner } from "../src/domain/queue-waiting.js";
+import type { QueueWakes } from "../src/domain/queue/queue-wake-repository.js";
+import type { WaitingRecoveryOwner } from "../src/domain/queue/queue-waiting.js";
 import type { SessionNameLookup } from "../src/domain/session-name-lookup.js";
 import type { SeatAttachmentQuery } from "../src/domain/seat/seat-reader.js";
 import type { WatchdogJobs } from "../src/domain/watchdog-jobs.js";

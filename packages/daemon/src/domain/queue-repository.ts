@@ -9,19 +9,19 @@ import type { OwnerNotificationLevel, QueueTransition, QueueTransitions, RecentQ
 import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
-import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
+import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue-handoff-successor.js";
+import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue/queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
 import type { MessageObligations, SeatDirectory } from "./seat-messaging/pump-ports.js";
-import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
+import { readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue/queue-waiting.js";
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { isNonSeatSender } from "./seat-messaging/non-seat-sender.js";
-import { renderQueueHandoffNudge } from "./queue-nudge-text.js";
+import { renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
@@ -38,11 +38,11 @@ import {
   USAGE_LIMIT_BLOCKER_TAG,
   type QueueWakes,
   type ParkWakeStatus,
-} from "./queue-wake-repository.js";
+} from "./queue/queue-wake-repository.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
-import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue-wait-backoff.js";
+import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue/queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
@@ -56,7 +56,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
   return wrapPaneEnvelope(sender === undefined ? undefined : inertStartupText(sender), inertStartupText(recipient), body, meta);
 }
 
-import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
+import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue/queue-states.js";
 import { instantOf, storedInstantMs, storedInstantOf, timeTextOf, type Instant } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };

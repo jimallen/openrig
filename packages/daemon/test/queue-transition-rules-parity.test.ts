@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { BOOKKEEPING_ACTORS, isMeaningfulStep, isReturnToPending, type TransitionStep } from "../src/domain/queue-waiting.js";
+import { BOOKKEEPING_ACTORS, isMeaningfulStep, isReturnToPending, type TransitionStep } from "../src/domain/queue/queue-waiting.js";
 
 const STATES = ["pending", "blocked", "in-progress"];
 const ACTORS = ["owner@rig", BOOKKEEPING_ACTORS[2]!];

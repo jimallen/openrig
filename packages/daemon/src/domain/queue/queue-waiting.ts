@@ -1,13 +1,13 @@
 import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
-import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import type { ArbitratedSeatState } from "./activity-taxonomy.js";
-import { nextDueAt } from "./watchdog-due.js";
-import type { WatchdogJob } from "./watchdog-jobs-repository.js";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
-import type { QueueTransitions } from "./queue-transition-log.js";
+import { DEFAULT_SETTINGS, type SettingsReader } from "../user-settings/settings-store.js";
+import type { ArbitratedSeatState } from "../activity-taxonomy.js";
+import { nextDueAt } from "../watchdog-due.js";
+import type { WatchdogJob } from "../watchdog-jobs-repository.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
-import type { QueueItems } from "./queue-items.js";
-import type { Instant, StoredTime } from "./time-values.js";
+import type { QueueItems } from "../queue-items.js";
+import type { Instant, StoredTime } from "../time-values.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 

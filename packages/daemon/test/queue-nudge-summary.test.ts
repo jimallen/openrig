@@ -15,7 +15,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import {
   QUEUE_NUDGE_SUMMARY_MAX_CHARS,
   renderQueueHandoffNudge,
-} from "../src/domain/queue-nudge-text.js";
+} from "../src/domain/queue/queue-nudge-text.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 

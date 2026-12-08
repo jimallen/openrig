@@ -13,7 +13,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { storedInstantOf } from "../src/domain/time-values.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
-import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";

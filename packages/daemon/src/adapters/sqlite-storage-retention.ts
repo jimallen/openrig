@@ -5,7 +5,7 @@ import {
   archivableQitems, countArchivableTransitionRows, cutoffIso, DEFAULT_TERMINAL_STATES, RETENTION_DEFAULTS, runQueueRetentionSweepWithBatches,
   type ArchivableTransitionCount, type ArchiveBatchResult, type PruneBatchResult, type RetentionOptions,
   type RetentionSweepSummary, type RetentionTransitions as DomainRetentionTransitions,
-} from "../domain/queue-retention.js";
+} from "../domain/queue/queue-retention.js";
 import type { QueueTransitions } from "../domain/queue-transition-log.js";
 import { timeTextOf } from "../domain/time-values.js";
 import {

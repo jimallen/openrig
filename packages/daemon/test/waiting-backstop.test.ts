@@ -11,7 +11,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import type { WakeBackstopItem } from "../src/domain/queue-items.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
-import { recoveryTag } from "../src/domain/queue-recovery.js";
+import { recoveryTag } from "../src/domain/queue/queue-recovery.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";

@@ -36,7 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
-const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
+const sweepMod = () => import("../src/domain/queue/queue-stuck-sweep.js");
 
 describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-observable", () => {
   let db: Database.Database;
@@ -212,7 +212,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   });
 
   it("keeps better-sqlite3 out of queue-stuck-sweep", () => {
-    const src = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../src/domain/queue/queue-stuck-sweep.ts", import.meta.url), "utf8");
     expect(src).not.toContain("better-sqlite3");
   });
 

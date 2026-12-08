@@ -8,7 +8,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcIdentity } from "../src/adapters/hc-identity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
-import { readWaitingView } from "../src/domain/queue-waiting.js";
+import { readWaitingView } from "../src/domain/queue/queue-waiting.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

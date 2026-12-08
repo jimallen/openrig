@@ -24,7 +24,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
 import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

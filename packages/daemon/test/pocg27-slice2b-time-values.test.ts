@@ -17,7 +17,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { readWaitingView, type WaitingSources } from "../src/domain/queue-waiting.js";
+import { readWaitingView, type WaitingSources } from "../src/domain/queue/queue-waiting.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { InvalidTimeValueError, parseInstant, storedTimeOf } from "../src/domain/time-values.js";

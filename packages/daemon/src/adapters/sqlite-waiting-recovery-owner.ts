@@ -1,7 +1,7 @@
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import type Database from "better-sqlite3";
 import { recoveryOwnerFromFacts, resolveSessionNodeId } from "../domain/queue-owner.js";
-import type { WaitingRecoveryOwner } from "../domain/queue-waiting.js";
+import type { WaitingRecoveryOwner } from "../domain/queue/queue-waiting.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 /** Adapter for the existing topology-based recovery-owner lookup. */

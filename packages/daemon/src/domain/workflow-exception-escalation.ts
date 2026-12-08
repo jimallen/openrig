@@ -1,4 +1,4 @@
-import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js";
+import { findQueueRecovery, recoveryId, recoveryTag } from "./queue/queue-recovery.js";
 // OPR.0.4.6.WF5 FR-2 class (b): detection-time exception items for
 // STUCK/OVERDUE instances.
 //

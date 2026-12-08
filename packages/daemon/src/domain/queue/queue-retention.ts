@@ -1,8 +1,8 @@
 import { TERMINAL_QUEUE_STATES } from "./queue-states.js";
-import type { QitemId } from "./qitem-id.js";
-import type { QueueTransitions } from "./queue-transition-log.js";
-import { instantOf, storedInstantMs, type Instant } from "./time-values.js";
-import { storedDayCeiling } from "./sqlite-time.js";
+import type { QitemId } from "../qitem-id.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
+import { instantOf, storedInstantMs, type Instant } from "../time-values.js";
+import { storedDayCeiling } from "../sqlite-time.js";
 
 /**
  * OPR.0.4.6 FS-1 (daemon read-path hardening) — W2 retention/prune runner.

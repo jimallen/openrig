@@ -1,13 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
 import type { WaitingView } from "./queue-waiting.js";
-import type { QueueTransitions } from "./queue-transition-log.js";
+import type { QueueTransitions } from "../queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
-import { qitemId as mintQitemId } from "./qitem-id.js";
-import type { PolicyEvaluation } from "./policies/types.js";
-import { readSliceReadiness, UNAVAILABLE_PROOF_FS, type ProofReadFs } from "./proof/judgments.js";
-import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
-import type { QitemId } from "./qitem-id.js";
-import { instantOf } from "./time-values.js";
+import { qitemId as mintQitemId } from "../qitem-id.js";
+import type { PolicyEvaluation } from "../policies/types.js";
+import { readSliceReadiness, UNAVAILABLE_PROOF_FS, type ProofReadFs } from "../proof/judgments.js";
+import type { WatchdogJob, WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
+import type { QitemId } from "../qitem-id.js";
+import { instantOf } from "../time-values.js";
 
 interface WaitState {
   qitemId: QitemId;
@@ -51,7 +51,7 @@ function readWait(job: WatchdogJob): WaitSpec | null {
   } catch { return null; }
 }
 
-export { isQueueWait } from "./watchdog-due.js";
+export { isQueueWait } from "../watchdog-due.js";
 
 /** The exact blocker owns progress signals. Ignore delivery receipts; do not
  * interpret its notes. Our own waiting acknowledgments are on a different row. */

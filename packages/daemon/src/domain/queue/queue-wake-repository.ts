@@ -1,7 +1,7 @@
 // pocg.9.10 Q1: the queue's park-wake records are a port. This file holds the Queue aggregate's wake vocabulary, the
 // QueueWakes port and the pure projection of a wake's live state; the SQL lives in adapters/sqlite-queue-wakes.ts.
-import type { QitemId } from "./qitem-id.js";
-import { instantOf, type Instant } from "./time-values.js";
+import type { QitemId } from "../qitem-id.js";
+import { instantOf, type Instant } from "../time-values.js";
 
 export type ParkWakeKind = "watchdog" | "timer" | "blocker";
 export type ParkWakePhase = "armed" | "fired";

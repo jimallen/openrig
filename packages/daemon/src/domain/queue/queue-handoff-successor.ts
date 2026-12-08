@@ -3,7 +3,7 @@
 // cross-host handoff, whose successor is created on another daemon. Pure: no database, no transport.
 
 import { createHash } from "node:crypto";
-import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 import { isTerminalState, type QueueState } from "./queue-states.js";
 
 /** A handoff's priority word, as the queue stores it. */

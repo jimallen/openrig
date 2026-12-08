@@ -15,7 +15,7 @@ import { SqliteQueueWakes } from "../src/adapters/sqlite-queue-wakes.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { assertSqliteQueuePortsShare, composeQueueRepository, composeQueueRepositoryFromPorts, sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { projectRecentTransitions, storedTransitionInstant, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
-import { projectParkWakeStatus, timerExpiresAt, type ParkWakeFacts } from "../src/domain/queue-wake-repository.js";
+import { projectParkWakeStatus, timerExpiresAt, type ParkWakeFacts } from "../src/domain/queue/queue-wake-repository.js";
 import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
@@ -431,7 +431,7 @@ describe("Queue wake lookup for a reminder", () => {
     expect(() => new SqliteQueueWakes(db).newestArmedQitemForRef("job")).toThrow();
   });
   it("stuck sweep obtains the reminder binding through QueueWakes", () => {
-    const source = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/queue/queue-stuck-sweep.ts", import.meta.url), "utf8");
     expect(source).not.toContain("SELECT qitem_id FROM queue_transition_wakes");
   });
 });
@@ -591,7 +591,7 @@ describe("SqliteQueueWakes over a migrated database", () => {
   }
 
   it("wait reminder domain delegates queue persistence rather than reading the tables or a SQLite handle", () => {
-    const source = readFileSync(new URL("../src/domain/queue-wait-backoff.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/queue/queue-wait-backoff.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/better-sqlite3|\bqueue_items\b|\bqueue_transition_wakes\b/);
   });
 

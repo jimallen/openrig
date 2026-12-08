@@ -57,7 +57,7 @@ describe("stuck-sweep Queue item candidate ports", () => {
     for (const run of [() => items.claimedSweepCandidates(), () => items.unclaimedSweepCandidates(), () => items.openDanglingSweepTagTexts("x"), () => items.custodySweepCandidates("x", [])]) expect(run).toThrow();
   });
   it("keeps all four candidate SQL shapes out of the sweep domain", () => {
-    const s = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    const s = readFileSync(new URL("../src/domain/queue/queue-stuck-sweep.ts", import.meta.url), "utf8");
     expect(s).not.toContain("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL");
     expect(s).not.toContain("WITH custody_candidates AS MATERIALIZED");
     expect(s).not.toContain("SELECT tags FROM queue_items WHERE state IN");

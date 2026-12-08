@@ -65,7 +65,7 @@ const EXTERNAL_WIRE_SNAKE_CONTRACTS: Readonly<Record<string, Readonly<Record<str
   // Claude statusline JSON payload
   "provider/provider-signals.ts": { ClaudeStatuslineReading: 2 },
   // Queue wait-spec YAML/JSON document
-  "queue-wait-backoff.ts": { WaitSpec: 1 },
+  "queue/queue-wait-backoff.ts": { WaitSpec: 1 },
   // Restore-check HTTP readiness class counts
   "restore-check-service.ts": { ReadinessClassCounts: 3 },
   // Claude sidecar JSON reader callback shapes

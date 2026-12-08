@@ -25,7 +25,7 @@ import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
 import { listenerAddressProblem, resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/bind-plan.js";
 import { isDefaultOpenRigHome } from "./domain/default-home.js";
-import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
+import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue/queue-retention.js";
 import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
 import { RetentionSweepService } from "./domain/retention/retention-sweep-service.js";
 import { SqliteStorageRetentionAdapter } from "./adapters/sqlite-storage-retention.js";
@@ -34,7 +34,7 @@ import {
   createStuckSweepStatus,
   resolveStuckSweepIntervalSeconds,
   runStuckSweep,
-} from "./domain/queue-stuck-sweep.js";
+} from "./domain/queue/queue-stuck-sweep.js";
 import {
   createWakeLadderStatus,
   resolveWakeRetryIntervalSeconds,
@@ -178,7 +178,7 @@ export function startQueueRetentionScheduler(db: import("better-sqlite3").Databa
  *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
 export function startStuckSweepScheduler(db: import("better-sqlite3").Database, deps: {
   queueRepo?: import("./domain/queue-repository.js").QueueRepository;
-  stuckSweepStatus?: import("./domain/queue-stuck-sweep.js").StuckSweepStatus;
+  stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
 }): ReturnType<typeof setInterval> | null {
   const queueRepo = deps.queueRepo;
   if (!queueRepo) return null;

@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "../domain/hot-potato-enforcer.js";
 import { archiveWhereClause } from "../domain/rig-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
-import { BOOKKEEPING_ACTORS } from "../domain/queue-waiting.js";
+import { BOOKKEEPING_ACTORS } from "../domain/queue/queue-waiting.js";
 import { instantOf, storedTimeOf, type Instant, type StoredTime, type TimeText } from "../domain/time-values.js";
 import { storedDayCeiling, storedDayFloor } from "../domain/sqlite-time.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";

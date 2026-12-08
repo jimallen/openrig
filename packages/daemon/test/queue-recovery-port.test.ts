@@ -7,7 +7,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { createHash } from "node:crypto";
 import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { findQueueRecovery, recoveryId } from "../src/domain/queue-recovery.js";
+import { findQueueRecovery, recoveryId } from "../src/domain/queue/queue-recovery.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 

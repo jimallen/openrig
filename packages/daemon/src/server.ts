@@ -336,7 +336,7 @@ export interface AppDeps {
   queueRepo?: ComposedQueueRepository;
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
-  stuckSweepStatus?: import("./domain/queue-stuck-sweep.js").StuckSweepStatus;
+  stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
   /** workspaces-eebq: how many SQLITE_BUSY errors the daemon's writable connection has raised (ADDITIVE on healthz; absent = legacy body). */
   sqliteBusyCounter?: import("./db/connection.js").SqliteBusyCounter;
   /** S01 — the wake-or-escalate ladder's heartbeat + open-escalations count (ADDITIVE on

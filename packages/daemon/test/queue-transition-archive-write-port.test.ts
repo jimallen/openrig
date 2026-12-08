@@ -31,7 +31,7 @@ const rows = (db: Database.Database, table: string) => {
 const complete = ", identity_provenance TEXT, owner_notification_kind TEXT, owner_notification_level TEXT";
 describe("Queue transition archive writer", () => {
   it("keeps archive writes behind QueueTransitions", () => {
-    const domain = readFileSync(new URL("../src/domain/queue-retention.ts", import.meta.url), "utf8");
+    const domain = readFileSync(new URL("../src/domain/queue/queue-retention.ts", import.meta.url), "utf8");
     const adapter = readFileSync(new URL("../src/adapters/sqlite-storage-retention.ts", import.meta.url), "utf8");
     for (const source of [domain, adapter]) {
       expect(source).not.toMatch(/(?:INSERT\s+INTO\s+queue_transitions_archive|DELETE\s+FROM\s+queue_transitions|PRAGMA\s+table_info\(queue_transitions)/i);

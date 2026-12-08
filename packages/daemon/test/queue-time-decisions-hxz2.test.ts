@@ -17,8 +17,8 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { recoveryTag } from "../src/domain/queue-recovery.js";
+import { runStuckSweep } from "../src/domain/queue/queue-stuck-sweep.js";
+import { recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";

@@ -5,8 +5,8 @@ import { latestHookMovedOn, latestHookWaitsOnPerson } from "./agent-activity-sto
 import type { AgentActivity } from "./agent-activity.js";
 import type { OperatorDeliveryEngine } from "./gateway/operator-delivery-engine.js";
 import { openPromptRefusals, CLOSE_PREFIX, REFUSED_PREFIX } from "./policies/parked-owner-consumer.js";
-import { findQueueRecovery, recoveryTag } from "./queue-recovery.js";
-import type { WaitingView } from "./queue-waiting.js";
+import { findQueueRecovery, recoveryTag } from "./queue/queue-recovery.js";
+import type { WaitingView } from "./queue/queue-waiting.js";
 import type { QueueTransitions } from "./queue-transition-log.js";
 // S01 (OPR.0.5.5.1) — WAKE OR ESCALATE ON BATONS. A handoff whose wake fails must never
 // silently park: today one failed nudge is recorded and nothing follows (the measured
@@ -55,7 +55,7 @@ import type { FourBlockReadModel } from "./provider/provider-types.js";
 import {
   USAGE_LIMIT_BLOCKER_TAG,
   USAGE_LIMIT_POOL_TAG_PREFIX,
-} from "./queue-wake-repository.js";
+} from "./queue/queue-wake-repository.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
 import { parseSessionName } from "./session-name.js";
@@ -64,13 +64,13 @@ import {
   LADDER_RUNG_PREFIX,
   LADDER_EXHAUSTED_PREFIX,
   resolveSessionNodeId,
-} from "./queue-stuck-sweep.js";
+} from "./queue/queue-stuck-sweep.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { storedInstantMs } from "./time-values.js";
 import type { NodeId } from "./node-id.js";
-import type { WaitingRecoveryOwner } from "./queue-waiting.js";
+import type { WaitingRecoveryOwner } from "./queue/queue-waiting.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
 export const DEFAULT_WAKE_RETRY_INTERVAL_SECONDS = 300;
