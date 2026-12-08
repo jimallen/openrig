@@ -163,6 +163,7 @@ export const RESERVED_MIGRATION_NAMES: Readonly<Record<string, string>> = {
 import { watchdogDeliveryRetrySchema } from "./migrations/146_watchdog_delivery_retry.js";
 import { nodePiSkillsSchema } from "./migrations/147_node_pi_skills.js";
 import { workflowIdentityProvenanceSchema } from "./migrations/148_workflow_identity_provenance.js";
+import { queueItemsDestinationNodeSchema } from "./migrations/149_queue_items_destination_node.js";
 
 export const ALL_MIGRATIONS: Migration[] = [
   coreSchema,
@@ -310,4 +311,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   watchdogDeliveryRetrySchema,
   nodePiSkillsSchema,
   workflowIdentityProvenanceSchema,
+  queueItemsDestinationNodeSchema,
 ];
