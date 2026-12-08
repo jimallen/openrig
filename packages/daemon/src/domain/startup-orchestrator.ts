@@ -367,8 +367,8 @@ export class StartupOrchestrator {
     }
     // #25: launch, restore replay, relaunch, continue and added members deliver
     // guidance through here, so the rig's managed-block destination is bound once
-    // for the adapter. Handover does not come here: the successor launches directly
-    // and reads the file already written in its cwd.
+    // for the adapter (seat-handover-service.ts binds the same destinations for
+    // handover successor projection — workspaces-950p).
     const rigRepo = this.rigRepo;
     input = { ...input, binding: { ...input.binding, nonInterruptive: rigRepo.getRigNonInterruptive(input.rigId) } };
     const claudeManagedBlockFile = rigRepo.getRigClaudeManagedBlockFile(input.rigId);

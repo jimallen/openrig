@@ -1,4 +1,6 @@
-import { readStoredStartupContext } from "./seat-startup-source.js";
+import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, type FreshStartupContext, type SeatStartupSpecReader } from "./seat-startup-source.js";
+import type { StartupRigNames } from "./rig-ref.js";
+import type { SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitionStartupFiles, type DeliveredRoleEvidence } from "./startup-role-delivery.js";
 import { adapterStartupContent, type ResolvedStartupFile, type StartupDeliveryResult } from "./runtime-adapter.js";
 import type { SeatStartupRecords } from "./seat-startup-records.js";
@@ -126,7 +128,7 @@ export type SeatHandoverResult =
   | { ok: false; code: "missing_reason" | "invalid_source" | "successor_creation_not_implemented" | "source_not_supported" | "resume_token_unavailable" | "fork_source_not_found" | "handover_unsupported_runtime"; message: string; guidance: string }
   | { ok: false; code: "current_occupant_required" | "adopted_occupant" | "discovered_not_active" | "successor_tmux_absent" | "successor_already_managed" | "successor_is_current" | "runtime_mismatch"; message: string; guidance: string }
   | { ok: false; code: "discovered_not_found"; message: string; guidance: string }
-  | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing"; message: string; guidance: string }
+  | { ok: false; code: "tmux_probe_failed" | "handover_commit_failed" | "successor_create_failed" | "context_delivery_failed" | "seat_cwd_unusable" | "claude_config_dir_missing" | "startup_source_unavailable" | "startup_source_changed" | "startup_source_untrusted"; message: string; guidance: string }
   | Extract<SeatStatusResult, { ok: false }>;
 
 /** What a seat handover asks of the terminal: delivering the packet, reading the departing screen, probing the successor, and launching it. */
@@ -177,6 +179,12 @@ interface SeatHandoverServiceDeps {
    *  a LIVE agent (B1) before commit. Absent → fresh handover cannot launch. */
   runtimeAdapters?: Record<string, RuntimeAdapter>;
   startupRecords?: SeatStartupRecords;
+  /** workspaces-950p: rig-name lookups for resolveFreshSeatStartup when re-reading the rig's recorded spec source. */
+  rigNames?: StartupRigNames;
+  /** workspaces-950p: re-reads a handover successor's startup policy and projection plan from the rig's recorded spec source (PodRigInstantiator). */
+  seatStartupSource?: SeatStartupSpecReader;
+  /** workspaces-950p: persists the refreshed startup context once a spec-re-read successor launches. */
+  startupContextWriter?: SeatStartupContextWriter;
   readStartupFile?: (file: ResolvedStartupFile) => string;
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   /** Claude sidecar reader for discovered-mode resume-token capture (B2). */
@@ -281,6 +289,10 @@ export class SeatHandoverService {
   private now: () => Date;
   private runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
   private readonly startupRecords: SeatStartupRecords | undefined;
+  private readonly rigNames: StartupRigNames | undefined;
+  private readonly seatStartupSource: SeatStartupSpecReader | undefined;
+  private readonly startupContextWriter: SeatStartupContextWriter | undefined;
+  private readonly claudeHomeRead: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader | undefined;
   private readonly readStartupFile: ((file: ResolvedStartupFile) => string) | undefined;
 
   constructor(deps: SeatHandoverServiceDeps) {
@@ -303,6 +315,10 @@ export class SeatHandoverService {
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
     this.startupRecords = deps.startupRecords;
+    this.rigNames = deps.rigNames;
+    this.seatStartupSource = deps.seatStartupSource;
+    this.startupContextWriter = deps.startupContextWriter;
+    this.claudeHomeRead = deps.claudeHomeRead;
     this.readStartupFile = deps.readStartupFile;
     this.statusService = deps.statusService;
     this.planner = deps.planner;
@@ -521,41 +537,108 @@ export class SeatHandoverService {
       if (seatCredential && this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration) this.seatCredentials?.abandon(seatCredential);
     };
     try {
-      let startup: ReturnType<typeof readStoredStartupContext> | null = null;
-      if (parsed.source.mode === "fresh" && this.startupRecords) {
-        try { startup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? ".", this.rebuildArtifactExists); }
+      // workspaces-950p: every handover cutover (fresh, rebuild, fork) launches a new successor process
+      // into the seat workspace, so resolve and project the seat's current startup plan (re-reading the
+      // rig's recorded spec source when wired, matching `rig seat launch --fresh`) before launch.
+      let freshStartup: FreshStartupContext | null = null;
+      let storedStartup: ReturnType<typeof readStoredStartupContext> | null = null;
+      if (this.seatStartupSource && this.startupRecords && this.rigNames) {
+        const decided = await resolveFreshSeatStartup(
+          {
+            startupRecords: this.startupRecords,
+            rigNames: this.rigNames,
+            rigRepo: this.rigRepo,
+            specReader: this.seatStartupSource,
+            runtimeAdapters: this.runtimeAdapters,
+            ...(this.claudeHomeRead ? { exists: this.claudeHomeRead.exists } : this.rebuildArtifactExists ? { exists: this.rebuildArtifactExists } : {}),
+          },
+          {
+            rigId: statusResult.status.rig_id,
+            nodeId: node.id,
+            logicalId: statusResult.status.logical_id,
+            runtime: node.runtime ?? null,
+            cwd: node.cwd ?? ".",
+            sessionName: latestSession.sessionName,
+            startupFrom: "spec",
+            refusalGuidance: "Fix the recorded spec source (or run rig seat apply-spec if the seat's identity drifted), or launch fresh with rig seat launch --fresh --startup-from stored.",
+          },
+        );
+        if (decided.ok) {
+          if (decided.context.runtime === node.runtime) {
+            freshStartup = decided.context;
+          }
+        } else if (
+          decided.code === "startup_source_unavailable"
+          || decided.code === "startup_source_changed"
+          || decided.code === "startup_source_untrusted"
+        ) {
+          return {
+            ok: false,
+            code: decided.code,
+            message: decided.message,
+            guidance: decided.guidance ?? "Fix the recorded spec source and retry; the current occupant was left as it is.",
+          };
+        } else if (decided.code !== "startup_context_missing") {
+          console.error(`[openrig] successor startup context unavailable (${decided.code}): ${decided.message}`);
+        }
+      } else if (this.startupRecords) {
+        try { storedStartup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? ".", this.rebuildArtifactExists); }
         catch (error) { console.error(`[openrig] successor startup context unavailable: ${String(error)}`); }
       }
-      const startupContext = startup?.ok && startup.context.runtime === node.runtime ? startup.context : null;
+      const startupContext = freshStartup
+        ?? (storedStartup?.ok && storedStartup.context.runtime === node.runtime ? storedStartup.context : null);
       const files = startupContext ? startupContext.resolvedStartupFiles.filter((file) => file.appliesOn.includes("fresh_start")) : [];
       const phases = partitionStartupFiles(files, (file) => {
         try { return this.readStartupFile?.(file) ?? ""; } catch { return ""; }
       });
-      const declaredPaths = phases.postLaunch.map((file) => file.path);
+      const deliverPostLaunchStartup = parsed.source.mode === "fresh";
+      const declaredPaths = deliverPostLaunchStartup ? phases.postLaunch.map((file) => file.path) : [];
       if (files.filter((file) => file.orientation === "role").length > 1) {
         return { ok: false, code: "successor_create_failed", message: "Handover startup declares multiple roles; nothing was sent.", guidance: "Select one role and retry." };
       }
       if (new Set(declaredPaths).size !== declaredPaths.length) {
         return { ok: false, code: "successor_create_failed", message: "Handover startup has duplicate send_text paths; nothing was sent.", guidance: "Remove the duplicate startup declaration and retry." };
       }
+      const claudeManagedBlockFile = this.rigRepo.getRigClaudeManagedBlockFile(statusResult.status.rig_id);
+      const codexManagedBlockDestination = this.rigRepo.getRigManagedBlockDestination(statusResult.status.rig_id, "codex");
+      const piManagedBlockDestination = this.rigRepo.getRigManagedBlockDestination(statusResult.status.rig_id, "pi");
+      const withManagedBlocks = (binding: import("./runtime-adapter.js").NodeBinding): import("./runtime-adapter.js").NodeBinding => ({
+        ...binding,
+        ...(claudeManagedBlockFile ? { claudeManagedBlockFile } : {}),
+        ...(codexManagedBlockDestination ? { codexManagedBlockDestination } : {}),
+        ...(piManagedBlockDestination ? { piManagedBlockDestination } : {}),
+      });
       const deliveries: StartupDeliveryResult[] = [];
       let roleEvidence: DeliveredRoleEvidence = { kind: "none" };
       const startupDelivery = startupContext ? {
         beforeLaunch: async (adapter: RuntimeAdapter, binding: import("./runtime-adapter.js").NodeBinding) => {
+          // OF-32 N6 / workspaces-950p: reconcile S04 skills right before projection/launch, after cutover is committed
+          // (resolveFreshSeatStartup already preflight-checked them read-only before touching the retiree).
+          if (freshStartup && this.seatStartupSource) {
+            const skills = projectRereadSkills(this.seatStartupSource, freshStartup);
+            if (!skills.ok) throw new Error(`${skills.message} No successor was started.`);
+            replacementWarnings.push(...freshStartup.sourceWarnings);
+          }
+          const projectedBinding = withManagedBlocks(binding);
+          const projectionResult = await adapter.project(startupContext.plan, projectedBinding);
+          replacementWarnings.push(...(projectionResult.warnings ?? []));
+          if (projectionResult.failed.length > 0) {
+            throw new Error(projectionResult.failed.map((f) => `Projection failed for ${f.effectiveId}: ${f.error}`).join("; "));
+          }
           if (adapterStartupContent(adapter) === "withhold") return;
-          const { result } = await deliverStartupWithRoleEvidence(adapter, phases.preLaunch, binding);
+          const { result } = await deliverStartupWithRoleEvidence(adapter, phases.preLaunch, projectedBinding);
           deliveries.push(result); replacementWarnings.push(...(result.warnings ?? []));
           if (result.failed.length) throw new Error(result.failed.map((failure) => `${failure.path}: ${failure.error}`).join("; "));
         },
         afterReady: async (adapter: RuntimeAdapter, binding: import("./runtime-adapter.js").NodeBinding) => {
           if (adapterStartupContent(adapter) === "withhold") return;
-          if (phases.postLaunch.length) {
+          if (deliverPostLaunchStartup && phases.postLaunch.length) {
             const send = async (text: string, file: ResolvedStartupFile) => {
               if (!occupantGeneration || !binding.tmuxSession || !this.tmuxAdapter.messageHandOff?.takes(binding.tmuxSession)) throw new Error("successor startup receipt unavailable");
               const delivered = await this.deliverThroughPump(binding.tmuxSession, text, handoverStartupKind(file.path), occupantGeneration, predecessorGeneration ?? null);
               if (!delivered.ok) throw new Error(delivered.message);
             };
-            const { result } = await deliverStartupWithRoleEvidence(adapter, phases.postLaunch, binding, send);
+            const { result } = await deliverStartupWithRoleEvidence(adapter, phases.postLaunch, withManagedBlocks(binding), send);
             deliveries.push(result); replacementWarnings.push(...(result.warnings ?? []));
             if (result.failed.length) throw new Error(result.failed.map((failure) => `${failure.path}: ${failure.error}`).join("; "));
           }
@@ -605,6 +688,22 @@ export class SeatHandoverService {
             ? "Nothing was touched: the retiree still runs and the seat's registry binding is unchanged. Fix the cause named above and retry."
             : "The seat's registry binding is unchanged. If the failure was after the in-place respawn, the seat is re-wakeable from its provider session file. Inspect tmux/daemon logs and retry.",
         };
+      }
+      // OF-32 / workspaces-950p: persist the refreshed startup context once the spec-re-read successor is live,
+      // so later restores or stored replays match what this handover projected.
+      if (freshStartup && (freshStartup.source.kind === "spec" || freshStartup.resolvedSpec) && this.startupContextWriter && node.runtime) {
+        try {
+          this.startupContextWriter.record({
+            nodeId: node.id,
+            entries: freshStartup.plan.entries,
+            resolvedStartupFiles: freshStartup.resolvedStartupFiles,
+            startupActions: freshStartup.startupActions,
+            runtime: node.runtime,
+            ...(freshStartup.resolvedSpec ? { provenance: freshStartup.resolvedSpec } : {}),
+          });
+        } catch (error) {
+          replacementWarnings.push(`Refreshed startup context could not be saved: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
 
       // 3. fresh: deliver the captured restore packet to the live successor BEFORE

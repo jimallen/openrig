@@ -210,6 +210,9 @@ seatRoutes.get("/status/:seatRef", (c) => {
 /** One handover composition for the public route and the internal deferred executor. */
 export function seatHandoverService(c: { get<K extends keyof import("hono").ContextVariableMap>(key: K): unknown }): SeatHandoverService {
   const handoverTmux = c.get("tmuxAdapter") as TmuxAdapter;
+  const startupReadPorts = c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts | undefined;
+  const podInstantiator = (c.get("podInstantiator") as SeatStartupSpecReader | undefined) ?? undefined;
+  const seatLifecycleStore = c.get("seatLifecycleStore") as import("../domain/seat-lifecycle-ports.js").SeatLifecycleStore | undefined;
   return composeSeatHandoverService(c.get("composedRigRepo") as ComposedRigRepository, {
     inventory: seatInventoryOf(c),
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
@@ -230,7 +233,10 @@ export function seatHandoverService(c: { get<K extends keyof import("hono").Cont
     runtimeSessionEnv: (c.get("runtimeSessionEnv") as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
     // B1 — launch a fresh successor into a live agent via the runtime adapters.
     runtimeAdapters: (c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
-    startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts | undefined)?.startupRecords,
+    startupRecords: startupReadPorts?.startupRecords,
+    rigNames: startupReadPorts?.rigNames,
+    seatStartupSource: podInstantiator,
+    startupContextWriter: seatLifecycleStore?.ports.startupContext,
     readStartupFile: (file) => file.guardedRead ? readGuardedStartupFile(file) : readFileSync(file.absolutePath, "utf8"),
     rebuildArtifactExists: existsSync,
     personaDeliveryEvidence: new NodePersonaDeliveryEvidence(deployedAgentsReleaseRoot()),
@@ -414,8 +420,9 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   if (result.code === "seat_ref_required") {
     return c.json(result, 400);
   }
-  if (result.code === "seat_cwd_unusable" || result.code === "claude_config_dir_missing") {
-    return c.json(result, 409); // the person can fix it: create the folder (OF-124), or the seat's Claude home
+  if (result.code === "seat_cwd_unusable" || result.code === "claude_config_dir_missing"
+    || result.code === "startup_source_unavailable" || result.code === "startup_source_changed" || result.code === "startup_source_untrusted") {
+    return c.json(result, 409); // the person can fix it: create the folder (OF-124), the seat's Claude home, or the recorded spec source
   }
   if (result.code === "handover_commit_failed" ||
     result.code === "successor_create_failed" ||
