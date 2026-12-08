@@ -4,9 +4,11 @@ import { PI_PROVIDER_ENV_VARS, providerFromModel } from "./pi-runner-protocol.js
 
 export { piVersionNotice } from "../domain/provider/pi/pi-version-notice.js";
 
-/** "1.4.0" from `pi --version` output (the same shapes piVersionNotice accepts), or undefined. */
+/** The version from `pi --version` output (the same shapes piVersionNotice accepts), "pi " and "v" dropped, or undefined: "1.4.0",
+ *  or "1.8.0-rc.1" whole. A pre-release or build suffix is kept, because it is not the release a credential table was measured on:
+ *  the table lookup is exact, so such a Pi gets no table and is exempt with the measuring message (3pjo review F1). */
 export function piVersionNumber(output: string): string | undefined {
-  return /^(?:pi\s+)?v?(\d{1,6}\.\d{1,6}\.\d{1,6})(?:[-+][\w.-]{1,40})?$/i.exec(output.trim())?.[1];
+  return /^(?:pi\s+)?v?(\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.-]{1,40})?)$/i.exec(output.trim())?.[1];
 }
 
 type JsonObject = Record<string, unknown>;

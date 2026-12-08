@@ -65,7 +65,8 @@ The runner refuses a launch before Pi starts (exit 78, one line on the pane nami
   `qwen-token-plan-individual` read a plan name (`QWEN_TOKEN_PLAN_TEAM_API_KEY`, `QWEN_TOKEN_PLAN_TEAM_CN_API_KEY`,
   `QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY`) before the shared one, and `qwen-token-plan-individual-cn` is new. When a refusal may be the verdict,
   the runner runs one bounded `pi --version` (3 s, the environment and PATH the real Pi gets); a name every measured Pi reads for the
-  provider exempts without it. Any other version, or none readable, withholds the refusal, and both runners (`pi-runner` and
+  provider exempts without it. Any other version (a pre-release or build of a measured one, such as `1.8.0-rc.1`, included: the match
+  is exact), or none readable, withholds the refusal, and both runners (`pi-runner` and
   `pi-tui-runner`) log that the table needs measuring for that Pi. After a Pi upgrade, run the script above and add the new version's table
   to `PI_CREDENTIAL_TABLES`.
 

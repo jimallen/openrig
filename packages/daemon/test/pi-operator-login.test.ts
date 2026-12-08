@@ -455,8 +455,21 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
   it("piVersionNumber reads the shapes `pi --version` prints, and nothing else", () => {
     expect(piVersionNumber("1.4.0")).toBe("1.4.0");
     expect(piVersionNumber("pi 1.4.0\n")).toBe("1.4.0");
-    expect(piVersionNumber("v1.4.0-beta.1")).toBe("1.4.0");
+    // a pre-release or build is not the release that was measured: the whole version is kept, so no table matches it (3pjo review F1)
+    expect(piVersionNumber("v1.4.0-beta.1")).toBe("1.4.0-beta.1");
+    expect(piVersionNumber("pi v1.8.0+build.7")).toBe("1.8.0+build.7");
     for (const bad of ["", "pi", "1.4", "banana", "1.4.0 and more"]) expect(piVersionNumber(bad), bad).toBeUndefined();
+  });
+  it.each([
+    ["anthropic", "1.8.0-rc.1", "1.8.0-rc.1"], ["anthropic", "pi v1.4.0-beta.2\n", "1.4.0-beta.2"], ["anthropic", "1.8.0+build.7", "1.8.0+build.7"],
+    ["qwen-token-plan-individual-cn", "1.8.0-alpha.0", "1.8.0-alpha.0"],
+  ] as const)("review F1: %s on Pi %j has no measured table, so it is exempt and says the table needs measuring", (provider, output, shown) => {
+    const g = piCredentialLaunchGate({ kind: "none", provider, envVar: undefined }, "none", "/a", {}, () => piVersionNumber(output));
+    expect(g.action).toBe("exempt");
+    expect((g as { message: string }).message).toContain(`this seat's Pi is ${shown}, so the launch is not refused. The table needs measuring`);
+  });
+  it.each(["1.8.0", "pi v1.4.0"])("review F1 control: the exact measured release %s still refuses", (output) => {
+    expect(piCredentialLaunchGate({ kind: "none", provider: "anthropic", envVar: undefined }, "none", "/a", {}, () => piVersionNumber(output)).action).toBe("refuse");
   });
   it("review F1 census: the table agrees with OpenRig's own forwarded keys, and leaves out the ambient-credential providers", () => {
     expect(Object.keys(PI_CREDENTIAL_TABLES).length, "positive control: both measured tables are checked").toBe(2);
@@ -616,12 +629,13 @@ describe("main(): the refusals end the launch with exit 78 and the exit recorded
     } finally { if (saved === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = saved; }
   });
 
-  it("the Pi version: a Pi that is neither 1.4.0 nor 1.8.0 is not refused and the log says the table needs measuring; an unreadable version is the same", async () => {
+  it("the Pi version: a Pi that is neither 1.4.0 nor 1.8.0 (a pre-release of one included: review F1) is not refused and the log says the table needs measuring; an unreadable version is the same", async () => {
     fs.writeFileSync(seatAuth(), "{}");
-    for (const version of ["1.5.0", undefined]) {
+    for (const version of ["1.5.0", "1.8.0-rc.1", undefined]) {
       const r = await withFakePi(version, () => run(baseArgs(`LV-${version}`)));
       expect(r.errors, String(version)).not.toMatch(/No Pi credential/);
-      expect(r.logs, String(version)).toMatch(/refusal tables were measured on Pi 1\.4\.0 and 1\.8\.0 and this seat's Pi is (1\.5\.0|of unknown version), so the launch is not refused/);
+      expect(r.logs, String(version)).toMatch(/refusal tables were measured on Pi 1\.4\.0 and 1\.8\.0 and this seat's Pi is (1\.5\.0|1\.8\.0-rc\.1|of unknown version), so the launch is not refused/);
+      if (version !== undefined) expect(r.logs, version).toContain(`this seat's Pi is ${version}, so`);
     }
   });
 
