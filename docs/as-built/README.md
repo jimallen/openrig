@@ -45,6 +45,7 @@ from `docs/reference/`; this as-built tree is developer documentation. The assem
 |---|---|
 | [daemon-core.md](architecture/daemon-core.md) | Process startup, service wiring, database migrations and HTTP mounts. |
 | [adapters-and-runtimes.md](architecture/adapters-and-runtimes.md) | Runtime adapter methods, harness launch/resume and native-session checks. |
+| [agy-per-seat-home.md](architecture/agy-per-seat-home.md) | Antigravity (agy) seats: per-seat HOME, launch environment, conversation copy-in, explicit skills, retention. |
 | [agent-spec-and-startup.md](architecture/agent-spec-and-startup.md) | Spec resolution, resource projection, startup delivery and identity. |
 | [coordination-primitive.md](architecture/coordination-primitive.md) | Stream, queue, inbox/outbox, handoff and closure. |
 | [workflow-runtime.md](architecture/workflow-runtime.md) | Workflow specifications, instances, projection, trails and watchdog policies. |

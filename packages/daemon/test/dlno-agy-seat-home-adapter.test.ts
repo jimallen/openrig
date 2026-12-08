@@ -551,3 +551,100 @@ describe("workspaces-dlno.7: the per-seat HOME auth seed carries agy's signed-in
     }
   });
 });
+
+// workspaces-dlno.6 item 2: a seat's own conversations under <seatHome>/.gemini/antigravity-cli/ survive the routine paths
+// (relaunch, resume) and are refused by the file routes like the rest of the seat's state.
+describe("workspaces-dlno.6: per-seat agy conversations are kept across relaunch and resume, and refused by the file routes", () => {
+  const cid = "705349ac-40ac-46d1-a221-9edf4ef707b4";
+  const otherCid = "11111111-2222-4333-8444-555555555555";
+
+  function seatConversationFiles(seatHome: string): Map<string, string> {
+    const cli = path.join(seatHome, ".gemini", "antigravity-cli");
+    const out = new Map<string, string>();
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else out.set(path.relative(cli, full), fs.readFileSync(full).toString("base64"));
+      }
+    };
+    for (const sub of ["conversations", "brain", "annotations"]) if (fs.existsSync(path.join(cli, sub))) walk(path.join(cli, sub));
+    return out;
+  }
+
+  function adapters(f: ReturnType<typeof createFixture>) {
+    const { tmux } = makeTmux();
+    const runtime = new AgyRuntimeAdapter({
+      tmux, fsOps: makeRealFsOps(), stateRoot: f.stateRoot, statusHookPath: "/opt/openrig/agy-status-hook.mjs",
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir, daemonHome: f.daemonHome, platform: "linux", perSeatHome: true,
+      readinessPollMs: 1, readinessAttempts: 3, sleep: () => Promise.resolve(),
+    });
+    const resume = new AgyResumeAdapter(tmux, makeRealFsOps(), { stateRoot: f.stateRoot, statusHookPath: "/opt/openrig/agy-status-hook.mjs" }, {
+      operatorGeminiConfigDir: f.operatorGeminiConfigDir, daemonHome: f.daemonHome, platform: "linux", perSeatHome: true,
+      pollMs: 1, maxWaitMs: 10, sleep: () => Promise.resolve(),
+    });
+    return { runtime, resume };
+  }
+
+  it("a relaunch and a resume leave the seat's own conversation, brain transcript and annotations byte-identical, even when the operator holds an older copy", async () => {
+    const f = createFixture();
+    const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
+    const seatCli = path.join(seat.homeDir, ".gemini", "antigravity-cli");
+    const opCli = path.join(f.daemonHome, ".gemini", "antigravity-cli");
+    writeFileDeep(path.join(seatCli, "conversations", `${cid}.db`), "seat-turn-9");
+    writeFileDeep(path.join(seatCli, "conversations", `${cid}.pb`), "seat-pb-9");
+    writeFileDeep(path.join(seatCli, "conversations", `${otherCid}.db`), "seat-other-3");
+    writeFileDeep(path.join(seatCli, "brain", cid, ".system_generated", "logs", "transcript.jsonl"), "{\"turn\":9}\n");
+    writeFileDeep(path.join(seatCli, "annotations", `${cid}.pb`), "seat-ann-9");
+    // The operator's copy is older and different: any overwrite from it is visible.
+    writeFileDeep(path.join(opCli, "conversations", `${cid}.db`), "operator-turn-1");
+    writeFileDeep(path.join(opCli, "conversations", `${cid}.pb`), "operator-pb-1");
+    writeFileDeep(path.join(opCli, "brain", cid, ".system_generated", "logs", "transcript.jsonl"), "{\"turn\":1}\n");
+    const before = seatConversationFiles(seat.homeDir);
+    expect(before.size).toBe(5);
+
+    const { runtime, resume } = adapters(f);
+    const binding = makeBinding(f.cwd);
+    expect((await runtime.launchHarness(binding, { name: binding.tmuxSession! })).ok).toBe(true);
+    expect((await runtime.launchHarness(binding, { name: binding.tmuxSession! })).ok).toBe(true);
+    const session = mintSessionName("build-impl@openrig");
+    expect((await resume.resume(session, "agy_id", cid, f.cwd)).ok).toBe(true);
+    expect((await resume.resume(session, "agy_id", otherCid, f.cwd)).ok).toBe(true);
+
+    expect(seatConversationFiles(seat.homeDir)).toEqual(before);
+  });
+
+  it("a seat that holds only <cid>.pb already holds the conversation: resume copies nothing in", async () => {
+    const f = createFixture();
+    const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
+    const seatCli = path.join(seat.homeDir, ".gemini", "antigravity-cli");
+    const opCli = path.join(f.daemonHome, ".gemini", "antigravity-cli");
+    writeFileDeep(path.join(seatCli, "conversations", `${cid}.pb`), "seat-pb-only");
+    writeFileDeep(path.join(opCli, "conversations", `${cid}.db`), "operator-db");
+    writeFileDeep(path.join(opCli, "conversations", `${cid}.pb`), "operator-pb");
+    writeFileDeep(path.join(opCli, "brain", cid, "notes.md"), "operator-brain");
+
+    const { resume } = adapters(f);
+    expect((await resume.resume(mintSessionName("build-impl@openrig"), "agy_id", cid, f.cwd)).ok).toBe(true);
+
+    expect([...seatConversationFiles(seat.homeDir).entries()]).toEqual([[path.join("conversations", `${cid}.pb`), Buffer.from("seat-pb-only").toString("base64")]]);
+  });
+
+  it.each([
+    ["a seat conversation database", path.join("conversations", `${cid}.db`)],
+    ["a seat brain transcript", path.join("brain", cid, ".system_generated", "logs", "transcript.jsonl")],
+  ])("%s under <seatHome> is refused by the file routes for a read and a write, under a root over the instance home", (_label, rel) => {
+    const f = createFixture();
+    const seat = agySeatPaths(f.stateRoot, "build-impl@openrig");
+    const file = path.join(seat.homeDir, ".gemini", "antigravity-cli", rel);
+    writeFileDeep(file, "conversation-bytes");
+    const safety = new PathSafety([{ name: "home", canonicalPath: fs.realpathSync(f.openrigHome) }], createNodeFileIo().reader,
+      instanceCredentialPaths(f.openrigHome, { legacyRiggedHome: path.join(f.root, "legacy-rigged"), dbPath: null, transcriptsRoots: [] }));
+    const codeOf = (fn: () => unknown): string => {
+      try { fn(); return "resolved"; } catch (err) { return err instanceof FilePathSafetyError ? err.code : String(err); }
+    };
+    const relToHome = path.relative(f.openrigHome, file);
+    expect(codeOf(() => safety.resolveFile("home", relToHome))).toBe("path_protected");
+    expect(codeOf(() => safety.resolvePath("home", relToHome))).toBe("path_protected");
+  });
+});
