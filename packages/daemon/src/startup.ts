@@ -1796,7 +1796,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
   const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR, listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR, listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });

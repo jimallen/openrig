@@ -59,7 +59,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
       killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
       hasSession: vi.fn(() => Promise.resolve(true)),
     };
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux), sleep: async () => {}, homeDir: "/tmp",
     });
     const probeClaude = Reflect.get(refresher, "defaultProbeClaudeResume") as (s: string, t: string, c: string) => Promise<string>;
@@ -110,7 +110,7 @@ describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   function fill(sessionId: string | undefined) {
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
     const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPaneCommand: vi.fn(() => Promise.resolve("claude")) }),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
@@ -139,7 +139,7 @@ describe("the codex thread id read from a live process is stored only when well-
   function census(threadId: string) {
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
     const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, markResumeProbeResult: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
       tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(100)) }),
       listProcesses: () => Promise.resolve([{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }]),

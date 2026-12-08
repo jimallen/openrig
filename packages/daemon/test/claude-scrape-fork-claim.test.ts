@@ -57,7 +57,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
     { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt: STARTED },
     { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --name ${SEAT}`, startedAt: STARTED },
   ];
-  const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
+  const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), host: fixedHostEnvironment(),
     sessionRecords: registry.sessionRecords,
     tmuxAdapter: tmuxStub({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
     homeDir: root,

@@ -65,6 +65,9 @@ interface ResumeMetadataRefresherDeps {
   claudeProcessStartedAt?: ResumeTokenCaptureDeps["claudeProcessStartedAt"];
   /** Provider root selected by the daemon; undefined uses the injected host home. */
   claudeConfigDir: string | undefined;
+  /** workspaces-pocg.32.8: the directory a session with no cwd of its own is probed in, and a relative claudeConfigDir is read against.
+   *  The composition root supplies it; the domain never reads the daemon process's own working directory. */
+  workingDirectory: () => string;
   /** A seat's own Claude config home (nodes.claude_config_dir), which wins over claudeConfigDir for that seat. */
   seatClaudeConfigDir?: (session: ResumeRefreshSession) => string | null | undefined;
   /** workspaces-o9o.123: the session's conversation runs in Code Mode (sessions.code_mode, the mode it was launched in, never the seat's
@@ -94,6 +97,7 @@ export class ResumeMetadataRefresher {
   private contextUsageStore: ResumeMetadataRefresherDeps["contextUsageStore"] | null;
   private claudeProcessStartedAt: ResumeMetadataRefresherDeps["claudeProcessStartedAt"] | null;
   private claudeConfigDir: string;
+  private workingDirectory: () => string;
   private listClaudeProcesses: NativeProcessLister | undefined;
   private warn: (message: string) => void;
   private files: ResumeMetadataFiles | undefined;
@@ -128,6 +132,7 @@ export class ResumeMetadataRefresher {
     this.contextUsageStore = deps.contextUsageStore ?? null;
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
     this.claudeConfigDir = deps.claudeConfigDir ?? nodePath.join(this.homeDir, ".claude");
+    this.workingDirectory = deps.workingDirectory;
     this.listClaudeProcesses = deps.listClaudeProcesses;
     this.warn = deps.warn ?? console.warn;
     this.files = deps.files;
@@ -286,7 +291,7 @@ export class ResumeMetadataRefresher {
       const started = Date.parse(first.process.startedAt ?? "");
       if (!Number.isFinite(started)) return undefined;
       // A seat on its own Claude home writes its session file there, not under the daemon's selection.
-      const configDir = this.seatClaudeConfigDir(session) ?? nodePath.resolve(session.cwd ?? process.cwd(), this.claudeConfigDir);
+      const configDir = this.seatClaudeConfigDir(session) ?? nodePath.resolve(session.cwd ?? this.workingDirectory(), this.claudeConfigDir);
       const file = nodePath.join(configDir, "sessions", `${first.process.pid}.json`);
       const raw = this.files?.readBoundedSessionFile(file, started, 64 * 1024);
       if (raw === undefined) return undefined;
@@ -366,8 +371,8 @@ export class ResumeMetadataRefresher {
 
     const probeSession = `rigged-refresh-${sanitizeTmuxName(sessionName)}-${Date.now().toString(36)}`;
     const create = this.tmuxAdapter.deliveryGuard
-      ? await this.tmuxAdapter.createProbeSession(probeSession, resolveProbeCwd(cwd, this.homeDir))
-      : await this.tmuxAdapter.createSession(probeSession, resolveProbeCwd(cwd, this.homeDir));
+      ? await this.tmuxAdapter.createProbeSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory))
+      : await this.tmuxAdapter.createSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory));
     if (!create.ok) {
       return "inconclusive";
     }
@@ -528,10 +533,10 @@ function sanitizeTmuxName(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-function resolveProbeCwd(cwd: string | null | undefined, _homeDir: string): string {
-  void _homeDir;
+/** Where the probe runs: the session's own cwd, or the injected working directory when it has none (or only "."). */
+function resolveProbeCwd(cwd: string | null | undefined, workingDirectory: () => string): string {
   if (!cwd || cwd === ".") {
-    return process.cwd();
+    return workingDirectory();
   }
   return cwd;
 }

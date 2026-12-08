@@ -125,7 +125,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
   function refresher(tmux: FakeTmux) {
     const adapter = new TmuxAdapter(tmux.exec, fileOps);
     adapter.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
-    return new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
+    return new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
   }
 
   it("control: a probe whose pane is its own is killed after the probe", async () => {

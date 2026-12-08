@@ -79,7 +79,7 @@ describe("Claude current conversation at shutdown", () => {
       getPanePid: vi.fn(() => Promise.resolve(900)),
       killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     });
-    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), files: nodeResumeMetadataFiles, host: fixedHostEnvironment(),
       sessionRecords: registry.sessionRecords, tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),

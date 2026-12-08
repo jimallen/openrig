@@ -138,7 +138,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
     "the snapshot refresher's null-fill on an %s start time (writes only when merely unknown)", async (_label, claudeProcessStartedAt, writes) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() }),
         tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
       });
@@ -151,7 +151,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
     "the snapshot refresher's freshness re-stamp on an %s start time (stamps only when merely unknown)", async (_label, claudeProcessStartedAt, stamps) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const restampResumeFreshness = vi.fn(() => true);
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),
         tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
       });
