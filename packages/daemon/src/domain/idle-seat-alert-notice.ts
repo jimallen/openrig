@@ -34,8 +34,8 @@ export interface IdleSeatNoticeDeps {
   inventory(): readonly NodeInventoryEntry[] | Promise<readonly NodeInventoryEntry[]>;
   /** A node's recorded activity, newest first (AgentActivityStore.recentRecorded). */
   recentActivity(nodeId: NodeId): ReadonlyArray<AgentActivity | null | undefined>;
-  /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. */
-  ownedWork(sessionName: SessionName): number;
+  /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. `nodeId` identifies the live seat so prior-node rows are excluded. */
+  ownedWork(sessionName: SessionName, nodeId?: NodeId): number;
   /** A seat's pane pid, as the daemon finds its Claude (the tmux adapter's getPanePid). */
   tmux: { getPanePid(target: string): Promise<number | null> };
   /** One snapshot of the process table; read at most once per pass, and only when a Claude Code seat reaches the job check. */
@@ -125,7 +125,7 @@ export class IdleSeatAlertNotifier {
         return seats;
       },
       activityHistory: (seat) => this.deps.recentActivity(entry(seat).nodeId),
-      ownedWorkCount: (sessionName) => this.deps.ownedWork(sessionName),
+      ownedWorkCount: (sessionName) => this.deps.ownedWork(sessionName, entries.get(sessionName)?.nodeId),
       liveState: (seat) => liveStateOf(entry(seat).agentActivity),
       // Measured for Claude Code only (seat-background-jobs.ts): another runtime says "not observed" and the alert says so.
       backgroundJobs: async (seat) => {

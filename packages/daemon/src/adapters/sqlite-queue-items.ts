@@ -1,13 +1,15 @@
 import type Database from "better-sqlite3";
 import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
-import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
+import type { NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import { classifyDestinationNode, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
+import type { SeatDirectory } from "../domain/seat-messaging/pump-ports.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { createSqlitePriorNodeFilter, decodeQueueDestinationTarget } from "./sqlite-queue-destination-node.js";
 
 interface QueueItemRow {
   qitem_id: string;
@@ -49,12 +51,8 @@ function encodeDestinationTarget(target: TargetNode): { nodeId: string | null; r
   return { nodeId: null, recorded: 0 };
 }
 
-function decodeDestinationTarget(row: { destination_node_id?: string | null; destination_node_recorded?: number }): TargetNode {
-  if (row.destination_node_recorded === 1) {
-    return row.destination_node_id ? targetNode.node(mintNodeId(row.destination_node_id)) : targetNode.noLocalNode();
-  }
-  return targetNode.unrecorded("legacy row");
-}
+const ACTIVE_QUEUE_STATE_SET = new Set<string>(["pending", "in-progress", "blocked"]);
+const decodeDestinationTarget = decodeQueueDestinationTarget;
 
 const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
 
@@ -480,8 +478,30 @@ export class SqliteQueueItems implements QueueItems {
     return row.n;
   }
 
-  countDestinationStates(destination: string, states: readonly string[]): number {
-    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${states.map(() => "?").join(", ")})`)
+  countDestinationStates(
+    destination: string,
+    states: readonly string[],
+    opts?: { readonly liveNodeId?: NodeId; readonly seatDirectory?: SeatDirectory },
+  ): number {
+    if (states.length === 0) return 0;
+    const placeholders = states.map(() => "?").join(", ");
+    if (this.hasDestinationNodeColumns && states.some((s) => ACTIVE_QUEUE_STATE_SET.has(s))) {
+      const rows = this.db.prepare(
+        `SELECT state, destination_node_id, destination_node_recorded FROM queue_items WHERE destination_session = ? AND state IN (${placeholders})`,
+      ).all(destination, ...states) as Array<{
+        state: string;
+        destination_node_id: string | null;
+        destination_node_recorded: number;
+      }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db, opts?.seatDirectory ? { seatDirectory: opts.seatDirectory } : undefined);
+      let count = 0;
+      for (const row of rows) {
+        if (ACTIVE_QUEUE_STATE_SET.has(row.state) && isPriorNode(destination, row, opts?.liveNodeId)) continue;
+        count += 1;
+      }
+      return count;
+    }
+    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${placeholders})`)
       .get(destination, ...states) as { n: number };
     return row.n;
   }
@@ -730,7 +750,7 @@ export class SqliteQueueItems implements QueueItems {
     }
   }
 
-  private viewFilter(opts: QueueViewOptions): { clause: string; params: Array<string | number> } {
+  private viewFilter(opts: QueueViewOptions): { clause: string; params: Array<string | number>; filterParams: string[] } {
     const fixtures = opts.includeFixtures ? "1=1" : `(
     destination_session NOT LIKE '%@test-%' AND
     destination_session NOT LIKE '%@fixture-%' AND
@@ -739,11 +759,30 @@ export class SqliteQueueItems implements QueueItems {
   )`;
     const rigClause = opts.rig ? `AND (destination_session LIKE ? ESCAPE '\\' OR source_session LIKE ? ESCAPE '\\')` : "";
     const rigPattern = opts.rig ? `%@${opts.rig.replace(/[\\%_]/g, "\\$&")}` : undefined;
-    return { clause: `${fixtures} ${rigClause}`, params: rigPattern ? [rigPattern, rigPattern, opts.limit] : [opts.limit] };
+    const filterParams = rigPattern ? [rigPattern, rigPattern] : [];
+    return { clause: `${fixtures} ${rigClause}`, params: [...filterParams, opts.limit], filterParams };
   }
 
   pickupQueueItemsForView(opts: QueueViewOptions): PickupQueueViewItem[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated, destination_node_id, destination_node_recorded
+               FROM queue_items WHERE claimed_at IS NOT NULL AND state IN ('in-progress', 'blocked') AND ${filter.clause}
+               ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC`).all(...filter.filterParams) as Array<{
+          qitem_id: string; source_session: string; destination_session: string; state: string; claimed_at: string; last_heartbeat: string | null; ts_updated: string;
+          destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out: PickupQueueViewItem[] = [];
+      const limit = Math.max(0, opts.limit);
+      for (const row of rows) {
+        if (out.length >= limit) break;
+        if (isPriorNode(row.destination_session, row)) continue;
+        out.push({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+          state: row.state, claimedAt: storedTimeOf(row.claimed_at), lastHeartbeat: row.last_heartbeat == null ? null : storedTimeOf(row.last_heartbeat),
+          updatedAt: storedTimeOf(row.ts_updated) });
+      }
+      return out;
+    }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, claimed_at, last_heartbeat, ts_updated
              FROM queue_items WHERE claimed_at IS NOT NULL AND state IN ('in-progress', 'blocked') AND ${filter.clause}
              ORDER BY stored_instant_ms(claimed_at) ASC NULLS LAST, qitem_id ASC LIMIT ?`).all(...filter.params) as Array<{
@@ -755,6 +794,21 @@ export class SqliteQueueItems implements QueueItems {
 
   podLoadForView(opts: QueueViewOptions): PodLoadView[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT destination_session, destination_node_id, destination_node_recorded FROM queue_items
+            WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}`).all(...filter.filterParams) as Array<{
+          destination_session: string; destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const counts = new Map<string, number>();
+      for (const row of rows) {
+        if (isPriorNode(row.destination_session, row)) continue;
+        counts.set(row.destination_session, (counts.get(row.destination_session) ?? 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .slice(0, Math.max(0, opts.limit))
+        .map(([pod, activeCount]) => ({ pod, activeCount }));
+    }
     const rows = this.db.prepare(`SELECT destination_session AS pod, COUNT(*) AS active_count FROM queue_items
           WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
           GROUP BY destination_session ORDER BY active_count DESC LIMIT ?`).all(...filter.params) as Array<{ pod: string; active_count: number }>;
@@ -763,6 +817,23 @@ export class SqliteQueueItems implements QueueItems {
 
   recentQueueItemsForView(opts: QueueViewOptions): RecentQueueViewItem[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body, destination_node_id, destination_node_recorded
+            FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+          qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string; body: string | null;
+          destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out: RecentQueueViewItem[] = [];
+      const limit = Math.max(0, opts.limit);
+      for (const row of rows) {
+        if (out.length >= limit) break;
+        if (isPriorNode(row.destination_session, row)) continue;
+        out.push({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+          state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated), body: row.body });
+      }
+      return out;
+    }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, body
           FROM queue_items WHERE state IN ('pending', 'in-progress', 'blocked') AND ${filter.clause}
           ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
@@ -773,6 +844,23 @@ export class SqliteQueueItems implements QueueItems {
 
   founderQueueItemsForView(opts: QueueViewOptions): FounderQueueViewItem[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated, destination_node_id, destination_node_recorded
+            FROM queue_items WHERE (priority = 'critical' OR tier IN ('critical', 'fast')) AND state IN ('pending', 'in-progress', 'blocked')
+              AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+          qitem_id: string; source_session: string; destination_session: string; state: string; priority: string; tier: string | null; ts_updated: string;
+          destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out: FounderQueueViewItem[] = [];
+      const limit = Math.max(0, opts.limit);
+      for (const row of rows) {
+        if (out.length >= limit) break;
+        if (isPriorNode(row.destination_session, row)) continue;
+        out.push({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+          state: row.state, priority: row.priority, tier: row.tier, updatedAt: storedTimeOf(row.ts_updated) });
+      }
+      return out;
+    }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, priority, tier, ts_updated
           FROM queue_items WHERE (priority = 'critical' OR tier IN ('critical', 'fast')) AND state IN ('pending', 'in-progress', 'blocked')
             AND ${filter.clause} ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{
@@ -783,6 +871,24 @@ export class SqliteQueueItems implements QueueItems {
 
   escalationQueueItemsForView(opts: QueueViewOptions): EscalationQueueViewItem[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated, destination_node_id, destination_node_recorded
+            FROM queue_items WHERE (closure_reason = 'escalation'
+                   OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%')) AND ${filter.clause}
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+          qitem_id: string; source_session: string; destination_session: string; state: string; closure_reason: string | null; closure_target: string | null; ts_updated: string;
+          destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out: EscalationQueueViewItem[] = [];
+      const limit = Math.max(0, opts.limit);
+      for (const row of rows) {
+        if (out.length >= limit) break;
+        if (ACTIVE_QUEUE_STATE_SET.has(row.state) && isPriorNode(row.destination_session, row)) continue;
+        out.push({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+          state: row.state, closureReason: row.closure_reason, closureTarget: row.closure_target, updatedAt: storedTimeOf(row.ts_updated) });
+      }
+      return out;
+    }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, closure_reason, closure_target, ts_updated
           FROM queue_items WHERE (closure_reason = 'escalation'
                  OR (state IN ('pending', 'in-progress', 'blocked') AND tags LIKE '%"wake-escalation"%')) AND ${filter.clause}
@@ -794,6 +900,23 @@ export class SqliteQueueItems implements QueueItems {
 
   heldQueueItemsForView(opts: QueueViewOptions): HeldQueueViewItem[] {
     const filter = this.viewFilter(opts);
+    if (this.hasDestinationNodeColumns) {
+      const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body, destination_node_id, destination_node_recorded
+            FROM queue_items WHERE (state = 'blocked' OR blocked_on IS NOT NULL) AND ${filter.clause}
+            ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`).all(...filter.filterParams) as Array<{
+          qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; ts_updated: string; body: string | null;
+          destination_node_id: string | null; destination_node_recorded: number }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out: HeldQueueViewItem[] = [];
+      const limit = Math.max(0, opts.limit);
+      for (const row of rows) {
+        if (out.length >= limit) break;
+        if (ACTIVE_QUEUE_STATE_SET.has(row.state) && isPriorNode(row.destination_session, row)) continue;
+        out.push({ qitemId: mintQitemId(row.qitem_id), sourceSession: row.source_session, destinationSession: row.destination_session,
+          state: row.state, blockedOn: row.blocked_on, updatedAt: storedTimeOf(row.ts_updated), body: row.body });
+      }
+      return out;
+    }
     const rows = this.db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, ts_updated, body
           FROM queue_items WHERE (state = 'blocked' OR blocked_on IS NOT NULL) AND ${filter.clause}
           ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC LIMIT ?`).all(...filter.params) as Array<{

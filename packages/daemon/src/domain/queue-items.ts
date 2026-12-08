@@ -2,6 +2,7 @@ import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue/queue-states.js";
+import type { SeatDirectory } from "./seat-messaging/pump-ports.js";
 import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
 
@@ -377,7 +378,11 @@ export interface QueueItems {
   recentActiveIdsForDestination(destination: string, limit: number): QitemId[];
   /** Read related Queue facts from one consistent store snapshot. */
   withReadSnapshot<T>(read: () => T): T;
-  countDestinationStates(destination: string, states: readonly string[]): number;
+  countDestinationStates(
+    destination: string,
+    states: readonly string[],
+    opts?: { readonly liveNodeId?: NodeId; readonly seatDirectory?: SeatDirectory },
+  ): number;
   /** All full records currently in-progress for one destination session. */
   inProgressForDestination(destination: string): FullQueueListRecord[];
   countSource(source: string): number;

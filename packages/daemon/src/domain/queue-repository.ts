@@ -14,6 +14,7 @@ import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, type Desti
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
+import type { NodeId } from "./node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import { deriveCrossHostSuccessorId, inheritHandoffSuccessor, planCrossHostHandoff, type HandoffSuccessorFields, type HandoffSuccessorOverrides } from "./queue/queue-handoff-successor.js";
 export { deriveCrossHostSuccessorId };
@@ -2459,10 +2460,16 @@ export class QueueRepository {
    * because a second in-progress row sitting past the cap is invisible and the refusal
    * silently degrades into a confident answer. This is that authoritative input.
    */
-  /** workspaces-ja6y: how many rows addressed to a session are open work: pending (not yet claimed), in progress (claimed) or blocked (parked, still
-   *  owned), by the exact session name. A settled row is not work, and a row the session SENT is not work addressed to it. The one definition of
-   *  "this seat owns work" the idle-seat alert reads (a seat is not idle while it has any). */
-  countOpenFor(destinationSession: string): number {
+  /** workspaces-ja6y / workspaces-h54l: how many rows addressed to a session are open work: pending (not yet claimed), in progress (claimed) or
+   *  blocked (parked, still owned), excluding prior-node rows under the ldf4 domain rule. A settled row is not work, and a row the session SENT is
+   *  not work addressed to it. The one definition of "this seat owns work" the idle-seat alert reads (a seat is not idle while it has any). */
+  countOpenFor(destinationSession: string, liveNodeId?: NodeId): number {
+    if (liveNodeId !== undefined || this.seatDirectory !== undefined) {
+      return this.items.countDestinationStates(destinationSession, ACTIVE_QUEUE_STATES, {
+        ...(liveNodeId !== undefined ? { liveNodeId } : {}),
+        ...(this.seatDirectory !== undefined ? { seatDirectory: this.seatDirectory } : {}),
+      });
+    }
     return this.items.countDestinationStates(destinationSession, ACTIVE_QUEUE_STATES);
   }
 

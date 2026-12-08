@@ -3,6 +3,7 @@ import { registerStoredInstantMs } from "../db/connection.js";
 import { readCrashCartDiscovery, type CrashCartDiscovery, type CrashCartFacts, type CrashCartHeader, type CrashCartHeaderFacts, type CrashCartRigFacts, type CrashCartStoppedWorkFacts, type CrashCartStoredTime, type RigFound, type StoppedWork } from "../domain/crash/crash-cart-discovery.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { createSqlitePriorNodeFilter, queueItemsHasDestinationNodeColumns } from "./sqlite-queue-destination-node.js";
 
 /**
  * Open a COPIED daemon DB read-only. On the copy (in a writable scratch dir with its -wal/-shm
@@ -98,6 +99,40 @@ function readFoundOnHost(db: Database.Database): RigFound[] {
 }
 
 function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
+  if (queueItemsHasDestinationNodeColumns(db)) {
+    const rows = db
+      .prepare(
+        `SELECT qitem_id AS qitemId, destination_session AS destinationSession, source_session AS sourceSession,
+                state, claimed_at AS claimedAt, summary, ts_updated AS tsUpdated,
+                destination_node_id, destination_node_recorded
+         FROM queue_items
+         WHERE state = 'in-progress'
+         ORDER BY stored_instant_ms(ts_updated) DESC NULLS LAST, qitem_id DESC`,
+      )
+      .all() as Array<{
+      qitemId: QitemId;
+      destinationSession: string;
+      sourceSession: string;
+      state: string;
+      claimedAt: string | null;
+      summary: string | null;
+      tsUpdated: string;
+      destination_node_id: string | null;
+      destination_node_recorded: number;
+    }>;
+    const isPriorNode = createSqlitePriorNodeFilter(db);
+    return rows
+      .filter((r) => !isPriorNode(r.destinationSession, r))
+      .map((r) => ({
+        qitemId: r.qitemId,
+        destinationSession: r.destinationSession,
+        sourceSession: r.sourceSession,
+        state: r.state,
+        claimedAt: r.claimedAt ?? null,
+        summary: r.summary ?? null,
+        tsUpdated: r.tsUpdated,
+      }));
+  }
   const rows = db
     .prepare(
       `SELECT qitem_id AS qitemId, destination_session AS destinationSession, source_session AS sourceSession,

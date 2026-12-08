@@ -1917,7 +1917,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       seatTerminalStatus, codexOpenCalls,
     }),
     recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
-    ownedWork: (session) => queueRepoInstance.countOpenFor(session),
+    ownedWork: (session, nodeId) => queueRepoInstance.countOpenFor(session, nodeId),
     tmux: tmuxAdapter,
     listProcesses: nativeListProcesses,
     config: () => {
@@ -1951,7 +1951,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const chief = renewalChiefOfStaff(rigTopologyFacts, e.rigId);
     return { facts: {
       seat: { sessionName: e.canonicalSessionName, logicalId: e.logicalId, runtime: e.runtime, running: e.sessionStatus === "running" && e.startupStatus === "ready" && e.intentionallyStopped !== true },
-      history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName),
+      history: agentActivityStore.recentRecorded(e.nodeId), ownedWork: queueRepoInstance.countOpenFor(e.canonicalSessionName, e.nodeId),
       liveState: liveStateOf(e.agentActivity), backgroundJobs: jobs, orchestrator: chief.ok ? chief.session : null, now: new Date(), thresholdMinutes: 0,
     }, backgroundEvidence };
   });

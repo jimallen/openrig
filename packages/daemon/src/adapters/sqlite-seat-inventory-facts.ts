@@ -21,6 +21,7 @@ import { SqliteRigEventLog } from "./sqlite-rig-event-log.js";
 import { SEAT_RESTART_FINISHED_EVENT } from "../domain/seat/seat-restart-result.js";
 import { requireSameConnection } from "./sqlite-connection.js";
 import { bindSqliteConnection, sqliteConnectionOf, type SqliteConnectionHandle } from "./sqlite-connection-identity.js";
+import { createSqlitePriorNodeFilter, queueItemsHasDestinationNodeColumns } from "./sqlite-queue-destination-node.js";
 import { SeatInventoryService, type SeatInventory } from "../domain/node-inventory.js";
 
 /** Adapter-edge SQLite connection identity for a SeatInventory (unwraps SeatInventoryService to its facts port; fails closed on unknown objects). */
@@ -395,6 +396,35 @@ export class SqliteSeatInventoryFacts implements SeatInventoryFacts {
   }
 
   assignedWorkBySession(): Map<string, AssignedWorkCounts> {
+    if (queueItemsHasDestinationNodeColumns(this.db)) {
+      const rows = this.db.prepare(`
+        SELECT destination_session, state, destination_node_id, destination_node_recorded
+        FROM queue_items
+        WHERE state IN ('pending', 'in-progress', 'blocked')
+      `).all() as Array<{
+        destination_session: string;
+        state: string;
+        destination_node_id: string | null;
+        destination_node_recorded: number;
+      }>;
+      const isPriorNode = createSqlitePriorNodeFilter(this.db);
+      const out = new Map<string, AssignedWorkCounts>();
+      for (const r of rows) {
+        if (isPriorNode(r.destination_session, r)) continue;
+        const cur = out.get(r.destination_session) ?? {
+          assignedWorkCount: 0,
+          pendingWorkCount: 0,
+          inProgressWorkCount: 0,
+          blockedWorkCount: 0,
+        };
+        cur.assignedWorkCount += 1;
+        if (r.state === "pending") cur.pendingWorkCount += 1;
+        else if (r.state === "in-progress") cur.inProgressWorkCount += 1;
+        else if (r.state === "blocked") cur.blockedWorkCount += 1;
+        out.set(r.destination_session, cur);
+      }
+      return out;
+    }
     const rows = this.db.prepare(`
     SELECT destination_session,
       COUNT(*) as assigned_count,
