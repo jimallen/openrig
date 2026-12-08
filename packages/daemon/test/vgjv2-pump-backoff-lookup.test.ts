@@ -25,7 +25,8 @@ import {
   MessagePump,
   PUMP_PAUSE_RECHECK_MS,
 } from "../src/domain/seat-messaging/message-pump.js";
-import { messageId, type LastHop, type LastHopResult, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { HC_HELD_SEND_CAP_MS, TRANSPORT_MARGIN_MS } from "../src/transport-budget.js";
+import { messageId, type GateLookupMode, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatFate } from "../src/domain/seat-messaging/pump-ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -51,7 +52,12 @@ function userLine(text: string): string {
   });
 }
 
-function setupWorld(opts?: { obligations?: MessageObligations }) {
+function setupWorld(opts?: {
+  obligations?: MessageObligations;
+  goesWithoutSpool?: (message: SeatMessage) => boolean;
+  onAttempt?: (message: SeatMessage, advance: (ms: number) => void) => LastHopResult | undefined;
+  onLookup?: (mode: GateLookupMode | undefined, advance: (ms: number) => void) => void;
+}) {
   const home = mkdtempSync(join(tmpdir(), "vgjv2-pump-"));
   cleanups.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(join(home, "test.sqlite"));
@@ -73,24 +79,34 @@ function setupWorld(opts?: { obligations?: MessageObligations }) {
     return key !== undefined && found.has(key);
   });
 
-  const gate = hookSeatGate({
+  const baseGate = hookSeatGate({
     store,
     nonceOf: (id) => messages.nonceOf(id),
     transcriptsOf: () => [transcript],
     fileIncludes,
   });
+  let now = T0;
+  const advance = (ms: number) => { now += ms; };
+  const gate: SeatGate = {
+    version: baseGate.version,
+    lookup: async (seat, id, rootId, mode) => {
+      opts?.onLookup?.(mode, advance);
+      return await baseGate.lookup(seat, id, rootId, mode);
+    },
+  };
 
   const hopCalls: SeatMessage[] = [];
   let hopResult: LastHopResult = { kind: "sent", delivery: { path: "native" } };
   const hop: LastHop = {
+    ...(opts?.goesWithoutSpool ? { goesWithoutSpool: opts.goesWithoutSpool } : {}),
     attempt: (message): Promise<LastHopResult> => {
       hopCalls.push(message);
-      return Promise.resolve(hopResult);
+      const override = opts?.onAttempt?.(message, advance);
+      return Promise.resolve(override ?? hopResult);
     },
   };
 
   let fate: SeatFate = { kind: "live", occupantGeneration: null };
-  let now = T0;
   const returned: Array<{ id: string; reason: string }> = [];
 
   const pump = new MessagePump({
@@ -142,7 +158,7 @@ function setupWorld(opts?: { obligations?: MessageObligations }) {
     returned,
     pump,
     setNow: (t: number) => { now = t; },
-    advance: (ms: number) => { now += ms; },
+    advance,
     setHopResult: (r: LastHopResult) => { hopResult = r; },
     setFate: (f: SeatFate) => { fate = f; },
     writeSeen,
@@ -403,5 +419,104 @@ describe("workspaces-vgjv.2: MessagePump defers transcript fallback scan until a
     const state = (db.prepare("SELECT message_state FROM outbox_entries WHERE outbox_id = ?").get("mc-1") as { message_state: string } | undefined)?.message_state;
     expect(state).toBe("received");
     expect(hopCalls).toHaveLength(1);
+  });
+
+  it("F1a (clock crosses nextAttemptAtMs during beforeAttempt urgent delivery): never duplicates m-1 without a full scan", async () => {
+    const w = setupWorld({
+      goesWithoutSpool: (m) => m.ids.includes(messageId("u-1")),
+      onAttempt: (m, advance) => {
+        if (m.ids.includes(messageId("u-1"))) advance(10);
+        return undefined;
+      },
+    });
+    w.messages.accept({ id: messageId("m-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
+    await w.pump.tick();
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1"]]);
+    const nonce = w.messages.nonceOf(messageId("m-1"))!;
+    w.appendPromptToTranscript("m-1", nonce);
+    w.messages.accept({ id: messageId("u-1"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
+    w.fileIncludes.mockClear();
+
+    // Start 1 ms before m-1 backoff expires: visit(m-1) chooses record_only, then beforeAttempt delivers u-1 and advances clock past nextAttemptAtMs.
+    w.setNow(T0 + ATTEMPT_BACKOFF_MS[0] - 1);
+    await w.pump.tick();
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1"], ["u-1"]]);
+
+    // Next tick starts past nextAttemptAtMs: authoritative full scan settles m-1 as received with 0 duplicate sends.
+    await w.pump.tick();
+    expect(w.fileIncludes).toHaveBeenCalledTimes(1);
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1"], ["u-1"]]);
+    expect(w.messageState("m-1")).toBe("received");
+  });
+
+  it("F1b (clock crosses nextAttemptAtMs during readGate await): never attempts without a full scan", async () => {
+    let crossOnNextRecordOnly = false;
+    const w = setupWorld({
+      onLookup: (mode, advance) => {
+        if (crossOnNextRecordOnly && mode === "record_only") {
+          crossOnNextRecordOnly = false;
+          advance(10);
+        }
+      },
+    });
+    w.messages.accept({ id: messageId("m-1b"), seat: SEAT, sender: "verify-sec@eztrack", body: "routine", urgency: "routine" }, targetNode.noLocalNode());
+    await w.pump.tick();
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1b"]]);
+    const nonce = w.messages.nonceOf(messageId("m-1b"))!;
+    w.appendPromptToTranscript("m-1b", nonce);
+    w.fileIncludes.mockClear();
+
+    w.setNow(T0 + ATTEMPT_BACKOFF_MS[0] - 1);
+    crossOnNextRecordOnly = true;
+    await w.pump.tick();
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1b"]]);
+
+    await w.pump.tick();
+    expect(w.fileIncludes).toHaveBeenCalledTimes(1);
+    expect(w.hopCalls.map((c) => c.ids)).toEqual([["m-1b"]]);
+    expect(w.messageState("m-1b")).toBe("received");
+  });
+
+  it("F2 (clock crosses bounded-unknown expiry during readGate await): never expires terminal without a full scan", async () => {
+    let crossOnNextRecordOnly = false;
+    const w = setupWorld({
+      goesWithoutSpool: () => true,
+      onLookup: (mode, advance) => {
+        if (crossOnNextRecordOnly && mode === "record_only") {
+          crossOnNextRecordOnly = false;
+          advance(10);
+        }
+      },
+    });
+    w.messages.accept({ id: messageId("u-bound"), seat: SEAT, sender: "verify-sec@eztrack", body: "urgent", urgency: "urgent" }, targetNode.noLocalNode());
+    w.setHopResult({ kind: "refused", reason: "delivery_outcome_unknown" });
+    await w.pump.tick();
+    const nonce = w.messages.nonceOf(messageId("u-bound"))!;
+    w.appendPromptToTranscript("u-bound", nonce);
+    w.fileIncludes.mockClear();
+
+    // Start 1 ms before bounded expiry: readGate runs record_only and clock crosses nextAttemptAtMs mid-visit.
+    w.setNow(T0 + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS - 1);
+    crossOnNextRecordOnly = true;
+    await w.pump.tick();
+
+    const midRow = w.db.prepare("SELECT delivery_state AS deliveryState, message_state AS messageState, ack_detail AS ackDetail FROM outbox_entries WHERE outbox_id = 'u-bound'").get() as {
+      deliveryState: string;
+      messageState: string | null;
+      ackDetail: string | null;
+    };
+    expect(midRow.ackDetail).toBeNull();
+    expect(midRow.messageState).toBe("attempting");
+
+    // Next tick starts past expiry: authoritative full lookup finds the prompt on transcript and marks received instead of expiring indeterminate.
+    await w.pump.tick();
+    expect(w.fileIncludes).toHaveBeenCalledTimes(1);
+    expect(w.messageState("u-bound")).toBe("received");
+    const endRow = w.db.prepare("SELECT delivery_state AS deliveryState, ack_detail AS ackDetail FROM outbox_entries WHERE outbox_id = 'u-bound'").get() as {
+      deliveryState: string;
+      ackDetail: string | null;
+    };
+    expect(endRow.deliveryState).toBe("delivered");
+    expect(endRow.ackDetail).toBeNull();
   });
 });

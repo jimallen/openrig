@@ -239,28 +239,30 @@ export class MessagePump {
     return message.urgency === "urgent" && this.deps.ports.hopFor(message.seat, message.targetNode)?.goesWithoutSpool?.(this.seatMessage(this.deps.store.groupOf(message))) === true;
   }
 
-  private expireBounded(message: StoredMessage): Visit | undefined {
+  private expireBounded(message: StoredMessage, now: number, fullChecked = true): Visit | undefined {
     if (message.lastRefusal !== "delivery_outcome_unknown:bounded") return undefined;
     if (message.nextAttemptAtMs === null) {
-      this.deps.store.recordUnknown(message.id, this.clock() + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
+      this.deps.store.recordUnknown(message.id, now + HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS);
       return "uncertain";
     }
-    if (this.clock() < message.nextAttemptAtMs) return "uncertain";
+    if (now < message.nextAttemptAtMs) return "uncertain";
+    if (!fullChecked) return "uncertain";
     const detail = `outcome unknown after ${HC_HELD_SEND_CAP_MS + TRANSPORT_MARGIN_MS}ms`;
     for (const row of this.deps.store.groupOf(message)) {
-      if (!this.deps.store.expireUnknown(row.id, this.clock(), detail)) return "uncertain";
+      if (!this.deps.store.expireUnknown(row.id, now, detail)) return "uncertain";
     }
     return "next";
   }
 
-  private isAttemptDue(message: StoredMessage, asked: boolean, now = this.clock()): boolean {
+  private isAttemptDue(message: StoredMessage, asked: boolean, now: number): boolean {
     return message.nextAttemptAtMs === null || now >= message.nextAttemptAtMs || (asked && message.pauseReason !== null);
   }
 
   private async visit(message: StoredMessage, asked: boolean, beforeAttempt?: () => Promise<Visit> | undefined, urgentPrevisit = false): Promise<Visit> {
+    const visitNow = this.clock();
     const gate = this.deps.ports.gateFor(message.seat, message.targetNode);
     if (!gate) {
-      const bounded = this.expireBounded(message);
+      const bounded = this.expireBounded(message, visitNow);
       if (bounded !== undefined) return bounded;
       // Only a row the pump took can be ended when its target is gone or replaced.
       const fate = message.pumpOwned ? this.deps.directory.fate(message.seat, { generation: message.occupantGeneration, acceptedAt: message.acceptedAt, admitted: message.targetNode, previousOccupant: message.previousOccupant, guardNodeId: message.guardNodeId }) : null;
@@ -272,7 +274,7 @@ export class MessagePump {
       }
       return "stop";
     }
-    const attemptDue = this.isAttemptDue(message, asked);
+    const attemptDue = this.isAttemptDue(message, asked, visitNow);
     let lookup = await this.readGate(gate, message, attemptDue ? "full" : "record_only");
     let fullChecked = attemptDue;
     // First, ahead of the seat's fate: a record means the message arrived, whatever became of the seat since.
@@ -309,8 +311,14 @@ export class MessagePump {
       }
       return null;
     };
-    const bounded = this.expireBounded(message);
-    if (bounded !== undefined) return bounded;
+    if (message.lastRefusal === "delivery_outcome_unknown:bounded") {
+      if (message.nextAttemptAtMs !== null && visitNow >= message.nextAttemptAtMs && !fullChecked && lookup.kind === "not_seen") {
+        const guard = await confirmBeforeStateChange();
+        if (guard !== null) return guard;
+      }
+      const bounded = this.expireBounded(message, visitNow, fullChecked);
+      if (bounded !== undefined) return bounded;
+    }
     const unwanted = this.unwantedReason(message);
     if (unwanted !== null) {
       if (!fullChecked && lookup.kind === "not_seen") {
@@ -437,7 +445,11 @@ export class MessagePump {
         if (this.stopped || this.deps.store.headOf(message.seat)?.id !== message.id) return "stop";
       }
     }
-    return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined, urgentPrevisit);
+    if (this.isAttemptDue(message, asked, visitNow) && !fullChecked) {
+      const guard = await confirmBeforeStateChange();
+      if (guard !== null) return guard;
+    }
+    return this.attempt(gate, message, lookup.nextPart, asked, message.targetNode.kind === "node" ? message.targetNode.nodeId : fate.kind === "live" ? fate.nodeId : undefined, urgentPrevisit, visitNow, fullChecked);
   }
 
   /** The message's own id, then, for a long message, each of its numbered parts. All of them seen is the message seen. */
@@ -516,14 +528,14 @@ export class MessagePump {
     return rows;
   }
 
-  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined, urgentPrevisit: boolean): Promise<Visit> {
+  private async attempt(gate: SeatGate, message: StoredMessage, part: number | undefined, asked: boolean, expectedNodeId: NodeId | undefined, urgentPrevisit: boolean, visitNow: number, fullChecked: boolean): Promise<Visit> {
     const hop = this.deps.ports.hopFor(message.seat, message.targetNode);
     if (!hop) return "stop";
-    const now = this.clock();
-    if (!this.isAttemptDue(message, asked, now)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
+    if (!this.isAttemptDue(message, asked, visitNow)) return urgentPrevisit && message.pauseReason === "guard_held" ? "uncertain" : "stop";
+    if (!fullChecked) return "stop";
     const rows = await this.rowsToSend(gate, message);
     if (rows === null || rows.length === 0) return "stop";
-    const custody = this.deps.store.claimAttempts(rows, now + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));
+    const custody = this.deps.store.claimAttempts(rows, this.clock() + nextAttemptDelayMs(message.attempts + 1, this.timing.backoffMs));
     if (!custody) return "stop";
     let result: LastHopResult;
     try {
