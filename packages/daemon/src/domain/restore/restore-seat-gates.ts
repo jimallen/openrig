@@ -1,4 +1,4 @@
-import type { SeatStartupRecords } from "./seat-startup-records.js";
+import type { SeatStartupRecords } from "../seat-startup-records.js";
 // OF-40: the gates restore runs on a seat BEFORE it looks at the seat's startup files or starts anything:
 //   1. the seat was removed since the snapshot (restore does not recreate nodes),
 //   2. which saved session is the seat's cannot be told (active-occupant ambiguity),
@@ -9,17 +9,17 @@ import type { SeatStartupRecords } from "./seat-startup-records.js";
 // Restore (restoreNodeUnisolated) acts on this decision; restore-check asks the same function what restore WOULD do,
 // so a check cannot be greener than the restore it predicts: they run one code path over the same inputs
 // (the same pattern as fresh-seat-restore-decision.ts, which owns the gate after these).
-import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveOccupantResolution, type OccupantCandidateRow, type SnapshotOccupantData } from "./active-occupant.js";
+import { absentSeatResumeHistory, absentSeatResumeHistoryError, activeOccupantAmbiguityError, freshSeatLaunchCommand, resolveActiveSnapshotSession, setOff, shellWord, type ActiveOccupantResolution, type OccupantCandidateRow, type SnapshotOccupantData } from "../active-occupant.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
-import type { ContinuityStates } from "./continuity-states.js";
+import type { ContinuityStates } from "../continuity-states.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
-import { readSnapshotStartupCopy, startupFromSnapshotId, type StartupFrom } from "./seat-startup-source.js";
-import type { SnapshotData } from "./snapshot-repository.js";
-import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
-import { rigAdviceHandle, type StartupRigNames } from "./rig-ref.js";
-import { LogicalId } from "./logical-id.js";
-import type { RigId } from "./rig-id.js";
-import type { NodeId } from "./node-id.js";
+import { readSnapshotStartupCopy, startupFromSnapshotId, type StartupFrom } from "../seat-startup-source.js";
+import type { SnapshotData } from "../snapshot-repository.js";
+import { RUNTIMES_WITHOUT_FRESH_START } from "../runtime-adapter.js";
+import { rigAdviceHandle, type StartupRigNames } from "../rig-ref.js";
+import { LogicalId } from "../logical-id.js";
+import type { RigId } from "../rig-id.js";
+import type { NodeId } from "../node-id.js";
 
 /** What a stop-for-decision tells the operator to do about a seat whose runtime has no fresh
  *  start, instead of a `--fresh` command that would then be refused. Its resume token is its binding (no secret), so

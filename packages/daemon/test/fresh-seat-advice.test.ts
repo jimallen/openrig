@@ -125,7 +125,7 @@ describe("every fresh-start suggestion is a command that works in the state it i
       .split("\n").filter((line) => line.includes("Original session unresumable"));
     // Positional predicate: every awaiting-decision message opens with the same fixed words.
     const inOrchestrator = read("restore-orchestrator.ts");
-    const inGates = read("restore-seat-gates.ts");
+    const inGates = read("restore/restore-seat-gates.ts");
     // pda L2a (T29b): the no-token stop gained a second wording, for a seat whose runtime has no fresh start. It names no
     // `--fresh` at all (that command would be refused), so it is held to the opposite rule: the no-fresh-start remedy.
     expect(inOrchestrator.length + inGates.length, "positive control: the population is the 7 stop-for-decision messages at e493aa62, plus the pda no-token wording").toBe(8);

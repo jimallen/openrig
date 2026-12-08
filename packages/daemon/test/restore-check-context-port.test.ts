@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { nodeId } from "../src/domain/node-id.js";
-import { probeStoredStartupContext, withOccupantStops } from "../src/domain/restore-check-context.js";
+import { probeStoredStartupContext, withOccupantStops } from "../src/domain/restore/restore-check-context.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId } from "../src/domain/logical-id.js";

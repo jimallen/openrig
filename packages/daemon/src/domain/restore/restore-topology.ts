@@ -1,7 +1,7 @@
-import type { RestoreExcludedNode } from "./restore-result.js";
-import type { SnapshotData } from "./snapshot-repository.js";
-import type { LogicalId } from "./logical-id.js";
-import type { NodeId } from "./node-id.js";
+import type { RestoreExcludedNode } from "../restore-result.js";
+import type { SnapshotData } from "../snapshot-repository.js";
+import type { LogicalId } from "../logical-id.js";
+import type { NodeId } from "../node-id.js";
 
 export interface SnapshotRestoreTopology {
   intendedNodes: SnapshotData["nodes"];

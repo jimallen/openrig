@@ -2,7 +2,7 @@
 // for those refusals. Most surfaces are asserted in their own suites (see the OF-288 comments there); this file holds the ones that
 // are pure functions of a rig name, so the hostile-name table can run through them directly.
 import { describe, it, expect } from "vitest";
-import { noFreshStartRemedy } from "../src/domain/restore-seat-gates.js";
+import { noFreshStartRemedy } from "../src/domain/restore/restore-seat-gates.js";
 import { manualReasonMessage } from "../src/routes/compaction.js";
 import { shellArgv, setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

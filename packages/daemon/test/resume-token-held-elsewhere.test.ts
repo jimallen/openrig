@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EventBus } from "../src/domain/event-bus.js";
-import { validatePreRestore } from "../src/domain/restore-preconditions.js";
+import { validatePreRestore } from "../src/domain/restore/restore-preconditions.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";

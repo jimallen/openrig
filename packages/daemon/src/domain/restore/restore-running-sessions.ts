@@ -5,8 +5,8 @@
 // Restore reads EVERY session row of the rig whose raw DB status is `running` (not one row per seat, and not a status an
 // identity verdict has relabelled) and asks tmux about each row's own session name. A live row refuses the restore, a
 // row whose liveness cannot be read refuses it too (fail closed), and a dead row is stale and does not.
-import type { SessionLiveness } from "./session-liveness.js";
-import type { SessionName } from "./session-name.js";
+import type { SessionLiveness } from "../session-liveness.js";
+import type { SessionName } from "../session-name.js";
 
 export interface RunningSessionClassification {
   live: string[];

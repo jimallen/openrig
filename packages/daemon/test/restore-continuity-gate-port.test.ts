@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import ts from "typescript";
-import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
+import { liveSeatGateInputs } from "../src/domain/restore/restore-seat-gates.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -11,7 +11,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 describe("restore continuity gate port", () => {
   it("the restore parity wiring passes no repository database handle", () => {
-    const source = readFileSync(new URL("../src/domain/restore-check-context.ts", import.meta.url), "utf8");
+    const source = readFileSync(new URL("../src/domain/restore/restore-check-context.ts", import.meta.url), "utf8");
     const start = source.indexOf("export function restoreParityDeps(");
     const end = source.indexOf("export function withOccupantStops(", start);
     expect(start).toBeGreaterThanOrEqual(0);

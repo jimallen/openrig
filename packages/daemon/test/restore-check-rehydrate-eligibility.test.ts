@@ -9,7 +9,7 @@ import { createApp } from "../src/server.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import * as eligibility from "../src/domain/rehydrate-eligibility.js";
 import { assessCurrentStateRehydrateEligibility as legacyEligibility, snapshotMatchesCurrentOccupants as legacyMatch, captureCurrentStateForSeat as legacyCapture } from "./helpers/legacy-rehydrate-eligibility.js";
-import * as preconditions from "../src/domain/restore-preconditions.js";
+import * as preconditions from "../src/domain/restore/restore-preconditions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

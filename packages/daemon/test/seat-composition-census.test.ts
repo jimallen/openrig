@@ -252,7 +252,7 @@ describe("seat composition census", () => {
       'packages/daemon/src/domain/own-startup-replay.ts:b7ba61af7c4761f8#1',
       'packages/daemon/src/domain/own-startup-replay.ts:b7ba61af7c4761f8#2',
       'packages/daemon/src/domain/restore-orchestrator.ts:00deb6c910d0b73f#1',
-      'packages/daemon/src/domain/restore-seat-gates.ts:b0a519f9bd32a736#1',
+      'packages/daemon/src/domain/restore/restore-seat-gates.ts:b0a519f9bd32a736#1',
       'packages/daemon/src/domain/rig-lifecycle-service.ts:3603f948cf59f97c#1',
       // Human-readable logical seat references in conversation-size health notices.
       'packages/daemon/src/domain/seat-conversation-health.ts:36ef204b3064542a#1',

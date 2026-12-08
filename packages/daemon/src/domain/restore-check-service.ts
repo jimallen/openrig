@@ -5,11 +5,11 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { sharedDocsRoot } from "../shared-docs-root.js";
 import { shellQuote as quoteShellArgument } from "./shell-quote.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
-import { validatePreRestore } from "./restore-preconditions.js";
+import { validatePreRestore } from "./restore/restore-preconditions.js";
 import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
-import type { SeatStop } from "./restore-seat-gates.js";
-import { restoreRefusesRig, type RunningSessionClassification } from "./restore-running-sessions.js";
+import type { SeatStop } from "./restore/restore-seat-gates.js";
+import { restoreRefusesRig, type RunningSessionClassification } from "./restore/restore-running-sessions.js";
 import type { SessionLiveness } from "./session-liveness.js";
 import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
@@ -198,7 +198,7 @@ export interface RestoreParityDeps {
   /** startupToValidateForSeat, for this seat and these listed seats; `selectedCopy` is the checked snapshot's copy of
    *  the seat's startup context. Its `{ refuse }` is restore's own pre-restore refusal (OF-36). */
   startupToValidate(rigId: RigId, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
-    import("./restore-preconditions.js").FreshSeatStartupOverride;
+    import("./restore/restore-preconditions.js").FreshSeatStartupOverride;
   /** predictListedSeatRefusals: logical id -> the text restore reports after "Fresh start refused: ". */
   predictListedSeatRefusals(rigId: RigId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
   /** Review F1: the remediation for a listed seat restore would refuse (listedRefusalRemedy); optional for older wiring. */
@@ -208,7 +208,7 @@ export interface RestoreParityDeps {
   predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
-  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
+  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore/restore-seat-gates.js").SeatGateInputs;
 }
 
 /** What the checked snapshot says about which seats restore starts and where (OF-125, OF-128 L7). */

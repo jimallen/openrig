@@ -8,7 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "../src/domain/rig-ref.js";
 import { dbRigLookup } from "../src/adapters/sqlite-rig-ref-lookup.js";
-import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
+import { liveSeatGateInputs } from "../src/domain/restore/restore-seat-gates.js";
 import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";

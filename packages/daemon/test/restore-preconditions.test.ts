@@ -2,7 +2,7 @@ import { accessSync, constants } from "node:fs";
 import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { testStateHost } from "./helpers/host-environment.js";
-import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
+import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore/restore-preconditions.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import type { RigServicesRecord } from "../src/domain/rig-services-types.js";
 import type { NodeWithBinding } from "../src/domain/types.js";

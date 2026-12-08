@@ -1,17 +1,17 @@
-import type { RestoreContextField, SeatStartupRecords } from "./seat-startup-records.js";
-import type { StartupRigNames } from "./rig-ref.js";
-import type { ContinuityStates } from "./continuity-states.js";
-import type { RuntimeAdapter } from "./runtime-adapter.js";
-import type { SeatStartupSpecReader } from "./seat-startup-source.js";
-import type { RestoreParityDeps, StartupContextProbeResult } from "./restore-check-service.js";
-import type { RigWithRelations } from "./types.js";
-import type { SessionRecords } from "./session-records.js";
-import type { RigEventLog } from "./rig-event-log.js";
-import type { NodeId } from "./node-id.js";
-import { listedRefusalRemedy, predictListedSeatRefusals, startupToValidateForSeat } from "./fresh-seat-restore-decision.js";
+import type { RestoreContextField, SeatStartupRecords } from "../seat-startup-records.js";
+import type { StartupRigNames } from "../rig-ref.js";
+import type { ContinuityStates } from "../continuity-states.js";
+import type { RuntimeAdapter } from "../runtime-adapter.js";
+import type { SeatStartupSpecReader } from "../seat-startup-source.js";
+import type { RestoreParityDeps, StartupContextProbeResult } from "../restore-check-service.js";
+import type { RigWithRelations } from "../types.js";
+import type { SessionRecords } from "../session-records.js";
+import type { RigEventLog } from "../rig-event-log.js";
+import type { NodeId } from "../node-id.js";
+import { listedRefusalRemedy, predictListedSeatRefusals, startupToValidateForSeat } from "../fresh-seat-restore-decision.js";
 import { liveSeatGateInputs, predictSeatStops } from "./restore-seat-gates.js";
-import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "./active-occupant.js";
-import { markDeliberateStops, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
+import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "../active-occupant.js";
+import { markDeliberateStops, readFreshOccupantRelations } from "../fresh-occupant-relation.js";
 
 function classifyStartupContextField<T>(
   field: RestoreContextField,
