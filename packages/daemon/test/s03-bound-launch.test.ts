@@ -90,7 +90,7 @@ function fixture() {
     sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.resolve("Claude Code\n>") });
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fresh-id" });
   const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
-    tmuxWindow: null, updatedAt: timeTextOf(""), permissionMode: "auto", model: "model's choice" };
+    tmuxWindow: null, updatedAt: timeTextOf(""), permissionMode: "auto", model: "model's-choice" };
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(sessionRecords);
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
@@ -282,11 +282,24 @@ describe("S03 bound launch across existing paths", () => {
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true, appliedLaunch: { reason: "emitted_launch_arguments" } });
     expect(f.calls).toHaveLength(1); const cmd = f.calls[0]!;
     expect(cmd).toContain("/usr/bin/env -i"); expect(cmd).toContain("'--permission-mode' 'auto'");
-    expect(cmd).toContain("'OPENRIG_OCCUPANT_GENERATION=generation-1'"); expect(cmd).toContain("'model'\"'\"'s choice'");
+    expect(cmd).toContain("'OPENRIG_OCCUPANT_GENERATION=generation-1'"); expect(cmd).toContain("'model'\"'\"'s-choice'");
     expect(cmd).toContain('"ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-}"'); expect(cmd).not.toContain(f.env.ANTHROPIC_API_KEY);
     expect(cmd).toContain("'" + f.executable.replaceAll("'", "'\"'\"'") + "'");
     if (kind !== "fresh") expect(cmd).toContain("'history'\"'\"'s id; literal'");
     expect(Reflect.get(f.tmux, "sendText")).not.toHaveBeenCalled(); expect(Reflect.get(f.tmux, "sendKeys")).not.toHaveBeenCalled(); expect(execFile).toHaveBeenCalledOnce();
+  });
+  it.each(["fresh", "resume", "fork", "legacy"])("refuses a whitespace-bearing --model before preparing or sending on %s (workspaces-t2u2)", async kind => {
+    const f = fixture();
+    const spacedBinding = { ...f.binding, model: "model's choice" };
+    const resume = new ClaudeResumeAdapter(f.tmux, { settleMs: 1, claudeManagedLaunch: f.managed });
+    const token = "history-id";
+    const result = kind === "legacy"
+      ? await resume.resume(mintSessionName("seat"), "claude_id", token, f.cwd, "floor", spacedBinding.model, "auto", mintNodeId("node"))
+      : await f.adapter.launchHarness(spacedBinding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: token } : {}),
+        ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
+    expect(result.ok).toBe(false);
+    expect(f.calls).toHaveLength(0);
+    expect(execFile).not.toHaveBeenCalled();
   });
   // Remote Control on the MANAGED argv builders (managed.command([...])): fresh, resume, fork and the
   // legacy restore resume. Each argument is shell-quoted separately, so the seat name is one argument.

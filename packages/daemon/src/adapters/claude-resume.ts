@@ -124,14 +124,14 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     if (!modelCheck.ok) return { ok: false, code: "resume_failed", message: modelCheck.error };
     const effortCheck = validateClaudeSingleTokenFlag("--effort", effort);
     if (!effortCheck.ok) return { ok: false, code: "resume_failed", message: effortCheck.error };
-    const validatedModel = modelCheck.value;
-    const validatedEffort = effortCheck.value;
+    model = modelCheck.value;
+    effort = effortCheck.value;
 
     // OPR.0.4.8.2: the RESTORE path uses the SAME launch-posture decision as fresh launch (the
     // unconditional acceptEdits floor when OFF; the full bypass when YOLO is ON) — every seat.
     // 0.5.2-07: --model matches the fresh-launch adapter (claude-code-adapter), emitted after posture.
-    const modelArg = validatedModel ? ` --model ${shellQuote(validatedModel)}` : "";
-    const effortArg = validatedEffort ? ` --effort ${shellQuote(validatedEffort)}` : "";
+    const modelArg = model ? ` --model ${shellQuote(model)}` : "";
+    const effortArg = effort ? ` --effort ${shellQuote(effort)}` : "";
     let managed: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>> | undefined;
     if (selectedPermissionMode !== undefined) {
       try {
@@ -202,7 +202,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(validatedModel ? ["--model", validatedModel] : []), ...(validatedEffort ? ["--effort", validatedEffort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
+    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
       : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and
