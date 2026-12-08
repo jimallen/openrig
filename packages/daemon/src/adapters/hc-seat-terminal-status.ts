@@ -1,4 +1,4 @@
-import type { SeatTerminalStatus, SeatTerminalStatusReader } from "../domain/seat-posture.js";
+import type { SeatTerminalActivity, SeatTerminalStatus, SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
 
@@ -6,6 +6,23 @@ import { hcTerminalName } from "./hc-seat.js";
 // timeout of its own (HcClient's timeout does not cover reaching the core or its hello), cached for a few seconds so a polled
 // `rig ps` or graph does not become a call per poll per seat. Every failure (no core, no terminal, a timeout, a refused core) is
 // null: the report then keeps what the hooks said.
+
+/** workspaces-5di4: map raw herdr-core OSC 7501 status words into the domain's closed terminal activity vocabulary.
+ *  Unknown or absent hc words map to null (fail-closed: the domain keeps the hook answer). */
+export function mapHcTerminalStatus(rawState: string | null | undefined): SeatTerminalActivity | null {
+  switch (rawState) {
+    case "working":
+      return "working";
+    case "idle":
+    case "done":
+    case "error":
+      return "idle";
+    case "blocked":
+      return "blocked";
+    default:
+      return null;
+  }
+}
 
 export interface SeatTerminalStatusOptions {
   /** The whole read, connect included. */
@@ -35,7 +52,7 @@ export function createSeatTerminalStatusReader(
       const terminal = await Promise.race([call, timeout]);
       return {
         live: terminal.state === "live",
-        status: terminal.status?.state ?? null,
+        status: mapHcTerminalStatus(terminal.status?.state),
         sinceMs: typeof terminal.status_ms === "number" && Number.isFinite(terminal.status_ms) ? terminal.status_ms : null,
       };
     } catch {

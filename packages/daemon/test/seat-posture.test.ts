@@ -18,7 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
-import { deriveSeatPosture, formatToolAge, refineSeatPosture, withTerminalStatus, type SeatPosture, type SeatTerminalStatus } from "../src/domain/seat-posture.js";
+import { deriveSeatPosture, formatToolAge, refineSeatPosture, withTerminalStatus, type SeatPosture, type SeatTerminalStatus, type SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -183,7 +183,6 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   it.each([
     ["idle", { live: true, status: "idle", sinceMs: SINCE }],
     ["blocked", { live: true, status: "blocked", sinceMs: SINCE }],
-    ["done", { live: true, status: "done", sinceMs: SINCE }],
     ["unreported", { live: true, status: null, sinceMs: null }],
     ["finished with working left on it", { live: false, status: "working", sinceMs: SINCE }],
     ["working with no start time", { live: true, status: "working", sinceMs: null }],
@@ -467,9 +466,9 @@ describe("workspaces-yys2: Codex hc terminal status clears an answered Permissio
     });
   });
 
-  it.each(["done", "idle", "error"] as const)("after the turn finishes, hc %s strictly after the PermissionRequest clears needs_input to idle (hc status)", async (hcState) => {
+  it("after the turn finishes, domain idle strictly after the PermissionRequest clears needs_input to idle (hc status)", async () => {
     const prompt = codexPrompt();
-    const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve({ live: true, status: hcState, sinceMs: AFTER }), at(1));
+    const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve({ live: true, status: "idle", sinceMs: AFTER }), at(1));
     expect(refined).toEqual({
       kind: "idle",
       source: "hc_status",
@@ -478,25 +477,32 @@ describe("workspaces-yys2: Codex hc terminal status clears an answered Permissio
       toolStartedAt: null,
       toolConfirmed: false,
       otherOpenCalls: 0,
-      line: `idle: ${hcState} since 16:04Z (hc status)`,
-      lineParts: [{ text: `idle: ${hcState} since ` }, { instant: "at" }, { text: " (hc status)" }],
+      line: "idle: idle since 16:04Z (hc status)",
+      lineParts: [{ text: "idle: idle since " }, { instant: "at" }, { text: " (hc status)" }],
     });
   });
 
   it.each([
     ["pre-prompt working (sinceMs < hookAtMs)", { live: true, status: "working", sinceMs: T0 - 2_000 }],
     ["same-ms working (sinceMs === hookAtMs)", { live: true, status: "working", sinceMs: T0 }],
-    ["pre-prompt done (sinceMs < hookAtMs)", { live: true, status: "done", sinceMs: T0 - 1_000 }],
+    ["pre-prompt idle (sinceMs < hookAtMs)", { live: true, status: "idle", sinceMs: T0 - 1_000 }],
     ["still blocked", { live: true, status: "blocked", sinceMs: AFTER }],
     ["finished terminal", { live: false, status: "working", sinceMs: AFTER }],
     ["unreported status", { live: true, status: null, sinceMs: AFTER }],
     ["missing sinceMs", { live: true, status: "working", sinceMs: null }],
     ["non-finite sinceMs", { live: true, status: "working", sinceMs: Number.NaN }],
     ["future-skewed sinceMs", { live: true, status: "working", sinceMs: at(1).getTime() + 120_000 }],
-    ["unrecognized status", { live: true, status: "mystery", sinceMs: AFTER }],
   ] as Array<[string, SeatTerminalStatus]>)("keeps needs_input when hc status is %s", async (_label, status) => {
     const prompt = codexPrompt();
     expect(await refineSeatPosture(prompt, "codex", "p-cx@qy9c", () => Promise.resolve(status), at(1))).toEqual(prompt);
+  });
+
+  it("workspaces-5di4: domain withTerminalStatus ignores raw hc words (done/error/mystery) rather than interpreting host vocabulary", () => {
+    const prompt = codexPrompt();
+    for (const rawWord of ["done", "error", "mystery"]) {
+      const result: unknown = Reflect.apply(withTerminalStatus, undefined, [prompt, { live: true, status: rawWord, sinceMs: AFTER }, at(1)]);
+      expect(result, `raw hc word ${rawWord}`).toEqual(prompt);
+    }
   });
 
   it("keeps needs_input when the hook has no timestamp, or the reader returns null / rejects", async () => {
@@ -516,7 +522,7 @@ describe("workspaces-yys2: Codex hc terminal status clears an answered Permissio
 
   it("Codex busy, idle and unknown postures never ask the reader; Claude needs_input never asks the reader", async () => {
     let asked = 0;
-    const reader = () => { asked++; return Promise.resolve({ live: true, status: "working", sinceMs: AFTER }); };
+    const reader: SeatTerminalStatusReader = () => { asked++; return Promise.resolve({ live: true, status: "working", sinceMs: AFTER }); };
     const codexSkipped = [
       deriveSeatPosture(hook({ runtime: "codex", rawEvent: "UserPromptSubmit", rawSubtype: null }), "codex", at(1)),
       deriveSeatPosture(hook({ runtime: "codex", state: "idle", rawEvent: "Stop", rawSubtype: null }), "codex", at(1)),

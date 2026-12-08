@@ -3,6 +3,8 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createSeatTerminalStatusReader } from "../src/adapters/hc-seat-terminal-status.js";
+import { deriveSeatPosture, refineSeatPosture } from "../src/domain/seat-posture.js";
+import { instantOf } from "../src/domain/time-values.js";
 
 // Restated, not imported: hc takes names of 1-32 of a-z 0-9 - _ . and a seat name (`build-arch@eztrack`) is not one, so the
 // terminal is named by a digest of the seat name (hc-seat.ts). A different recipe here would read some other seat's terminal.
@@ -92,5 +94,40 @@ describe("createSeatTerminalStatusReader", () => {
     expect(client.calls.length).toBe(1);
     clock += 2; await read("a@b");
     expect(client.calls.length).toBe(2);
+  });
+
+  it.each([
+    ["working", "working"],
+    ["idle", "idle"],
+    ["done", "idle"],
+    ["error", "idle"],
+    ["blocked", "blocked"],
+    ["mystery", null],
+    ["waiting", null],
+    ["", null],
+  ] as const)("workspaces-5di4: maps raw hc state %j to domain terminal activity %j across the port", async (rawState, expected) => {
+    const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawState }, status_ms: 1_794_069_694_269 })));
+    expect(await read("a@b")).toEqual({ live: true, status: expected, sinceMs: 1_794_069_694_269 });
+  });
+
+  it("workspaces-5di4: end-to-end adapter-to-domain clears Codex needs_input on hc done/error/idle and keeps needs_input on blocked/unknown", async () => {
+    const hookMs = Date.parse("2031-03-04T16:04:41.008Z");
+    const afterMs = hookMs + 9_000;
+    const now = new Date(hookMs + 60_000);
+    const prompt = deriveSeatPosture(
+      { state: "needs_input", reason: "hook_needs_input", stale: false, evidenceSource: "runtime_hook", sampledAt: instantOf(now), evidence: null, rawEvent: "PermissionRequest", rawSubtype: "Bash", eventAt: instantOf(new Date(hookMs)) },
+      "codex",
+      now,
+    );
+    for (const rawDone of ["idle", "done", "error"]) {
+      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawDone }, status_ms: afterMs })));
+      const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", read, now);
+      expect(refined, rawDone).toMatchObject({ kind: "idle", source: "hc_status", line: "idle: idle since 16:04Z (hc status)" });
+    }
+    for (const rawHold of ["blocked", "mystery"]) {
+      const read = createSeatTerminalStatusReader(fakeClient(() => ({ state: "live", status: { state: rawHold }, status_ms: afterMs })));
+      const refined = await refineSeatPosture(prompt, "codex", "p-cx@qy9c", read, now);
+      expect(refined, rawHold).toEqual(prompt);
+    }
   });
 });

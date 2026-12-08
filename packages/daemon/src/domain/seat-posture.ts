@@ -183,10 +183,13 @@ export function deriveSeatPosture(
 // after the hook (`sinceMs > hookAtMs`) clears `needs_input` to `busy` (`working`) or `idle` (`idle`/`done`/`error`), while a stale
 // pre-prompt or still-`blocked` read keeps `needs_input`.
 
-/** The slice of an hc terminal the posture reads. `sinceMs` is hc's `status_ms`: when the current status began, epoch ms. */
+/** Domain activity reported by a seat's terminal host. Raw host-specific words are mapped here by the adapter (workspaces-5di4). */
+export type SeatTerminalActivity = "working" | "idle" | "blocked";
+
+/** The slice of a terminal's reported activity the posture reads. `sinceMs` is when the current status began, epoch ms. */
 export interface SeatTerminalStatus {
   live: boolean;
-  status: string | null;
+  status: SeatTerminalActivity | null;
   sinceMs: number | null;
 }
 
@@ -196,10 +199,8 @@ export type SeatTerminalStatusReader = (sessionName: string) => Promise<SeatTerm
 /** Runtimes whose runner writes OSC 7501 itself, so a `working` read means the runner has an open run. */
 export const OPENRIG_WRITES_HC_STATUS: ReadonlySet<string> = new Set(["pi"]);
 
-/** Runtimes whose own OSC 7501 status models approval prompts (`blocked` -> `working`/`idle`/`done`/`error`) and clears a hook-reported `needs_input`. */
+/** Runtimes whose own terminal status models approval prompts (`blocked` -> `working`/`idle`) and clears a hook-reported `needs_input`. */
 export const HC_STATUS_CLEARS_NEEDS_INPUT: ReadonlySet<string> = new Set(["codex"]);
-
-const HC_STATUS_IDLE_STATES: ReadonlySet<string> = new Set(["idle", "done", "error"]);
 
 export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalStatus | null | undefined, now: Date): SeatPosture {
   if (!status || !status.live) return posture;
@@ -220,12 +221,18 @@ export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalSta
     // Only a status transition strictly AFTER the hook fired proves the prompt was answered; a pre-prompt or cached `working` keeps `needs_input`.
     const hookAtMs = posture.at ? Date.parse(posture.at) : Number.NaN;
     if (!Number.isFinite(hookAtMs) || since <= hookAtMs) return posture;
-    if (status.status === "working") return workingPosture();
-    if (status.status !== null && HC_STATUS_IDLE_STATES.has(status.status)) {
-      return { kind: "idle", source: "hc_status", at, ...NO_TOOL,
-        ...worded([text(`idle: ${status.status} since `), slot("at"), text(" (hc status)")], at, null, now.getTime()) };
+    switch (status.status) {
+      case "working":
+        return workingPosture();
+      case "idle":
+        return { kind: "idle", source: "hc_status", at, ...NO_TOOL,
+          ...worded([text("idle: idle since "), slot("at"), text(" (hc status)")], at, null, now.getTime()) };
+      case "blocked":
+      case null:
+        return posture;
+      default:
+        return posture;
     }
-    return posture;
   }
   return posture;
 }
