@@ -1740,6 +1740,30 @@ export class SeatLifecycleService {
     // Likewise the seat's own Claude home: the launcher would refuse a gone one only after the live occupant was stopped.
     const homeRefusal = this.claudeHomeRefusal(seat.logicalId, node.claudeConfigDir);
     if (homeRefusal) return homeRefusal;
+    const launchPosture = this.rigRepo.getNodePolicyProvenance(node.id)?.launchPosture
+      ?? this.rigRepo.getRigPolicyProvenance(seat.rigId)?.launchPosture
+      ?? "floor";
+    // workspaces-q0o2: occupant-independent, read-only runtime preflights (e.g. agy ambient-settings fences,
+    // Claude rig-body guard / MCP trust, Codex profile / hc / MCP, Pi MCP / pi.skills, Stub runner entry)
+    // run BEFORE --stop or stale-row clean, so a preflight-refusable launch leaves a live occupant running.
+    const adapterPreflightRefusal = async (): Promise<LaunchFreshResult | null> => {
+      if (!adapter.preflightFreshLaunch) return null;
+      const preflight = await adapter.preflightFreshLaunch({
+        nodeId: node.id,
+        tmuxSession: canonicalSessionName,
+        cwd: node.cwd ?? ".",
+        model: node.model ?? undefined,
+        effort: resolveSeatEffort(node).effective ?? undefined,
+        ...(node.remoteControl ? { remoteControl: true } : {}),
+        ...(node.askInModal ? { askInModal: true } : {}),
+        ...(node.codeMode ? { codeMode: true } : {}),
+        codexConfigProfile: node.codexConfigProfile ?? undefined,
+        launchPosture,
+      }, { name: canonicalSessionName });
+      return preflight.ok
+        ? null
+        : { ok: false, code: "launch_failed", message: preflight.error, guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." };
+    };
     // workspaces-xitf: and a Codex seat's own CODEX_HOME. The launcher refuses one it cannot make (o5hv), but only after the
     // live occupant was stopped, which left the seat down. Making it as the launch will refuses while the seat still runs.
     // It is judged after every refusal that does not depend on the home (no --stop, history, relaunch-check holds), so a launch
@@ -1810,6 +1834,8 @@ export class SeatLifecycleService {
       relaunchChecks = this.relaunchCheckPort ? await this.relaunchChecks(this.relaunchCheckPort, canonicalSessionName, node.runtime ?? null, despite, true, seatSettings.settings) : undefined;
       const held = relaunchChecks ? heldRelaunchRefusal(relaunchChecks, canonicalSessionName) : null;
       if (held) return held;
+      const preflightRefusal = await adapterPreflightRefusal();
+      if (preflightRefusal) return preflightRefusal;
       const codexRefusal = await codexHomeRefusal();
       if (codexRefusal) return codexRefusal;
       const stopped = await this.stopManagedTmuxSeat(
@@ -1835,6 +1861,8 @@ export class SeatLifecycleService {
     }
     if (!stoppedOccupant) {
       // No occupant was stopped (none was live): still judged before the stale-row clean and the launch.
+      const preflightRefusal = await adapterPreflightRefusal();
+      if (preflightRefusal) return preflightRefusal;
       const codexRefusal = await codexHomeRefusal();
       if (codexRefusal) return codexRefusal;
     }
@@ -1934,9 +1962,6 @@ export class SeatLifecycleService {
     }
     this.activityOracle?.declareOccupantSwap(node.id, generation);
 
-    const launchPosture = this.rigRepo.getNodePolicyProvenance(node.id)?.launchPosture
-      ?? this.rigRepo.getRigPolicyProvenance(seat.rigId)?.launchPosture
-      ?? "floor";
     const startupResult = await startupOrchestrator.startNode({
       rigId: seat.rigId,
       nodeId: node.id,

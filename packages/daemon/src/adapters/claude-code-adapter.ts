@@ -17,7 +17,7 @@ import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.j
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
-  HarnessLaunchResult,
+  HarnessLaunchResult, FreshLaunchPreflightTarget, FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -369,6 +369,29 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
 
     return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
+  preflightFreshLaunch(
+    target: FreshLaunchPreflightTarget,
+    opts: { name: SessionName },
+  ): FreshLaunchPreflightResult {
+    if (claudeRemoteControlNameMissing(target.remoteControl, opts.name)) {
+      return { ok: false, error: "claude-code remote_control: the seat has no session name to pass to --remote-control" };
+    }
+    const guardRefusal = claudeRigBodyGuardRefusal(this.rigBodyGuardScript);
+    if (guardRefusal) return { ok: false, error: guardRefusal };
+    if (this.readSeatMcpServers) {
+      const rendered = renderClaudeSeatMcpConfig(this.readSeatMcpServers(target.nodeId), target.cwd, this.mcpTrustIo, {
+        proxyEntryPath: this.mcpFilterProxyPath,
+        nodeExecPath: process.execPath,
+      });
+      if (!rendered.ok) return { ok: false, error: rendered.error };
+      if (rendered.active && !this.mcpConfigRoot) {
+        return { ok: false, error: "Claude Code MCP servers for this seat cannot start: no state directory is configured for per-seat MCP config files" };
+      }
+    }
+    return { ok: true };
   }
 
   async launchHarness(

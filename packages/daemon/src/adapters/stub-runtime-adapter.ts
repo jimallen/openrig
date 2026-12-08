@@ -24,6 +24,7 @@ import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
   HarnessLaunchResult, ForkSource,
+  FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -180,6 +181,14 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     }
 
     return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
+  preflightFreshLaunch(): FreshLaunchPreflightResult {
+    if (this.runnerEntryPath && (!this.fsOps || !this.fsOps.exists(this.runnerEntryPath))) {
+      return { ok: false, error: `stub-runner entry not found at ${this.runnerEntryPath} — the daemon package is incomplete` };
+    }
+    return { ok: true };
   }
 
   async launchHarness(

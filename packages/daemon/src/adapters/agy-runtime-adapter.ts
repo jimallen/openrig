@@ -10,6 +10,7 @@ import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
   HarnessLaunchResult, ForkSource, PaneComposerFrame,
+  FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
@@ -24,7 +25,7 @@ import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-fil
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
-  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
+  buildAgySettingsJson, buildPendingAgyStatusState, checkAgyAmbientIsolationFences, classifyAgyPaneAttention,
   copyAgyConversationIntoSeatHome, ensureConfinedDir,
   isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
   parseAgyPaneComposer, parseAgyStatusState, prepareAgyLeanSeatManifests, prepareAgyPerSeatHome,
@@ -266,6 +267,22 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       ...(deliveredFiles.length ? { deliveredFiles } : {}),
       ...(warnings.length ? { warnings } : {}),
     };
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
+  preflightFreshLaunch(): FreshLaunchPreflightResult {
+    const perSeatHomeActive = isAgyPerSeatHomeActive({
+      perSeatHome: this.perSeatHome,
+      platform: this.platform,
+      daemonHome: this.daemonHome,
+    });
+    const check = checkAgyAmbientIsolationFences(
+      this.fs,
+      this.operatorGeminiConfigDir,
+      "agy lean-seat isolation failed",
+      { perSeatHomeActive },
+    );
+    return check.ok ? { ok: true } : { ok: false, error: check.error };
   }
 
   async launchHarness(

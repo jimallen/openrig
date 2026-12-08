@@ -2,6 +2,7 @@ import type { Binding } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 // -- Bridge type: NodeBinding extends Binding with cwd --
 // Interim repo type. The current repo only has Binding in types.ts.
@@ -272,6 +273,27 @@ export interface ForkSource {
   pendingIdAllowed?: boolean;
 }
 
+export type FreshLaunchPreflightTarget = Pick<
+  NodeBinding,
+  | "nodeId"
+  | "tmuxSession"
+  | "cwd"
+  | "model"
+  | "effort"
+  | "remoteControl"
+  | "askInModal"
+  | "codeMode"
+  | "codexConfigProfile"
+  | "launchPosture"
+  | "permissionMode"
+  | "kernelAuthority"
+  | "teamPermissionDefault"
+>;
+
+export type FreshLaunchPreflightResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 /**
  * The five-method runtime adapter contract.
  * Adapters own projection, delivery, harness launch, reconciliation, and readiness.
@@ -286,6 +308,16 @@ export interface RuntimeAdapter {
    *  the Claude project tree, for "already in place" detection. Absent = the
    *  instantiator's default target. */
   skillTargetPath?(tmuxSession: string | null, effectiveId: string): string | null;
+
+  /**
+   * Optional read-only, occupant-independent preflight checked BEFORE
+   * `rig seat launch --fresh --stop` stops a live occupant (workspaces-q0o2).
+   * Implementations MUST NOT mutate seat/workspace files or touch the live pane.
+   */
+  preflightFreshLaunch?(
+    target: FreshLaunchPreflightTarget,
+    opts: { name: SessionName },
+  ): Promise<FreshLaunchPreflightResult> | FreshLaunchPreflightResult;
 
   /** List currently installed/projected resources for a node. */
   listInstalled(binding: NodeBinding): Promise<InstalledResource[]>;

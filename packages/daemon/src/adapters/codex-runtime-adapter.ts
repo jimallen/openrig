@@ -20,7 +20,7 @@ import {
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
-  HarnessLaunchResult,
+  HarnessLaunchResult, FreshLaunchPreflightTarget, FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 // Type-only — keeps the profile-preflight module's dynamic import lazy for
 // production (no runtime import cost from this line).
@@ -500,6 +500,45 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
 
     return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
+  async preflightFreshLaunch(
+    target: FreshLaunchPreflightTarget,
+    opts: { name: SessionName },
+  ): Promise<FreshLaunchPreflightResult> {
+    const profile = target.codexConfigProfile?.trim();
+    const profileArg = profile ? ` -p ${shellQuote(profile)}` : "";
+    const posture = codexPostureArg(profileArg, process.env, target.launchPosture);
+    const appliedLaunch = observeCodexSandbox(posture);
+    const existing = this.existingMcpServerNames;
+    const mcp = prepareSeatMcpLaunchArgs(
+      this.readSeatMcpServers?.(target.nodeId),
+      target.cwd,
+      shellQuote,
+      appliedLaunch.state === "observed" ? appliedLaunch.value : null,
+      existing ? () => existing({ cwd: target.cwd, sessionName: opts.name, profile: posture.startsWith(" -p ") && profile ? profile : null }) : undefined,
+      this.mcpTrustIo,
+    );
+    if (!mcp.ok) return { ok: false, error: mcp.error };
+    if (profile) {
+      const probeResult = await this.verifyProfilePreflight(profile, target.cwd);
+      if (!probeResult.ok) {
+        return {
+          ok: false,
+          error: `${probeResult.error}${probeResult.migrationHint ? `\n  Fix: ${probeResult.migrationHint}` : ""}`,
+        };
+      }
+    }
+    const daemonSupport = this.detectDaemonSupport ? await this.detectDaemonSupport(target.cwd) : undefined;
+    if (this.tmux.hostKind === "hc") {
+      const refusal = await codexHcPreflight(target.cwd, this.detectVersion, daemonSupport);
+      if (refusal) return { ok: false, error: refusal };
+    }
+    if (daemonSupport?.kind === "unknown") {
+      return { ok: false, error: unknownDaemonSupportMessage(daemonSupport.detail) };
+    }
+    return { ok: true };
   }
 
   async launchHarness(

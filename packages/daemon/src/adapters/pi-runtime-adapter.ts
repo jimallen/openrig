@@ -19,6 +19,7 @@ import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
   InstalledResource, ProjectionResult, StartupDeliveryResult, ReadinessResult,
   HarnessLaunchResult, ForkSource, RunnerReadinessTarget,
+  FreshLaunchPreflightTarget, FreshLaunchPreflightResult,
 } from "../domain/runtime-adapter.js";
 import type { AgentActivity } from "../domain/agent-activity.js";
 import { instantOf } from "../domain/time-values.js";
@@ -39,7 +40,11 @@ import {
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides, type PiSkillOverride,
 } from "./pi-runner-protocol.js";
-import { applyPiProjectSkillsSettings, applyPiSkillsSettings, type PiSettingsFs } from "./pi-settings.js";
+import {
+  applyPiProjectSkillsSettings, applyPiSkillsSettings,
+  preflightPiProjectSkillsSettings, preflightPiSkillsSettings,
+  type PiSettingsFs,
+} from "./pi-settings.js";
 import type { PiLaunchMode } from "../domain/provider/pi/pi-launch-mode.js";
 import { defaultPiTuiRunnerEntryPath } from "./pi-tui-launch.js";
 import { shellQuote } from "./shell-quote.js";
@@ -306,6 +311,37 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     }
 
     return { delivered, failed, deliveredRoleFiles, ...(deliveredFiles.length ? { deliveredFiles } : {}), ...(warnings.length ? { warnings } : {}) };
+  }
+
+  /** Read-only occupant-independent preflight checked BEFORE `rig seat launch --fresh --stop` stops a live occupant. */
+  preflightFreshLaunch(
+    target: FreshLaunchPreflightTarget,
+    opts: { name: SessionName },
+  ): FreshLaunchPreflightResult {
+    if (this.runtime === "pi" && this.readSeatMcpServers) {
+      const rendered = renderPiSeatMcpConfig(this.readSeatMcpServers(target.nodeId), target.cwd, this.mcpTrustIo);
+      if (!rendered.ok) return { ok: false, error: rendered.error };
+    }
+    const piSkills = this.runtime === "pi" ? this.piSkillsFor?.(opts.name) : undefined;
+    if (piSkills !== undefined) {
+      const paths = piSeatPaths(this.stateRoot, opts.name);
+      const agentCheck = preflightPiSkillsSettings({
+        stateRoot: this.stateRoot,
+        agentDir: paths.agentDir,
+        skills: piSkills,
+        fsOps: this.piSettingsFs,
+      });
+      if (!agentCheck.ok) return { ok: false, error: `pi.skills: ${agentCheck.error}` };
+      if (target.cwd) {
+        const projectCheck = preflightPiProjectSkillsSettings({
+          cwd: target.cwd,
+          skills: piSkills,
+          fsOps: this.piSettingsFs,
+        });
+        if (!projectCheck.ok) return { ok: false, error: `pi.skills: ${projectCheck.error}` };
+      }
+    }
+    return { ok: true };
   }
 
   async launchHarness(

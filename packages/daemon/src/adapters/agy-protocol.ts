@@ -959,52 +959,24 @@ export function copyAgyConversationIntoSeatHome(
   return { copied: filesCopied > 0, filesCopied };
 }
 
-/** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
- *  ambient isolation fences (`hooks.json` across `~/.gemini/config/`, `~/.gemini/`, and
- *  `~/.gemini/antigravity-cli/`, `config.json` and `antigravity-cli/settings.json` permission rules,
- *  `global_workflows/`, and `mcp_config.json`) consistently for both launch and resume.
+export type AgyAmbientFencePreflightResult =
+  | { ok: true; disabledMcpContent?: string }
+  | { ok: false; error: string };
+
+/** Read-only fail-closed check of every ambient isolation fence (`hooks.json` across
+ *  `~/.gemini/config/`, `~/.gemini/`, and `~/.gemini/antigravity-cli/`, `config.json` and
+ *  `antigravity-cli/settings.json` permission rules, `global_workflows/`, and `mcp_config.json`).
+ *  Writes NO files — safe to run BEFORE `--stop` takes a live occupant down (workspaces-q0o2).
  *  When `opts?.perSeatHomeActive` is strictly true (workspaces-dlno.4), the seat runs inside an isolated
  *  per-seat HOME and never reads operator `~/.gemini/*`, so the ambient refusal fence is lifted. */
-export function prepareAgyLeanSeatManifests(
-  fsOps: AgyAmbientReadFsOps,
-  stateRoot: string,
-  seat: AgySeatPaths,
+export function checkAgyAmbientIsolationFences(
+  fsOps: Pick<AgyAmbientReadFsOps, "exists" | "readFile" | "readdir">,
   operatorGeminiConfigDir: string | undefined,
   errorPrefix: string,
   opts?: { perSeatHomeActive?: boolean },
-): AgyAmbientFenceCheck {
-  if (opts?.perSeatHomeActive === true) {
-    // Per-seat HOME is genuinely active: clear any stale ambient excludes from a prior non-isolated launch
-    // and lift the oc6z/dlno.1 operator-~/.gemini refusal fence.
-    writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest([]));
-    writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest([]));
-    return { ok: true };
-  }
+): AgyAmbientFencePreflightResult {
+  if (opts?.perSeatHomeActive === true || !operatorGeminiConfigDir) return { ok: true };
   const cfgDir = operatorGeminiConfigDir;
-  const seatSkills = new Set(readDirNamesSafe(fsOps, seat.skillsDir));
-  const ambientSkills = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "skills")) : [];
-  const ambientPlugins = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "plugins")) : [];
-  const ambientRules = cfgDir ? [...readDirNamesSafe(fsOps, nodePath.join(cfgDir, "rules"))] : [];
-  if (cfgDir) {
-    const geminiHome = nodePath.dirname(cfgDir);
-    if (fsOps.exists(nodePath.join(cfgDir, "GEMINI.md")) || fsOps.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
-      ambientRules.push("GEMINI.md");
-    }
-    if (fsOps.exists(nodePath.join(cfgDir, "AGENTS.md")) || fsOps.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
-      ambientRules.push("AGENTS.md");
-    }
-  }
-  const ambientAgents = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "agents")) : [];
-
-  writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
-  writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
-  writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
-  writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
-
-  if (!cfgDir) return { ok: true };
-
   const geminiHome = nodePath.dirname(cfgDir);
 
   // 1. Ambient hooks.json across all 3 paths agy 1.5.25 probes (fail-closed)
@@ -1097,8 +1069,9 @@ export function prepareAgyLeanSeatManifests(
     }
   }
 
-  // 4. Ambient mcp_config.json (fail-closed disable manifest)
+  // 4. Ambient mcp_config.json (fail-closed disable manifest validation — read-only here)
   const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
+  let disabledMcpContent: string | undefined;
   if (fsOps.exists(ambientMcpPath)) {
     let ambientMcpRaw: string;
     try {
@@ -1114,8 +1087,62 @@ export function prepareAgyLeanSeatManifests(
       return { ok: false, error: `${errorPrefix}: ${disabledMcp.error}` };
     }
     if (disabledMcp.content) {
-      writeConfinedFile(fsOps, stateRoot, seat.mcpConfigPath, disabledMcp.content);
+      disabledMcpContent = disabledMcp.content;
     }
+  }
+
+  return disabledMcpContent ? { ok: true, disabledMcpContent } : { ok: true };
+}
+
+/** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
+ *  ambient isolation fences (`hooks.json` across `~/.gemini/config/`, `~/.gemini/`, and
+ *  `~/.gemini/antigravity-cli/`, `config.json` and `antigravity-cli/settings.json` permission rules,
+ *  `global_workflows/`, and `mcp_config.json`) consistently for both launch and resume.
+ *  When `opts?.perSeatHomeActive` is strictly true (workspaces-dlno.4), the seat runs inside an isolated
+ *  per-seat HOME and never reads operator `~/.gemini/*`, so the ambient refusal fence is lifted. */
+export function prepareAgyLeanSeatManifests(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  operatorGeminiConfigDir: string | undefined,
+  errorPrefix: string,
+  opts?: { perSeatHomeActive?: boolean },
+): AgyAmbientFenceCheck {
+  if (opts?.perSeatHomeActive === true) {
+    // Per-seat HOME is genuinely active: clear any stale ambient excludes from a prior non-isolated launch
+    // and lift the oc6z/dlno.1 operator-~/.gemini refusal fence.
+    writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest([]));
+    writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest([]));
+    return { ok: true };
+  }
+  const fenceCheck = checkAgyAmbientIsolationFences(fsOps, operatorGeminiConfigDir, errorPrefix, opts);
+  if (!fenceCheck.ok) return fenceCheck;
+
+  const cfgDir = operatorGeminiConfigDir;
+  const seatSkills = new Set(readDirNamesSafe(fsOps, seat.skillsDir));
+  const ambientSkills = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "skills")) : [];
+  const ambientPlugins = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "plugins")) : [];
+  const ambientRules = cfgDir ? [...readDirNamesSafe(fsOps, nodePath.join(cfgDir, "rules"))] : [];
+  if (cfgDir) {
+    const geminiHome = nodePath.dirname(cfgDir);
+    if (fsOps.exists(nodePath.join(cfgDir, "GEMINI.md")) || fsOps.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
+      ambientRules.push("GEMINI.md");
+    }
+    if (fsOps.exists(nodePath.join(cfgDir, "AGENTS.md")) || fsOps.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
+      ambientRules.push("AGENTS.md");
+    }
+  }
+  const ambientAgents = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "agents")) : [];
+
+  writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
+  writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
+  writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
+  writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
+
+  if (fenceCheck.disabledMcpContent) {
+    writeConfinedFile(fsOps, stateRoot, seat.mcpConfigPath, fenceCheck.disabledMcpContent);
   }
 
   return { ok: true };
