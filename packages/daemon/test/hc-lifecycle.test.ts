@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
-import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
+import { HcLifecycle, PROBE_LABEL, type HcLifecycleGuard } from "../src/adapters/hc-lifecycle.js";
 import { SeatLaunchRecords } from "../src/adapters/hc-seat.js";
+import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 type Call = [method: string, params: Record<string, unknown> | undefined];
 
@@ -159,21 +161,39 @@ describe("HcLifecycle.respawnPane", () => {
     expect(argv).toEqual(expect.arrayContaining(["/bin/zsh", "-l"]));
     expect(argv).not.toContain("-c");
   });
-  it.each([
-    ["/usr/bin/zsh", daemonEnv],
-    ["/bin/zsh", daemonEnv],
-    ["/bin/sh", daemonEnv],
-    ["/opt/custom/mysh", { PATH: "/bin", SHELL: "/opt/custom/mysh" }],
-  ])("workspaces-yivw: starts a direct login shell without /bin/sh -c when given a bare shell path (%s)", async (shellPath, env) => {
+  it.each(["", "   "])("starts a blank login shell when given blank command %j", async (blank) => {
     const client = fresh(term());
-    await expect(new HcLifecycle(client, { daemonEnv: env }).respawnPane("qa@rig", shellPath)).resolves.toEqual({ ok: true });
+    await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", blank)).resolves.toEqual({ ok: true });
     const argv = client.calls[2]![1]!.argv as string[];
-    expect(argv.slice(-2)).toEqual([shellPath, "-l"]);
+    expect(argv.slice(-2)).toEqual(["/bin/zsh", "-l"]);
+    expect(argv).not.toContain("-c");
+  });
+  it.each([
+    ["/usr/bin/zsh", daemonEnv, "/usr/bin/zsh"],
+    ["/bin/zsh", daemonEnv, "/bin/zsh"],
+    ["/bin/sh", daemonEnv, "/bin/sh"],
+    ["/opt/custom/mysh", { PATH: "/bin", SHELL: "/opt/custom/mysh" }, "/opt/custom/mysh"],
+    ["/tmp/my shells/zsh", { PATH: "/bin", SHELL: "/tmp/my shells/zsh" }, "/tmp/my shells/zsh"],
+    ["'/tmp/my shells/zsh'", daemonEnv, "/tmp/my shells/zsh"],
+    ['"/tmp/my shells/zsh"', daemonEnv, "/tmp/my shells/zsh"],
+    ["'/tmp/my shells/custom-sh'", { PATH: "/bin", SHELL: "/tmp/my shells/custom-sh" }, "/tmp/my shells/custom-sh"],
+  ])("workspaces-yivw: starts a direct login shell without /bin/sh -c when given a bare shell path (%s)", async (shellInput, env, expectedShell) => {
+    const client = fresh(term());
+    await expect(new HcLifecycle(client, { daemonEnv: env }).respawnPane("qa@rig", shellInput)).resolves.toEqual({ ok: true });
+    const argv = client.calls[2]![1]!.argv as string[];
+    expect(argv.slice(-2)).toEqual([expectedShell, "-l"]);
     expect(argv).not.toContain("-c");
   });
   it.each([
     "/usr/bin/zsh -c 'echo hi'",
     "/usr/local/bin/claude",
+    "'/tmp/my shells/claude'",
+    '"/tmp/$(id)/zsh"',
+    "'/tmp/my shells/zsh' -c 'echo hi'",
+    "/bin/echo /bin/zsh",
+    "echo hi && /bin/zsh",
+    "/usr/bin/zsh /tmp/script.zsh",
+    "/bin/sh; echo hi",
   ])("keeps /bin/sh -c for a non-bare-shell command (%s)", async (cmd) => {
     const client = fresh(term());
     await expect(new HcLifecycle(client, { daemonEnv }).respawnPane("qa@rig", cmd)).resolves.toEqual({ ok: true });
@@ -339,6 +359,64 @@ describe("HcLifecycle.signalPaneProcess", () => {
     const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
     await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "transport_unavailable" });
     expect(sent).toEqual([]);
+  });
+  it.each([0, 1, -5])("workspaces-yivw F1: validates pid (%s) before clearing keep on a kept terminal", async (badPid) => {
+    const sent: [number, string][] = [];
+    const client = new FakeClient((method) => (method === "terminal.get" ? term({ pid: badPid, keep: true }) : term({ keep: false })));
+    const lifecycle = new HcLifecycle(client, { kill: (pid, signal) => { sent.push([pid, signal]); } });
+    await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "invalid_pid" });
+    expect(client.calls).toEqual([["terminal.get", { terminal: hcTerminalName("qa@rig") }]]);
+    expect(sent).toEqual([]);
+  });
+  it("workspaces-yivw F1: restores keep:true and skips kill when post-RPC guard check fails after clearing keep", async () => {
+    const sent: [number, string][] = [];
+    let checks = 0;
+    const guard: HcLifecycleGuard = {
+      input: async (_id, fn) => fn(),
+      checkInput: () => {
+        checks += 1;
+        // 1: admitted revalidate after find, 2: pre-keep check, 3: post-keep check (invalidated during keep RPC)
+        if (checks >= 3) throw new DeliveryGuardError("typing_guard_enabled", "human started typing");
+      },
+      target: () => ({ nodeId: mintNodeId("n1"), session: "qa@rig", occupant: null, pane: null }),
+      maybeTarget: () => ({ nodeId: mintNodeId("n1"), session: "qa@rig", occupant: null, pane: null }),
+      ownsLifecycle: () => false,
+    };
+    const client = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const lifecycle = new HcLifecycle(client, { guard, kill: (pid, signal) => { sent.push([pid, signal]); } });
+    await expect(lifecycle.signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
+    expect(sent).toEqual([]);
+    expect(client.calls.filter(([m]) => m === "terminal.keep")).toEqual([
+      ["terminal.keep", { terminal: "t7", keep: false }],
+      ["terminal.keep", { terminal: "t7", keep: true }],
+    ]);
+  });
+  it("workspaces-yivw F1: restores keep:true when kill fails with EPERM while leaving keep off on ESRCH", async () => {
+    const epermClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const epermKill = () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); };
+    await expect(new HcLifecycle(epermClient, { kill: epermKill }).signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "unknown" });
+    expect(epermClient.calls.filter(([m]) => m === "terminal.keep")).toEqual([
+      ["terminal.keep", { terminal: "t7", keep: false }],
+      ["terminal.keep", { terminal: "t7", keep: true }],
+    ]);
+
+    const esrchClient = new FakeClient((method, params) => (method === "terminal.get" ? term({ keep: true }) : term({ keep: Boolean(params?.keep) })));
+    const esrchKill = () => { throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" }); };
+    await expect(new HcLifecycle(esrchClient, { kill: esrchKill }).signalPaneProcess("qa@rig", "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });
+    expect(esrchClient.calls.filter(([m]) => m === "terminal.keep")).toEqual([
+      ["terminal.keep", { terminal: "t7", keep: false }],
+    ]);
+  });
+  it("workspaces-yivw F1: reports restore failure fail-closed when keep:true restore fails after an EPERM kill", async () => {
+    const client = new FakeClient((method, params) => {
+      if (method === "terminal.get") return term({ keep: true });
+      if (method === "terminal.keep" && params?.keep === true) return new HcUnavailableError("core down");
+      return term({ keep: false });
+    });
+    const epermKill = () => { throw Object.assign(new Error("kill EPERM"), { code: "EPERM" }); };
+    const result = await new HcLifecycle(client, { kill: epermKill }).signalPaneProcess("qa@rig", "TERM");
+    expect(result).toMatchObject({ ok: false, code: "unknown" });
+    expect(result.ok ? "" : result.message).toContain("could not restore terminal keep");
   });
   it.each([
     ["a finished terminal, whose pid the OS may have reused", term({ state: "finished" })],

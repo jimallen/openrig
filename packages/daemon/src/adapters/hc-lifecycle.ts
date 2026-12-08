@@ -316,19 +316,38 @@ export class HcLifecycle {
     if (terminal === null || terminal.state !== "live" || terminal.pid == null || terminal.address.includes("/")) {
       return { ok: false, code: "pane_pid_unavailable", message: `Could not resolve a live local pid for "${seat}".` };
     }
+    if (!Number.isInteger(terminal.pid) || terminal.pid <= 1) {
+      return { ok: false, code: "invalid_pid", message: `Refusing to signal pid ${terminal.pid}.` };
+    }
+    let keepCleared = false;
+    const restoreKeep = async (res: TmuxResult): Promise<TmuxResult> => {
+      if (!keepCleared || res.ok) return res;
+      try {
+        await this.client.call("terminal.keep", { terminal: terminal.address, keep: true });
+        return res;
+      } catch (restoreErr) {
+        const detail = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+        return { ...res, message: `${res.message} (could not restore terminal keep: ${detail})` };
+      }
+    };
     try {
       check();
       // workspaces-yivw: Herdr app adoption enables core `keep` on a live pane, which makes hc replace an exited
       // process in place with `/bin/sh` instead of letting it finish. Turn keep off before signalling so an
-      // in-place cutover (terminatePaneInPlace) observes the retiree finish.
+      // in-place cutover (terminatePaneInPlace) observes the retiree finish, and restore it if signalling aborts or fails.
       if (terminal.keep === true) {
         await this.client.call("terminal.keep", { terminal: terminal.address, keep: false });
+        keepCleared = true;
         check();
       }
     } catch (err) {
-      return failure(err, seat);
+      return restoreKeep(failure(err, seat));
     }
-    return this.signalPid(terminal.pid, signal);
+    const signalled = await this.signalPid(terminal.pid, signal);
+    if (!signalled.ok && signalled.code !== "process_not_found") {
+      return restoreKeep(signalled);
+    }
+    return signalled;
   }
 
   /** `remain-on-exit`. A finished hc terminal always stays readable (state `finished`, its exit code and reason, its
@@ -419,6 +438,27 @@ function withoutLaunchEnvLabels(labels: Readonly<Record<string, string>>): Recor
 }
 
 const BARE_SHELL_PATH = /^\/[A-Za-z0-9_./+-]+$/;
+const SINGLE_QUOTED_SHELL_PATH = /^'(\/[A-Za-z0-9_./+\- ]+)'$/;
+const DOUBLE_QUOTED_SHELL_PATH = /^"(\/[A-Za-z0-9_./+\- ]+)"$/;
+
+/** Unwrap a single bare absolute shell path (the configured default shell verbatim, an unquoted
+ *  shell path without whitespace, or a single-word single/double-quoted shell path without shell
+ *  metacharacters or expansions), or null for any command/script that must run through `/bin/sh -c`. */
+function bareShellPath(trimmed: string, defaultShell: string): string | null {
+  const configured = defaultShell.trim();
+  if (configured.startsWith("/") && !configured.endsWith("/") && trimmed === configured) {
+    return trimmed;
+  }
+  if (BARE_SHELL_PATH.test(trimmed) && !trimmed.endsWith("/")) {
+    return isShellForeground(basename(trimmed), defaultShell) ? trimmed : null;
+  }
+  const quoted = SINGLE_QUOTED_SHELL_PATH.exec(trimmed) ?? DOUBLE_QUOTED_SHELL_PATH.exec(trimmed);
+  const unquoted = quoted?.[1];
+  if (unquoted !== undefined && !unquoted.endsWith("/") && isShellForeground(basename(unquoted), defaultShell)) {
+    return unquoted;
+  }
+  return null;
+}
 
 /** Argv tail for a respawned terminal: a blank shell request (omitted, blank, or an explicit bare shell path
  *  passed by tmux KI-14 callers like SuccessorSessionLauncher) launches that shell directly with `-l`, never
@@ -428,8 +468,7 @@ function respawnProgramArgv(command: string | undefined, defaultShell: string): 
   if (command === undefined) return [defaultShell, "-l"];
   const trimmed = command.trim();
   if (trimmed === "") return [defaultShell, "-l"];
-  if (BARE_SHELL_PATH.test(trimmed) && isShellForeground(basename(trimmed), defaultShell)) {
-    return [trimmed, "-l"];
-  }
+  const shellPath = bareShellPath(trimmed, defaultShell);
+  if (shellPath !== null) return [shellPath, "-l"];
   return ["/bin/sh", "-c", command];
 }

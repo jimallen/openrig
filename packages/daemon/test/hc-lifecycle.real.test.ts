@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
@@ -194,6 +194,31 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     expect(terminated).toEqual({ ok: true, path: "graceful" });
     const finished = await core.client.call<HcTerminal>("terminal.get", { terminal: before.address });
     expect(finished).toMatchObject({ state: "finished", keep: false });
+  }, 20_000 * MAX_LOAD_SCALE);
+
+  it("workspaces-yivw F2: respawning with a bare shell path containing spaces (unquoted configured SHELL or single-quoted) launches directly without /bin/sh -c", async () => {
+    const spacedDir = join(core.root, "my shells");
+    mkdirSync(spacedDir, { recursive: true });
+    const spacedShell = join(spacedDir, "sh");
+    symlinkSync("/bin/sh", spacedShell);
+    const spacedEnv = { PATH: process.env.PATH, SHELL: spacedShell };
+    const spacedHost = new HcHost(core.client, { daemonEnv: spacedEnv });
+    const spacedLifecycle = new HcLifecycle(core.client, { daemonEnv: spacedEnv });
+
+    await spacedHost.createSession("spaced-shell@rig", core.root);
+    const before = await get("spaced-shell@rig");
+    await expect(spacedLifecycle.respawnPane(before.address, spacedShell, { cwd: core.root })).resolves.toEqual({ ok: true });
+    const afterUnquoted = await until(() => get("spaced-shell@rig"), (t) => t.foreground != null, "unquoted spaced shell foreground");
+    expect(afterUnquoted.state).toBe("live");
+    expect(afterUnquoted.argv.slice(-2)).toEqual([spacedShell, "-l"]);
+    expect(afterUnquoted.argv).not.toContain("-c");
+
+    await expect(spacedLifecycle.respawnPane(afterUnquoted.address, `'${spacedShell}'`, { cwd: core.root })).resolves.toEqual({ ok: true });
+    const afterQuoted = await until(() => get("spaced-shell@rig"), (t) => t.foreground != null, "quoted spaced shell foreground");
+    expect(afterQuoted.state).toBe("live");
+    expect(afterQuoted.argv.slice(-2)).toEqual([spacedShell, "-l"]);
+    expect(afterQuoted.argv).not.toContain("-c");
+    await expect(spacedLifecycle.killSession("spaced-shell@rig")).resolves.toEqual({ ok: true });
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("signals the live seat's root process: TERM ends a program, and KILL ends one that ignores TERM", async () => {
