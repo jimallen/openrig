@@ -20,6 +20,7 @@ import {
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -295,6 +296,7 @@ Examples:
         }
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -325,6 +327,7 @@ Examples:
       } catch (err) {
         if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -380,6 +383,7 @@ Examples:
       } catch (err) {
         if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -434,6 +438,7 @@ Examples:
         }
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -458,6 +463,7 @@ Examples:
         console.log(`Library synced: ${entries.length} spec(s) indexed.`);
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -492,6 +498,7 @@ Examples:
       } catch (err) {
         if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -529,6 +536,7 @@ Examples:
       } catch (err) {
         if (handleSpecsGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

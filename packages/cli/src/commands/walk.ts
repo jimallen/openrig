@@ -18,6 +18,7 @@ import {
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -430,6 +431,7 @@ initial record is explicitly reported as unverified delivery.`)
       } catch (err) {
         if (handleWalkGuidedRefusalError(err, Boolean(opts.json))) return;
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

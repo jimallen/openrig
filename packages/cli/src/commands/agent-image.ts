@@ -15,7 +15,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -94,6 +94,7 @@ function throwIfGuidedRefusal(response: { status: number; data: unknown }): void
 
 function handleAgentImageError(err: unknown, json?: boolean): void {
   if (reportGuidedHealthRefusalError(err, json)) return;
+  if (!json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
   if (err instanceof GuidedDaemonRefusalError) {
     if (json && printJsonRefusal(err.response.data)) {
       const code = daemonResponseExitCode(err.response);

@@ -13,7 +13,7 @@ import { Command } from "commander";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { resolve as resolvePath, join as joinPath } from "node:path";
 import { DaemonClient } from "../client.js";
-import { decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, isGuidedRedirect, refusalHintLine } from "../daemon-refusal.js";
+import { decodeRefusalPayload, formatHumanRefusal, GuidedHealthRefusalError, isDaemonResponseError, isGuidedRedirect, printHumanHealthRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import { detectRuntime } from "../restore-packet/runtime-detect.js";
@@ -145,7 +145,10 @@ async function fetchSourceTranscriptViaDaemon(
 ): Promise<{ content: string; sourceCwd: string | null }> {
   const lifecycleDeps = deps?.lifecycleDeps ?? realDeps();
   const status = await getDaemonStatus(lifecycleDeps);
-  if (status.state !== "running" || typeof status.port !== "number") {
+  if (status.state !== "running" || status.healthy === false || typeof status.port !== "number") {
+    if (status.healthRefusal !== undefined) {
+      throw new GuidedHealthRefusalError(status.healthRefusal, "daemon healthz refused");
+    }
     throw new Error("daemon not running; start it with: rig daemon start");
   }
   const url = getDaemonUrl(status);
@@ -374,6 +377,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
         console.log(`messages: ${structured.messageCount}`);
         console.log(`omitted-classes: ${Object.entries(structured.omittedCounts).filter(([, v]) => v > 0).map(([k, v]) => `${k}=${v}`).join(",") || "(none)"}`);
       } catch (err) {
+        if (err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         reportFailure((err as Error).message);
       }
     });

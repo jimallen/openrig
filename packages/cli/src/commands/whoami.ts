@@ -9,6 +9,7 @@ import {
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -466,6 +467,7 @@ left out. --all-peers lists every one (today's compact output).`)
       }
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (reportGuidedHealthRefusal(status, opts.json)) return;
+      if (!opts.json && printHumanHealthRefusal(status)) return;
       if (status.state !== "running" || status.healthy === false) {
         const partial = buildPartialWhoamiResult(source);
         if (opts.json) {

@@ -22,7 +22,7 @@ import {
   statusGuardMessage,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
-import { daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, decodeRefusalPayload, formatHumanRefusal, isDaemonResponseError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { identityRoutingHint, resolveIdentitySource } from "./whoami.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
@@ -213,6 +213,7 @@ function responseError(status: number, data: unknown): HealthCliError {
 async function readyClient(deps: HealthDeps, json: boolean): Promise<DaemonClient | null> {
   const status = await getDaemonStatus(deps.lifecycleDeps, { cleanupStaleState: false });
   if (reportGuidedHealthRefusal(status, json)) return null;
+  if (!json && printHumanHealthRefusal(status)) return null;
   if (status.state !== "running" || status.healthy === false) {
     emitError(daemonError(statusGuardMessage(status)), json);
     return null;

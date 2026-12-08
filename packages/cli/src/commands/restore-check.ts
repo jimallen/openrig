@@ -7,6 +7,7 @@ import {
   decodeRefusalPayload,
   formatHumanRefusal,
   isDaemonServerError,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -282,6 +283,7 @@ Examples:
       const deps = getDepsF();
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (reportGuidedHealthRefusal(status, opts.json)) return;
+      if (!opts.json && printHumanHealthRefusal(status)) return;
       if (status.state !== "running" || status.healthy === false) {
         // OPR.0.4.3.12 — fixture-home isolation guard. A leaked fixture
         // OPENRIG_HOME with a divergent daemon target makes getDaemonStatus

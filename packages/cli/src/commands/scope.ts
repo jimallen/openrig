@@ -16,6 +16,7 @@ import {
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
@@ -2066,6 +2067,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
         const lifecycleDeps = realDeps();
         const status = await getDaemonStatus(lifecycleDeps);
         if (reportGuidedHealthRefusal(status, json)) return;
+        if (!json && printHumanHealthRefusal(status)) return;
         if (status.state !== "running" || status.healthy === false) {
           throw new ScopeCliError({
             fact: statusGuardMessage(status).fact, // B8-1b: down ≠ busy

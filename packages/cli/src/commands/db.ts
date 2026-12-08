@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, statusGuardMessage } from "../daemon-lifecycle.js";
-import { daemonResponseExitCode, isNonSuccessStatus, printJsonRefusal, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, isNonSuccessStatus, printHumanHealthRefusal, printJsonRefusal, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { realDeps } from "./daemon.js";
 
 export interface DbCommandDeps {
@@ -62,6 +62,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
       if (!client) {
         const status = await (deps?.getStatus ?? getDaemonStatus)(realDeps());
         if (reportGuidedHealthRefusal(status, opts.json)) return;
+        if (!opts.json && printHumanHealthRefusal(status)) return;
         if (status.state !== "running") {
           const guard = statusGuardMessage(status);
           const message = `${guard.fact} ${guard.consequence} ${guard.action}`.trim();

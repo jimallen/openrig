@@ -49,7 +49,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -215,6 +215,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         }
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -308,6 +309,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         }
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }
@@ -350,6 +352,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         }
       } catch (err) {
         if (reportGuidedHealthRefusalError(err, opts.json)) return;
+        if (!opts.json && err instanceof GuidedHealthRefusalError && printHumanHealthRefusal({ healthRefusal: err.refusal })) return;
         console.error((err as Error).message);
         process.exitCode = 1;
       }

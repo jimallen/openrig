@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, reportGuidedHealthRefusal, type LifecycleDeps } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 
@@ -442,6 +442,7 @@ Examples:
 
       const status = await getDaemonStatus(deps.lifecycleDeps);
       if (reportGuidedHealthRefusal(status, opts.json)) return;
+      if (!opts.json && printHumanHealthRefusal(status)) return;
       if (status.state !== "running" || status.healthy === false) {
         console.error("Daemon is not running. Start it with: rig daemon start");
         console.error("Cannot build compact-plan without current read-only rig inventory.");
