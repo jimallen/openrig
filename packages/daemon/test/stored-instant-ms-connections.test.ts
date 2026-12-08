@@ -62,6 +62,10 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       // The daemon's own database: each registers stored_instant_ms (rows above).
       "db/connection.ts:1",
       "adapters/sqlite-crash-cart-facts.ts:1",
+      // Read-only verification of a staged pre-migration backup copy of the daemon database (workspaces-vas2):
+      // opens the backup file solely for PRAGMA integrity_check, sqlite_master, and COUNT(*) on schema_migrations,
+      // closes the handle in finally without returning it, and never calls stored_instant_ms or orders by a stored instant.
+      "adapters/sqlite-migration-backup.ts:1",
       // The ownership adapter opens .owner lock databases, never the daemon database, solely to hold an exclusive lock: the claim's own
       // lock, and (workspaces-lwpv) the pruner's open of a lock file it may remove.
       "adapters/sqlite-database-ownership.ts:2",
@@ -70,6 +74,13 @@ describe("stored_instant_ms on every daemon-database connection (workspaces-6tqw
       "adapters/node-context-usage-sources.ts:1",
       "adapters/node-in-place-restart-io.ts:1",
     ].sort());
+
+    // Pin the safety rationale for adapters/sqlite-migration-backup.ts: readonly open, closed in finally, no stored_instant_ms or ORDER BY.
+    const backupSource = fs.readFileSync(path.join(src, "adapters/sqlite-migration-backup.ts"), "utf8");
+    expect(backupSource).toMatch(/new Database\(filePath,\s*\{\s*readonly:\s*true,\s*fileMustExist:\s*true\s*\}\)/);
+    expect(backupSource).toMatch(/finally\s*\{\s*checkDb\.close\(\);\s*\}/);
+    expect(backupSource).not.toMatch(/stored_instant_ms|ORDER BY/i);
+    expect(backupSource).not.toMatch(/return\s+checkDb\b/);
   });
 
   it("registerStoredInstantMs lives in db/connection (not domain/sqlite-time) and binds stored_instant_ms on a raw connection", () => {
