@@ -322,8 +322,9 @@ export interface QueueItems {
   recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: Instant, destination: string, closureTarget: string): void;
-  /** Persist one fallback route in the caller's transaction. */
-  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void;
+  /** Persist one fallback route in the caller's transaction. When clearClaim is true (moving an in-progress row),
+   *  returns state to 'pending' and clears claimed_at, closure_required_at, and claimed_by_generation_uuid. */
+  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string, clearClaim?: boolean): void;
   /** Persist a validated claim or release inside the caller's transaction. */
   recordClaim(id: QitemId, at: Instant, closureRequiredAt: Instant | null, claimant: () => string | null): void;
   recordUnclaim(id: QitemId, at: Instant): void;

@@ -311,7 +311,14 @@ export class SqliteQueueItems implements QueueItems {
       .run(state, updatedAt, destination, closureTarget, id);
   }
 
-  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string): void {
+  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string, clearClaim = false): void {
+    if (clearClaim) {
+      const clearGeneration = this.columns.has("claimed_by_generation_uuid") ? ", claimed_by_generation_uuid = NULL" : "";
+      this.db.prepare(`UPDATE queue_items SET destination_session = ?, state = 'pending', claimed_at = NULL,
+        closure_required_at = NULL${clearGeneration}, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
+        .run(destination, updatedAt, chain, resolution, id);
+      return;
+    }
     this.db.prepare(`UPDATE queue_items SET destination_session = ?, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
       .run(destination, updatedAt, chain, resolution, id);
   }

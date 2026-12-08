@@ -3779,9 +3779,16 @@ export class QueueRepository {
     const ts = instantOf(new Date());
     const originalDestination = qitem.destinationSession;
     const newChain = JSON.stringify([...(qitem.chainOfRecord ?? []), `fallback-from:${originalDestination}`]);
+    const clearClaim = qitem.state === "in-progress";
+    const nextState = clearClaim ? "pending" : qitem.state;
 
     const txn = this.transaction(() => {
-      this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`);
+      if (clearClaim) {
+        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`, true);
+        this.clearActiveClosure(qitemId, "pending");
+      } else {
+        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`);
+      }
       // A park timer targets the owner that parked the row. Once the row belongs to someone else it must not keep
       // waking the old owner, so it ends here like any other exit from the park. A repeating wait is left running:
       // it resolves its recipient from the row's current owner at delivery (evaluateQueueWait).
@@ -3791,10 +3798,9 @@ export class QueueRepository {
 
       this.transitionLog.append({
         qitemId,
-        state: qitem.state,
+        state: nextState,
         actorSession: "system:queue-fallback",
         transitionNote: `fallback-routed: ${originalDestination} → ${fallbackDestination} (${reason})`,
-        closureTarget: qitem.state === "in-progress" ? this.retainedClaimBlocker(qitemId) : undefined,
       });
 
       return this.events.recordInTransaction({

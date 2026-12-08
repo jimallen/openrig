@@ -176,31 +176,24 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
   });
 
   it.each([
-    ["wake retry", "human", false], ["wake retry", "typed", false],
-    ["destination fallback", "human", false], ["destination fallback", "typed", false],
-    ["wake retry", "human", true], ["wake retry", "typed", true],
-    ["destination fallback", "human", true], ["destination fallback", "typed", true],
-  ] as const)("keeps only an unchanged claim gate through %s (%s, cleared: %s)", async (receipt, gateKind, cleared) => {
+    ["human", false], ["typed", false],
+    ["human", true], ["typed", true],
+  ] as const)("keeps only an unchanged claim gate through wake retry (%s, cleared: %s)", async (gateKind, cleared) => {
     const row = await create();
     const gate = gateKind === "human" ? "human-review@kernel" : "external:old-gate";
     repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: gate,
       ...(gateKind === "human" ? { summary: "await review", evidenceRef: "owned-evidence" } : {}) });
     await claim(row.qitemId);
     if (cleared) repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "in-progress", transitionNote: "gate no longer needed" });
-    if (receipt === "wake retry") {
-      // Supported admission: a claimed owner has a durable failed-delivery note
-      // and current failed nudge. The actual scheduler must append the retry.
-      repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", transitionNote: "parked-owner wake delivery failed: owned-key; controlled failure" });
-      db.prepare("UPDATE queue_items SET last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
-        .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", row.qitemId);
-      const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
-        resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => {} });
-      expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
-      expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
-    } else {
-      repo.routeToFallback(row.qitemId, "fallback@rig", "owned destination reroute");
-      expect(repo.getById(row.qitemId)?.destinationSession).toBe("fallback@rig");
-    }
+    // Supported admission: a claimed owner has a durable failed-delivery note
+    // and current failed nudge. The actual scheduler must append the retry.
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", transitionNote: "parked-owner wake delivery failed: owned-key; controlled failure" });
+    db.prepare("UPDATE queue_items SET last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
+      .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", row.qitemId);
+    const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
+      resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => {} });
+    expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
+    expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
     expect(repo.listTransitions(row.qitemId).at(-1)).toMatchObject({ closureReason: null, closureTarget: cleared ? null : gate });
     const destination = repo.getById(row.qitemId)!.destinationSession;
     const response = await app.request(`/api/queue/${row.qitemId}/update`, {
@@ -209,6 +202,38 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     });
     expect(response.status).toBe(200);
     expect(((await response.json()) as { blockedOn: string | null }).blockedOn).toBe(cleared ? null : gate);
+    expect(repo.listTransitions(row.qitemId).find((t) => t.transitionNote === "claimed"))
+      .toMatchObject({ transitionNote: "claimed", closureReason: null, closureTarget: gate });
+  });
+
+  // workspaces-kxaj (Gap D): fallback releases an in-progress claim back to pending, so the
+  // old claimant's gate does not carry over (matching unclaim) and the fallback seat can claim it.
+  it.each(["human", "typed"] as const)("releases an in-progress claim on destination fallback without carrying the old claimant's gate (%s)", async (gateKind) => {
+    const row = await create();
+    const gate = gateKind === "human" ? "human-review@kernel" : "external:old-gate";
+    repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: gate,
+      ...(gateKind === "human" ? { summary: "await review", evidenceRef: "owned-evidence" } : {}) });
+    await claim(row.qitemId);
+    repo.routeToFallback(row.qitemId, "fallback@rig", "owned destination reroute");
+    expect(repo.getById(row.qitemId)).toMatchObject({
+      destinationSession: "fallback@rig",
+      state: "pending",
+      claimedAt: null,
+      closureRequiredAt: null,
+      blockedOn: null,
+    });
+    expect(repo.listTransitions(row.qitemId).at(-1)).toMatchObject({
+      state: "pending",
+      closureReason: null,
+      closureTarget: null,
+    });
+    const response = await app.request(`/api/queue/${row.qitemId}/update`, {
+      method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "fallback@rig" },
+      body: JSON.stringify({ state: "blocked" }),
+    });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as { blockedOn: string | null }).blockedOn).toBeNull();
+    expect(repo.claim({ qitemId: row.qitemId, destinationSession: "fallback@rig" }).state).toBe("in-progress");
     expect(repo.listTransitions(row.qitemId).find((t) => t.transitionNote === "claimed"))
       .toMatchObject({ transitionNote: "claimed", closureReason: null, closureTarget: gate });
   });

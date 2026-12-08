@@ -614,7 +614,8 @@ describe("Rig lifecycle routes", () => {
     expect(body.fallbackDestination).toBe(fallbackSession);
     expect(body.reroutedQitemIds).toEqual(qitems.map((qitem) => qitem.qitemId).sort());
     expect(setup.rigRepo.getRig(rig.id)?.nodes.map((node) => node.logicalId)).toEqual(["ops.fallback"]);
-    const expectedStates = ["in-progress", "blocked", "pending"];
+    // workspaces-kxaj (Gap D): an in-progress qitem moved by --fallback returns to pending with its old claim cleared.
+    const expectedStates = ["pending", "blocked", "pending"];
     qitems.forEach((qitem, index) => {
       expect(db.prepare("SELECT destination_session, state FROM queue_items WHERE qitem_id = ?").get(qitem.qitemId)).toEqual({
         destination_session: fallbackSession,

@@ -375,20 +375,15 @@ export class RigLifecycleService {
     const sessionOwner = node.latestSessionName
       ? this.sessionRecords.ownerOtherThan(node.latestSessionName, node.nodeId, { countReleased: true, ignoreArchived: true })
       : null;
-    // OF-66: the node's OLDER live rows (an older occupant that outlived a newer row) are its sessions too, and
-    // deleting the node would orphan them in tmux. The rule is the one `rig down` and `rig seat stop` use.
-    const olderSessionNames = this.olderSessionNamesToKill(node);
-    const activeQitemIds = this.activeQitemIdsForSessionNames([
-      ...(node.latestSessionName && !sessionOwner ? [node.latestSessionName] : []),
-      ...olderSessionNames,
-    ]);
+    const checkedSessionNames = this.ownedQitemSessionNames(rig.rig.name, node);
+    const activeQitemIds = this.activeQitemIdsForSessionNames(checkedSessionNames);
     if (activeQitemIds.length > 0 && fallbackDestination === undefined) {
       return {
         ok: false,
         code: "active_qitems",
         activeQitemIds,
         error: this.activeQitemsError(
-          `Node '${node.logicalId}' still has active queue work addressed to '${[...(node.latestSessionName && !sessionOwner ? [node.latestSessionName] : []), ...olderSessionNames].join("', '")}'.`,
+          `Node '${node.logicalId}' still has active queue work addressed to '${checkedSessionNames.join("', '")}'.`,
           activeQitemIds,
           "removing the node",
         ),
@@ -409,6 +404,9 @@ export class RigLifecycleService {
     const pendingMessageIds = this.storage.openMessageIdsFor(seatNames);
     const heldMessageIds = this.storage.heldMessageIdsFor(seatNames);
 
+    // OF-66: the node's OLDER live rows (an older occupant that outlived a newer row) are its sessions too, and
+    // deleting the node would orphan them in tmux. The rule is the one `rig down` and `rig seat stop` use.
+    const olderSessionNames = this.olderSessionNamesToKill(node);
     const preserveDetachedClaimedSession = node.latestSessionOrigin === "claimed" && node.latestSessionStatus === "detached";
     // OF-155 (Jim, 2026-10-28): a live adopted session is not OpenRig's to kill, here as in rig down and rig seat stop.
     const keepLiveAdoptedSession = node.latestSessionOrigin === "claimed" && isLiveSessionStatus(node.latestSessionStatus ?? "");
@@ -516,13 +514,11 @@ export class RigLifecycleService {
     // generation) addresses that node's work, which this shrink neither counts nor reroutes. Another member of
     // the target sharing the name doesn't take the name's work out of this check.
     const activeQitemIds = this.activeQitemIdsForSessionNames(
-      nodes.flatMap((node) => [
-        ...(node.latestSessionName
-          && !this.sessionRecords.ownerOtherThan(node.latestSessionName, node.id, { countReleased: true, ignoreArchived: true, excludeNodeIds: ids })
-          ? [node.latestSessionName] : []),
-        // OF-66: removing the member also kills its older live sessions, so their work is checked too.
-        ...this.olderSessionNamesToKill({ nodeId: node.id, latestSessionId: node.latestSessionId, latestSessionName: node.latestSessionName }, ids),
-      ]),
+      nodes.flatMap((node) => this.ownedQitemSessionNames(
+        rig.rig.name,
+        { nodeId: node.id, logicalId: node.logicalId, latestSessionId: node.latestSessionId, latestSessionName: node.latestSessionName },
+        ids,
+      )),
     );
     if (activeQitemIds.length > 0 && fallbackDestination === undefined) {
       return {
@@ -642,6 +638,30 @@ export class RigLifecycleService {
       heldMessageIds,
       nodes: nodeOutcomes,
     };
+  }
+
+  /** workspaces-kxaj (Gap A): session names whose active queue work belongs to this node. Includes the
+   *  canonical composed seat name so an unlaunched seat (latestSessionName === null) cannot bypass the
+   *  --fallback check, while still honoring #174/#141 ownership by another unarchived live node. */
+  private ownedQitemSessionNames(
+    rigName: string,
+    node: { nodeId: NodeId; logicalId: LogicalId; latestSessionId: string | null; latestSessionName: SessionName | null },
+    excludeNodeIds?: readonly NodeId[],
+  ): string[] {
+    const ownerOpts = {
+      countReleased: true,
+      ignoreArchived: true,
+      ...(excludeNodeIds ? { excludeNodeIds } : {}),
+    };
+    const candidates = [
+      ...(node.latestSessionName ? [node.latestSessionName] : []),
+      composeSeatName(node.logicalId, rigName),
+    ];
+    const owned = candidates.filter((name, index) =>
+      candidates.indexOf(name) === index
+      && !this.sessionRecords.ownerOtherThan(name, node.nodeId, ownerOpts),
+    );
+    return [...new Set([...owned, ...this.olderSessionNamesToKill(node, excludeNodeIds)])];
   }
 
   private activeQitemIdsForSessionNames(sessionNames: string[]): QitemId[] {

@@ -41,4 +41,26 @@ describe("Queue fallback writer", () => {
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(write).toThrow();
     db.close(); expect(write).toThrow("The database connection is not open");
   });
+  it("clears claim columns when clearClaim is true (with and without claimed_by_generation_uuid)", () => {
+    for (const withGen of [true, false]) {
+      const db = createDb(); opened.push(db);
+      const genCol = withGen ? ", claimed_by_generation_uuid TEXT" : "";
+      const genVal = withGen ? ", 'gen-old'" : "";
+      db.exec(`CREATE TABLE queue_items (qitem_id TEXT, destination_session TEXT, state TEXT, claimed_at TEXT, closure_required_at TEXT${genCol}, ts_updated TEXT, chain_of_record TEXT, resolution TEXT);
+        INSERT INTO queue_items VALUES ('a','old','in-progress','2026-01-01T00:00:00Z','2026-01-01T01:00:00Z'${genVal},'old-time','[]',NULL)`);
+      const items = new SqliteQueueItems(db);
+      items.recordFallbackRoute(qitemId("a"), "fallback@r", time, '["fallback-from:old"]', "fallback: removed", true);
+      expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({
+        qitem_id: "a",
+        destination_session: "fallback@r",
+        state: "pending",
+        claimed_at: null,
+        closure_required_at: null,
+        ...(withGen ? { claimed_by_generation_uuid: null } : {}),
+        ts_updated: time,
+        chain_of_record: '["fallback-from:old"]',
+        resolution: "fallback: removed",
+      });
+    }
+  });
 });
