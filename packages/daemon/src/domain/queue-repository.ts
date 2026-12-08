@@ -1,5 +1,5 @@
 import { setOff } from "./active-occupant.js";
-import { TargetNodeAdmissionError, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
+import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
 import { createHash } from "node:crypto";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
@@ -21,7 +21,7 @@ import { readWaitingView, type WaitingView, type WaitingActivityReader } from ".
 import { QueueItemDuplicateIdError, type QueueItems, type QueueListRecord } from "./queue-items.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
 import { isNonSeatSender } from "./seat-messaging/non-seat-sender.js";
-import { renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
+import { renderQueueFallbackNudge, renderQueueHandoffNudge } from "./queue/queue-nudge-text.js";
 import { inertStartupText } from "./packet-text.js";
 import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { parseSessionName, isHumanSeatSessionRef } from "./session-name.js";
@@ -227,6 +227,8 @@ export interface QueueItem {
   lastNudgeWireResult: string | null;
   lastHeartbeat: string | null;
   resolution: string | null;
+  /** workspaces-ldf4.2: admission/fallback TargetNode provenance persisted on queue_items (migration 149). */
+  destinationTarget: TargetNode;
   /** PL-007 Workspace Primitive — typed repo scope for the qitem. Validated
    *  by the route layer against the source rig's RigSpec.workspace.repos[].
    *  Null when the task is unambiguously the rig's default_repo or
@@ -906,6 +908,11 @@ export class QueueRepository {
     return targetNodeAtAdmission(this.seatDirectory, seat);
   }
 
+  private resolveDestinationTarget(seat: string): TargetNode {
+    if (!this.seatDirectory) return targetNode.unrecorded("no_seat_directory");
+    return targetNodeAtAdmission(this.seatDirectory, seat);
+  }
+
   /** The one transition-write classifier. It consumes structured state/action facts only. */
   private classifyOwnerNotification(input: {
     action: "create" | "update";
@@ -962,6 +969,7 @@ export class QueueRepository {
     identityProvenance: string | null,
     nudge: boolean | undefined,
     steer?: boolean,
+    admittedTarget?: TargetNode,
   ): void {
     // No wake intended (nudge:false) ⇒ no durable intent to make durable. The
     // W1-c guard is nudge-aware for the same reason: absence of an intent is a
@@ -979,6 +987,26 @@ export class QueueRepository {
       bareBody: renderQueueHandoffNudge(successorQitemId, successor?.summary),
       tags: successor?.handedOffFrom ? [`queue:return:${successor.handedOffFrom}`] : undefined,
       ...(steer ? { steer } : {}),
+      ...(admittedTarget ? { admittedTarget } : {}),
+    });
+  }
+
+  private stageFallbackWakeIntent(input: {
+    qitemId: QitemId;
+    fallbackDestination: string;
+    originalDestination: string;
+    summary: string | null | undefined;
+    fallbackTransitionId: number;
+    admittedTarget: TargetNode;
+  }): string | null {
+    return this.recordWakeIntent({
+      outboxId: `${WAKE_INTENT_PREFIX}fallback-${input.fallbackTransitionId}`,
+      auditPointer: input.qitemId,
+      fromSession: "system:queue-fallback",
+      toSession: input.fallbackDestination,
+      identityProvenance: null,
+      bareBody: renderQueueFallbackNudge(input.qitemId, input.summary, input.originalDestination),
+      admittedTarget: input.admittedTarget,
     });
   }
 
@@ -991,6 +1019,7 @@ export class QueueRepository {
     bareBody: string;
     tags?: string[];
     steer?: boolean;
+    admittedTarget?: TargetNode;
   }): string | null {
     if (!this.outbox) return null;
     // MF4: freeze the emitting envelope at stage time. Delivery and crash
@@ -1009,7 +1038,7 @@ export class QueueRepository {
       messageClass: "nudge" as const,
       ...(input.steer ? { urgency: "urgent" } : {}),
     };
-    const admitted = this.targetAtAdmission(input.toSession);
+    const admitted = input.admittedTarget ?? this.targetAtAdmission(input.toSession);
     const target = this.transport?.retentionTarget?.(input.toSession);
     if (target && (admitted.kind !== "node" || admitted.nodeId !== target.nodeId)) {
       throw new QueueRepositoryError("guard_target_changed", "The destination node changed before the wake could be retained.");
@@ -1097,11 +1126,25 @@ export class QueueRepository {
   private whyWakeNotWanted(wakeId: string, auditPointer: string | null): string | null {
     const state = auditPointer ? this.items.wakeItemStateOf(mintQitemId(auditPointer)) : undefined;
     if (state !== "pending") return `queue item ${auditPointer ?? "(none)"} is ${state ?? "gone"}`;
+    const qitemId = mintQitemId(auditPointer ?? "");
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
-    if (!wakeId.startsWith(resumePrefix)) return null;
-    const expected = Number(wakeId.slice(resumePrefix.length));
-    const latest = this.transitionLog.latestPendingEntryOf(mintQitemId(auditPointer ?? ""));
-    return expected === latest ? null : `queue item ${auditPointer} left the transition this wake was for`;
+    if (wakeId.startsWith(resumePrefix)) {
+      const expected = Number(wakeId.slice(resumePrefix.length));
+      const latest = this.transitionLog.latestPendingEntryOf(qitemId);
+      return expected === latest ? null : `queue item ${auditPointer} left the transition this wake was for`;
+    }
+    const fallbackPrefix = `${WAKE_INTENT_PREFIX}fallback-`;
+    if (wakeId.startsWith(fallbackPrefix)) {
+      const expected = Number(wakeId.slice(fallbackPrefix.length));
+      if (this.transitionLog.hasFallbackRoutedAfter(qitemId, expected)) {
+        return `queue item ${auditPointer} was fallback-routed again after this wake`;
+      }
+      const latest = this.transitionLog.latestPendingEntryOf(qitemId);
+      return latest !== undefined && latest > expected
+        ? `queue item ${auditPointer} left the transition this wake was for`
+        : null;
+    }
+    return null;
   }
 
   /**
@@ -1634,7 +1677,7 @@ export class QueueRepository {
 
     let wakeStaged = false;
     const txn = this.transaction(() => {
-      const created = this.createInTransactionalContext(input);
+      const created = this.createInTransactionalContext(input, { allowAmbiguousUnrecorded: true });
       if (this.outbox && input.nudge !== false) {
         try {
           // A savepoint removes any partial intent when staging fails, while
@@ -1757,7 +1800,10 @@ export class QueueRepository {
    * createWithinTransaction() does not — caller's outer transaction
    * provides the atomic boundary).
    */
-  private createInTransactionalContext(input: QueueCreateInput): {
+  private createInTransactionalContext(
+    input: QueueCreateInput,
+    opts?: { allowAmbiguousUnrecorded?: boolean },
+  ): {
     qitemId: QitemId;
     persistedEvent: PersistedEvent;
   } {
@@ -1812,9 +1858,19 @@ export class QueueRepository {
     const targetRepo = input.targetRepo ?? null;
     // 0.5.1-53 Atom 2b — supersession back-link (successor -> the row it replaced). Absent for a normal create.
     const handedOffFrom = input.handedOffFrom ?? null;
+    let destinationTarget: TargetNode;
+    try {
+      destinationTarget = this.resolveDestinationTarget(input.destinationSession);
+    } catch (err) {
+      if (opts?.allowAmbiguousUnrecorded && err instanceof TargetNodeAdmissionError) {
+        destinationTarget = targetNode.unrecorded(err.code);
+      } else {
+        throw err;
+      }
+    }
 
     this.items.insertCreatedItem({ id, at: ts, source: input.sourceSession, destination: input.destinationSession,
-      priority, tier, tags, expiresAt, chain, handedOffFrom, body: input.body, targetRepo });
+      priority, tier, tags, expiresAt, chain, handedOffFrom, body: input.body, targetRepo, destinationTarget });
     this.persistSummary(id, input.summary ?? null);
     this.persistEvidenceRef(id, input.evidenceRef ?? null);
     this.items.setHumanIntent(id, input.humanIntent ?? null, input.humanDetail ?? null);
@@ -1931,8 +1987,10 @@ export class QueueRepository {
       // handoff() is its own transaction and never passes through update().
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:handed-off");
 
+      const destinationTarget = this.resolveDestinationTarget(input.toSession);
+
       this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo });
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);
@@ -1956,7 +2014,7 @@ export class QueueRepository {
       // W1-a: the durable wake intent joins the SAME transaction as the close +
       // successor create. If this (or anything above) throws, the whole act rolls
       // back — one act or none.
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
+      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer, destinationTarget);
 
       const handoffEvent = this.events.recordInTransaction({
         type: "queue.handed_off",
@@ -2079,8 +2137,10 @@ export class QueueRepository {
       // never routes through update().
       this.retireParkGeneratedTimer(source.qitemId, "park_ended:done");
 
+      const destinationTarget = this.resolveDestinationTarget(input.toSession);
+
       this.items.insertHandoffSuccessor({ id: newId, at: instantOf(new Date(ts)), source: input.fromSession, destination: input.toSession,
-        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo });
+        priority, tier, tags, handedOffFrom: source.qitemId, chain, body, targetRepo, destinationTarget });
 
       this.persistSummary(newId, input.summary ?? null);
       this.persistEvidenceRef(newId, input.evidenceRef ?? null);
@@ -2102,7 +2162,7 @@ export class QueueRepository {
 
       // W1-a: the durable wake intent joins the SAME transaction as the close +
       // successor create — one act or none (symmetric with handoff()).
-      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer);
+      this.stageWakeIntent(newId, input.fromSession, input.toSession, input.identityProvenance ?? null, input.nudge, input.steer, destinationTarget);
 
       const handoffEvent = this.events.recordInTransaction({
         type: "queue.handed_off",
@@ -3783,11 +3843,12 @@ export class QueueRepository {
     const nextState = clearClaim ? "pending" : qitem.state;
 
     const txn = this.transaction(() => {
+      const destinationTarget = this.resolveDestinationTarget(fallbackDestination);
       if (clearClaim) {
-        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`, true);
+        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`, destinationTarget, true);
         this.clearActiveClosure(qitemId, "pending");
       } else {
-        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`);
+        this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`, destinationTarget);
       }
       // A park timer targets the owner that parked the row. Once the row belongs to someone else it must not keep
       // waking the old owner, so it ends here like any other exit from the park. A repeating wait is left running:
@@ -3796,24 +3857,45 @@ export class QueueRepository {
       const armedJob = armed?.kind === "timer" ? this.requireWatchdogJobs().getById(armed.ref) : null;
       if (!armedJob || !isQueueWait(armedJob.specYaml)) this.retireParkGeneratedTimer(qitemId, "park_rerouted");
 
-      this.transitionLog.append({
+      const fallbackTransition = this.transitionLog.append({
         qitemId,
         state: nextState,
         actorSession: "system:queue-fallback",
         transitionNote: `fallback-routed: ${originalDestination} → ${fallbackDestination} (${reason})`,
       });
 
-      return this.events.recordInTransaction({
+      const fallbackWakeId = nextState === "pending" && this.outbox
+        ? this.stageFallbackWakeIntent({
+            qitemId,
+            fallbackDestination,
+            originalDestination,
+            summary: qitem.summary,
+            fallbackTransitionId: fallbackTransition.transitionId,
+            admittedTarget: destinationTarget,
+          })
+        : null;
+
+      const persistedEvent = this.events.recordInTransaction({
         type: "qitem.fallback_routed",
         qitemId,
         originalDestination,
         rerouteDestination: fallbackDestination,
         reason,
       });
+      return { persistedEvent, fallbackWakeId };
     });
 
-    const persistedEvent = txn();
+    const { persistedEvent, fallbackWakeId } = txn();
     this.events.publishCommitted(persistedEvent);
+    if (fallbackWakeId) {
+      this.deliverWakeIntentAfterCommit(fallbackWakeId);
+    } else if (nextState === "pending" && !this.outbox && this.transport) {
+      queueMicrotask(() => {
+        void this.maybeNudge(qitemId, fallbackDestination, true, "system:queue-fallback").catch((err) => {
+          console.error(`Queue fallback nudge failed for ${qitemId}:`, err);
+        });
+      });
+    }
     return this.getByIdOrThrow(qitemId);
   }
 
@@ -4021,6 +4103,7 @@ export class QueueRepository {
       lastNudgeWireResult: row.lastNudgeResult,
       lastHeartbeat: (row.lastHeartbeat?.text ?? null),
       resolution: row.resolution,
+      destinationTarget: row.destinationTarget,
       // PL-007: target_repo present only when migration 038 has applied;
       // older test fixtures supply legacy rows where target_repo is undefined.
       targetRepo: row.targetRepo ?? null,

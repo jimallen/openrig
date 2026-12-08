@@ -21,6 +21,7 @@ import {
 } from "../src/domain/queue-items.js";
 import { QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { qitemId as mintQitemId, type QitemId } from "../src/domain/qitem-id.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -145,6 +146,7 @@ describe.each([
       handedOffFrom: null,
       body: "hello",
       targetRepo: null,
+      destinationTarget: targetNode.unrecorded("test"),
     };
     items.insertCreatedItem(created);
 
@@ -173,6 +175,7 @@ describe.each([
       chain: JSON.stringify([createdId]),
       body: "successor",
       targetRepo: null,
+      destinationTarget: targetNode.unrecorded("test"),
     };
     items.insertHandoffSuccessor(successor);
 
@@ -210,6 +213,7 @@ describe("SqliteQueueItems adapter error translation boundary", () => {
       handedOffFrom: null,
       body: "body",
       targetRepo: null,
+      destinationTarget: targetNode.unrecorded("test"),
     };
     items.insertCreatedItem(row);
 
@@ -249,6 +253,7 @@ describe("SqliteQueueItems adapter error translation boundary", () => {
         chain: JSON.stringify([id]),
         body: "handoff",
         targetRepo: null,
+        destinationTarget: targetNode.unrecorded("test"),
       });
     } catch (err) {
       dropHandoffErr = err;
@@ -285,6 +290,7 @@ describe("SqliteQueueItems adapter error translation boundary", () => {
       handedOffFrom: null,
       body: "shared-body-value",
       targetRepo: null,
+      destinationTarget: targetNode.unrecorded("test"),
     };
     uniqueItems.insertCreatedItem(baseRow);
     let otherColUniqueErr: unknown;

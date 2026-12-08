@@ -376,7 +376,7 @@ export class RigLifecycleService {
       ? this.sessionRecords.ownerOtherThan(node.latestSessionName, node.nodeId, { countReleased: true, ignoreArchived: true })
       : null;
     const checkedSessionNames = this.ownedQitemSessionNames(rig.rig.name, node);
-    const activeQitemIds = this.activeQitemIdsForSessionNames(checkedSessionNames);
+    const activeQitemIds = this.activeQitemIdsForSessionNames(checkedSessionNames, [node.nodeId]);
     if (activeQitemIds.length > 0 && fallbackDestination === undefined) {
       return {
         ok: false,
@@ -519,6 +519,7 @@ export class RigLifecycleService {
         { nodeId: node.id, logicalId: node.logicalId, latestSessionId: node.latestSessionId, latestSessionName: node.latestSessionName },
         ids,
       )),
+      ids,
     );
     if (activeQitemIds.length > 0 && fallbackDestination === undefined) {
       return {
@@ -664,10 +665,10 @@ export class RigLifecycleService {
     return [...new Set([...owned, ...this.olderSessionNamesToKill(node, excludeNodeIds)])];
   }
 
-  private activeQitemIdsForSessionNames(sessionNames: string[]): QitemId[] {
+  private activeQitemIdsForSessionNames(sessionNames: string[], ownedNodeIds?: readonly NodeId[]): QitemId[] {
     const uniqueSessionNames = [...new Set(sessionNames)];
     if (uniqueSessionNames.length === 0) return [];
-    return this.queueRepo.itemReads.activeIdsForDestinations(uniqueSessionNames);
+    return this.queueRepo.itemReads.activeIdsForDestinations(uniqueSessionNames, ownedNodeIds);
   }
 
   private activeQitemsError(subject: string, activeQitemIds: string[], before = "removal"): string {

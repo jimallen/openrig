@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { QueueItemDuplicateIdError } from "../src/domain/queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
@@ -25,7 +26,7 @@ describe("Queue create writer", () => {
   });
   it.each([false, true])("inserts exact values on target-repo schema=%s", (hasTargetRepo) => {
     const { db, items } = fixture(hasTargetRepo);
-    const data = { id: qitemId("a"), at, source: "source@rig", destination: "dest@rig", priority: "routine", tier: null, tags: '["å"]', expiresAt: timeTextOf(" invalid expiry "), chain: "[]", handedOffFrom: null, body: "", targetRepo: "repo" };
+    const data = { id: qitemId("a"), at, source: "source@rig", destination: "dest@rig", priority: "routine", tier: null, tags: '["å"]', expiresAt: timeTextOf(" invalid expiry "), chain: "[]", handedOffFrom: null, body: "", targetRepo: "repo", destinationTarget: targetNode.unrecorded("test") };
     items.insertCreatedItem(data);
     expect(db.prepare("SELECT * FROM queue_items").get()).toEqual({ qitem_id: "a", ts_created: at, ts_updated: at, source_session: "source@rig", destination_session: "dest@rig", state: "pending", priority: "routine", tier: null, tags: '["å"]', expires_at: " invalid expiry ", chain_of_record: "[]", handed_off_from: null, body: "", ...(hasTargetRepo ? { target_repo: "repo" } : {}) });
     expect(() => items.insertCreatedItem(data)).toThrow(QueueItemDuplicateIdError);
@@ -35,7 +36,7 @@ describe("Queue create writer", () => {
   });
   it("propagates missing, malformed and closed store errors", () => {
     const { db, items } = fixture(true);
-    const data = { id: qitemId("a"), at, source: "s", destination: "d", priority: "routine", tier: null, tags: null, expiresAt: null, chain: null, handedOffFrom: null, body: "", targetRepo: null };
+    const data = { id: qitemId("a"), at, source: "s", destination: "d", priority: "routine", tier: null, tags: null, expiresAt: null, chain: null, handedOffFrom: null, body: "", targetRepo: null, destinationTarget: targetNode.unrecorded("test") };
     const write = () => items.insertCreatedItem(data);
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(write).toThrow();

@@ -2,6 +2,7 @@ import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue/queue-states.js";
+import type { TargetNode } from "./seat-messaging/target-node.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
 
 /** A queue item's own facts as the waiting view reads them: who asked whom, its state, what it is blocked on, its deadline and
@@ -62,6 +63,7 @@ interface QueueListFacts {
   lastHeartbeat: StoredTime | null;
   resolution: string | null;
   targetRepo: string | null;
+  destinationTarget: TargetNode;
 }
 
 export type QueueListRecord = QueueListFacts & (
@@ -95,6 +97,7 @@ export interface QueueItemCreation {
   handedOffFrom: string | null;
   body: string;
   targetRepo: string | null;
+  destinationTarget: TargetNode;
 }
 
 /** Queue-owned facts for a destination's currently active work. */
@@ -255,6 +258,7 @@ export interface BlockedWaiterFact { qitemId: QitemId; destinationSession: strin
 export interface HandoffSuccessorWrite {
   id: QitemId; at: Instant; source: string; destination: string; priority: string; tier: string | null;
   tags: string | null; handedOffFrom: QitemId; chain: string; body: string; targetRepo: string | null;
+  destinationTarget: TargetNode;
 }
 
 /** Human exchange behavior a Queue can offer. */
@@ -322,9 +326,18 @@ export interface QueueItems {
   recordNudgeAttempt(id: QitemId, attemptedAt: Instant, result: string): void;
   /** Persist the source closure of a handoff inside the caller's transaction. */
   recordHandoff(id: QitemId, state: "handed-off" | "done", updatedAt: Instant, destination: string, closureTarget: string): void;
-  /** Persist one fallback route in the caller's transaction. When clearClaim is true (moving an in-progress row),
-   *  returns state to 'pending' and clears claimed_at, closure_required_at, and claimed_by_generation_uuid. */
-  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string, clearClaim?: boolean): void;
+  /** Persist one fallback route in the caller's transaction. Re-stamps `(destination_node_id, destination_node_recorded)`
+   *  from `destinationTarget`. When clearClaim is true (moving an in-progress row), returns state to 'pending' and clears
+   *  claimed_at, closure_required_at, and claimed_by_generation_uuid. */
+  recordFallbackRoute(
+    id: QitemId,
+    destination: string,
+    updatedAt: Instant,
+    chain: string,
+    resolution: string,
+    destinationTarget: TargetNode,
+    clearClaim?: boolean,
+  ): void;
   /** Persist a validated claim or release inside the caller's transaction. */
   recordClaim(id: QitemId, at: Instant, closureRequiredAt: Instant | null, claimant: () => string | null): void;
   recordUnclaim(id: QitemId, at: Instant): void;
@@ -384,8 +397,10 @@ export interface QueueItems {
   reviewFrontierPacketOf(id: QitemId): ReviewFrontierPacket | null;
   /** Open exception candidates in physical row order for one workflow instance. */
   reviewWorkflowExceptionCandidates(instanceId: string): ReviewWorkflowExceptionCandidate[];
-  /** Active item IDs addressed to the given sessions, in ID order. */
-  activeIdsForDestinations(sessionNames: readonly string[]): QitemId[];
+  /** Active item IDs addressed to the given sessions, in ID order. When `ownedNodeIds` is non-empty,
+   *  excludes rows recorded for a different destination node (`destination_node_recorded = 1 AND destination_node_id IS NOT NULL
+   *  AND destination_node_id NOT IN ownedNodeIds`), while retaining rows for `ownedNodeIds`, `noLocalNode`, and unrecorded legacy rows. */
+  activeIdsForDestinations(sessionNames: readonly string[], ownedNodeIds?: readonly NodeId[]): QitemId[];
   /** Stored creation times for selected member IDs, omitting missing rows. */
   sliceMemberCreatedTimes(qitemIds: readonly QitemId[]): SliceMemberCreatedTime[];
   /** The latest readable update instant for selected members, or null when none is readable. */

@@ -157,7 +157,7 @@ describe("QueueRepository", () => {
       expect(writer).not.toHaveBeenCalled();
       writer.mockImplementation((...args) => { original(...args); throw new Error("fallback writer failed"); });
       expect(() => repo.routeToFallback(item.qitemId, "next@rig", "why")).toThrow("fallback writer failed");
-      expect(writer).toHaveBeenCalledWith(item.qitemId, "next@rig", "2026-01-01T00:00:00.000Z", '["fallback-from:bob@rig"]', "fallback: why");
+      expect(writer).toHaveBeenCalledWith(item.qitemId, "next@rig", "2026-01-01T00:00:00.000Z", '["fallback-from:bob@rig"]', "fallback: why", { kind: "noLocalNode" });
       expect(repo.getById(item.qitemId)?.destinationSession).toBe("bob@rig");
       expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
     } finally { vi.useRealTimers(); }

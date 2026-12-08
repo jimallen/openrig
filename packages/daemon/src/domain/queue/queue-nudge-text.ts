@@ -34,3 +34,13 @@ export function renderQueueHandoffNudge(qitemId: QitemId, summary: string | null
   const bounded = boundSummary(summary);
   return bounded === null ? generic : `${generic} Summary: ${bounded}`;
 }
+
+export function renderQueueFallbackNudge(
+  qitemId: QitemId,
+  summary: string | null | undefined,
+  fromSession: string,
+): string {
+  const generic = `Queue fallback from ${fromSession}: ${qitemId} - check your queue.`;
+  const bounded = boundSummary(summary);
+  return bounded === null ? generic : `${generic} Summary: ${bounded}`;
+}

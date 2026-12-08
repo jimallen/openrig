@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
@@ -12,7 +13,7 @@ function fixture(current: boolean) {
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT PRIMARY KEY, ts_created TEXT, ts_updated TEXT, source_session TEXT, destination_session TEXT, state TEXT, priority TEXT, tier TEXT, tags TEXT, handed_off_from TEXT, chain_of_record TEXT, body TEXT, expires_at TEXT DEFAULT 'default-expiry'${current ? ", target_repo TEXT" : ""})`);
   return { db, items: new SqliteQueueItems(db) };
 }
-const successor = { id: qitemId("next"), at: instantOf(new Date("2026-01-01T00:00:00.000Z")), source: "from@rig", destination: "to@rig", priority: "normal", tier: "work", tags: '["x"]', handedOffFrom: qitemId("previous"), chain: '["a"]', body: "body", targetRepo: "repo" };
+const successor = { id: qitemId("next"), at: instantOf(new Date("2026-01-01T00:00:00.000Z")), source: "from@rig", destination: "to@rig", priority: "normal", tier: "work", tags: '["x"]', handedOffFrom: qitemId("previous"), chain: '["a"]', body: "body", targetRepo: "repo", destinationTarget: targetNode.unrecorded("test") };
 
 describe("Queue handoff successor writer", () => {
   it.each([["handoff", "handoffAndComplete"], ["handoffAndComplete", "closeCrossHostHandoffSource"]])("keeps %s successor insertion behind QueueItems", (name, next) => {

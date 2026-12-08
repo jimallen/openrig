@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
@@ -25,16 +27,16 @@ describe("Queue fallback writer", () => {
   });
   it.each([["", "[]", ""], ["fallback@r", '["fallback-from:å@r"]', "fallback: unavailable"]])("writes exact values to one row", (destination, chain, resolution) => {
     const { db, items } = fixture();
-    items.recordFallbackRoute(qitemId("a"), destination, time, chain, resolution);
+    items.recordFallbackRoute(qitemId("a"), destination, time, chain, resolution, targetNode.unrecorded("test"));
     expect(db.prepare("SELECT * FROM queue_items ORDER BY qitem_id").all()).toEqual([
       { qitem_id: "a", destination_session: destination, ts_updated: time, chain_of_record: chain, resolution, body: "keep-a" },
       { qitem_id: "b", destination_session: "other", ts_updated: "other-time", chain_of_record: "[]", resolution: "keep", body: "keep-b" },
     ]);
-    items.recordFallbackRoute(qitemId("missing"), destination, time, chain, resolution);
+    items.recordFallbackRoute(qitemId("missing"), destination, time, chain, resolution, targetNode.unrecorded("test"));
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
   });
   it("participates in the caller transaction and propagates missing, malformed and closed store errors", () => {
-    const { db, items } = fixture(); const write = () => items.recordFallbackRoute(qitemId("a"), "new", time, "[]", "fallback: reason");
+    const { db, items } = fixture(); const write = () => items.recordFallbackRoute(qitemId("a"), "new", time, "[]", "fallback: reason", targetNode.unrecorded("test"));
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT destination_session FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ destination_session: "old" });
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
@@ -49,7 +51,7 @@ describe("Queue fallback writer", () => {
       db.exec(`CREATE TABLE queue_items (qitem_id TEXT, destination_session TEXT, state TEXT, claimed_at TEXT, closure_required_at TEXT${genCol}, ts_updated TEXT, chain_of_record TEXT, resolution TEXT);
         INSERT INTO queue_items VALUES ('a','old','in-progress','2026-01-01T00:00:00Z','2026-01-01T01:00:00Z'${genVal},'old-time','[]',NULL)`);
       const items = new SqliteQueueItems(db);
-      items.recordFallbackRoute(qitemId("a"), "fallback@r", time, '["fallback-from:old"]', "fallback: removed", true);
+      items.recordFallbackRoute(qitemId("a"), "fallback@r", time, '["fallback-from:old"]', "fallback: removed", targetNode.node(mintNodeId("node-fb")), true);
       expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({
         qitem_id: "a",
         destination_session: "fallback@r",

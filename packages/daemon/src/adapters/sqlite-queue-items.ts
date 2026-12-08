@@ -1,8 +1,9 @@
 import type Database from "better-sqlite3";
 import { QueueItemDuplicateIdError, type FullQueueListRecord, type QueueListQuery, type QueueListRecord, type DeliveredHumanUpdateReceipt, type HandoffSuccessorWrite, type QueueItemCreation, type HumanExchangeFeature, type QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
-import type { NodeId } from "../domain/node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
+import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
@@ -39,6 +40,21 @@ interface QueueItemRow {
   last_heartbeat: string | null;
   resolution: string | null;
   target_repo: string | null;
+  destination_node_id?: string | null;
+  destination_node_recorded?: number;
+}
+
+function encodeDestinationTarget(target: TargetNode): { nodeId: string | null; recorded: number } {
+  if (target.kind === "node") return { nodeId: target.nodeId, recorded: 1 };
+  if (target.kind === "noLocalNode") return { nodeId: null, recorded: 1 };
+  return { nodeId: null, recorded: 0 };
+}
+
+function decodeDestinationTarget(row: { destination_node_id?: string | null; destination_node_recorded?: number }): TargetNode {
+  if (row.destination_node_recorded === 1) {
+    return row.destination_node_id ? targetNode.node(mintNodeId(row.destination_node_id)) : targetNode.noLocalNode();
+  }
+  return targetNode.unrecorded("legacy row");
 }
 
 const QITEM_ID_UNIQUE_CONFLICT_RE = /\bUNIQUE constraint failed: queue_items\.qitem_id\b/;
@@ -71,6 +87,7 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
     closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
     claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
     lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
+    destinationTarget: decodeDestinationTarget(row),
   };
   if (projection === "compact") return { ...facts, projection };
   return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
@@ -82,6 +99,7 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 export class SqliteQueueItems implements QueueItems {
   private readonly hasCreatedIndex: boolean;
   private readonly columns: ReadonlySet<string>;
+  private readonly hasDestinationNodeColumns: boolean;
   private readonly ownerNotificationEpisodes: boolean;
 
   constructor(private readonly db: Database.Database) {
@@ -89,6 +107,7 @@ export class SqliteQueueItems implements QueueItems {
     this.hasCreatedIndex = !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?").get("idx_queue_items_ts_created");
     try { this.columns = new Set((this.db.prepare("PRAGMA table_info(queue_items)").all() as Array<{ name: string }>).map(row => row.name)); }
     catch { this.columns = new Set(); }
+    this.hasDestinationNodeColumns = this.columns.has("destination_node_recorded") && this.columns.has("destination_node_id");
     const transitions = new Set((this.db.prepare("PRAGMA table_info(queue_transitions)").all() as Array<{ name: string }>).map(row => row.name));
     this.ownerNotificationEpisodes = transitions.has("owner_notification_kind") && transitions.has("owner_notification_level");
   }
@@ -185,7 +204,8 @@ export class SqliteQueueItems implements QueueItems {
     return projection === "full" ? "*" : compactQueueColumns
       + (this.columns.has("target_repo") ? ", target_repo" : "")
       + (this.columns.has("summary") ? ", summary" : "")
-      + (this.columns.has("human_intent") ? ", human_intent" : "");
+      + (this.columns.has("human_intent") ? ", human_intent" : "")
+      + (this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "");
   }
 
   overdueCandidates(rig: string | undefined, projection: "full" | "compact"): QueueListRecord[] {
@@ -219,19 +239,22 @@ export class SqliteQueueItems implements QueueItems {
 
   insertCreatedItem(item: QueueItemCreation): void {
     try {
-      if (this.columns.has("target_repo")) {
-        this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
-          state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body, target_repo)
-          VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
-            item.expiresAt, item.chain, item.handedOffFrom, item.body, item.targetRepo);
-      } else {
-        this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
-          state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body)
-          VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
-          .run(item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
-            item.expiresAt, item.chain, item.handedOffFrom, item.body);
-      }
+      const hasTargetRepo = this.columns.has("target_repo");
+      const targetRepoCol = hasTargetRepo ? ", target_repo" : "";
+      const targetRepoPlaceholder = hasTargetRepo ? ", ?" : "";
+      const destNodeCols = this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "";
+      const destNodePlaceholders = this.hasDestinationNodeColumns ? ", ?, ?" : "";
+      const encoded = encodeDestinationTarget(item.destinationTarget);
+      const params: unknown[] = [
+        item.id, item.at, item.at, item.source, item.destination, item.priority, item.tier, item.tags,
+        item.expiresAt, item.chain, item.handedOffFrom, item.body,
+        ...(hasTargetRepo ? [item.targetRepo] : []),
+        ...(this.hasDestinationNodeColumns ? [encoded.nodeId, encoded.recorded] : []),
+      ];
+      this.db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, expires_at, chain_of_record, handed_off_from, body${targetRepoCol}${destNodeCols})
+        VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?${targetRepoPlaceholder}${destNodePlaceholders})`)
+        .run(...params);
     } catch (err) {
       if (isSqliteQitemPrimaryKeyConflict(err)) {
         throw new QueueItemDuplicateIdError(item.id, { cause: err });
@@ -242,19 +265,22 @@ export class SqliteQueueItems implements QueueItems {
 
   insertHandoffSuccessor(s: HandoffSuccessorWrite): void {
     try {
-      if (this.columns.has("target_repo")) {
-        this.db.prepare(`INSERT INTO queue_items (
-          qitem_id, ts_created, ts_updated, source_session, destination_session,
-          state, priority, tier, tags, handed_off_from, chain_of_record, body, target_repo
-        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`)
-          .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body, s.targetRepo);
-      } else {
-        this.db.prepare(`INSERT INTO queue_items (
-          qitem_id, ts_created, ts_updated, source_session, destination_session,
-          state, priority, tier, tags, handed_off_from, chain_of_record, body
-        ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)`)
-          .run(s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body);
-      }
+      const hasTargetRepo = this.columns.has("target_repo");
+      const targetRepoCol = hasTargetRepo ? ", target_repo" : "";
+      const targetRepoPlaceholder = hasTargetRepo ? ", ?" : "";
+      const destNodeCols = this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "";
+      const destNodePlaceholders = this.hasDestinationNodeColumns ? ", ?, ?" : "";
+      const encoded = encodeDestinationTarget(s.destinationTarget);
+      const params: unknown[] = [
+        s.id, s.at, s.at, s.source, s.destination, s.priority, s.tier, s.tags, s.handedOffFrom, s.chain, s.body,
+        ...(hasTargetRepo ? [s.targetRepo] : []),
+        ...(this.hasDestinationNodeColumns ? [encoded.nodeId, encoded.recorded] : []),
+      ];
+      this.db.prepare(`INSERT INTO queue_items (
+        qitem_id, ts_created, ts_updated, source_session, destination_session,
+        state, priority, tier, tags, handed_off_from, chain_of_record, body${targetRepoCol}${destNodeCols}
+      ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?${targetRepoPlaceholder}${destNodePlaceholders})`)
+        .run(...params);
     } catch (err) {
       if (isSqliteQitemPrimaryKeyConflict(err)) {
         throw new QueueItemDuplicateIdError(s.id, { cause: err });
@@ -311,16 +337,27 @@ export class SqliteQueueItems implements QueueItems {
       .run(state, updatedAt, destination, closureTarget, id);
   }
 
-  recordFallbackRoute(id: QitemId, destination: string, updatedAt: Instant, chain: string, resolution: string, clearClaim = false): void {
+  recordFallbackRoute(
+    id: QitemId,
+    destination: string,
+    updatedAt: Instant,
+    chain: string,
+    resolution: string,
+    destinationTarget: TargetNode,
+    clearClaim = false,
+  ): void {
+    const encoded = encodeDestinationTarget(destinationTarget);
+    const destNodeSet = this.hasDestinationNodeColumns ? ", destination_node_id = ?, destination_node_recorded = ?" : "";
+    const destNodeParams: unknown[] = this.hasDestinationNodeColumns ? [encoded.nodeId, encoded.recorded] : [];
     if (clearClaim) {
       const clearGeneration = this.columns.has("claimed_by_generation_uuid") ? ", claimed_by_generation_uuid = NULL" : "";
       this.db.prepare(`UPDATE queue_items SET destination_session = ?, state = 'pending', claimed_at = NULL,
-        closure_required_at = NULL${clearGeneration}, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
-        .run(destination, updatedAt, chain, resolution, id);
+        closure_required_at = NULL${clearGeneration}${destNodeSet}, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
+        .run(destination, ...destNodeParams, updatedAt, chain, resolution, id);
       return;
     }
-    this.db.prepare(`UPDATE queue_items SET destination_session = ?, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
-      .run(destination, updatedAt, chain, resolution, id);
+    this.db.prepare(`UPDATE queue_items SET destination_session = ?${destNodeSet}, ts_updated = ?, chain_of_record = ?, resolution = ? WHERE qitem_id = ?`)
+      .run(destination, ...destNodeParams, updatedAt, chain, resolution, id);
   }
 
   recordClaim(id: QitemId, at: Instant, closureRequiredAt: Instant | null, claimant: () => string | null): void {
@@ -627,16 +664,23 @@ export class SqliteQueueItems implements QueueItems {
       tier: row.tier, createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), summary: row.summary }));
   }
 
-  activeIdsForDestinations(sessionNames: readonly string[]): QitemId[] {
+  activeIdsForDestinations(sessionNames: readonly string[], ownedNodeIds?: readonly NodeId[]): QitemId[] {
     const unique = [...new Set(sessionNames)];
     if (unique.length === 0) return [];
     const placeholders = unique.map(() => "?").join(", ");
+    const uniqueNodes = ownedNodeIds ? [...new Set(ownedNodeIds)] : [];
+    const nodeFilter = uniqueNodes.length > 0 && this.hasDestinationNodeColumns
+      ? ` AND NOT (destination_node_recorded = 1 AND destination_node_id IS NOT NULL AND destination_node_id NOT IN (${uniqueNodes.map(() => "?").join(", ")}))`
+      : "";
+    const params: unknown[] = uniqueNodes.length > 0 && this.hasDestinationNodeColumns
+      ? [...unique, ...uniqueNodes]
+      : unique;
     const rows = this.db.prepare(`
       SELECT qitem_id FROM queue_items
       WHERE destination_session IN (${placeholders})
-        AND state IN ('pending', 'in-progress', 'blocked')
+        AND state IN ('pending', 'in-progress', 'blocked')${nodeFilter}
       ORDER BY qitem_id
-    `).all(...unique) as Array<{ qitem_id: string }>;
+    `).all(...params) as Array<{ qitem_id: string }>;
     return rows.map(row => mintQitemId(row.qitem_id));
   }
 
