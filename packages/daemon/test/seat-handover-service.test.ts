@@ -969,7 +969,8 @@ describe("SeatHandoverService", () => {
   // workspaces-21u5 F2 (verify-qa2): a committed handover stays committed. A step after the commit that throws is logged and never recorded
   // as a failure of the handover: no seat.handover_failed beside seat.handover_completed, and handover_result is not overwritten.
   describe("workspaces-21u5 F2: a step that fails after the commit leaves the handover committed", () => {
-    const committedOnly = () => db.prepare("SELECT 1 FROM events WHERE type = 'seat.handover_completed'").get() !== undefined;
+    // A spy on a prototype outlives its test unless restored: without this the getStatus row's spy threw in every later test.
+    afterEach(() => { vi.restoreAllMocks(); });
     const throwAfterCommit = (step: string) => { throw new Error(`injected ${step} failure`); };
     const rows: Array<[string, () => SeatHandoverService]> = [
       ["control (nothing throws)", () => newService()],
@@ -980,9 +981,12 @@ describe("SeatHandoverService", () => {
         return newService();
       }],
       ["statusService.getStatus", () => {
-        const original = SeatStatusService.prototype.getStatus;
-        vi.spyOn(SeatStatusService.prototype, "getStatus").mockImplementation(function (this: SeatStatusService, ref: string) {
-          return committedOnly() ? throwAfterCommit("status") : original.call(this, ref);
+        // Calls through until the commit's own event is published, then throws: the status read after the commit fails.
+        const getStatus = vi.spyOn(SeatStatusService.prototype, "getStatus");
+        const original = eventBus.notifySubscribers.bind(eventBus);
+        vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => {
+          if (event.type === "seat.handover_completed") getStatus.mockImplementation(() => throwAfterCommit("status"));
+          original(event);
         });
         return newService();
       }],
