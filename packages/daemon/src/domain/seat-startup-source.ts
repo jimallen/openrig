@@ -219,6 +219,8 @@ export interface FreshStartupRefusal {
   message: string;
   previewMessage?: string;
   guidance?: string;
+  /** workspaces-950p: true when `startup_source_changed` is specifically a runtime cutover (`node.runtime !== spec member runtime`). */
+  runtimeCutover?: boolean;
 }
 
 /** The refusal for a seat whose runtime has no fresh start. One text, so restore,
@@ -307,7 +309,14 @@ export async function resolveFreshSeatStartup(
       const guidance = read.cutover ? cutoverSpecRecipe({ ...read.cutover, storedWithheld: storedReplayWithheld(storedRefusal) })
         : read.guidance ? read.guidance : untrustedGuidance ? untrustedGuidance : storedRefusal === null ? input.refusalGuidance
         : `Restore or fix the spec at that path. The seat's saved startup context cannot be used either (${storedRefusal}), so rig seat launch --fresh --startup-from stored is refused too.`;
-      return { ok: false, code: read.code, message: read.message, guidance, ...(read.previewMessage ? { previewMessage: read.previewMessage } : {}) };
+      return {
+        ok: false,
+        code: read.code,
+        message: read.message,
+        guidance,
+        ...(read.previewMessage ? { previewMessage: read.previewMessage } : {}),
+        ...(read.cutover ? { runtimeCutover: true } : {}),
+      };
     }
     if (read.kind === "spec") {
       // The plan's skill entries stay out of the adapter's projection, as on the stored path: S04's reconciler owns the

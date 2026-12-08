@@ -49,7 +49,7 @@ afterEach(() => {
   }
 });
 
-const RIG_YAML = (agentRef: string, managedBlockLine = "") => `version: "0.2"
+const RIG_YAML = (agentRef: string, managedBlockLine = "", runtime = "claude-code") => `version: "0.2"
 name: proj-rig
 culture_file: CULTURE.md
 ${managedBlockLine}pods:
@@ -59,7 +59,7 @@ ${managedBlockLine}pods:
       - id: cos
         agent_ref: "${agentRef}"
         profile: default
-        runtime: claude-code
+        runtime: ${runtime}
         cwd: .
     edges: []
 edges: []
@@ -68,6 +68,11 @@ edges: []
 const AGENT_YAML = (name: string, version: string, roleFile: string) => `name: ${name}
 version: "${version}"
 resources:
+  plugins:
+    - id: core
+      source:
+        kind: local
+        path: plugins/core
   guidance:
     - id: doctrine
       path: guidance/doctrine.md
@@ -76,6 +81,7 @@ resources:
 profiles:
   default:
     uses:
+      plugins: [core]
       guidance: [doctrine]
 startup:
   files:
@@ -94,7 +100,11 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
   const catalogDir = path.join(root, "no-catalog");
   fs.chmodSync(root, 0o700);
   fs.mkdirSync(path.join(specDir, "agents", "cos-v1", "guidance"), { recursive: true });
+  fs.mkdirSync(path.join(specDir, "agents", "cos-v1", "plugins", "core", ".claude-plugin"), { recursive: true });
+  fs.mkdirSync(path.join(specDir, "agents", "cos-v1", "plugins", "core", "skills", "team-skill"), { recursive: true });
   fs.mkdirSync(path.join(specDir, "agents", "cos-v2", "guidance"), { recursive: true });
+  fs.mkdirSync(path.join(specDir, "agents", "cos-v2", "plugins", "core", ".claude-plugin"), { recursive: true });
+  fs.mkdirSync(path.join(specDir, "agents", "cos-v2", "plugins", "core", "skills", "team-skill"), { recursive: true });
   fs.mkdirSync(seatDir, { recursive: true });
   fs.mkdirSync(catalogDir, { recursive: true, mode: 0o700 });
 
@@ -105,9 +115,13 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
   fs.writeFileSync(path.join(specDir, "agents", "cos-v1", "agent.yaml"), AGENT_YAML("cos-v1", "1.0.0", "guidance/role.md"));
   fs.writeFileSync(path.join(specDir, "agents", "cos-v1", "guidance", "role.md"), "# ROLE-V1-MARKER\nOriginal persona v1.\n");
   fs.writeFileSync(path.join(specDir, "agents", "cos-v1", "guidance", "doctrine.md"), "# DOCTRINE-V1-MARKER\nOriginal projected guidance v1.\n");
+  fs.writeFileSync(path.join(specDir, "agents", "cos-v1", "plugins", "core", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "core", version: "1.0.0" }));
+  fs.writeFileSync(path.join(specDir, "agents", "cos-v1", "plugins", "core", "skills", "team-skill", "SKILL.md"), "---\nname: team-skill\ndescription: SKILL-V1-MARKER\n---\n# SKILL-V1-MARKER\n");
   fs.writeFileSync(path.join(specDir, "agents", "cos-v2", "agent.yaml"), AGENT_YAML("cos-v2", "2.0.0", "guidance/role.md"));
   fs.writeFileSync(path.join(specDir, "agents", "cos-v2", "guidance", "role.md"), "# ROLE-V2-MARKER\nUpdated persona v2.\n");
   fs.writeFileSync(path.join(specDir, "agents", "cos-v2", "guidance", "doctrine.md"), "# DOCTRINE-V2-MARKER\nUpdated projected guidance v2.\n");
+  fs.writeFileSync(path.join(specDir, "agents", "cos-v2", "plugins", "core", ".claude-plugin", "plugin.json"), JSON.stringify({ name: "core", version: "2.0.0" }));
+  fs.writeFileSync(path.join(specDir, "agents", "cos-v2", "plugins", "core", "skills", "team-skill", "SKILL.md"), "---\nname: team-skill\ndescription: SKILL-V2-MARKER\n---\n# SKILL-V2-MARKER\n");
 
   const db = createFullTestDb();
   const composedRigRepo = composeRigRepository(db);
@@ -182,6 +196,17 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
       copyFile: (src, dest) => fs.copyFileSync(src, dest),
       chmod: (p, mode) => fs.chmodSync(p, mode),
+      listFiles: (dir) => {
+        const out: string[] = [];
+        const walk = (d: string, pre: string) => {
+          for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            if (e.isDirectory()) walk(path.join(d, e.name), path.join(pre, e.name));
+            else out.push(pre ? path.join(pre, e.name) : e.name);
+          }
+        };
+        if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) walk(dir, "");
+        return out;
+      },
       homedir: root,
     },
     sessionIdFactory: () => `00000000-0000-4000-8000-00000000000${tokenCounter++}`,
@@ -226,12 +251,13 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
   };
+  let trustedRoots = [root];
   const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
     env: process.env,
     host,
     specSourceTrust: {
       ...FIXTURE_SPEC_SOURCE_TRUST,
-      roots: () => [root],
+      roots: () => trustedRoots,
       exactDepthRoot: () => path.join(root, "shared-docs", "rigs"),
       io: PERMISSIVE_JUDGE_IO,
     },
@@ -275,7 +301,10 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
     },
   });
 
-  return { root, specDir, specPath, culturePath, seatDir, db, rigRepo, sessionRecords, podInstantiator, app, claudeAdapter, tmux, signalPaneProcess, respawnPane };
+  return {
+    root, specDir, specPath, culturePath, seatDir, db, rigRepo, sessionRecords, podInstantiator, app, claudeAdapter, tmux, signalPaneProcess, respawnPane,
+    setTrustedRoots: (next: string[]) => { trustedRoots = next; },
+  };
 }
 
 describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to launch --fresh", () => {
@@ -295,6 +324,8 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
         expect(initialClaudeMd).toContain("CULTURE-V1-MARKER");
         expect(initialClaudeMd).toContain("ROLE-V1-MARKER");
         expect(initialClaudeMd).toContain("DOCTRINE-V1-MARKER");
+        const skillPath = path.join(f.seatDir, ".claude", "skills", "team-skill", "SKILL.md");
+        expect(fs.readFileSync(skillPath, "utf8")).toContain("SKILL-V1-MARKER");
 
         // Update CULTURE.md + rig.yaml agent_ref + node.agentRef (matching rig seat apply-spec).
         fs.writeFileSync(f.culturePath, "# CULTURE-V2-MARKER\nUpdated team culture.\n");
@@ -324,6 +355,10 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
         expect(updatedClaudeMd).not.toContain("CULTURE-V1-MARKER");
         expect(updatedClaudeMd).not.toContain("ROLE-V1-MARKER");
         expect(updatedClaudeMd).not.toContain("DOCTRINE-V1-MARKER");
+        // F1: S04 skills re-projected on handover (projectRereadSkills).
+        const updatedSkill = fs.readFileSync(skillPath, "utf8");
+        expect(updatedSkill).toContain("SKILL-V2-MARKER");
+        expect(updatedSkill).not.toContain("SKILL-V1-MARKER");
 
         // Refreshed startup context provenance persisted to node_startup_context.
         const saved = readStoredStartupContext(new SqliteSeatStartupRecords(f.db), node.id, f.seatDir);
@@ -458,6 +493,15 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
       const signalCallsBefore = f.signalPaneProcess.mock.calls.length;
       const respawnCallsBefore = f.respawnPane.mock.calls.length;
 
+      // N1: dry-run reports the same refusal as the real handover.
+      const dryRes = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "missing-spec-dry", operator: "op@test", dryRun: true }),
+      });
+      expect(dryRes.status, await dryRes.clone().text()).toBe(409);
+      expect(await dryRes.json()).toMatchObject({ ok: false, code: "startup_source_unavailable" });
+
       const res = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -471,6 +515,134 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
       expect(f.signalPaneProcess.mock.calls.length).toBe(signalCallsBefore);
       expect(f.respawnPane.mock.calls.length).toBe(respawnCallsBefore);
       expect(fs.readFileSync(claudeMdPath, "utf8")).toBe(beforeMd);
+    } finally {
+      f.db.close();
+    }
+  });
+
+  it("F2 + N1: fails closed with 409 (dry-run and real) before touching retiree on non-cutover startup_source_changed (agent_ref drift)", async () => {
+    const f = makePrivateFixture();
+    try {
+      const up = await f.podInstantiator.instantiate(fs.readFileSync(f.specPath, "utf8"), f.specDir, {
+        cwdOverride: f.seatDir,
+        specSourcePath: f.specPath,
+      });
+      expect(up.ok, JSON.stringify(up)).toBe(true);
+      if (!up.ok) throw new Error("expected instantiate ok");
+      const claudeMdPath = path.join(f.seatDir, "CLAUDE.md");
+      const beforeMd = fs.readFileSync(claudeMdPath, "utf8");
+
+      // Change rig.yaml agent_ref WITHOUT running apply-spec (node.agent_ref stays cos-v1).
+      fs.writeFileSync(f.specPath, RIG_YAML("local:agents/cos-v2"));
+      const signalCallsBefore = f.signalPaneProcess.mock.calls.length;
+      const respawnCallsBefore = f.respawnPane.mock.calls.length;
+
+      const dryRes = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "drift-dry", operator: "op@test", dryRun: true }),
+      });
+      expect(dryRes.status, await dryRes.clone().text()).toBe(409);
+      expect(await dryRes.json()).toMatchObject({ ok: false, code: "startup_source_changed" });
+
+      const res = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "drift-real", operator: "op@test" }),
+      });
+      expect(res.status, await res.clone().text()).toBe(409);
+      expect(await res.json()).toMatchObject({ ok: false, code: "startup_source_changed" });
+
+      expect(f.signalPaneProcess.mock.calls.length).toBe(signalCallsBefore);
+      expect(f.respawnPane.mock.calls.length).toBe(respawnCallsBefore);
+      expect(fs.readFileSync(claudeMdPath, "utf8")).toBe(beforeMd);
+    } finally {
+      f.db.close();
+    }
+  });
+
+  it("F2 + N1 + N2: fails closed with 409 (dry-run and real) before touching retiree on startup_source_untrusted and names --startup-from stored", async () => {
+    const f = makePrivateFixture();
+    try {
+      const up = await f.podInstantiator.instantiate(fs.readFileSync(f.specPath, "utf8"), f.specDir, {
+        cwdOverride: f.seatDir,
+        specSourcePath: f.specPath,
+      });
+      expect(up.ok, JSON.stringify(up)).toBe(true);
+      if (!up.ok) throw new Error("expected instantiate ok");
+      const claudeMdPath = path.join(f.seatDir, "CLAUDE.md");
+      const beforeMd = fs.readFileSync(claudeMdPath, "utf8");
+
+      // Move trusted spec roots away so the recorded spec_source is now untrusted.
+      f.setTrustedRoots([path.join(f.root, "other-trusted-root")]);
+      const signalCallsBefore = f.signalPaneProcess.mock.calls.length;
+      const respawnCallsBefore = f.respawnPane.mock.calls.length;
+
+      const dryRes = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "untrusted-dry", operator: "op@test", dryRun: true }),
+      });
+      expect(dryRes.status, await dryRes.clone().text()).toBe(409);
+      const dryBody: unknown = await dryRes.json();
+      expect(dryBody).toMatchObject({ ok: false, code: "startup_source_untrusted" });
+      expect(JSON.stringify(dryBody)).toContain("--startup-from stored");
+
+      const res = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "untrusted-real", operator: "op@test" }),
+      });
+      expect(res.status, await res.clone().text()).toBe(409);
+      const body: unknown = await res.json();
+      expect(body).toMatchObject({ ok: false, code: "startup_source_untrusted" });
+      expect(JSON.stringify(body)).toContain("--startup-from stored");
+
+      expect(f.signalPaneProcess.mock.calls.length).toBe(signalCallsBefore);
+      expect(f.respawnPane.mock.calls.length).toBe(respawnCallsBefore);
+      expect(fs.readFileSync(claudeMdPath, "utf8")).toBe(beforeMd);
+    } finally {
+      f.db.close();
+    }
+  });
+
+  it("CoS ruling (census row 6): runtime cutover falls back to stored startup with a named warning on both dry-run and real handover", async () => {
+    const f = makePrivateFixture();
+    try {
+      const up = await f.podInstantiator.instantiate(fs.readFileSync(f.specPath, "utf8"), f.specDir, {
+        cwdOverride: f.seatDir,
+        specSourcePath: f.specPath,
+      });
+      expect(up.ok, JSON.stringify(up)).toBe(true);
+      if (!up.ok) throw new Error("expected instantiate ok");
+
+      // Simulate a runtime cutover: node runs claude-code while rig.yaml declares pi (apply-spec cannot repair runtime).
+      fs.writeFileSync(f.specPath, RIG_YAML("local:agents/cos-v1", "", "pi"));
+      fs.writeFileSync(f.culturePath, "# CULTURE-CUTOVER-INPLACE\nUpdated culture.\n");
+
+      const dryRes = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "cutover-dry", operator: "op@test", dryRun: true }),
+      });
+      expect(dryRes.status, await dryRes.clone().text()).toBe(200);
+      const dryJson: unknown = await dryRes.json();
+      expect(dryJson).toMatchObject({ ok: true });
+      expect(JSON.stringify(dryJson)).toContain("Spec source was not used for handover because this seat runs on a different runtime");
+
+      const res = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: "rebuild", reason: "cutover-real", operator: "op@test" }),
+      });
+      expect(res.status, await res.clone().text()).toBe(200);
+      const body: unknown = await res.json();
+      expect(body).toMatchObject({ ok: true });
+      expect(JSON.stringify(body)).toContain("Spec source was not used for handover because this seat runs on a different runtime");
+
+      // Stored startup still projected in-place CULTURE.md on the fallback path.
+      const updatedMd = fs.readFileSync(path.join(f.seatDir, "CLAUDE.md"), "utf8");
+      expect(updatedMd).toContain("CULTURE-CUTOVER-INPLACE");
     } finally {
       f.db.close();
     }

@@ -1,4 +1,5 @@
 import { projectRereadSkills, readStoredStartupContext, resolveFreshSeatStartup, type FreshStartupContext, type SeatStartupSpecReader } from "./seat-startup-source.js";
+import type { LogicalId } from "./logical-id.js";
 import type { StartupRigNames } from "./rig-ref.js";
 import type { SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import { classifyDeliveredRoleEvidence, deliverStartupWithRoleEvidence, partitionStartupFiles, type DeliveredRoleEvidence } from "./startup-role-delivery.js";
@@ -381,10 +382,22 @@ export class SeatHandoverService {
         if (cwdRefusal) return cwdRefusal;
         // workspaces-o9o.93: the dry run shows what the handover would be refused for, as `rig seat launch --fresh --plan` does.
         const judged = REPLACES_RETIREE.has(planResult.plan.source.mode) ? await this.judgeReplacement(input.seatRef, despite) : null;
+        // workspaces-950p N1: dry-run runs the same startup-source resolution as the real handover so dry-run
+        // never promises ok when the real handover refuses (and surfaces runtime-cutover fallback warnings).
+        const startupCheck = REPLACES_RETIREE.has(planResult.plan.source.mode)
+          ? await this.resolveHandoverStartup({
+              rigId: occupant.status.status.rig_id,
+              logicalId: occupant.status.status.logical_id,
+              node: occupant.node,
+              sessionName: occupant.latestSession.sessionName,
+            })
+          : null;
+        if (startupCheck && !startupCheck.ok) return startupCheck.refusal;
+        const dryRunWarnings = [...(judged?.warnings ?? []), ...(startupCheck?.warnings ?? [])];
         return {
           ok: true, plan: planResult.plan,
           ...(judged?.refusal ? { blockers: [{ code: judged.refusal.code, message: judged.refusal.message, guidance: judged.refusal.guidance }] } : {}),
-          ...(judged?.warnings.length ? { warnings: judged.warnings } : {}),
+          ...(dryRunWarnings.length ? { warnings: dryRunWarnings } : {}),
         };
       }
       switch (planResult.code) {
@@ -540,51 +553,15 @@ export class SeatHandoverService {
       // workspaces-950p: every handover cutover (fresh, rebuild, fork) launches a new successor process
       // into the seat workspace, so resolve and project the seat's current startup plan (re-reading the
       // rig's recorded spec source when wired, matching `rig seat launch --fresh`) before launch.
-      let freshStartup: FreshStartupContext | null = null;
-      let storedStartup: ReturnType<typeof readStoredStartupContext> | null = null;
-      if (this.seatStartupSource && this.startupRecords && this.rigNames) {
-        const decided = await resolveFreshSeatStartup(
-          {
-            startupRecords: this.startupRecords,
-            rigNames: this.rigNames,
-            rigRepo: this.rigRepo,
-            specReader: this.seatStartupSource,
-            runtimeAdapters: this.runtimeAdapters,
-            ...(this.claudeHomeRead ? { exists: this.claudeHomeRead.exists } : this.rebuildArtifactExists ? { exists: this.rebuildArtifactExists } : {}),
-          },
-          {
-            rigId: statusResult.status.rig_id,
-            nodeId: node.id,
-            logicalId: statusResult.status.logical_id,
-            runtime: node.runtime ?? null,
-            cwd: node.cwd ?? ".",
-            sessionName: latestSession.sessionName,
-            startupFrom: "spec",
-            refusalGuidance: "Fix the recorded spec source (or run rig seat apply-spec if the seat's identity drifted), or launch fresh with rig seat launch --fresh --startup-from stored.",
-          },
-        );
-        if (decided.ok) {
-          if (decided.context.runtime === node.runtime) {
-            freshStartup = decided.context;
-          }
-        } else if (
-          decided.code === "startup_source_unavailable"
-          || decided.code === "startup_source_changed"
-          || decided.code === "startup_source_untrusted"
-        ) {
-          return {
-            ok: false,
-            code: decided.code,
-            message: decided.message,
-            guidance: decided.guidance ?? "Fix the recorded spec source and retry; the current occupant was left as it is.",
-          };
-        } else if (decided.code !== "startup_context_missing") {
-          console.error(`[openrig] successor startup context unavailable (${decided.code}): ${decided.message}`);
-        }
-      } else if (this.startupRecords) {
-        try { storedStartup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? ".", this.rebuildArtifactExists); }
-        catch (error) { console.error(`[openrig] successor startup context unavailable: ${String(error)}`); }
-      }
+      const resolvedStartup = await this.resolveHandoverStartup({
+        rigId: statusResult.status.rig_id,
+        logicalId: statusResult.status.logical_id,
+        node,
+        sessionName: latestSession.sessionName,
+      });
+      if (!resolvedStartup.ok) return resolvedStartup.refusal;
+      replacementWarnings.push(...resolvedStartup.warnings);
+      const { freshStartup, storedStartup } = resolvedStartup;
       const startupContext = freshStartup
         ?? (storedStartup?.ok && storedStartup.context.runtime === node.runtime ? storedStartup.context : null);
       const files = startupContext ? startupContext.resolvedStartupFiles.filter((file) => file.appliesOn.includes("fresh_start")) : [];
@@ -1240,6 +1217,102 @@ export class SeatHandoverService {
    * honest pre-mutation refusal — never a blank successor silently reported as a fork, and never a mid-swap abort for a
    * condition knowable up front.
    */
+  /**
+   * workspaces-950p: resolve the handover successor's startup policy, shared by both dry-run and real
+   * cutover. Re-reads the rig's recorded spec source when wired; falls back to stored startup with a
+   * named warning on a runtime cutover (`node.runtime !== spec member runtime`, which apply-spec cannot
+   * repair); refuses fail-closed on missing/malformed, non-cutover identity drift, or untrusted specs.
+   */
+  private async resolveHandoverStartup(input: {
+    rigId: RigId;
+    logicalId: LogicalId;
+    node: HandoverSeat;
+    sessionName: SessionName;
+  }): Promise<
+    | { ok: true; freshStartup: FreshStartupContext | null; storedStartup: ReturnType<typeof readStoredStartupContext> | null; warnings: string[] }
+    | { ok: false; refusal: Extract<SeatHandoverResult, { ok: false }> }
+  > {
+    if (this.seatStartupSource && this.startupRecords && this.rigNames) {
+      const existsOpt = this.claudeHomeRead
+        ? { exists: this.claudeHomeRead.exists }
+        : this.rebuildArtifactExists
+          ? { exists: this.rebuildArtifactExists }
+          : {};
+      const sharedDeps = {
+        startupRecords: this.startupRecords,
+        rigNames: this.rigNames,
+        rigRepo: this.rigRepo,
+        specReader: this.seatStartupSource,
+        runtimeAdapters: this.runtimeAdapters,
+        ...existsOpt,
+      };
+      const sharedInput = {
+        rigId: input.rigId,
+        nodeId: input.node.id,
+        logicalId: input.logicalId,
+        runtime: input.node.runtime ?? null,
+        cwd: input.node.cwd ?? ".",
+        sessionName: input.sessionName,
+        storedEscapeGuidance: "launch fresh with rig seat launch --fresh --startup-from stored.",
+        refusalGuidance: "Fix the recorded spec source (or run rig seat apply-spec if the seat's identity drifted), or launch fresh with rig seat launch --fresh --startup-from stored.",
+      };
+      const decided = await resolveFreshSeatStartup(sharedDeps, { ...sharedInput, startupFrom: "spec" });
+      if (decided.ok) {
+        return {
+          ok: true,
+          freshStartup: decided.context.runtime === input.node.runtime ? decided.context : null,
+          storedStartup: null,
+          warnings: [],
+        };
+      }
+      if (decided.code === "startup_source_changed" && decided.runtimeCutover === true) {
+        const cutoverWarning = `Spec source was not used for handover because this seat runs on a different runtime than its recorded spec (${decided.message}); handing over with the seat's stored startup context instead.`;
+        const storedDecided = await resolveFreshSeatStartup(sharedDeps, { ...sharedInput, startupFrom: "stored" });
+        if (storedDecided.ok) {
+          return {
+            ok: true,
+            freshStartup: storedDecided.context.runtime === input.node.runtime ? storedDecided.context : null,
+            storedStartup: null,
+            warnings: [cutoverWarning],
+          };
+        }
+        return { ok: true, freshStartup: null, storedStartup: null, warnings: [cutoverWarning] };
+      }
+      if (
+        decided.code === "startup_source_unavailable"
+        || decided.code === "startup_source_changed"
+        || decided.code === "startup_source_untrusted"
+      ) {
+        return {
+          ok: false,
+          refusal: {
+            ok: false,
+            code: decided.code,
+            message: decided.message,
+            guidance: decided.guidance ?? "Fix the recorded spec source and retry; the current occupant was left as it is.",
+          },
+        };
+      }
+      if (decided.code !== "startup_context_missing") {
+        console.error(`[openrig] successor startup context unavailable (${decided.code}): ${decided.message}`);
+      }
+      return { ok: true, freshStartup: null, storedStartup: null, warnings: [] };
+    }
+    if (this.startupRecords) {
+      try {
+        return {
+          ok: true,
+          freshStartup: null,
+          storedStartup: readStoredStartupContext(this.startupRecords, input.node.id, input.node.cwd ?? ".", this.rebuildArtifactExists),
+          warnings: [],
+        };
+      } catch (error) {
+        console.error(`[openrig] successor startup context unavailable: ${String(error)}`);
+      }
+    }
+    return { ok: true, freshStartup: null, storedStartup: null, warnings: [] };
+  }
+
   private departingOccupant(seatRef: string, source: SeatHandoverSource):
     | { ok: true; status: Extract<SeatStatusResult, { ok: true }>; node: HandoverSeat; latestSession: LatestNodeSession; forkSource: { kind: "native_id"; value: string; pendingIdAllowed: true } | null }
     | { ok: false; refusal: SeatHandoverResult } {
