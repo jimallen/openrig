@@ -604,7 +604,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
  it("whole lifecycle refuses launch, teardown, stop, clean and delete before effects with typed HTTP refusal",async()=>{
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const capture = vi.fn();
-  const snapshot = Object.assign(stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({sharesConnectionWith:(handle:unknown)=>handle===f.db}), { capture });
+  const snapshot = Object.assign(stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({}), { capture });
   const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:f.tmux, db: f.db });
   const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), storage: new SqliteRigTeardownStorage(f.db), files: nodeRigTeardownFiles,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});

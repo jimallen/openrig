@@ -92,7 +92,7 @@ export function composePodRigInstantiator(
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
   if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
-  if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
+  if (!sqliteConnectionOf(deps.podRepo).sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
   const { db, composedRigRepo, ...domainDeps } = deps;
   return Object.assign(
     new PodRigInstantiator({

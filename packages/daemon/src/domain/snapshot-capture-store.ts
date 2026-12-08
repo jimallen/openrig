@@ -6,8 +6,6 @@ import type { PersistedEvent } from "./types.js";
 
 /** Stored facts and the atomic write needed by snapshot capture. */
 export interface SnapshotCaptureStore {
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: unknown): boolean }): boolean;
   nodeStartupSnapshot(nodeId: NodeId): NodeStartupSnapshot | null;
   logicalIdOf(nodeId: NodeId): LogicalId | undefined;
   /** Atomically persist the snapshot row and its `snapshot.created` event in one storage transaction. */

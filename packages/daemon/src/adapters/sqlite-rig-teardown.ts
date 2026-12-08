@@ -11,16 +11,11 @@ import type {
   TeardownSessionCheckAndWrites,
   TeardownSessionWrites,
 } from "../domain/rig-teardown.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 export class SqliteRigTeardownStorage implements RigTeardownStorage {
-  constructor(private readonly db: Database.Database) {}
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
-  }
-
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
-    return peer.sharesConnectionWith(this.db);
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
   }
 
   isRigArchived(rigId: RigId): boolean {

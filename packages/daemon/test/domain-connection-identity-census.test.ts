@@ -53,6 +53,24 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SqliteResumeTokenFacts } from "../src/adapters/sqlite-resume-token-facts.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
+import { SqliteSnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { SqliteRigTeardownStorage } from "../src/adapters/sqlite-rig-teardown.js";
+import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
+import { composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
+import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
+import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
+import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
+import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
+import { NativePermissionStore } from "../src/domain/native-permission-store.js";
+import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteLaunchedPersona } from "../src/adapters/sqlite-launched-persona.js";
@@ -70,6 +88,13 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createApp } from "../src/server.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionReconciler, type SessionReconcilerStorage } from "../src/domain/session-reconciler.js";
+import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import type { SnapshotCaptureStore } from "../src/domain/snapshot-capture-store.js";
+import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
+import type { CheckpointStore } from "../src/domain/checkpoint-store.js";
+import type { ContinuityStates } from "../src/domain/continuity-states.js";
+import type { PodRepository } from "../src/domain/pod-repository.js";
+import { RigTeardownOrchestrator, type RigTeardownStorage } from "../src/domain/rig-teardown.js";
 import { InMemoryLaunchLedger, LaunchGenerations } from "../src/domain/launch-ledger.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "../src/domain/session-records.js";
@@ -122,8 +147,6 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "applied-launch-observation-reads.ts": 1,
   "applied-launch-observation-store.ts": 1,
   "bootstrap-repository.ts": 6,
-  "checkpoint-store.ts": 1,
-  "continuity-states.ts": 1,
   "external-install-executor.ts": 2,
   "install-repository.ts": 3,
   "native-permission-records.ts": 1,
@@ -132,10 +155,8 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "occupant-invalidator.ts": 4,
   "package-repository.ts": 1,
   "persona-release-drift.ts": 1,
-  "pod-repository.ts": 1,
   "projection-manifest-store.ts": 1,
   "ps-projection.ts": 2,
-  "rig-teardown.ts": 4,
   "runtime-verifications.ts": 1,
   "runtime-verifier.ts": 1,
   "seat-attention-reconciler.ts": 3,
@@ -144,9 +165,6 @@ const DOMAIN_CONNECTION_IDENTITY_RATCHET: Readonly<Record<string, number>> = {
   "seat/seat-inventory-facts.ts": 1,
   "seat/seat-reader.ts": 1,
   "seat/seat-writer.ts": 1,
-  "snapshot-capture-store.ts": 3,
-  "snapshot-capture.ts": 1,
-  "snapshot-repository.ts": 1,
   "startup-orchestrator.ts": 3,
 };
 
@@ -233,7 +251,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(findConnectionIdentityDeclarations(clean, "clean.ts")).toEqual([]);
   });
 
-  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (29 files, 51 hits after P3a)", () => {
+  it("scans the full domain/ population (>= 700 files) and matches the shrinking per-file hit ratchet exactly (22 files, 39 hits after P3b)", () => {
     const domainFiles = walkTs(DOMAIN_DIR).sort();
     expect(domainFiles.length).toBeGreaterThanOrEqual(700);
 
@@ -260,7 +278,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect(observedCounts).toEqual(DOMAIN_CONNECTION_IDENTITY_RATCHET);
   });
 
-  it("P1+P2a+P2b+P3a retired domain classes and sentinels carry no connection-identity methods", () => {
+  it("P1+P2a+P2b+P3a+P3b retired domain classes and sentinels carry no connection-identity methods", () => {
     expect("sharesConnectionWith" in WorkflowInstanceStore.prototype).toBe(false);
     expect("isConnectionSharedBy" in WorkflowInstanceStore.prototype).toBe(false);
     expect("sharesConnectionWith" in WorkflowStepTrailLog.prototype).toBe(false);
@@ -282,9 +300,13 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
     expect("sharesConnectionWith" in UNAVAILABLE_SESSION_RECORDS).toBe(false);
     expect("isConnectionSharedBy" in UNAVAILABLE_SESSION_RECORDS).toBe(false);
     expect("sharesConnectionWith" in UNAVAILABLE_SESSION_RECORDS.sessionNameLookup).toBe(false);
+    expect("sharesConnectionWith" in SnapshotCapture.prototype).toBe(false);
+    expect("isConnectionSharedBy" in SnapshotCapture.prototype).toBe(false);
+    expect("sharesConnectionWith" in RigTeardownOrchestrator.prototype).toBe(false);
+    expect("isConnectionSharedBy" in RigTeardownOrchestrator.prototype).toBe(false);
   });
 
-  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a SQLite adapters", () => {
+  it("sqlite-connection-identity fails closed on unknown/non-object instances and unifies S32 + P1 + P2a + P2b + P3a + P3b SQLite adapters", () => {
     const dbA = createDb();
     const dbB = createDb();
     try {
@@ -353,6 +375,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteSessionReconcilerStorage(dbA),
         new SqliteDiscoveryRepository(dbA),
         new SqliteResumeTokenFacts(dbA, new SqliteSessionNameLookup(dbA)),
+        new SqliteSnapshotRepository(dbA),
+        new SqliteSnapshotCaptureStore(dbA),
+        new SqliteCheckpointStore(dbA),
+        new SqliteContinuityStates(dbA),
+        new SqlitePodRepository(dbA),
+        new SqliteRigTeardownStorage(dbA),
       ];
       const onB = [
         new SqliteRigEventLog(dbB),
@@ -376,6 +404,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         new SqliteSessionReconcilerStorage(dbB),
         new SqliteDiscoveryRepository(dbB),
         new SqliteResumeTokenFacts(dbB, new SqliteSessionNameLookup(dbB)),
+        new SqliteSnapshotRepository(dbB),
+        new SqliteSnapshotCaptureStore(dbB),
+        new SqliteCheckpointStore(dbB),
+        new SqliteContinuityStates(dbB),
+        new SqlitePodRepository(dbB),
+        new SqliteRigTeardownStorage(dbB),
       ];
       for (const adapter of onA) {
         expect(sqliteConnectionOf(adapter).sharesConnectionWith(dbA)).toBe(true);
@@ -830,6 +864,152 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       }));
       expect(() => createApp({ ...setup.appDependencies, sessionReconciler: unknownReconciler })).toThrow(
         "createApp: sessionReconciler must share the same db handle",
+      );
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threat-line fail-closed pin: P3b guards refuse unregistered/unknown instances with verbatim error text", () => {
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      const unknownSnapshotRepo = stubOf<SnapshotRepository>({});
+      const unknownCheckpointStore = stubOf<CheckpointStore>({});
+      const unknownContinuityStates = stubOf<ContinuityStates>({});
+      const unknownPodRepo = stubOf<PodRepository>({});
+      const unknownCaptureStore = stubOf<SnapshotCaptureStore>({});
+      const unknownTeardownStorage = stubOf<RigTeardownStorage>({});
+
+      const validEventLog = new SqliteRigEventLog(db);
+      const eventBus = new EventBus(validEventLog);
+      const composedRig = composeRigRepository(db);
+      const sessionRecords = new SqliteSessionRecords(db);
+      const sessionRegistry = new SessionRegistry(sessionRecords);
+      const validSessionNames = new SqliteSessionNameLookup(db);
+      const validSeatWriter = new SqliteSeatWriter(db, sessionRegistry);
+      const validSnapshotRepo = new SqliteSnapshotRepository(db);
+      const validCheckpointStore = new SqliteCheckpointStore(db);
+      const validContinuityStates = new SqliteContinuityStates(db);
+      const validPodRepo = new SqlitePodRepository(db);
+      const validRigRecords = new SqliteRigRecords(db, composedRig);
+      const validOutboxPorts = testOutboxPorts(db);
+      const tmux = new TmuxAdapter(() => Promise.resolve(""));
+
+      const validCaptureDeps = {
+        db,
+        composedRigRepo: composedRig,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        snapshotRepo: validSnapshotRepo,
+        checkpointStore: validCheckpointStore,
+        continuityStates: validContinuityStates,
+        podRepo: validPodRepo,
+      };
+      expect(() => new SqliteSnapshotCapture({ ...validCaptureDeps, snapshotRepo: unknownSnapshotRepo })).toThrow(
+        "SnapshotCapture: snapshotRepo must share the same db handle",
+      );
+      expect(() => new SqliteSnapshotCapture({ ...validCaptureDeps, checkpointStore: unknownCheckpointStore })).toThrow(
+        "SnapshotCapture: checkpointStore must share the same db handle",
+      );
+      expect(() => new SqliteSnapshotCapture({ ...validCaptureDeps, continuityStates: unknownContinuityStates })).toThrow(
+        "SnapshotCapture: continuityStates must share the same db handle",
+      );
+      expect(() => new SqliteSnapshotCapture({ ...validCaptureDeps, podRepo: unknownPodRepo })).toThrow(
+        "SnapshotCapture: podRepo must share the same db handle",
+      );
+
+      const unknownSnapshotCapture = new SnapshotCapture({
+        store: unknownCaptureStore,
+        rigRepo: composedRig.repository,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        snapshotRepo: validSnapshotRepo,
+        checkpointStore: validCheckpointStore,
+        continuityStates: validContinuityStates,
+        podRepo: validPodRepo,
+      });
+
+      const validNodeLauncher = composeNodeLauncher(composedRig, stubOf<Parameters<typeof composeNodeLauncher>[1]>({
+        db,
+        sessionRegistry,
+        sessionRecords,
+        eventBus,
+        seatWriter: validSeatWriter,
+        host: fixedHostEnvironment(),
+      }));
+      const validRestoreDeps = stubOf<Parameters<typeof composeRestoreOrchestrator>[0]>({
+        db,
+        composedRigRepo: composedRig,
+        seatEffortReads: new SqliteSeatReader(db),
+        nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+        sessionRecords,
+        seatWriter: validSeatWriter,
+        eventBus,
+        snapshotRepo: validSnapshotRepo,
+        checkpointStore: validCheckpointStore,
+        snapshotCapture: new SqliteSnapshotCapture(validCaptureDeps),
+        nodeLauncher: validNodeLauncher,
+        outboxPorts: validOutboxPorts,
+        launchObservations: new SqliteAppliedLaunchObservations(db),
+      });
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, snapshotRepo: unknownSnapshotRepo })).toThrow(
+        "RestoreOrchestrator: snapshotRepo must share the same db handle",
+      );
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, checkpointStore: unknownCheckpointStore })).toThrow(
+        "RestoreOrchestrator: checkpointStore must share the same db handle",
+      );
+      expect(() => composeRestoreOrchestrator({ ...validRestoreDeps, snapshotCapture: unknownSnapshotCapture })).toThrow(
+        "RestoreOrchestrator: snapshotCapture must share the same db handle",
+      );
+
+      expect(() => composeRigTeardownOrchestrator(composedRig, stubOf<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
+        db,
+        sessionRecords,
+        eventBus,
+        snapshotCapture: unknownSnapshotCapture,
+        rigRecords: validRigRecords,
+      }))).toThrow("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
+
+      expect(() => composeRigSpecExporter(composedRig, { sessionRegistry, sessionRecords, podRepo: unknownPodRepo })).toThrow(
+        "RigSpecExporter: podRepo must share the same db handle",
+      );
+
+      expect(() => composePodRigInstantiator(stubOf<Parameters<typeof composePodRigInstantiator>[0]>({
+        db,
+        composedRigRepo: composedRig,
+        seatEffortReads: new SqliteSeatReader(db),
+        projectionManifest: new SqliteProjectionManifest(db),
+        sessionRegistry,
+        eventBus,
+        nodeLauncher: validNodeLauncher,
+        inventory: stubOf<Parameters<typeof composePodRigInstantiator>[0]["inventory"]>({ sharesConnectionWith: (h: unknown) => h === db }),
+        podRepo: unknownPodRepo,
+      }))).toThrow("PodRigInstantiator: podRepo must share the same db handle");
+
+      expect(() => new SqliteWhoamiRecords(db, { sessionNames: validSessionNames, podRepo: unknownPodRepo })).toThrow(
+        "WhoamiService: podRepo must share the same db handle",
+      );
+
+      const setup = createTestApp(db, { tmux });
+      expect(() => createApp({ ...setup.appDependencies, snapshotRepo: unknownSnapshotRepo })).toThrow(
+        "createApp: snapshotRepo must share the same db handle",
+      );
+      expect(() => createApp({ ...setup.appDependencies, snapshotCapture: unknownSnapshotCapture })).toThrow(
+        "createApp: snapshotCapture must share the same db handle",
+      );
+      const unknownTeardown = new RigTeardownOrchestrator(stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]>({
+        storage: unknownTeardownStorage,
+        rigRepo: composedRig.repository,
+        sessionRecords,
+        eventBus,
+        rigRecords: validRigRecords,
+        snapshotCapture: new SqliteSnapshotCapture(validCaptureDeps),
+      }));
+      expect(() => createApp({ ...setup.appDependencies, teardownOrchestrator: unknownTeardown })).toThrow(
+        "createApp: teardownOrchestrator must share the same db handle",
       );
     } finally {
       db.close();

@@ -92,7 +92,7 @@ export function composeRigTeardownOrchestrator(rig: ComposedRigRepository, deps:
   if (!rig.connection.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRepo must share the same db handle");
   if (deps.sessionRecords && !sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: sessionRecords must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: eventBus must share the same db handle");
-  if (!deps.snapshotCapture.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
+  if (!sqliteConnectionOf(deps.snapshotCapture.captureStore).sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.rigRecords.sharesConnectionWith(deps.db)) throw new Error("RigTeardownOrchestrator: rigRecords must share the same db handle");
   const { db, ...rest } = deps;
   return new RigTeardownOrchestrator({ ...rest, rigRepo: rig.repository, sessionRecords: deps.sessionRecords, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles });

@@ -40,8 +40,6 @@ class InMemorySnapshotCaptureStore implements SnapshotCaptureStore {
   readonly calls: Array<{ rigId: RigId; kind: string; data: SnapshotData }> = [];
   nextSeq = 42;
 
-  sharesConnectionWith(): boolean { return true; }
-  isConnectionSharedBy(): boolean { return true; }
   nodeStartupSnapshot(): NodeStartupSnapshot | null { return null; }
   logicalIdOf(): LogicalId | undefined { return undefined; }
 

@@ -58,7 +58,8 @@ export class SnapshotCapture {
     this.podRepo = deps.podRepo;
   }
 
-  sharesConnectionWith(handle: unknown): boolean { return this.store.sharesConnectionWith(handle); }
+  /** The persistence store backing this capture service. */
+  get captureStore(): SnapshotCaptureStore { return this.store; }
 
   logicalIdOf(nodeId: NodeId): string | undefined { return this.store.logicalIdOf(nodeId); }
 

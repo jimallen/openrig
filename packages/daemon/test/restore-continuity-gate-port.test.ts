@@ -47,7 +47,7 @@ describe("restore continuity gate port", () => {
       expect(states.statusOf(pod.id, live.id)).toBe("restoring");
       expect(states.statusOf(pod.id, absent.id)).toBeUndefined();
       const asked: string[] = [];
-      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; }, ofPods: () => [], sharesConnectionWith: (): never => { throw new Error("the gate does not ask"); } };
+      const continuityStates = { statusOf: (p: string, n: typeof live.id) => { asked.push(`${p}:${n}`); return p === pod.id && n === live.id ? "restoring" : undefined; }, ofPods: () => [] };
       const rigNames = { refs: { findRigById: () => null, findUnarchivedRigsByName: () => [rig] } };
       const gate = liveSeatGateInputs({ continuityStates, rigNames, rigRepo }, { rigId: rig.id, fallbackRigName: "fallback" });
       expect(gate(live)).toEqual({ live: { runtime: live.runtime ?? null, cwd: live.cwd ?? null }, continuityStatus: "restoring", rigName: "restore-port" });

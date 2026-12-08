@@ -29,20 +29,22 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 
 /** A fake of the port that answers only what a row names; any other call is a defect of the reader under test. */
 function portOf(db: Database.Database, over: Partial<PodRepository>): PodRepository {
   const unexpected = (name: string) => (): never => { throw new Error(`unexpected PodRepository.${name}`); };
-  return {
+  const port: PodRepository = {
     createPod: unexpected("createPod"),
     getPod: unexpected("getPod"),
     getPodByNamespace: unexpected("getPodByNamespace"),
     getPodsForRig: unexpected("getPodsForRig"),
     getPodsForRigInRecordOrder: unexpected("getPodsForRigInRecordOrder"),
     deletePod: unexpected("deletePod"),
-    sharesConnectionWith: (handle: unknown) => handle === db,
     ...over,
   };
+  bindSqliteConnection(port, db);
+  return port;
 }
 
 /** Three pods recorded in the order c, a, b. Their ids sort a, b, c and their stored times sort b, c, a, so each of the three

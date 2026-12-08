@@ -14,7 +14,7 @@ export class ComposedRigSpecExporter {
     if (!rig.connection.isConnectionSharedBy(sqliteConnectionOf(deps.sessionRegistry.sessionRecords))) {
       throw new Error("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
     }
-    if (deps.podRepo && !rig.connection.isConnectionSharedBy(deps.podRepo)) {
+    if (deps.podRepo && !rig.connection.isConnectionSharedBy(sqliteConnectionOf(deps.podRepo))) {
       throw new Error("RigSpecExporter: podRepo must share the same db handle");
     }
     this.#rig = rig;

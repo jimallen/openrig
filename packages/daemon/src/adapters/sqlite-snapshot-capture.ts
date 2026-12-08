@@ -10,25 +10,26 @@ export class SqliteSnapshotCapture extends SnapshotCapture {
   constructor(deps: Omit<ConstructorParameters<typeof SnapshotCapture>[0], "store" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository }) {
     const { db, composedRigRepo, ...rest } = deps;
     const store = new SqliteSnapshotCaptureStore(db);
-    if (!store.isConnectionSharedBy(composedRigRepo.connection)) {
+    const storeConn = sqliteConnectionOf(store);
+    if (!storeConn.isConnectionSharedBy(composedRigRepo.connection)) {
       throw new Error("SnapshotCapture: rigRepo must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(sqliteConnectionOf(rest.sessionRegistry.sessionRecords))) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionOf(rest.sessionRegistry.sessionRecords))) {
       throw new Error("SnapshotCapture: sessionRegistry must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(sqliteConnectionForEventLog(rest.eventBus.eventLog))) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionForEventLog(rest.eventBus.eventLog))) {
       throw new Error("SnapshotCapture: eventBus must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(rest.snapshotRepo)) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionOf(rest.snapshotRepo))) {
       throw new Error("SnapshotCapture: snapshotRepo must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(rest.checkpointStore)) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionOf(rest.checkpointStore))) {
       throw new Error("SnapshotCapture: checkpointStore must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(rest.continuityStates)) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionOf(rest.continuityStates))) {
       throw new Error("SnapshotCapture: continuityStates must share the same db handle");
     }
-    if (!store.isConnectionSharedBy(rest.podRepo)) {
+    if (!storeConn.isConnectionSharedBy(sqliteConnectionOf(rest.podRepo))) {
       throw new Error("SnapshotCapture: podRepo must share the same db handle");
     }
     super({ ...rest, rigRepo: composedRigRepo.repository, store });

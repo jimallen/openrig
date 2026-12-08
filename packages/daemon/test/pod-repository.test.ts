@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
+import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
@@ -190,13 +191,13 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   // T6: repository adapters use the shared DB handle correctly
   it("repository adapters use the shared DB handle", () => {
     expect(composedRigRepo.connection.sharesConnectionWith(db)).toBe(true);
-    expect(podRepo.sharesConnectionWith(db)).toBe(true);
+    expect(sqliteConnectionOf(podRepo).sharesConnectionWith(db)).toBe(true);
     const other = createFullTestDb();
     try {
       expect(composedRigRepo.connection.sharesConnectionWith(other)).toBe(false);
-      expect(podRepo.sharesConnectionWith(other)).toBe(false);
+      expect(sqliteConnectionOf(podRepo).sharesConnectionWith(other)).toBe(false);
       // The two SQLite adapters answer alike for every handle: they are on one connection, not merely each on some connection.
-      for (const handle of [db, other]) expect(composedRigRepo.connection.sharesConnectionWith(handle)).toBe(podRepo.sharesConnectionWith(handle));
+      for (const handle of [db, other]) expect(composedRigRepo.connection.sharesConnectionWith(handle)).toBe(sqliteConnectionOf(podRepo).sharesConnectionWith(handle));
     } finally { other.close(); }
   });
 });

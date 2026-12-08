@@ -54,12 +54,6 @@ export interface SnapshotListOptions {
  * skip it, a listing names it `unreadable`, and naming one by id throws UnreadableSnapshotError.
  */
 export interface SnapshotRepository {
-  /**
-   * TRANSITIONAL (U12d deletes it with the guards that call it): true when this store writes through the given storage handle. SnapshotCapture and
-   * RestoreOrchestrator still open their own transaction around calls to the store, which is atomic only on one connection, so their constructors and
-   * createApp refuse a store for which this is false.
-   */
-  sharesConnectionWith(handle: unknown): boolean;
   /** Whether a snapshot exists, including an unreadable saved snapshot. */
   hasSnapshot(id: string): boolean;
   /** Save a snapshot of the rig and return it as stored. */

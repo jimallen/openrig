@@ -24,6 +24,4 @@ export interface PodRepository {
   getPodsForRigInRecordOrder(rigId: RigId): Pod[];
   /** Delete a pod; its nodes keep no pod (ON DELETE SET NULL). */
   deletePod(podId: string): void;
-  /** TRANSITIONAL: the same-connection question RigSpecExporter, SnapshotCapture and WhoamiService ask of it (workspaces-yt9v, 4p5j). */
-  sharesConnectionWith(handle: unknown): boolean;
 }

@@ -49,9 +49,9 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: seatWriter must share the same db handle");
   if (!sqliteConnectionForEventBus(deps.eventBus).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
-  if (!deps.snapshotRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
-  if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
-  if (!deps.snapshotCapture.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
+  if (!sqliteConnectionOf(deps.snapshotRepo).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
+  if (!sqliteConnectionOf(deps.checkpointStore).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
+  if (!sqliteConnectionOf(deps.snapshotCapture.captureStore).sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
   if (!deps.nodeLauncher.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
   assertSqliteOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
   if (!deps.launchObservations.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");

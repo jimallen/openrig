@@ -3,11 +3,14 @@ import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { NodeId } from "../domain/node-id.js";
 import { timeTextOf } from "../domain/time-values.js";
 import type { ContinuityState } from "../domain/types.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface ContinuityStateRow { pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }
 
 export class SqliteContinuityStates implements ContinuityStates {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   statusOf(podId: string, nodeId: NodeId): string | undefined {
     const row = this.db.prepare("SELECT status FROM continuity_state WHERE pod_id = ? AND node_id = ?").get(podId, nodeId) as { status: string } | undefined;
@@ -28,6 +31,4 @@ export class SqliteContinuityStates implements ContinuityStates {
       updatedAt: timeTextOf(r.updated_at),
     }));
   }
-
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 }

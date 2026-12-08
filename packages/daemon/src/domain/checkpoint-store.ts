@@ -21,12 +21,6 @@ export interface CreateCheckpointData {
  * `keyArtifactsUnreadable` and an empty list, never a quiet empty value.
  */
 export interface CheckpointStore {
-  /**
-   * TRANSITIONAL (U12d deletes it with the guards that call it): true when this store writes through the given storage handle. SnapshotCapture and
-   * RestoreOrchestrator still open their own transaction around calls to the store, which is atomic only on one connection, so their constructors and
-   * createApp refuse a store for which this is false.
-   */
-  sharesConnectionWith(handle: unknown): boolean;
   /** Record a checkpoint for a seat and return it as stored. */
   createCheckpoint(nodeId: NodeId, data: CreateCheckpointData): Checkpoint;
   /** The seat's newest checkpoint, or null when it has none. */

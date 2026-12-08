@@ -473,7 +473,7 @@ describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db),
       storage: new SqliteRigTeardownStorage(f.db), files: nodeRigTeardownFiles, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
-      snapshotCapture: stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({ sharesConnectionWith: (handle: unknown) => handle === f.db, captureSnapshot: vi.fn(() => stubOf<ReturnType<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]["captureSnapshot"]>>({ id: "snap" })) }),
+      snapshotCapture: stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({ captureSnapshot: vi.fn(() => stubOf<ReturnType<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]["captureSnapshot"]>>({ id: "snap" })) }),
     });
   }
 

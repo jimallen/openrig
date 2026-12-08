@@ -61,8 +61,6 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
   readonly alreadyStoppedCommits: AlreadyStoppedSeatCommit[] = [];
   unstoppedRows: Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> = [];
 
-  sharesConnectionWith(): boolean { return true; }
-  isConnectionSharedBy(): boolean { return true; }
   isRigArchived(): boolean { return false; }
 
   commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {

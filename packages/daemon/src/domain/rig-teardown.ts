@@ -34,8 +34,6 @@ export interface AlreadyStoppedSeatCommit {
 }
 
 export interface RigTeardownStorage {
-  sharesConnectionWith(handle: unknown): boolean;
-  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
   isRigArchived(rigId: RigId): boolean;
   /** Atomically mark the killed session intentionally stopped and clear its node binding. */
   commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void;
@@ -144,8 +142,9 @@ export class RigTeardownOrchestrator {
     this.deps = deps;
   }
 
-  sharesConnectionWith(handle: unknown): boolean {
-    return this.deps.storage.sharesConnectionWith(handle);
+  /** The persistence storage port backing this teardown orchestrator. */
+  get teardownStorage(): RigTeardownStorage {
+    return this.deps.storage;
   }
 
   async teardown(rigId: RigId, opts?: TeardownOptions): Promise<TeardownResult> {

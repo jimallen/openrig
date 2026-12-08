@@ -103,6 +103,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
 import { SqliteSeatRehydrateCapture } from "../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
+import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
@@ -426,7 +427,7 @@ const ROWS: Row[] = [
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), launchObservations: on(other).launchObservations, outboxPorts: testOutboxPorts(db),
       startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).orchestrator },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
@@ -486,17 +487,17 @@ const ROWS: Row[] = [
   ...(["composedRigRepo", "sessionRecords", "seatWriter", "eventBus", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
-      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))).orchestrator,
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))).orchestrator,
   })),
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: nodeLauncher must share the same db handle",
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
-      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
-      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(other) }) }))).orchestrator },
   { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigTeardownOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
-      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
+      ...on(db), snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(other) }) })) },
   { site: "adapters/sqlite-launched-persona.ts", text: "SqliteLaunchedPersona: sessionRecords must share the same db handle",
     act: (db, other) => new SqliteLaunchedPersona(db, new SqliteSessionRecords(other)) },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: personaLaunchWriter must share the same db handle",
@@ -546,7 +547,7 @@ const ROWS: Row[] = [
   ...(["composedRigRepo", "sessionRecords", "eventBus", "rigRecords"] as const).map((member): Row => ({
     site: "adapters/sqlite-lifecycle-b-composition.ts", text: `RigTeardownOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRigTeardownOrchestrator(member === "composedRigRepo" ? on(other).composedRigRepo : on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
-      ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
+      ...on(db), snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
     })),
   })),
   { site: "adapters/sqlite-rig-source-composition.ts", text: "RigSpecSourceService: eventBus must share the rig repository's db handle",
@@ -1135,7 +1136,7 @@ describe("lifecycle B edge rejects foreign direct database handles", () => {
     const db = database(), foreign = database();
     expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
       ...on(db), eventBus: on(foreign).eventBus,
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
     }))).toThrow("RigTeardownOrchestrator: eventBus must share the same db handle");
   });
 });
@@ -1143,7 +1144,7 @@ describe("lifecycle B edge rejects foreign direct database handles", () => {
 describe("lifecycle B reports the first foreign collaborator", () => {
   const teardownOn = (db: DB) => ({
     ...on(db),
-    snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+    snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
   });
 
   it("accepts all three lifecycle B composers when every collaborator shares db (including optional sessionRecords omitted)", () => {
@@ -1244,7 +1245,7 @@ describe("lifecycle B reports the first foreign collaborator", () => {
     const db = database(), foreign = database();
     expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
       ...teardownOn(db), eventBus: on(foreign).eventBus,
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(foreign) }),
     }))).toThrow("RigTeardownOrchestrator: eventBus must share the same db handle");
   });
 
@@ -1252,7 +1253,7 @@ describe("lifecycle B reports the first foreign collaborator", () => {
     const db = database(), foreign = database();
     expect(() => composeRigTeardownOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
       ...teardownOn(db), rigRecords: on(foreign).rigRecords,
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(foreign) }),
     }))).toThrow("RigTeardownOrchestrator: snapshotCapture must share the same db handle");
   });
 
@@ -1407,7 +1408,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
       ...base,
       outboxPorts: testOutboxPorts(db),
       startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     };
     expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
@@ -1456,13 +1457,13 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
       ...base,
       outboxPorts: testOutboxPorts(db),
       startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     };
     const foreignLauncher = partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === other });
     expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...restoreBase,
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(other) }),
       nodeLauncher: foreignLauncher,
     })))).toThrow("RestoreOrchestrator: snapshotCapture must share the same db handle");
     expect(() => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
@@ -1532,7 +1533,7 @@ describe("workspaces-985z slice G1 composer same-db controls, refusal order, and
       ...deps,
       outboxPorts: testOutboxPorts(db),
       startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
-      snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      snapshotCapture: partial<SnapshotCapture>({ captureStore: new SqliteSnapshotCaptureStore(db) }),
       nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     })));
     expect(Reflect.get(Reflect.get(composedRestore.orchestrator, "rigRepo"), marker)).toBe(true);

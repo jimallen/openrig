@@ -13,6 +13,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
+import { SqliteSnapshotCaptureStore } from "../src/adapters/sqlite-snapshot-capture-store.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -65,7 +66,7 @@ function mockTmux(killResult?: { ok: true } | { ok: false; code: string; message
 function mockSnapshotCapture(db: Database.Database): SnapshotCapture {
   return stubOf<SnapshotCapture>({
     captureSnapshot: vi.fn(() => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "snap-1", rigId: mintRigId("x"), kind: "manual", status: "complete", createdAt: timeTextOf(new Date().toISOString()) })),
-    sharesConnectionWith: (handle: unknown) => handle === db,
+    captureStore: new SqliteSnapshotCaptureStore(db),
   });
 }
 
@@ -1159,7 +1160,7 @@ describe("RigTeardownOrchestrator", () => {
             });
             return stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "snap-1", rigId: mintRigId(rigId), kind: "auto-pre-down", status: "complete", createdAt: timeTextOf(new Date().toISOString()) });
           }),
-          sharesConnectionWith: (handle: unknown) => handle === db,
+          captureStore: new SqliteSnapshotCaptureStore(db),
         });
         return { seen, td: new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
       }

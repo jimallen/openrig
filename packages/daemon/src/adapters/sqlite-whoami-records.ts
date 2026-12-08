@@ -4,6 +4,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
+import type { PodRepository } from "../domain/pod-repository.js";
 import { storedTimeOf } from "../domain/time-values.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import type {
@@ -20,12 +21,12 @@ export class SqliteWhoamiRecords implements WhoamiRecords {
     private readonly db: Database.Database,
     collaborators?: {
       sessionNames: SessionNameLookup;
-      podRepo: { sharesConnectionWith(handle: unknown): boolean };
+      podRepo: PodRepository;
     },
   ) {
     if (collaborators) {
       if (!sqliteConnectionOf(collaborators.sessionNames).sharesConnectionWith(db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
-      if (!collaborators.podRepo.sharesConnectionWith(db)) throw new Error("WhoamiService: podRepo must share the same db handle");
+      if (!sqliteConnectionOf(collaborators.podRepo).sharesConnectionWith(db)) throw new Error("WhoamiService: podRepo must share the same db handle");
     }
   }
 

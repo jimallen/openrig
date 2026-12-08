@@ -686,10 +686,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.queueRepo !== undefined && !deps.queueRepo.isConnectionSharedBy(deps.attentionBoard)) {
     throw new Error("createApp: attentionBoard and queueRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.snapshotRepo)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.snapshotRepo))) {
     throw new Error("createApp: snapshotRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.snapshotCapture)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.snapshotCapture.captureStore))) {
     throw new Error("createApp: snapshotCapture must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.restoreOrchestrator)) {
@@ -753,7 +753,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.psProjectionService)) {
     throw new Error("createApp: psProjectionService must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.teardownOrchestrator)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(sqliteConnectionOf(deps.teardownOrchestrator.teardownStorage))) {
     throw new Error("createApp: teardownOrchestrator must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.podInstantiator)) {

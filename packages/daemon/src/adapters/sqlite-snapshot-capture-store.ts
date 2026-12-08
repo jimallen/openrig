@@ -5,6 +5,7 @@ import type { RigId } from "../domain/rig-id.js";
 import type { SnapshotCaptureStore } from "../domain/snapshot-capture-store.js";
 import type { NodeStartupSnapshot, SnapshotData, SnapshotRepository } from "../domain/snapshot-repository.js";
 import { appendEventInTransaction } from "./sqlite-rig-event-log.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface NodeStartupContextRow {
   projection_entries_json: string;
@@ -15,9 +16,9 @@ interface NodeStartupContextRow {
 
 /** Owns SQLite snapshot facts and the shared transaction, never the capture policy. */
 export class SqliteSnapshotCaptureStore implements SnapshotCaptureStore {
-  constructor(private readonly db: Database.Database) {}
-  sharesConnectionWith(handle: unknown): boolean { return this.db === handle; }
-  isConnectionSharedBy(other: { sharesConnectionWith(handle: unknown): boolean }): boolean { return other.sharesConnectionWith(this.db); }
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
   nodeStartupSnapshot(nodeId: NodeId) {
     const ctx = this.db.prepare<[NodeId], NodeStartupContextRow>("SELECT * FROM node_startup_context WHERE node_id = ?").get(nodeId);
     return ctx ? {

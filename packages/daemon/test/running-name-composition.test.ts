@@ -5,6 +5,7 @@ import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrch
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
@@ -23,7 +24,7 @@ function common(db: Database.Database) {
     eventBus: stubOf<Rig["eventBus"]>({ eventLog: new SqliteRigEventLog(db) }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ sharesConnectionWith: same }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),
-    podRepo: stubOf<Pod["podRepo"]>({ sharesConnectionWith: same }),
+    podRepo: new SqlitePodRepository(db),
     bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ sharesConnectionWith: same, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
     installExecutor: stubOf<Bootstrap["installExecutor"]>({ sharesConnectionWith: same }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
 }

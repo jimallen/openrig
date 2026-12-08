@@ -12,6 +12,9 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
+import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -41,10 +44,12 @@ const MESSAGE: Record<(typeof GUARDED)[number], string> = {
 
 // workspaces-pocg.9 U5 / workspaces-pocg.30: services behind ports carry connection identity at the adapter edge.
 function sharesHandle(
-  service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean } | DiscoveryRepository | SessionReconciler,
+  service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean } | DiscoveryRepository | SessionReconciler | SnapshotRepository | SnapshotCapture | RigTeardownOrchestrator,
   handle: unknown,
 ): boolean {
   if (service instanceof SessionReconciler) return sqliteConnectionOf(service.reconcilerStorage).sharesConnectionWith(handle);
+  if (service instanceof SnapshotCapture) return sqliteConnectionOf(service.captureStore).sharesConnectionWith(handle);
+  if (service instanceof RigTeardownOrchestrator) return sqliteConnectionOf(service.teardownStorage).sharesConnectionWith(handle);
   if ("sharesConnectionWith" in service) return service.sharesConnectionWith(handle);
   if ("db" in service) return service.db === handle;
   return sqliteConnectionOf(service).sharesConnectionWith(handle);

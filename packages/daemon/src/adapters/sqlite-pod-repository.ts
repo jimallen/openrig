@@ -4,6 +4,7 @@ import type { PodOptions, PodRepository } from "../domain/pod-repository.js";
 import type { Pod } from "../domain/types.js";
 import type { RigId } from "../domain/rig-id.js";
 import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 interface PodRow {
   id: string;
@@ -17,7 +18,9 @@ interface PodRow {
 
 /** The SQLite pods table behind the domain's PodRepository port (workspaces-yt9v): the former domain class, its SQL unchanged. */
 export class SqlitePodRepository implements PodRepository {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    bindSqliteConnection(this, db);
+  }
 
   /**
    * Create a pod within a rig.
@@ -84,9 +87,6 @@ export class SqlitePodRepository implements PodRepository {
   deletePod(podId: string): void {
     this.db.prepare("DELETE FROM pods WHERE id = ?").run(podId);
   }
-
-  /** TRANSITIONAL (see PodRepository.sharesConnectionWith). */
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
 
   private rowToPod(row: PodRow): Pod {
     return {

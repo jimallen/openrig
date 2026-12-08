@@ -9,6 +9,7 @@ import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import type { RigId } from "../domain/rig-id.js";
 import { readStoredJson } from "../domain/stored-json.js";
 import { storedTimeOf, timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 // workspaces-pocg.9 U4a: the SQLite side of the snapshot port (domain/snapshot-repository.ts), the snapshots table. What a usable snapshot IS
 // (isRestoreUsableSnapshotData) and how one is summarised stay in the domain; the orderings, scans and prunes below are the adapter's.
@@ -19,10 +20,7 @@ export class SqliteSnapshotRepository implements SnapshotRepository {
 
   constructor(db: Database.Database) {
     this.db = db;
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+    bindSqliteConnection(this, db);
   }
 
   hasSnapshot(id: string): boolean {

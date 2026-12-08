@@ -6,6 +6,7 @@ import type { NodeId } from "../domain/node-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import { readStoredJsonStrings } from "../domain/stored-json.js";
 import { timeTextOf } from "../domain/time-values.js";
+import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 
 // workspaces-pocg.9 U4a: the SQLite side of the checkpoint port (domain/checkpoint-store.ts), the checkpoints table.
 
@@ -15,10 +16,7 @@ export class SqliteCheckpointStore implements CheckpointStore {
 
   constructor(db: Database.Database) {
     this.db = db;
-  }
-
-  sharesConnectionWith(handle: unknown): boolean {
-    return handle === this.db;
+    bindSqliteConnection(this, db);
   }
 
   createCheckpoint(nodeId: NodeId, data: CreateCheckpointData): Checkpoint {
