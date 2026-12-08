@@ -28,6 +28,8 @@ export class SqliteSeatHistoryFacts implements SeatHistory {
 
   liveRigsNamedBy(seat: string): Array<{ id: RigId; name: string }> {
     if (!seat.includes("@")) return [];
-    return this.db.prepare("SELECT id, name FROM rigs WHERE name = ? AND archived_at IS NULL").all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: RigId; name: string }>;
+    const hasArchive = (this.db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((c) => c.name === "archived_at");
+    const archiveClause = hasArchive ? " AND archived_at IS NULL" : "";
+    return this.db.prepare(`SELECT id, name FROM rigs WHERE name = ?${archiveClause}`).all(seat.slice(seat.lastIndexOf("@") + 1)) as Array<{ id: RigId; name: string }>;
   }
 }

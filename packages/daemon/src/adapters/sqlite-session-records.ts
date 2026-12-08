@@ -1175,6 +1175,11 @@ export class SqliteSessionRecords implements SessionRecords {
 }
 
 /** The tenure schema probe is owned by the session-records adapter. */
+export function occupantTenuresSchemaShape(db: Database.Database): { exists: boolean; hasConversation: boolean } {
+  const cols = db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>;
+  return { exists: cols.length > 0, hasConversation: cols.some((c) => c.name === "conversation_uuid") };
+}
+
 export function tenuresHaveConversationColumn(db: Database.Database): boolean {
-  return (db.prepare("PRAGMA table_info(occupant_tenures)").all() as Array<{ name: string }>).some((c) => c.name === "conversation_uuid");
+  return occupantTenuresSchemaShape(db).hasConversation;
 }

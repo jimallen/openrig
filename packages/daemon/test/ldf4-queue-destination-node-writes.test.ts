@@ -10,6 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { coreSchema } from "../src/db/migrations/001_core_schema.js";
+import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
+import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
+import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
+import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-composition.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
@@ -521,6 +527,47 @@ describe("workspaces-ldf4.2 — TargetNode write stamping, Gap D fallback wake+r
     const tally = await noTransportRepo.drainPendingWakeIntents();
     expect(tally.delivered).toBe(1);
     expect(drained).toEqual([{ session: "seat-b@initial-fb-rig", expectedNodeId: nodeB }]);
+  });
+
+  it("3e. partial-migration DB without rigs.archived_at or occupant_tenures succeeds on create, handoff, and routeToFallback for both absent and live seats", async () => {
+    const partialDb = createDb();
+    try {
+      migrate(partialDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
+      partialDb.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'partial-rig')").run();
+      partialDb.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'dev.impl')").run();
+      const partialPorts = testOutboxPorts(partialDb);
+      const partialRepo = composeQueueRepository(partialDb, new EventBus(new SqliteRigEventLog(partialDb)), { validateRig: () => true });
+      partialRepo.attachOutbox(partialPorts.outbox, partialPorts.seatDirectory);
+
+      // Absent external destination (exercises SqliteSeatHistoryFacts.liveRigsNamedBy without rigs.archived_at)
+      const absent = await partialRepo.create({
+        sourceSession: "dev-impl@partial-rig",
+        destinationSession: "founder@external",
+        body: "partial db external create",
+        nudge: false,
+      });
+      expect(absent.destinationSession).toBe("founder@external");
+
+      // Live node in partial DB without archived_at or occupant_tenures (exercises seatRowsByNodes)
+      const live = await partialRepo.create({
+        sourceSession: "sender@partial-rig",
+        destinationSession: "dev-impl@partial-rig",
+        body: "partial db live create",
+        nudge: false,
+      });
+      expect(live.destinationSession).toBe("dev-impl@partial-rig");
+
+      const handed = await partialRepo.handoff({
+        qitemId: live.qitemId,
+        fromSession: "dev-impl@partial-rig",
+        toSession: "founder@external",
+        body: "partial db handoff",
+        nudge: false,
+      });
+      expect(handed.created.destinationSession).toBe("founder@external");
+    } finally {
+      partialDb.close();
+    }
   });
 
   it("4. AST boundary census: every INSERT INTO queue_items and recordFallbackRoute in sqlite-queue-items.ts writes destination_node_id and destination_node_recorded (threat: node-blind queue writes reopen qat8 split-brain)", () => {

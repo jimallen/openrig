@@ -1,22 +1,25 @@
 import type Database from "better-sqlite3";
 import { currentConversationOfRows, type SeatRow } from "../domain/seat-messaging/seat-occupant.js";
 import type { NodeId } from "../domain/node-id.js";
-import { tenuresHaveConversationColumn } from "./sqlite-session-records.js";
+import { occupantTenuresSchemaShape } from "./sqlite-session-records.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";
 
-const conversationColumn = new WeakMap<Database.Database, boolean>();
+const tenuresShape = new WeakMap<Database.Database, { exists: boolean; hasConversation: boolean }>();
 
 function seatRowsByNodes(db: Database.Database, nodes: readonly NodeId[]): SeatRow[] {
   if (nodes.length === 0) return [];
-  let withConversation = conversationColumn.get(db);
-  if (withConversation === undefined) {
-    withConversation = tenuresHaveConversationColumn(db);
-    conversationColumn.set(db, withConversation);
+  const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((c) => c.name === "archived_at");
+  let shape = tenuresShape.get(db);
+  if (shape === undefined) {
+    shape = occupantTenuresSchemaShape(db);
+    tenuresShape.set(db, shape);
   }
   const placeholders = nodes.map(() => "?").join(", ");
-  const latest = (column: string) => `(SELECT ${column} FROM occupant_tenures t WHERE t.node_id = n.id ORDER BY generation_ordinal DESC LIMIT 1)`;
-  const sql = `SELECT n.id AS nodeId, r.name AS rig, r.archived_at AS archivedAt, ${latest("generation_uuid")} AS occupant,
-    ${withConversation ? latest("coalesce(conversation_uuid, generation_uuid)") : latest("generation_uuid")} AS conversation
+  const latest = (column: string) => shape.exists
+    ? `(SELECT ${column} FROM occupant_tenures t WHERE t.node_id = n.id ORDER BY generation_ordinal DESC LIMIT 1)`
+    : "NULL";
+  const sql = `SELECT n.id AS nodeId, r.name AS rig, ${hasArchive ? "r.archived_at" : "NULL"} AS archivedAt, ${latest("generation_uuid")} AS occupant,
+    ${shape.hasConversation ? latest("coalesce(conversation_uuid, generation_uuid)") : latest("generation_uuid")} AS conversation
   FROM nodes n JOIN rigs r ON r.id = n.rig_id
   WHERE n.id IN (${placeholders})`;
   return db.prepare(sql).all(...nodes) as SeatRow[];
