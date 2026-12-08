@@ -49,7 +49,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -129,6 +129,7 @@ interface AgentReferenceWire {
 
 function handlePluginGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
   if (reportGuidedRedirect(response, json)) return true;
+  if (reportWithheldCredentialRefusal(response)) return true;
   if (json && printJsonRefusal(response.data)) {
     const code = daemonResponseExitCode(response);
     process.exitCode = code === 0 ? 1 : code;

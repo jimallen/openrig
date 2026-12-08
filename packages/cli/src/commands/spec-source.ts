@@ -18,6 +18,7 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
+  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
@@ -26,6 +27,7 @@ function handleSpecSourceGuidedRefusal(
   json: boolean,
 ): boolean {
   if (reportGuidedRedirect(res, json)) return true;
+  if (reportWithheldCredentialRefusal(res)) return true;
   const payload = decodeRefusalPayload(res.data);
   if (refusalHintLine(payload) === null) return false;
   if (json) {

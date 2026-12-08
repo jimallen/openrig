@@ -17,14 +17,17 @@ import { DaemonClient } from "../client.js";
 import {
   decodeRefusalPayload,
   formatHumanRefusal,
+  isDaemonRefusal,
   isDaemonResponseError,
   isDaemonServerError,
   isGuidedRedirect,
+  isNonSuccessStatus,
   printHumanHealthRefusal,
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
+  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -169,6 +172,7 @@ function handleSpecsGuidedRefusal(
   partial?: Record<string, unknown>,
 ): boolean {
   if (reportGuidedRedirect(res, json, partial)) return true;
+  if (reportWithheldCredentialRefusal(res)) return true;
   const payload = decodeRefusalPayload(res.data);
   if (refusalHintLine(payload) === null) return false;
   if (json) {
@@ -199,8 +203,11 @@ export async function resolveLibrarySpec(
 ): Promise<LibraryEntry> {
   const res = await client.get<LibraryEntry[]>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
   const payload = decodeRefusalPayload(res.data);
-  if (isGuidedRedirect(res) || refusalHintLine(payload) !== null) {
+  if (isGuidedRedirect(res) || isDaemonRefusal({ status: res.status, data: payload })) {
     throw new GuidedLibrarySpecRefusalError(res.status, payload);
+  }
+  if (isNonSuccessStatus(res.status)) {
+    throw new Error(`Daemon returned HTTP ${res.status}`);
   }
   const entries = res.data ?? [];
 

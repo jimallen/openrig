@@ -29,7 +29,7 @@ import { assertSafeInstallRef, assertTreeHasNoSymlinks, assertDestinationNamespa
 import { addGitContext, inspectGitContext, updateGitContext } from "../lib/context-git.js";
 import { ConfigStore } from "../config-store.js";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, printRefusalHint, refusalHintLines } from "../daemon-refusal.js";
 import { isOwnHostUrl } from "../own-daemon-endpoint.js";
 import { enumArg } from "../cli-error.js";
 import { daemonStatusGuard, getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, startDaemon, statusGuardMessage } from "../daemon-lifecycle.js";
@@ -223,15 +223,15 @@ async function installPackFromUrl(
 
 class GuidedDaemonRefusalError extends Error {
   constructor(readonly response: { status: number; data: unknown }) {
-    const hint = refusalHintLine(response.data);
+    const hints = refusalHintLines(response.data);
     const msg = formatHumanRefusal(response.data, response.status);
-    super(hint ? `${msg}\n${hint}` : msg);
+    super(hints.length > 0 ? `${msg}\n${hints.join("\n")}` : msg);
     this.name = "GuidedDaemonRefusalError";
   }
 }
 
 function throwIfGuidedRefusal(response: { status: number; data: unknown }): void {
-  if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+  if (isGuidedRedirect(response) || isDaemonRefusal(response)) {
     throw new GuidedDaemonRefusalError(response);
   }
 }
@@ -1062,14 +1062,14 @@ Examples:
         // Sync the daemon library so the new pack appears immediately.
         const client = await getClient(true);
         const syncRes = await client.post<{ count: number; errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
-        if (isGuidedRedirect(syncRes) || refusalHintLine(syncRes.data) !== null) {
+        if (isGuidedRedirect(syncRes) || isDaemonRefusal(syncRes)) {
           const partial: Record<string, unknown> = { installedAt: targetDir, ...(gitSelection ? { gitSource: gitSelection } : {}) };
           if (opts.json && printJsonRefusal(syncRes.data, partial)) {
             const code = daemonResponseExitCode(syncRes);
             process.exitCode = code === 0 ? 1 : code;
             return;
           }
-          console.log(`Installed at ${targetDir}; daemon sync refused (HTTP ${syncRes.status}).`);
+          if (!opts.json) console.log(`Installed at ${targetDir}; daemon sync refused (HTTP ${syncRes.status}).`);
           console.error(formatHumanRefusal(syncRes.data, syncRes.status));
           printRefusalHint(syncRes.data);
           const code = daemonResponseExitCode(syncRes);
@@ -1121,7 +1121,7 @@ Examples:
           const result = operation === "inspect" ? inspectGitContext(entry.sourcePath) : updateGitContext(entry.sourcePath);
           if (operation === "update") {
             const sync = await client.post<{ errors?: Array<{ source: string; error: string }>; entries: ContextPackEntryWire[] }>("/api/context-packs/library/sync");
-            if (isGuidedRedirect(sync) || refusalHintLine(sync.data) !== null) {
+            if (isGuidedRedirect(sync) || isDaemonRefusal(sync)) {
               if (opts.json && printJsonRefusal(sync.data, { updated: true, sourcePath: entry.sourcePath, result })) {
                 const code = daemonResponseExitCode(sync);
                 process.exitCode = code === 0 ? 1 : code;

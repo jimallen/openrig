@@ -121,9 +121,9 @@ const humanInvarianceRows: Array<{
   expectEmptyStdout: boolean;
   expectStderrContains: string;
 }> = [
-  { name: "create default-agent human 403", args: ["create", "ob79"], target: agentLibrary, expectEmptyStdout: true, expectStderrContains: "default agent is unavailable" },
+  { name: "create default-agent human 403", args: ["create", "ob79"], target: agentLibrary, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "create import human 403", args: ["create", "ob79"], target: "POST /api/rigs/import", responses: { [agentLibrary]: agentLibraryBody }, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
-  { name: "grow default-agent human 403", args: ["grow", "ob79", "worker"], target: agentLibrary, responses: { [rigNodes]: rigNodesBody }, expectEmptyStdout: true, expectStderrContains: "default agent is unavailable" },
+  { name: "grow default-agent human 403", args: ["grow", "ob79", "worker"], target: agentLibrary, responses: { [rigNodes]: rigNodesBody }, expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "remove human 403", args: ["remove", "ob79", "main.worker"], target: "DELETE /api/rigs/ob79/nodes/main.worker", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "restore status human 403", args: ["restore", "status", "1", "--rig", "ob79"], target: "GET /api/rigs/ob79/restore/status/1", expectEmptyStdout: true, expectStderrContains: `what to do: ${GUIDED_REFUSAL.what_to_do}` },
   { name: "mode show human 403", args: ["mode", "show"], target: "GET /api/rig-mode/bindings", expectEmptyStdout: true, expectStderrContains: GUIDED_REFUSAL.error },

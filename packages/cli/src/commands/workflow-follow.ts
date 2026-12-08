@@ -3,10 +3,12 @@ import {
   daemonResponseExitCode,
   decodeRefusalPayload,
   formatHumanRefusal,
+  isDaemonRefusal,
   isDaemonResponseError,
   isGuidedRedirect,
   printJsonRefusal,
   refusalHintLine,
+  refusalHintLines,
 } from "../daemon-refusal.js";
 import { fetchWithTimeout } from "../fetch-with-timeout.js";
 
@@ -154,15 +156,19 @@ function emitFollowGuidedRefusal(
   body: unknown,
   json: boolean,
   io: FollowIo,
-): boolean {
+): number | null {
   const payload = decodeRefusalPayload(body);
-  if (!isGuidedRedirect({ status, data: payload }) && refusalHintLine(payload) === null) return false;
-  if (json) return printJsonRefusal(payload, {}, io.out);
+  const res = { status, data: payload };
+  if (!isGuidedRedirect(res) && !isDaemonRefusal(res)) return null;
+  if (json && refusalHintLine(payload) !== null && printJsonRefusal(payload, {}, io.out)) {
+    for (const line of refusalHintLines(payload)) io.err(line);
+    process.exitCode = 1;
+    return 1;
+  }
   io.err(formatHumanRefusal(payload, status));
-  const hint = refusalHintLine(payload);
-  if (hint !== null) io.err(hint);
+  for (const line of refusalHintLines(payload)) io.err(line);
   process.exitCode = 1;
-  return true;
+  return 1;
 }
 
 async function readStreamGuidedRefusal(
@@ -170,11 +176,12 @@ async function readStreamGuidedRefusal(
 ): Promise<{ status: number; body: unknown } | null> {
   const status = typeof response.status === "number" ? response.status : (response.ok ? 200 : 500);
   const contentType = typeof response.headers?.get === "function" ? (response.headers.get("content-type") ?? "") : "";
-  const mayBeJsonRefusal = !response.ok || /\bjson\b/i.test(contentType);
+  const mayBeJsonRefusal = !response.ok || /\bjson\b/i.test(contentType) || contentType.includes("text/plain");
   if (!mayBeJsonRefusal || typeof response.text !== "function") return null;
-  const text = await response.text().catch(() => "");
+  const readable = response.ok && typeof response.clone === "function" ? response.clone() : response;
+  const text = await readable.text().catch(() => "");
   const payload = decodeRefusalPayload(text);
-  if (isGuidedRedirect({ status, data: payload }) || refusalHintLine(payload) !== null) {
+  if (isGuidedRedirect({ status, data: payload }) || isDaemonRefusal({ status, data: payload })) {
     return { status, body: payload };
   }
   return null;
@@ -188,7 +195,7 @@ async function fetchSnapshot(
     `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
   );
   const payload = decodeRefusalPayload(res.data);
-  if (isGuidedRedirect(res) || refusalHintLine(payload) !== null) {
+  if (isGuidedRedirect(res) || isDaemonRefusal({ status: res.status, data: payload })) {
     return { ok: false, status: res.status, body: payload };
   }
   if (isDaemonResponseError(res) || !res.data?.instance) {
@@ -243,22 +250,30 @@ export async function followInstance(
     const streamFetch = new DaemonClient(client.baseUrl, io.fetchImpl ? { fetchImpl: io.fetchImpl } : undefined).homeFetch();
     const streamHeaders = { Accept: "text/event-stream" };
     let streamRes: Response | null = null;
+    let streamRefusalExit: number | null = null;
+    const consumeStreamRefusal = async (response: Response): Promise<void> => {
+      const refusal = await readStreamGuidedRefusal(response);
+      if (refusal) {
+        streamRefusalExit = emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io);
+      }
+    };
     try {
       streamRes = await fetchWithTimeout(streamFetch, sseUrl, {
         headers: streamHeaders,
         signal: aborter.signal,
-      }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
-      const refusal = await readStreamGuidedRefusal(streamRes);
-      if (refusal && emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io)) return 1;
+      }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out.", consumeResponse: consumeStreamRefusal });
+      if (streamRefusalExit !== null) return streamRefusalExit;
       if (!streamRes.ok || !streamRes.body) streamRes = null;
     } catch {
       streamRes = null;
     }
+    if (streamRefusalExit !== null) return streamRefusalExit;
 
     // 2. Snapshot + render.
     const snap = await fetchSnapshot(client, instanceId);
     if (!snap.ok) {
-      if (emitFollowGuidedRefusal(snap.status, snap.body, opts.json, io)) return 1;
+      const refusalExit = emitFollowGuidedRefusal(snap.status, snap.body, opts.json, io);
+      if (refusalExit !== null) return refusalExit;
       io.out(JSON.stringify(snap.body ?? { error: "trace_failed" }, null, opts.json ? 0 : 2));
       return daemonResponseExitCode({ status: snap.status, data: snap.body }) || 1;
     }
@@ -287,9 +302,8 @@ export async function followInstance(
           const retry = await fetchWithTimeout(streamFetch, sseUrl, {
             headers: streamHeaders,
             signal: aborter.signal,
-          }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out." });
-          const refusal = await readStreamGuidedRefusal(retry);
-          if (refusal && emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io)) return 1;
+          }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out.", consumeResponse: consumeStreamRefusal });
+          if (streamRefusalExit !== null) return streamRefusalExit;
           if (retry.ok && retry.body) {
             streamRes = retry;
             continue;
@@ -297,6 +311,7 @@ export async function followInstance(
         } catch {
           // fall through to next reconnect / poll fallback
         }
+        if (streamRefusalExit !== null) return streamRefusalExit;
         continue;
       }
     // 4. Poll fallback — announced, never silent (the chatroom rule).
@@ -305,7 +320,8 @@ export async function followInstance(
       await io.sleep(pollIntervalMs);
       const poll = await fetchSnapshot(client, instanceId);
       if (!poll.ok) {
-        if (emitFollowGuidedRefusal(poll.status, poll.body, opts.json, io)) return 1;
+        const refusalExit = emitFollowGuidedRefusal(poll.status, poll.body, opts.json, io);
+        if (refusalExit !== null) return refusalExit;
         io.out(JSON.stringify(poll.body ?? { error: "poll_failed" }, null, opts.json ? 0 : 2));
         return daemonResponseExitCode({ status: poll.status, data: poll.body }) || 1;
       }

@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { setOff } from "@openrig/daemon/command-text";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseOk, isDaemonServerError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isDaemonResponseOk, isDaemonServerError, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -224,6 +224,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
   // A 4xx (e.g. 404 unknown provider / 400 invalid target) is an ERROR, never a success.
   function handleHttpError(res: { status: number; data: unknown }, label: string, json = false): boolean {
     if (reportGuidedRedirect(res, json)) return true;
+    if (reportWithheldCredentialRefusal(res)) return true;
     if (json && printJsonRefusal(res.data)) {
       const code = daemonResponseExitCode(res);
       process.exitCode = code === 0 ? 1 : code;
@@ -493,7 +494,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
       const answer = await client.post<AcrossHostsRefreshResponse>("/api/provider/usage/hosts/refresh",
         { providers: opts.provider ? [opts.provider] : ["codex", "claude"], ...(hosts.length > 0 ? { hosts } : {}) },
         { timeoutMs: USAGE_ACROSS_HOSTS_REFRESH_TIMEOUT_MS });
-      if (answer.status === 409 && refusalHintLine(answer.data) === null) {
+      if (answer.status === 409 && !isDaemonRefusal(answer)) {
         console.error(offLine(answer.data));
         process.exitCode = 1;
         return;
@@ -513,7 +514,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     } else {
       const res = await client.get<AcrossHostsView>(`/api/provider/usage/hosts${hosts.length > 0 ? `?hosts=${encodeURIComponent(hosts.join(","))}` : ""}`,
         { timeoutMs: USAGE_ACROSS_HOSTS_READ_TIMEOUT_MS });
-      if (res.status === 409 && refusalHintLine(res.data) === null) {
+      if (res.status === 409 && !isDaemonRefusal(res)) {
         console.error(offLine(res.data));
         process.exitCode = 1;
         return;
@@ -579,14 +580,14 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         // older daemon), that is a note, not a failure. Naming --provider claude makes it count.
         const implicit = opts.provider === undefined;
         const notApplicable = ({ provider, answer }: (typeof answered)[number]): boolean => {
-          if (isGuidedRedirect(answer) || refusalHintLine(answer.data) !== null) return false;
+          if (isGuidedRedirect(answer) || isDaemonRefusal(answer)) return false;
           if (!implicit || provider !== "claude") return false;
           if (answer.status === 400 || answer.status === 404) return true;
           const reason = answer.status === 200 ? answer.data?.refresh?.reason : undefined;
           return reason === "binary_not_found" || reason === "not_logged_in" || reason === "not_subscription_login";
         };
         const counted = answered.filter((a) => !notApplicable(a));
-        if (counted.length > 0 && counted.every((a) => a.answer.status === 409 && refusalHintLine(a.answer.data) === null)) {
+        if (counted.length > 0 && counted.every((a) => a.answer.status === 409 && !isDaemonRefusal(a.answer))) {
           // The switch is off: one line naming it (the first provider's message).
           const p = counted[0]!.answer.data ?? {};
           console.error(p.message ?? "Codex usage windows are off (provider.usage_windows)");
@@ -603,7 +604,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         // A counted provider's refusal or error is printed, and the status is still read and printed for the
         // other; the exit code then says the refresh didn't fully succeed.
         for (const { answer } of counted) {
-          if (isGuidedRedirect(answer) || refusalHintLine(answer.data) !== null) {
+          if (isGuidedRedirect(answer) || isDaemonRefusal(answer)) {
             if (handleHttpError(answer, "refresh usage windows", Boolean(opts.json))) return;
           }
           if (handleHttpError(answer, "refresh usage windows", Boolean(opts.json))) {

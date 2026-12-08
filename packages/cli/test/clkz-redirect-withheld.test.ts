@@ -8,11 +8,16 @@ import http from "node:http";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { DaemonClient } from "../src/client.js";
 import { printRefusalHint } from "../src/daemon-refusal.js";
+import { contextCommand } from "../src/commands/context.js";
+import { Command } from "commander";
+import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
-async function redirectedTo(refusal: { error: string }): Promise<{ data: Record<string, unknown>; targetCredential: string | string[] | undefined }> {
+async function redirectedTo(refusal: { error: string }, status = 403): Promise<{ data: Record<string, unknown>; targetCredential: string | string[] | undefined }> {
   let targetCredential: string | string[] | undefined;
-  const target = http.createServer((req, res) => { targetCredential = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]; res.writeHead(403, { "content-type": "application/json" }); res.end(JSON.stringify(refusal)); });
+  const target = http.createServer((req, res) => { targetCredential = req.headers[SEAT_CREDENTIAL_HEADER.toLowerCase()]; res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(refusal)); });
   await new Promise<void>((resolve, reject) => target.once("error", reject).listen(0, "127.0.0.1", resolve));
   const targetAddress = target.address();
   if (!targetAddress || typeof targetAddress === "string") throw new Error("Expected TCP listener");
@@ -48,4 +53,28 @@ it("does not annotate the peer-trust gate's outside_tailnet refusal: no credenti
   const { data, targetCredential } = await redirectedTo({ error: "outside_tailnet" });
   expect(targetCredential).toBeUndefined();
   expect(data).toEqual({ error: "outside_tailnet" });
+});
+
+it("reports a real cross-origin withheld credential response at HTTP 401 through context", async () => {
+  const { data, targetCredential } = await redirectedTo({ error: "seat_credential_required" }, 401);
+  expect(targetCredential).toBeUndefined();
+  expect(data).toEqual({ error: "seat_credential_required", withheld_reason: "cross-origin-redirect" });
+  const deps = {
+    lifecycleDeps: asLifecycleDeps({
+      exists: (path: string) => path === STATE_FILE,
+      readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: 7777, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" }) : null,
+      fetch: () => Promise.resolve({ ok: true }), isProcessAlive: () => true,
+    }),
+    clientFactory: () => asDaemonClient({ get: () => Promise.resolve({ status: 401, data }) }),
+  };
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const previousExit = process.exitCode; process.exitCode = undefined;
+  try {
+    const program = new Command(); program.addCommand(contextCommand(deps));
+    await program.parseAsync(["node", "rig", "context", "list", "--json"]);
+    expect(log).not.toHaveBeenCalled();
+    expect(error.mock.calls.flat().join("\n")).toContain("The credential was not sent after a redirect to a different origin.");
+    expect(process.exitCode).toBe(1);
+  } finally { error.mockRestore(); log.mockRestore(); process.exitCode = previousExit; }
 });

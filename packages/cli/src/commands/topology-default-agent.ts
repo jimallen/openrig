@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { DaemonClient } from "../client.js";
-import { formatHumanRefusal, isGuidedRedirect, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printJsonRefusal, refusalHintLines } from "../daemon-refusal.js";
 
 interface AgentLibraryEntry {
   kind: "agent";
@@ -27,13 +27,10 @@ export function reportDefaultAgentResolutionError(error: unknown, json: boolean)
 /** Resolve the shipped general-purpose agent already installed with the daemon. */
 export async function resolveDefaultAgentRef(client: DaemonClient): Promise<string> {
   const res = await client.get<AgentLibraryEntry[]>("/api/specs/library?kind=agent");
-  if (isGuidedRedirect(res)) {
-    const hint = refusalHintLine(res.data);
-    const msg = hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status);
+  if (isGuidedRedirect(res) || isDaemonRefusal(res)) {
+    const hints = refusalHintLines(res.data);
+    const msg = hints.length > 0 ? `${formatHumanRefusal(res.data, res.status)}\n${hints.join("\n")}` : formatHumanRefusal(res.data, res.status);
     throw new DefaultAgentRefusal(msg, res.data, res.status);
-  }
-  if (refusalHintLine(res.data) !== null) {
-    throw new DefaultAgentRefusal(DEFAULT_AGENT_UNAVAILABLE, res.data, res.status);
   }
   const entry = Array.isArray(res.data) ? res.data.find(
     (candidate) =>

@@ -4,7 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
-import { checkReferences, commandReference, formatReference, readSurface, references, SCOPE } from "./check-first-run-references.mjs";
+import { checkReferences, commandReference, formatReference, readSurface, references, referenceLibraryClient, SCOPE } from "./check-first-run-references.mjs";
+
+test("the first-run authority's library response has a successful HTTP status", async () => {
+  const entries = [{ id: "starter", kind: "rig" }];
+  assert.deepEqual(await referenceLibraryClient(entries).get(), { status: 200, data: entries });
+});
 
 function program() {
   const root = new Command("rig").option("--json").option("-o, --output <format>");

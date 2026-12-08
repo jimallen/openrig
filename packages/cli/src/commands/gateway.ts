@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printJsonRefusal, printRefusalHint, refusalHintLine, refusalHintLines, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession, SENDER_FALLBACK } from "../sender-identity.js";
 // The human registry is home-state owned by the daemon; the verb LAZY-imports the narrow
@@ -50,9 +50,9 @@ export type HumanReadinessLookup = (entityId: string) => Promise<HumanReadinessV
 
 class GuidedGatewayRefusalError extends Error {
   constructor(readonly response: { status: number; data: unknown }) {
-    const hint = refusalHintLine(response.data);
+    const hints = refusalHintLines(response.data);
     const msg = formatHumanRefusal(response.data, response.status);
-    super(hint ? `${msg}\n${hint}` : msg);
+    super(hints.length > 0 ? `${msg}\n${hints.join("\n")}` : msg);
     this.name = "GuidedGatewayRefusalError";
   }
 }
@@ -63,6 +63,7 @@ function handleGatewayGuidedRefusal(
   partial?: Record<string, unknown>,
 ): boolean {
   if (reportGuidedRedirect(response, json, partial)) return true;
+  if (reportWithheldCredentialRefusal(response)) return true;
   if (json && printJsonRefusal(response.data, partial)) {
     const code = daemonResponseExitCode(response);
     process.exitCode = code === 0 ? 1 : code;
@@ -84,7 +85,7 @@ export async function daemonHumanReadiness(entityId: string): Promise<HumanReadi
     const response = await new DaemonClient().get<{ ok?: boolean; readiness?: HumanReadinessView; error?: unknown; message?: unknown }>(
       `/api/gateway/human/${encodeURIComponent(entityId)}/readiness`,
     );
-    if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+    if (isGuidedRedirect(response) || isDaemonRefusal(response)) {
       throw new GuidedGatewayRefusalError(response);
     }
     if (response.status !== 200) {
@@ -132,9 +133,9 @@ export async function daemonQueueRows(address: string): ReturnType<HumanRowsLook
       const res = await client.get<Array<{ qitemId?: string; state?: string; summary?: string | null }>>(
         `/api/queue/list?destinationSession=${encodeURIComponent(address)}&state=pending,in-progress,blocked&limit=${limit}&compact=1`,
       );
-      if (isGuidedRedirect(res) || refusalHintLine(res.data) !== null) {
-        const hint = refusalHintLine(res.data);
-        throw new Error(hint ? `${formatHumanRefusal(res.data, res.status)}\n${hint}` : formatHumanRefusal(res.data, res.status));
+      if (isGuidedRedirect(res) || isDaemonRefusal(res)) {
+        const hints = refusalHintLines(res.data);
+        throw new Error(hints.length > 0 ? `${formatHumanRefusal(res.data, res.status)}\n${hints.join("\n")}` : formatHumanRefusal(res.data, res.status));
       }
       if (res.status !== 200) {
         throw new Error(`HTTP ${res.status}: queue enumeration refused`);
@@ -269,9 +270,11 @@ Example:
       const { listHumans } = await import("@openrig/daemon/gateway-human-registry");
       const res = listHumans(homeNow());
       if (!res.ok) { console.error(`refused: ${res.error}`); process.exitCode = 1; return; }
-      let humans: Array<(typeof res.humans)[number] & { deliveryReadiness: HumanReadinessView }>;
+      const humans: Array<(typeof res.humans)[number] & { deliveryReadiness: HumanReadinessView }> = [];
       try {
-        humans = await Promise.all(res.humans.map(async (record) => ({ ...record, deliveryReadiness: await humanReadiness(record.entityId) })));
+        for (const record of res.humans) {
+          humans.push({ ...record, deliveryReadiness: await humanReadiness(record.entityId) });
+        }
       } catch (err) {
         if (err instanceof GuidedGatewayRefusalError) {
           handleGatewayGuidedRefusal(err.response, Boolean(opts.json), { humans: res.humans, ...(res.advisory ? { advisory: res.advisory } : {}) });

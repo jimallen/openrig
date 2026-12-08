@@ -9,6 +9,7 @@ import {
   printJsonRefusal,
   printRefusalHint,
   refusalHintLine,
+  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
@@ -29,6 +30,7 @@ function handleAgentGuidedRefusal(
   res: { status: number; data: unknown },
   json: boolean,
 ): boolean {
+  if (reportWithheldCredentialRefusal(res)) return true;
   const payload = decodeRefusalPayload(res.data);
   if (!isGuidedRedirect(res) && refusalHintLine(payload) === null) return false;
   if (json) return printJsonRefusal(payload);

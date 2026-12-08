@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonResponseError, isDaemonServerError, printJsonRefusal, printRefusalHint, refusalHintLine, reportGuidedRedirect, reportWithheldCredentialRefusal } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -9,6 +9,7 @@ const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
 function handleEnvGuidedRefusal(response: { status: number; data: unknown }, json: boolean): boolean {
   if (reportGuidedRedirect(response, json)) return true;
+  if (reportWithheldCredentialRefusal(response)) return true;
   if (json && printJsonRefusal(response.data)) {
     const code = daemonResponseExitCode(response);
     process.exitCode = code === 0 ? 1 : code;

@@ -15,7 +15,7 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { daemonResponseExitCode, formatHumanRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, refusalHintLine } from "../daemon-refusal.js";
+import { daemonResponseExitCode, formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printHumanHealthRefusal, printJsonRefusal, refusalHintLines } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError, statusGuardMessage } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -79,15 +79,15 @@ interface PruneWire {
 
 class GuidedDaemonRefusalError extends Error {
   constructor(readonly response: { status: number; data: unknown }) {
-    const hint = refusalHintLine(response.data);
+    const hints = refusalHintLines(response.data);
     const msg = formatHumanRefusal(response.data, response.status);
-    super(hint ? `${msg}\n${hint}` : msg);
+    super(hints.length > 0 ? `${msg}\n${hints.join("\n")}` : msg);
     this.name = "GuidedDaemonRefusalError";
   }
 }
 
 function throwIfGuidedRefusal(response: { status: number; data: unknown }): void {
-  if (isGuidedRedirect(response) || refusalHintLine(response.data) !== null) {
+  if (isGuidedRedirect(response) || isDaemonRefusal(response)) {
     throw new GuidedDaemonRefusalError(response);
   }
 }

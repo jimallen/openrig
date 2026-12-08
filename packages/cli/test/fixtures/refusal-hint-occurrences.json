@@ -413,7 +413,7 @@
       "verdict": "failure renders error fields or generic message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/package.ts:27 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/package.ts",
@@ -430,7 +430,7 @@
       "verdict": "failure renders error fields or generic message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/package.ts:67 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/package.ts",
@@ -447,7 +447,7 @@
       "verdict": "failure renders error fields or generic message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/package.ts:131 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/package.ts",
@@ -464,7 +464,7 @@
       "verdict": "failure renders error fields or generic message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/package.ts:218 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/package.ts",
@@ -481,7 +481,7 @@
       "verdict": "failure renders error fields or generic message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/package.ts:255 and following non-success branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/lib/bundle-source.ts",
@@ -530,7 +530,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:102 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -539,7 +539,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:158 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -556,7 +556,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:229 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -565,7 +565,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:240 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -582,7 +582,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:293 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -591,7 +591,7 @@
       "verdict": "advisory inspection selects error and drops what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:304 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -600,7 +600,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:316 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/bundle.ts",
@@ -617,7 +617,7 @@
       "verdict": "JSON emits response body; human failure selects error/message and omits what_to_do",
       "evidence": "packages/cli/src/commands/bundle.ts:392 and following failure handler; bundle-behaviour.ts:55-68 where applicable",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -626,7 +626,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 152",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused library lookup prints guidance and stops with its HTTP failure."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -659,7 +659,7 @@
       "verdict": "non-200 throws HTTP status only in both modes",
       "evidence": "packages/cli/src/commands/specs.ts:224 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -676,7 +676,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 256",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -693,7 +693,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 284",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -702,7 +702,7 @@
       "verdict": "JSON outputs body; human treats refusal as review and omits what_to_do",
       "evidence": "packages/cli/src/commands/specs.ts:285 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused preview prints guidance and exits nonzero without rendering the response as a review."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -719,7 +719,7 @@
       "verdict": "any failure triggers agent-review retry; first refusal body discarded",
       "evidence": "packages/cli/src/commands/specs.ts:329 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused rig review prints guidance and stops before the agent review."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -728,7 +728,7 @@
       "verdict": "second failure becomes generic invalid-spec error; body discarded",
       "evidence": "packages/cli/src/commands/specs.ts:331 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused agent review prints guidance and stops with the refusal reason."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -737,7 +737,7 @@
       "verdict": "unchecked response used as array; 403 body not passed through",
       "evidence": "packages/cli/src/commands/specs.ts:343 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused post-install sync prints guidance and stops with the refusal reason."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -754,7 +754,7 @@
       "verdict": "JSON serializes response body; human treats response as indexed array and omits guidance",
       "evidence": "packages/cli/src/commands/specs.ts:373 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused library sync prints guidance and exits nonzero without reporting success."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -771,7 +771,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 396",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -780,7 +780,7 @@
       "verdict": "JSON prints full body; human failure prints error only, omitting what_to_do",
       "evidence": "packages/cli/src/commands/specs.ts:397 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused delete prints guidance and exits nonzero."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -797,7 +797,7 @@
       "verdict": "resolver assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/specs.ts:147-157 and call at 427",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/specs.ts",
@@ -806,7 +806,7 @@
       "verdict": "JSON prints full body; human failure prints error only, omitting what_to_do",
       "evidence": "packages/cli/src/commands/specs.ts:428 and following response handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused rename prints guidance and exits nonzero."
     },
     {
       "file": "packages/cli/src/commands/bootstrap.ts",
@@ -874,7 +874,7 @@
       "verdict": "JSON prints body; human prints errors/error only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/requirements.ts:30-39",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/scope.ts",
@@ -891,7 +891,7 @@
       "verdict": "failure constructs local ScopeCliError from error/message/action, discarding what_to_do",
       "evidence": "packages/cli/src/commands/scope.ts:2044-2064",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/scope.ts",
@@ -1531,7 +1531,7 @@
       "verdict": "non-200 throws status/error/message, omitting what_to_do",
       "evidence": "packages/cli/src/commands/gateway.ts:54-59",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: structured readiness refusals print guidance and stop the command; ordinary unavailability remains indeterminate."
     },
     {
       "file": "packages/cli/src/commands/gateway.ts",
@@ -1540,7 +1540,7 @@
       "verdict": "non-200 throws status and generic enumeration refusal, omitting body",
       "evidence": "packages/cli/src/commands/gateway.ts:98-103",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/parked.ts",
@@ -1753,7 +1753,7 @@
       "verdict": "JSON prints body; human 403 renders generic validation failure without what_to_do",
       "evidence": "packages/cli/src/commands/agent.ts:48-62",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/rig.ts",
@@ -3159,7 +3159,7 @@
       "verdict": "event stream connection reduces non-OK response to null without reading body",
       "evidence": "packages/cli/src/commands/workflow-follow.ts:197-210",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: structured stream refusals print guidance and stop before snapshot or polling; non-refusal transport failures retain fallback."
     },
     {
       "file": "packages/cli/src/commands/workflow-follow.ts",
@@ -3886,7 +3886,7 @@
       "verdict": "non-409 failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:294 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3895,7 +3895,7 @@
       "verdict": "non-409 failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:315 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3912,7 +3912,7 @@
       "verdict": "failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:339 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3929,7 +3929,7 @@
       "verdict": "statusAcrossHosts uses failure helper that prints error/errors only",
       "evidence": "packages/cli/src/commands/provider.ts:364 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3938,7 +3938,7 @@
       "verdict": "counted refresh failure helper prints error/errors only",
       "evidence": "packages/cli/src/commands/provider.ts:376 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3947,7 +3947,7 @@
       "verdict": "failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:414 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3956,7 +3956,7 @@
       "verdict": "read delegates to failure helper that prints error/errors only",
       "evidence": "packages/cli/src/commands/provider.ts:433 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3973,7 +3973,7 @@
       "verdict": "failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:450 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/provider.ts",
@@ -3990,7 +3990,7 @@
       "verdict": "failure helper prints error/errors only regardless of JSON flag",
       "evidence": "packages/cli/src/commands/provider.ts:470 and relevant response handler",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/usage.ts",
@@ -4066,7 +4066,7 @@
       "verdict": "JSON prints body; human helper prints error only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/telemetry.ts:47-53 and call 47",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/telemetry.ts",
@@ -4075,7 +4075,7 @@
       "verdict": "JSON prints body; human helper prints error only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/telemetry.ts:47-53 and call 80",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/telemetry.ts",
@@ -4084,7 +4084,7 @@
       "verdict": "JSON prints body; human helper prints error only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/telemetry.ts:47-53 and call 84",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/telemetry.ts",
@@ -4093,7 +4093,7 @@
       "verdict": "JSON prints body; human helper prints error only, dropping what_to_do",
       "evidence": "packages/cli/src/commands/telemetry.ts:47-53 and call 86",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/whoami.ts",
@@ -4458,7 +4458,7 @@
       "verdict": "assumes response data is an array and does not propagate refusal body",
       "evidence": "packages/cli/src/commands/topology-default-agent.ts:13-20",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/create.ts",
@@ -4585,7 +4585,7 @@
       "verdict": "resolver throws error/status and discards what_to_do",
       "evidence": "packages/cli/src/commands/env.ts:27 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4602,7 +4602,7 @@
       "verdict": "resolver throws only error or status for 403; response what_to_do is discarded",
       "evidence": "packages/cli/src/commands/env.ts:26-31 and call at 49",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4611,7 +4611,7 @@
       "verdict": "JSON prints body; human prints only error, discarding what_to_do",
       "evidence": "packages/cli/src/commands/env.ts:53 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4628,7 +4628,7 @@
       "verdict": "resolver throws only error or status for 403; response what_to_do is discarded",
       "evidence": "packages/cli/src/commands/env.ts:26-31 and call at 106",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4637,7 +4637,7 @@
       "verdict": "failure prints only error/status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/env.ts:113 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4654,7 +4654,7 @@
       "verdict": "resolver throws only error or status for 403; response what_to_do is discarded",
       "evidence": "packages/cli/src/commands/env.ts:26-31 and call at 137",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/env.ts",
@@ -4663,7 +4663,7 @@
       "verdict": "failure prints only error/status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/env.ts:141 and following non-success handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches the human or JSON command output without changing other status handling."
     },
     {
       "file": "packages/cli/src/commands/ask.ts",
@@ -4885,7 +4885,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 224",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4894,7 +4894,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 232",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4927,7 +4927,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:512 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4944,7 +4944,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:542 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4961,7 +4961,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 569",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4978,7 +4978,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 605",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -4987,7 +4987,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:606 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5004,7 +5004,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:646 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5013,7 +5013,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:658 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5022,7 +5022,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:662 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5031,7 +5031,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 676",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5040,7 +5040,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:678 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5057,7 +5057,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 721",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5066,7 +5066,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:746 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5083,7 +5083,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:845 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5108,7 +5108,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:929 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: a refused sync prints guidance and exits nonzero, reporting the already installed path."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5141,7 +5141,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:216-233 and call at 969",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5150,7 +5150,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:975 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/context.ts",
@@ -5167,7 +5167,7 @@
       "verdict": "non-success path emits status or message/error and drops daemon what_to_do",
       "evidence": "packages/cli/src/commands/context.ts:997 and following non-200 handling",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes while preserving the existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/plugin.ts",
@@ -5200,7 +5200,7 @@
       "verdict": "failure throws status, discarding refusal body in both modes",
       "evidence": "packages/cli/src/commands/plugin.ts:171 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/plugin.ts",
@@ -5217,7 +5217,7 @@
       "verdict": "failure throws status, discarding refusal body in both modes",
       "evidence": "packages/cli/src/commands/plugin.ts:208 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/plugin.ts",
@@ -5234,7 +5234,7 @@
       "verdict": "failure throws status, discarding refusal body in both modes",
       "evidence": "packages/cli/src/commands/plugin.ts:299 and following error branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/skill.ts",
@@ -5259,7 +5259,7 @@
       "verdict": "failure emits error/status before JSON branch, omitting what_to_do",
       "evidence": "packages/cli/src/commands/skill.ts:126-130",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5268,7 +5268,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 90",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5277,7 +5277,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 97",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5310,7 +5310,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:151 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5327,7 +5327,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 181",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5344,7 +5344,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 220",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5353,7 +5353,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:221 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5370,7 +5370,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:279 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5387,7 +5387,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 308",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5396,7 +5396,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:314 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5413,7 +5413,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 338",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5422,7 +5422,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:339 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5439,7 +5439,7 @@
       "verdict": "resolver reduces 403 response to HTTP status, discarding what_to_do",
       "evidence": "packages/cli/src/commands/agent-image.ts:88-98 and call at 360",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5448,7 +5448,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:361 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5465,7 +5465,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:383 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/agent-image.ts",
@@ -5482,7 +5482,7 @@
       "verdict": "non-200 response throws status or message/error only, dropping what_to_do in both output modes",
       "evidence": "packages/cli/src/commands/agent-image.ts:426 and following non-200 branch",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches stderr in human and JSON modes without changing the existing error path."
     },
     {
       "file": "packages/cli/src/commands/fork.ts",
@@ -6512,7 +6512,7 @@
       "verdict": "rig resolver delegates to rig-handle, which discards refusal body and may pass through",
       "evidence": "packages/cli/src/commands/spec-source.ts:20-31; packages/cli/src/rig-handle.ts:78-85",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired by workspaces-yrq3 group 1: the shared rig-handle resolver reports the refusal and the command stops."
     },
     {
       "file": "packages/cli/src/commands/spec-source.ts",
@@ -6521,7 +6521,7 @@
       "verdict": "JSON prints body; human failure prints message/error and drops what_to_do",
       "evidence": "packages/cli/src/commands/spec-source.ts:43-52",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired: 403 guidance reaches human output and remains in JSON or on stderr, preserving existing command and fallback behavior."
     },
     {
       "file": "packages/cli/src/commands/spec-source.ts",
@@ -6538,7 +6538,7 @@
       "verdict": "rig resolver delegates to rig-handle, which discards refusal body and may pass through",
       "evidence": "packages/cli/src/commands/spec-source.ts:20-31; packages/cli/src/rig-handle.ts:78-85",
       "classification": "hint lost",
-      "follow_up_surface": "cli-configuration"
+      "resolution": "Repaired by workspaces-yrq3 group 1: the shared rig-handle resolver reports the refusal and the command stops."
     },
     {
       "file": "packages/cli/src/commands/spec-source.ts",

@@ -167,6 +167,11 @@ export function commandReference(value, program, { prose = false } = {}) {
   return { verbs: verbs.join(" "), args: words.slice(i) };
 }
 
+/** The in-memory library exposes the same response status as a successful daemon read. */
+export function referenceLibraryClient(entries) {
+  return { get: async () => ({ status: 200, data: entries }) };
+}
+
 export async function loadAuthorities(root) {
   const from = (p) => import(pathToFileURL(path.join(root, p)).href);
   const [{ createProgram }, { resolveLibrarySpec }, { SpecLibraryService }, { SpecReviewService }, { nodeGuardedReadOps }, { nodeSpecLibraryFiles }] = await Promise.all([
@@ -192,7 +197,7 @@ export async function loadAuthorities(root) {
     program: createProgram(), skills,
     async team(name) {
       if (!resolved.has(name)) {
-        resolved.set(name, resolveLibrarySpec({ get: async () => ({ data: entries }) }, name, { kind: "rig" }).then((entry) => {
+        resolved.set(name, resolveLibrarySpec(referenceLibraryClient(entries), name, { kind: "rig" }).then((entry) => {
           const spec = parseYaml(fs.readFileSync(entry.sourcePath, "utf8"));
           const seats = (spec.pods ?? []).flatMap((pod) => (pod.members ?? []).map((m) => `${pod.id}-${m.id}`));
           return { seats, source: path.relative(root, entry.sourcePath) };

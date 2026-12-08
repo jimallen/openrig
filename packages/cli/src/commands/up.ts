@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYamlDoc } from "yaml";
 import { Command } from "commander";
 import {
+  daemonResponseExitCode,
   formatHumanRefusal,
   isDaemonResponseError,
   isGuidedRedirect,
@@ -17,6 +18,7 @@ import {
   printRefusalHint,
   refusalHintLine,
   reportGuidedRedirect,
+  reportWithheldCredentialRefusal,
 } from "../daemon-refusal.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, type LifecycleDeps, daemonStatusGuard } from "../daemon-lifecycle.js";
@@ -427,8 +429,8 @@ release rather than from the repository.
       };
       if (isRigName && await refuseArchivedName(source)) return;
       if (isRigName && !opts.existing) {
+        const { GuidedLibrarySpecRefusalError, resolveLibrarySpec } = await import("./specs.js");
         try {
-          const { resolveLibrarySpec } = await import("./specs.js");
           const entry = await resolveLibrarySpec(client, source, { kind: "rig" });
           // Library match found — check for existing-rig collision
           // Use /api/rigs/summary which mirrors findRigsByName (includes stopped rigs)
@@ -456,6 +458,21 @@ release rather than from the repository.
             defaultLibraryCwdOverride = process.cwd();
           }
         } catch (resolveErr) {
+          if (resolveErr instanceof GuidedLibrarySpecRefusalError) {
+            const refusal = { status: resolveErr.status, data: resolveErr.payload };
+            if (!reportGuidedRedirect(refusal, Boolean(opts.json)) && !reportWithheldCredentialRefusal(refusal)) {
+              if (opts.json && printJsonRefusal(refusal.data)) {
+                const code = daemonResponseExitCode(refusal);
+                process.exitCode = code === 0 ? 1 : code;
+              } else {
+                console.error(formatHumanRefusal(refusal.data, refusal.status));
+                printRefusalHint(refusal.data);
+                const code = daemonResponseExitCode(refusal);
+                process.exitCode = code === 0 ? 1 : code;
+              }
+            }
+            return;
+          }
           // Ambiguity within library — surface it
           if ((resolveErr as Error).message?.includes("ambiguous")) {
             console.error((resolveErr as Error).message);

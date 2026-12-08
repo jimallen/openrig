@@ -15,7 +15,7 @@ import { resolveHomeDaemon } from "../home-daemon-address.js";
 import { buildWritableHomeCheck } from "../system-preflight.js";
 import { HC_GENERATION, buildHcHostFailure, classifyHcCore, probeHcInstall, readHcHello, type HcHelloOutcome } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
-import { asPlainRecord, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { asPlainRecord, isDaemonRefusal, printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
 import { notThisInstanceCore, readThisInstanceCore, type ThisInstanceCore } from "@openrig/daemon/hc";
 import { findIgnoredVendoredPlugins } from "@openrig/daemon/vendored-plugin-conflicts";
@@ -545,10 +545,13 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
     .option("--spec <path>", "Rig spec to check against the running rig of the same name (spec-vs-live topology)")
     .option("--no-seat-shell", "Skip the host check that starts one login shell the way a seat launch does")
     .action(async (opts: { json?: boolean; spec?: string; seatShell?: boolean }) => {
+      let topologyRefused = false;
       const topology = { fetchLiveLogicalIds: async (rigName: string): Promise<string[] | { whatToDo: string; refusal?: Record<string, unknown> } | null> => {
         const base = depsOverride?.topologyBase ?? homeDaemonBase();
         if (base === null) return null;
-        const guidedFrom = (body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
+        const guidedFrom = (status: number, body: unknown): { whatToDo: string; refusal: Record<string, unknown> } | null => {
+          if (!isDaemonRefusal({ status, data: body })) return null;
+          topologyRefused = true;
           const hint = refusalHintLine(body);
           const record = asPlainRecord(body);
           return hint !== null && record !== null ? { whatToDo: hint.slice("what to do: ".length), refusal: record } : null;
@@ -557,8 +560,8 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           const protectedFetch = new DaemonClient(base).homeFetch();
           const rigsRes = await protectedFetch(`${base}/api/rigs`);
           const rigsBody: unknown = await rigsRes.json().catch(() => null);
-          const rigsGuided = guidedFrom(rigsBody);
-          if (rigsGuided !== null) return rigsGuided;
+          const rigsGuided = guidedFrom(rigsRes.status, rigsBody);
+          if (rigsGuided !== null || topologyRefused) return rigsGuided;
           if (!rigsRes.ok || !Array.isArray(rigsBody)) return null;
           const rig: unknown = rigsBody.find((entry: unknown) => {
             const rec = asPlainRecord(entry);
@@ -568,8 +571,8 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
           if (typeof rigId !== "string" || !rigId) return null;
           const nodesRes = await protectedFetch(`${base}/api/rigs/${rigId}/nodes`);
           const nodesBody: unknown = await nodesRes.json().catch(() => null);
-          const nodesGuided = guidedFrom(nodesBody);
-          if (nodesGuided !== null) return nodesGuided;
+          const nodesGuided = guidedFrom(nodesRes.status, nodesBody);
+          if (nodesGuided !== null || topologyRefused) return nodesGuided;
           if (!nodesRes.ok || !Array.isArray(nodesBody)) return null;
           return nodesBody.map((entry: unknown) => {
             const logicalId = asPlainRecord(entry)?.["logicalId"];
@@ -619,11 +622,11 @@ export function doctorCommand(depsOverride?: DoctorDeps): Command {
       const { checks, asyncChecks } = runDoctorChecks(trackedDeps, providerChecks);
       const resolvedAsync = await Promise.all(asyncChecks);
       const seatShell = opts.seatShell !== false;
-      const hostChecks = await runHostReadinessChecks(trackedDeps, { seatShell });
+      const hostChecks = topologyRefused || guidedRefusals.length > 0 ? [] : await runHostReadinessChecks(trackedDeps, { seatShell });
       const allChecks = [...checks, ...resolvedAsync, ...hostChecks];
       const seatShellRan = seatShell && hostChecks.some((c) => c.name === "seat_shell" && c.status !== "skipped");
       const guidedRefusal = guidedRefusals[0];
-      const healthy = guidedRefusal === undefined && allChecks.every((c) => c.status !== "fail");
+      const healthy = !topologyRefused && guidedRefusal === undefined && allChecks.every((c) => c.status !== "fail");
 
       if (opts.json) {
         const report = { healthy, checks: allChecks, ...(seatShellRan ? { note: SEAT_SHELL_NOTE } : {}) };
