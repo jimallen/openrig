@@ -23,7 +23,14 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { consumeAuthorBundleYaml } from "../src/routes/bundles.js";
+import { bundleIo } from "./helpers/bundle-io.js";
+import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
+import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
+import { consumeAuthorBundleYaml, type AuthorBundleHooks } from "../src/domain/bundle/author-bundle-vendoring.js";
+import type { VendoredTreeDeps } from "../src/domain/vendored-file-guard.js";
+
+const consume = (sourceRoot: string, staging: string, hooks?: AuthorBundleHooks) =>
+  consumeAuthorBundleYaml(sourceRoot, staging, productionVendoredReadDeps, bundleIo, hooks);
 
 const MARKER = "AUTHOR-TREE-OUTSIDE-MARKER";
 const AGENT_YAML = ["name: impl-agent", 'version: "1.0.0"', "resources:", "  skills: []", "profiles:", "  default:", "    uses:", "      skills: []"].join("\n");
@@ -95,7 +102,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     fs.writeFileSync(path.join(root, "skills", "s", "run.sh"), "#!/bin/sh\necho hi\n", { mode: 0o755 });
     fs.mkdirSync(path.join(root, "skills", "s", "nested"), { recursive: true });
     fs.writeFileSync(path.join(root, "skills", "s", "nested", "deep.bin"), Buffer.from([0, 255, 128, 10]));
-    consumeAuthorBundleYaml(root, staging);
+    consume(root, staging);
     expect(fs.readFileSync(staged("skills", "s", "helper.txt"), "utf-8")).toBe("help\n");
     expect(fs.readFileSync(staged("skills", "s", "nested", "deep.bin")).equals(Buffer.from([0, 255, 128, 10]))).toBe(true);
     expect(fs.statSync(staged("skills", "s", "run.sh")).mode & 0o111).not.toBe(0);
@@ -106,7 +113,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     declareSkill();
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     let fired = false;
-    consumeAuthorBundleYaml(root, staging, {
+    consume(root, staging, {
       afterGuardedPass: (declared) => {
         if (declared !== "skills/s") return;
         fs.renameSync(path.join(root, "skills", "s"), path.join(root, "skills", "s.orig"));
@@ -124,7 +131,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
   it("a file swapped for a 3 MiB file after the guarded pass is not copied (the cap is not bypassed)", () => {
     declareSkill();
     let fired = false;
-    consumeAuthorBundleYaml(root, staging, {
+    consume(root, staging, {
       afterGuardedPass: (declared) => {
         if (declared !== "skills/s") return;
         fs.writeFileSync(path.join(root, "skills", "s", "helper.txt"), Buffer.alloc(3 * 1024 * 1024, 0x61));
@@ -141,7 +148,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     const fifo = path.join(outside, "pipe");
     fifoWithWriter(fifo);
     let fired = false;
-    consumeAuthorBundleYaml(root, staging, {
+    consume(root, staging, {
       afterGuardedPass: (declared) => {
         if (declared !== "skills/s") return;
         fs.unlinkSync(path.join(root, "skills", "s", "helper.txt"));
@@ -173,7 +180,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
   it("an in-root symlink to a file inside a declared skill tree is bundled as a regular file (it failed create with a 500 before)", () => {
     declareSkill();
     fs.symlinkSync("helper.txt", path.join(root, "skills", "s", "alias.txt"));
-    consumeAuthorBundleYaml(root, staging);
+    consume(root, staging);
     expect(fs.lstatSync(staged("skills", "s", "alias.txt")).isFile()).toBe(true);
     expect(fs.readFileSync(staged("skills", "s", "alias.txt"), "utf-8")).toBe("help\n");
   });
@@ -183,7 +190,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     fs.mkdirSync(path.join(root, "common"), { recursive: true });
     fs.writeFileSync(path.join(root, "common", "shared.md"), "shared\n");
     fs.symlinkSync("../../common", path.join(root, "skills", "s", "common"));
-    consumeAuthorBundleYaml(root, staging);
+    consume(root, staging);
     expect(fs.lstatSync(staged("skills", "s", "common", "shared.md")).isFile()).toBe(true);
     expect(fs.readFileSync(staged("skills", "s", "common", "shared.md"), "utf-8")).toBe("shared\n");
   });
@@ -192,14 +199,14 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     declareSkill();
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "skills", "s", "leak.txt"));
-    expect(() => consumeAuthorBundleYaml(root, staging)).toThrow(/escaping bundle source root/);
+    expect(() => consume(root, staging)).toThrow(/escaping bundle source root/);
     expect(fs.existsSync(staged("skills", "s", "leak.txt"))).toBe(false);
   });
 
   it("a FIFO entry directly inside a declared tree is refused as not a regular file (never opened)", () => {
     declareSkill();
     execFileSync("mkfifo", [path.join(root, "skills", "s", "pipe")]);
-    expect(() => consumeAuthorBundleYaml(root, staging)).toThrow(/skills\/s\/pipe" is not a regular file/);
+    expect(() => consume(root, staging)).toThrow(/skills\/s\/pipe" is not a regular file/);
   });
 
   // ---- symlink cycles (these hung create) ----
@@ -228,7 +235,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     fs.writeFileSync(path.join(root, "common", "shared.md"), "shared\n");
     fs.symlinkSync("../../common", path.join(root, "skills", "s", "one"));
     fs.symlinkSync("../../common", path.join(root, "skills", "s", "two"));
-    consumeAuthorBundleYaml(root, staging);
+    consume(root, staging);
     expect(fs.readFileSync(staged("skills", "s", "one", "shared.md"), "utf-8")).toBe("shared\n");
     expect(fs.readFileSync(staged("skills", "s", "two", "shared.md"), "utf-8")).toBe("shared\n");
   });
@@ -239,7 +246,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     for (let i = 0; i <= depth; i++) fs.mkdirSync(path.join(root, `fan${i}`));
     for (let i = 0; i < depth; i++) for (const n of ["a", "b"]) fs.symlinkSync(`../fan${i + 1}`, path.join(root, `fan${i}`, n));
     fs.symlinkSync("../../fan0", path.join(root, "skills", "s", "fan"));
-    expect(() => consumeAuthorBundleYaml(root, staging)).toThrow(/lists more than 20000 entries/);
+    expect(() => consume(root, staging)).toThrow(/lists more than 20000 entries/);
   }, 20000);
 
   // ---- bundle.yaml itself ----
@@ -304,4 +311,86 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     expect(out.status, out.body).toBe(400);
     expect(out.body).toMatch(/is not a regular file/);
   }, 40000);
+
+  // ---- hexagonal boundary: author-bundle vendoring leaves routes/bundles.ts (workspaces-pocg.32.2) ----
+
+  it("routes/bundles.ts exports no consumeAuthorBundleYaml and imports no node:fs", () => {
+    const routePath = path.join(import.meta.dirname, "../src/routes/bundles.ts");
+    const source = fs.readFileSync(routePath, "utf-8");
+    const { edges } = scanImports(routePath, source);
+    const fsEdges = edges.filter((e) => e.specifier === "node:fs" || e.specifier === "fs" || e.specifier === "node:fs/promises" || e.specifier === "fs/promises");
+    expect(fsEdges, "routes/bundles.ts must not import node:fs").toEqual([]);
+    expect(source, "routes/bundles.ts must not export consumeAuthorBundleYaml").not.toMatch(/\bexport\s+(?:async\s+)?function\s+consumeAuthorBundleYaml\b|\bexport\s*\{[^}]*\bconsumeAuthorBundleYaml\b/);
+  });
+
+  it("in-memory writer: vendors declared skill tree purely through injected ports, preserves mode, resists post-guard swap, and refuses symlink escape with zero disk I/O", () => {
+    const srcRoot = "/mem/src";
+    const dstRoot = "/mem/stage";
+    const files = new Map<string, { bytes: Buffer; mode: number }>([
+      [`${srcRoot}/bundle.yaml`, { bytes: Buffer.from("skills:\n  - skills/s/SKILL.md\n"), mode: 0o644 }],
+      [`${srcRoot}/skills/s/SKILL.md`, { bytes: Buffer.from("# s\n"), mode: 0o644 }],
+      [`${srcRoot}/skills/s/run.sh`, { bytes: Buffer.from("#!/bin/sh\necho ok\n"), mode: 0o755 }],
+    ]);
+    const dirs = new Set<string>([srcRoot, `${srcRoot}/skills`, `${srcRoot}/skills/s`]);
+    const symlinks = new Map<string, string>();
+    const written = new Map<string, { bytes: Buffer; mode: number | undefined }>();
+    const ensuredDirs: string[] = [];
+
+    const memDeps: VendoredTreeDeps = {
+      realpath: (p) => symlinks.get(p) ?? p,
+      isDirectory: (p) => dirs.has(p),
+      readDir: (p) => {
+        const prefix = p.endsWith("/") ? p : `${p}/`;
+        const seen = new Map<string, "directory" | "file" | "symlink">();
+        for (const [linkPath] of symlinks) {
+          if (linkPath.startsWith(prefix) && !linkPath.slice(prefix.length).includes("/")) {
+            seen.set(linkPath.slice(prefix.length), "symlink");
+          }
+        }
+        for (const f of files.keys()) {
+          if (f.startsWith(prefix)) {
+            const rest = f.slice(prefix.length);
+            const seg = rest.split("/")[0]!;
+            if (!seen.has(seg)) seen.set(seg, rest.includes("/") ? "directory" : "file");
+          }
+        }
+        return [...seen.entries()].map(([name, kind]) => ({ name, kind }));
+      },
+      check: (_requested, resolved) => {
+        const entry = files.get(resolved);
+        if (!entry) return { ok: false, reason: "not_found", message: `missing ${resolved}` };
+        return { ok: true, bytes: entry.bytes.byteLength, content: entry.bytes.toString("utf-8"), raw: Buffer.from(entry.bytes), realPath: resolved, mode: entry.mode };
+      },
+    };
+    const memFiles = {
+      reader: { exists: (p: string) => files.has(p) || dirs.has(p) || symlinks.has(p) },
+      writer: {
+        ensureDirectory: (p: string) => { ensuredDirs.push(p); },
+        writeFile: (p: string, content: string | Uint8Array, options?: { mode?: number }) => {
+          written.set(p, { bytes: Buffer.from(content), mode: options?.mode });
+        },
+      },
+    };
+
+    let hookRan = false;
+    const primitives = consumeAuthorBundleYaml(srcRoot, dstRoot, memDeps, memFiles, {
+      afterGuardedPass: (declared) => {
+        if (declared !== "skills/s") return;
+        // Mutate the in-memory source AFTER the guarded pass: staged bytes must still be the guarded bytes!
+        files.set(`${srcRoot}/skills/s/run.sh`, { bytes: Buffer.from("SWAPPED-AFTER-GUARD"), mode: 0o644 });
+        hookRan = true;
+      },
+    });
+    expect(hookRan).toBe(true);
+    expect(primitives.skills).toEqual(["skills/s/SKILL.md"]);
+    expect(ensuredDirs).toContain(`${dstRoot}/skills/s`);
+    expect(written.get(`${dstRoot}/skills/s/run.sh`)?.bytes.toString("utf-8")).toBe("#!/bin/sh\necho ok\n");
+    expect((written.get(`${dstRoot}/skills/s/run.sh`)?.mode ?? 0) & 0o111).not.toBe(0);
+
+    // Negative control: symlink escaping srcRoot is refused before any write
+    written.clear();
+    symlinks.set(`${srcRoot}/skills/s/escape.txt`, "/outside/secret.txt");
+    expect(() => consumeAuthorBundleYaml(srcRoot, dstRoot, memDeps, memFiles)).toThrow(/escaping bundle source root/);
+    expect(written.has(`${dstRoot}/skills/s/escape.txt`)).toBe(false);
+  });
 });

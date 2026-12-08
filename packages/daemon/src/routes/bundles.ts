@@ -1,44 +1,37 @@
-import type { PathJudgeIo } from "../domain/provider/codex/codex-mcp-servers.js";
-import fs from "node:fs";
-import { deployedAgentsReleaseRoot } from "../adapters/agents-release-root.js";
-import os from "node:os";
 import nodePath from "node:path";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { bootstrapFailureResponse } from "./bootstrap-failure-response.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
-import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from "../domain/bundle/bundle-assembler.js";
-import { PodBundleAssembler, CultureFileRefused, type PodAssemblerFsOps } from "../domain/pod-bundle-assembler.js";
-import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle/bundle-integrity.js";
+import { LegacyBundleAssembler as BundleAssembler } from "../domain/bundle/bundle-assembler.js";
+import { PodBundleAssembler, CultureFileRefused } from "../domain/pod-bundle-assembler.js";
+import { computeIntegrity, writeIntegrity, verifyIntegrity } from "../domain/bundle/bundle-integrity.js";
 import type { BundleIo } from "../domain/bundle/bundle-io.js";
-import type { BundleArchive } from "../domain/bundle/bundle-archive.js";
 import { resolvePackage } from "../domain/bundle/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
 import { assessSpecLiveDrift, decideBundleExport, type LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
-import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, isRelativeSafePath } from "../domain/bundle/bundle-types.js";
-import type { BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle/bundle-types.js";
+import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, normalizePreconditionsBlock } from "../domain/bundle/bundle-types.js";
+import type { BundleProvenance, BundleCompatibility } from "../domain/bundle/bundle-types.js";
 import { detectBundleConflicts } from "../domain/bundle/bundle-conflict-detector.js";
 import { bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import { BundleAuditReader, BundleAuditWriter, type BundleAuditFsOps, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
+import { BundleAuditReader, BundleAuditWriter, type BundleAuditRecord } from "../domain/bundle/bundle-audit.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import { routingFailureWarnings, type BundleContentRouting } from "../domain/bundle/bundle-content-routing.js";
 import { configurationId, packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
+import { assertShippableStagingTree, consumeAuthorBundleYaml } from "../domain/bundle/author-bundle-vendoring.js";
 import { getDaemonVersion } from "../adapters/node-daemon-version.js";
 import { inspectBundleBehaviour } from "../domain/bundle/bundle-behaviour-inspect.js";
 import type { BundleBehaviour } from "../domain/bundle/bundle-behaviour.js";
-import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle/bundle-types.js";
 import { checkBundleCompatibility } from "../domain/bundle/bundle-compatibility.js";
-import { assertShippableSubstance } from "../domain/agent-resolver.js";
-import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
-import { collectVendoredTree, readContainedVendoredFile, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
+import { VendoredFileRefused } from "../domain/vendored-file-guard.js";
 import "./path-judge-context.js";
 
 /**
@@ -47,16 +40,19 @@ import "./path-judge-context.js";
  * handler uses bundleManifest for the compat check (Item 2) and rigName for
  * the conflict check (Item 3). Reuses unpack — single trust boundary.
  */
-async function extractInstallTimeMetadata(archive: BundleArchive, bundlePath: string): Promise<{
+async function extractInstallTimeMetadata(
+  bundleIo: Pick<BundleIo, "archive" | "reader" | "writer" | "tempDir">,
+  bundlePath: string,
+): Promise<{
   bundleManifest: Record<string, unknown>;
   rigName: string | undefined;
 }> {
-  const tmpDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-meta-"));
+  const tmpDir = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "bundle-meta-");
   try {
-    await archive.unpack(bundlePath, tmpDir);
+    await bundleIo.archive.unpack(bundlePath, tmpDir);
     const manifestPath = nodePath.join(tmpDir, "bundle.yaml");
-    if (!fs.existsSync(manifestPath)) throw new Error("Bundle missing bundle.yaml");
-    const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
+    if (!bundleIo.reader.exists(manifestPath)) throw new Error("Bundle missing bundle.yaml");
+    const manifestYaml = bundleIo.reader.readText(manifestPath);
     const bundleManifest = parsePodBundleManifest(manifestYaml) as Record<string, unknown>;
 
     // B1 safety repair (slice-05 Checkpoint 4.2 / qitem-20260518204906): validate
@@ -94,9 +90,9 @@ async function extractInstallTimeMetadata(archive: BundleArchive, bundlePath: st
     if (rigSpecPath !== tmpDirResolved && !rigSpecPath.startsWith(tmpDirResolved + nodePath.sep)) {
       throw new Error(`Rig spec path '${rigSpecRel}' escapes bundle workspace`);
     }
-    if (fs.existsSync(rigSpecPath)) {
+    if (bundleIo.reader.exists(rigSpecPath)) {
       try {
-        const rigYaml = fs.readFileSync(rigSpecPath, "utf-8");
+        const rigYaml = bundleIo.reader.readText(rigSpecPath);
         const rigParsed = parsePodBundleManifest(rigYaml) as Record<string, unknown>;
         if (typeof rigParsed["name"] === "string" && rigParsed["name"].length > 0) {
           rigName = rigParsed["name"];
@@ -107,7 +103,7 @@ async function extractInstallTimeMetadata(archive: BundleArchive, bundlePath: st
     }
     return { bundleManifest, rigName };
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    bundleIo.writer.removeTree(tmpDir);
   }
 }
 
@@ -146,7 +142,6 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   if (typeof p["notes"] === "string") result.notes = p["notes"];
   return Object.keys(result).length > 0 ? result : undefined;
 }
-import type { FsOps } from "../domain/bundle/package-resolver.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
@@ -165,24 +160,6 @@ function getDeps(c: { get: (key: string) => unknown }) {
   };
 }
 
-function realFsOps(): FsOps {
-  return {
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    exists: (p) => fs.existsSync(p),
-    listFiles: (dir) => {
-      const r: string[] = [];
-      function walk(d: string, prefix: string) {
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-          if (e.isDirectory()) walk(nodePath.join(d, e.name), prefix ? `${prefix}/${e.name}` : e.name);
-          else r.push(prefix ? `${prefix}/${e.name}` : e.name);
-        }
-      }
-      walk(dir, "");
-      return r;
-    },
-  };
-}
-
 /** The refusal an operator can act on: what disagrees, and the way through. */
 function bundleExportRefusal(result: ConformanceResult): string {
   return [
@@ -192,78 +169,6 @@ function bundleExportRefusal(result: ConformanceResult): string {
     `Update the spec to match, or pass --allow-drift to bundle it as-is (the divergence is then`,
     `stamped into the bundle's provenance so the artifact carries its own caveat).`,
   ].join(" ");
-}
-
-function assemblerFsOps(): AssemblerFsOps {
-  return {
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    exists: (p) => fs.existsSync(p),
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
-  };
-}
-
-function integrityFsOps(): IntegrityFsOps {
-  return {
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    // The staged tree holds only regular files. A legacy package copy keeps a symlink verbatim, and a read that
-    // follows one to a FIFO would stall the daemon; refuse anything that is not a regular file before reading.
-    readFileBuffer: (p) => {
-      if (!fs.lstatSync(p).isFile()) {
-        throw new VendoredFileRefused(`bundled file "${nodePath.basename(p)}" is not a regular file (a symlink, pipe or device in the staged bundle); copy the real file into the package`);
-      }
-      return fs.readFileSync(p);
-    },
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-    exists: (p) => fs.existsSync(p),
-    walkFiles: (dir) => realFsOps().listFiles!(dir),
-  };
-}
-
-function podAssemblerFsOps(pathJudgeIo: PathJudgeIo | undefined): PodAssemblerFsOps {
-  return {
-    ...assemblerFsOps(),
-    ...guardedAgentRefFsOps,
-    agentsReleaseRoot: deployedAgentsReleaseRoot(),
-    ...(pathJudgeIo ? { pathJudgeIo } : {}),
-    realpath: (p) => fs.realpathSync(p),
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    readFileBuffer: (p) => fs.readFileSync(p),
-    readCultureFile: (requested, resolved) => checkCultureFile(requested, resolved),
-    readVendoredFile: (requested, resolved) => checkVendoredFile(requested, resolved),
-    fileMode: (p) => fs.statSync(p).mode & 0o777,
-    writeFile: (p, c, mode) => {
-      fs.writeFileSync(p, c);
-      if (mode !== undefined) fs.chmodSync(p, mode);
-    },
-    exists: (p) => fs.existsSync(p),
-    listFiles: (dir, onReadError) => {
-      const files: string[] = [];
-      const walk = (directory: string, prefix: string): void => {
-        let entries: fs.Dirent[];
-        try { entries = fs.readdirSync(directory, { withFileTypes: true }); }
-        catch (error) { if (onReadError?.(directory, error)) return; throw error; }
-        for (const entry of entries) {
-          const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-          if (entry.isDirectory()) walk(nodePath.join(directory, entry.name), relative);
-          else files.push(relative);
-        }
-      };
-      walk(dir, "");
-      return files;
-    },
-  };
-}
-
-/** Item 4 / slice-05 Checkpoint 5.2: real BundleAuditFsOps backed by node:fs. */
-function auditFsOps(): BundleAuditFsOps {
-  return {
-    appendFile: (p, c) => fs.appendFileSync(p, c, "utf-8"),
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    exists: (p) => fs.existsSync(p),
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-  };
 }
 
 /**
@@ -283,6 +188,7 @@ function bundleAuditPath(): string {
  * provenance.source_host is mirrored into the record.
  */
 function writeInstallAudit(opts: {
+  auditFsOps: BundleIo["fsOps"]["audit"];
   bundlePath: string;
   outcome: "success" | "failed" | "partial";
   targetRigId?: RigId;
@@ -294,7 +200,7 @@ function writeInstallAudit(opts: {
   try {
     const writer = new BundleAuditWriter({
       opts: { auditPath: bundleAuditPath() },
-      fsOps: auditFsOps(),
+      fsOps: opts.auditFsOps,
     });
     const provenance = normalizeProvenanceBlock(opts.bundleManifest?.["provenance"]);
     const record: BundleAuditRecord = {
@@ -313,292 +219,6 @@ function writeInstallAudit(opts: {
     // Audit-write failure is side-channel; never fail the install response.
     // Future enhancement: surface via eventBus (out of scope this commit).
   }
-}
-
-/**
- * Item 6 / slice-05 Checkpoint 7.5 (QA-20260601 A2 repair): consume an
- * author-supplied bundle.yaml at the source root and vendor the
- * declared cross-primitive content into the staging tree. Runs AFTER
- * the assembler has built staging (rig.yaml + agents/) and BEFORE
- * computeIntegrity so the vendored content lands in the integrity
- * manifest.
- *
- * Auto-detect contract (per orch ruling, no new CLI flag): if a
- * bundle.yaml exists at the source root, parse it and consume the 5
- * cross-primitive fields (skills, plugins, workflow_specs,
- * context_packs, agent_images). Provenance + compatibility stay
- * request-body-only (caller-controlled at create time). If no
- * bundle.yaml at source root, no-op (existing behavior unchanged).
- *
- * Vendor semantics:
- * - Each declared path is resolved relative to source root.
- * - Both-sides containment: source path under sourceRoot, target path
- *   under staging (banked
- *   feedback_pre_existing_trust_boundary_reuse_canonical_helper
- *   addendum applied through 7.3a-g).
- * - Symlinks are FOLLOWED at create time and written as regular files
- *   to the staging tree (tar safety; banked pre-existing-trust-
- *   boundary lesson — never include a symlink entry in an archive).
- * - Skills at skills/<name>/SKILL.md carry their whole skill directory;
- *   other skill entries and workflow_specs keep their single-file shape.
- *   Plugins + context_packs (manifest.yaml path → parent
- *   dir) + agent_images are dir paths (recursive copy with symlink
- *   dereference).
- * - Throws on missing source path / path-containment violation /
- *   realpath escape (banked 79a89d40 B1: lexical containment alone is
- *   insufficient — symlinks under sourceRoot can target outside content;
- *   each declared path is realpath-validated, and dir vendoring pre-
- *   walks the tree with lstat to catch nested symlink escapes). The
- *   /create route's outer catch returns 500 with the message; if this
- *   maps poorly to operator UX, a follow-up can wrap to 400.
- *
- * Returns the cross-primitive blocks to populate on the manifest the
- * assembler returned. The /create route writes the manifest AFTER
- * populating these fields so the built bundle.yaml carries them
- * for the install side to route from.
- */
-interface AuthorBundleCrossPrimitives {
-  warnings?: string[];
-  preconditions?: BundlePrecondition[];
-  skills?: string[];
-  plugins?: BundlePluginReference[];
-  workflowSpecs?: string[];
-  contextPacks?: string[];
-  agentImages?: string[];
-}
-
-/** Test seam only (production passes nothing): runs exactly between the guarded pass over a declared tree and the writes. */
-export interface AuthorBundleHooks { afterGuardedPass?: (declared: string) => void }
-
-/** The most entries one declared tree may list: a symlink fan-out must not walk forever. */
-const AUTHOR_TREE_MAX_ENTRIES = 20_000;
-
-export function consumeAuthorBundleYaml(sourceRoot: string, staging: string, hooks?: AuthorBundleHooks): AuthorBundleCrossPrimitives {
-  const authorBundlePath = nodePath.join(sourceRoot, "bundle.yaml");
-  if (!fs.existsSync(authorBundlePath)) return {};
-  // Canonicalize sourceRoot before vendoring (banked 79a89d40 B1 guard
-  // catch: lexical containment + dereference allows symlinks under
-  // sourceRoot to escape). realpath the root once; every declared path's
-  // realpath must stay within this boundary.
-  const sourceRootReal = fs.realpathSync(sourceRoot);
-  const stagingResolved = nodePath.resolve(staging);
-
-  /** Realpath-contain check: the actual file/dir behind `absPath` (after
-   * symlink resolution) must live under sourceRootReal. Catches symlinks
-   * whose targets escape the source tree even when the lexical path is
-   * inside sourceRoot. Throws on escape. */
-  const assertSourceRealContained = (absPath: string, kindLabel: string, declared: string): string => {
-    let realPath: string;
-    try {
-      realPath = fs.realpathSync(absPath);
-    } catch (err) {
-      throw new Error(`author bundle ${kindLabel} '${declared}' does not exist in source: ${(err as Error).message}`, { cause: err });
-    }
-    if (realPath !== sourceRootReal && !realPath.startsWith(sourceRootReal + nodePath.sep)) {
-      throw new Error(`author bundle ${kindLabel} '${declared}' resolves outside bundle source root (symlink escape); rejected`);
-    }
-    return realPath;
-  };
-
-  /** Pre-walk a directory tree with lstat; for every symlink encountered,
-   * realpath-check containment under sourceRootReal. Regular files and
-   * dirs need no special check (they're inherently contained — the
-   * problem class is symlinks escaping). Throws on any escape. */
-  const assertNoSymlinkEscapeInTree = (dirAbs: string, kindLabel: string, declared: string): void => {
-    const stack: string[] = [dirAbs];
-    // A directory symlink that points back up the tree would otherwise be pushed forever.
-    const visited = new Set<string>();
-    while (stack.length > 0) {
-      const cur = stack.pop()!;
-      if (visited.has(cur)) continue;
-      visited.add(cur);
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(cur, { withFileTypes: true });
-      } catch {
-        // Unreadable dir — skip; cpSync will surface the failure if material
-        continue;
-      }
-      for (const entry of entries) {
-        const entryAbs = nodePath.join(cur, entry.name);
-        if (entry.isSymbolicLink()) {
-          // Realpath the symlink target; reject if escapes sourceRootReal
-          let entryReal: string;
-          try {
-            entryReal = fs.realpathSync(entryAbs);
-          } catch (err) {
-            throw new Error(`author bundle ${kindLabel} '${declared}' has unreadable symlink at '${nodePath.relative(sourceRootReal, entryAbs)}': ${(err as Error).message}`, { cause: err });
-          }
-          if (entryReal !== sourceRootReal && !entryReal.startsWith(sourceRootReal + nodePath.sep)) {
-            throw new Error(`author bundle ${kindLabel} '${declared}' contains nested symlink at '${nodePath.relative(sourceRootReal, entryAbs)}' escaping bundle source root; rejected`);
-          }
-          // If the symlink target is a directory under sourceRoot, walk it
-          // (the guarded pass below follows it; validate any nested symlinks too)
-          try {
-            const st = fs.statSync(entryReal);
-            if (st.isDirectory()) stack.push(entryReal);
-          } catch { /* unreadable — skip */ }
-        } else if (entry.isDirectory()) {
-          stack.push(entryAbs);
-        }
-      }
-    }
-  };
-
-  // bundle.yaml itself goes through the guard: a FIFO named bundle.yaml would stall the read, and a link out of
-  // the source root is refused like any other file here.
-  const authorYaml = Buffer.from(readContainedVendoredFile(productionVendoredReadDeps, sourceRootReal, "bundle.yaml", authorBundlePath)).toString("utf-8");
-  const authorParsed = parsePodBundleManifest(authorYaml) as Record<string, unknown>;
-  const result: AuthorBundleCrossPrimitives = {};
-  result.preconditions = normalizePreconditionsBlock(authorParsed["preconditions"], reason => {
-    (result.warnings ??= []).push(`Ignored author bundle preconditions: ${reason}; the whole block was omitted.`);
-  });
-  for (const [index, precondition] of (result.preconditions ?? []).entries()) {
-    if (precondition.commands?.some(command => /[;|`<>]|&&|\$\(/.test(command))) {
-      (result.warnings ??= []).push(`preconditions[${index}].commands contains shell operators; retained as data, but a site may omit setup commands that fail its plain-command rule.`);
-    }
-  }
-
-  const vendorFile = (declared: string, kindLabel: string): void => {
-    if (!isRelativeSafePath(declared)) throw new Error(`author bundle ${kindLabel} path '${declared}' is not safe`);
-    const sourceAbs = nodePath.resolve(sourceRootReal, declared);
-    // Lexical containment + realpath containment (banked 79a89d40 B1)
-    if (sourceAbs !== sourceRootReal && !sourceAbs.startsWith(sourceRootReal + nodePath.sep)) {
-      throw new Error(`author bundle ${kindLabel} path '${declared}' escapes bundle source root`);
-    }
-    if (!fs.existsSync(sourceAbs)) throw new Error(`author bundle ${kindLabel} '${declared}' does not exist in source`);
-    assertSourceRealContained(sourceAbs, kindLabel, declared);
-    const targetAbs = nodePath.resolve(staging, declared);
-    if (!targetAbs.startsWith(stagingResolved + nodePath.sep)) {
-      throw new Error(`author bundle ${kindLabel} target '${declared}' escapes staging`);
-    }
-    // readFileSync follows the symlink; we already validated its realpath
-    // stays in sourceRootReal. Write as regular file (tar safety).
-    const content = Buffer.from(readContainedVendoredFile(productionVendoredReadDeps, sourceRootReal, declared, sourceAbs));
-    assertShippableSubstance([{ path: declared, bytes: content }]);
-    fs.mkdirSync(nodePath.dirname(targetAbs), { recursive: true });
-    fs.writeFileSync(targetAbs, content);
-  };
-  const vendorDir = (declared: string, kindLabel: string): void => {
-    if (!isRelativeSafePath(declared)) throw new Error(`author bundle ${kindLabel} path '${declared}' is not safe`);
-    const sourceAbs = nodePath.resolve(sourceRootReal, declared);
-    if (sourceAbs !== sourceRootReal && !sourceAbs.startsWith(sourceRootReal + nodePath.sep)) {
-      throw new Error(`author bundle ${kindLabel} path '${declared}' escapes bundle source root`);
-    }
-    if (!fs.existsSync(sourceAbs)) throw new Error(`author bundle ${kindLabel} '${declared}' does not exist in source`);
-    // Realpath-validate the declared dir itself (catches symlink-to-outside-dir)
-    const sourceReal = assertSourceRealContained(sourceAbs, kindLabel, declared);
-    // Pre-walk the realpath-resolved dir to catch nested symlink escapes (and cycles) before anything is read
-    assertNoSymlinkEscapeInTree(sourceReal, kindLabel, declared);
-    const sources = collectVendoredTree({
-      rootReal: sourceRootReal,
-      startReal: sourceReal,
-      label: `author bundle ${kindLabel} '${declared}'`,
-      display: (relativePath) => nodePath.join(declared, relativePath),
-      budget: new VendoredTreeBudget(`author bundle ${kindLabel} '${declared}'`),
-      maxEntries: AUTHOR_TREE_MAX_ENTRIES,
-      deps: productionVendoredReadDeps,
-    }).map((file) => ({ ...file, path: nodePath.join(declared, file.relativePath) }));
-    assertShippableSubstance(sources);
-    const targetAbs = nodePath.resolve(staging, declared);
-    if (!targetAbs.startsWith(stagingResolved + nodePath.sep)) {
-      throw new Error(`author bundle ${kindLabel} target '${declared}' escapes staging`);
-    }
-    hooks?.afterGuardedPass?.(declared);
-    // Write the bytes the guarded pass already read, never re-read the tree: a second read (cpSync) reopened the
-    // swap window (a directory swapped for a link out, a file swapped for a runaway or a FIFO link), and on
-    // Node 26 cpSync does not dereference file symlinks at all. Source mode bits survive (the executable bit).
-    fs.mkdirSync(targetAbs, { recursive: true });
-    for (const source of sources) {
-      const dest = nodePath.resolve(targetAbs, source.relativePath);
-      if (!dest.startsWith(targetAbs + nodePath.sep)) throw new Error(`author bundle ${kindLabel} target '${source.path}' escapes staging`);
-      fs.mkdirSync(nodePath.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, source.bytes);
-      fs.chmodSync(dest, source.mode | 0o600);
-    }
-  };
-
-  // A portable skill includes its helpers/references. Retain the legacy
-  // single-file payload contract outside the discovered skills/<name> tree.
-  const rawSkills = authorParsed["skills"];
-  if (Array.isArray(rawSkills) && rawSkills.length > 0) {
-    const skills = rawSkills.filter((s): s is string => typeof s === "string" && s.length > 0);
-    for (const declared of skills) {
-      vendorFile(declared, "skill");
-      if (/^skills\/[^/]+\/SKILL\.md$/.test(declared)) vendorDir(nodePath.dirname(declared), "skill");
-    }
-    if (skills.length > 0) result.skills = skills;
-  }
-
-  // plugins[] — dir paths via source.path
-  const rawPlugins = authorParsed["plugins"];
-  if (Array.isArray(rawPlugins) && rawPlugins.length > 0) {
-    const plugins: BundlePluginReference[] = [];
-    for (const entry of rawPlugins) {
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const p = entry as Record<string, unknown>;
-      const s = p["source"];
-      if (typeof p["id"] !== "string" || !p["id"]) continue;
-      if (!s || typeof s !== "object" || Array.isArray(s)) continue;
-      const src = s as Record<string, unknown>;
-      if (src["kind"] !== "local" || typeof src["path"] !== "string" || !src["path"]) continue;
-      vendorDir(src["path"], `plugin '${p["id"]}'`);
-      plugins.push({ id: p["id"], source: { kind: "local", path: src["path"] } });
-    }
-    if (plugins.length > 0) result.plugins = plugins;
-  }
-
-  // workflow_specs[] — file paths
-  const rawWorkflowSpecs = authorParsed["workflow_specs"];
-  if (Array.isArray(rawWorkflowSpecs) && rawWorkflowSpecs.length > 0) {
-    const workflowSpecs = rawWorkflowSpecs.filter((s): s is string => typeof s === "string" && s.length > 0);
-    for (const declared of workflowSpecs) vendorFile(declared, "workflow_spec");
-    if (workflowSpecs.length > 0) result.workflowSpecs = workflowSpecs;
-  }
-
-  // context_packs[] — manifest.yaml paths; vendor the parent dir
-  const rawContextPacks = authorParsed["context_packs"];
-  if (Array.isArray(rawContextPacks) && rawContextPacks.length > 0) {
-    const contextPacks = rawContextPacks.filter((s): s is string => typeof s === "string" && s.length > 0);
-    for (const declared of contextPacks) {
-      const parentRel = nodePath.dirname(declared);
-      if (parentRel === ".") continue; // declared at root; nothing meaningful to vendor
-      vendorDir(parentRel, `context_pack parent of '${declared}'`);
-    }
-    if (contextPacks.length > 0) result.contextPacks = contextPacks;
-  }
-
-  // agent_images[] — dir paths
-  const rawAgentImages = authorParsed["agent_images"];
-  if (Array.isArray(rawAgentImages) && rawAgentImages.length > 0) {
-    const agentImages = rawAgentImages.filter((s): s is string => typeof s === "string" && s.length > 0);
-    for (const declared of agentImages) vendorDir(declared, "agent_image");
-    if (agentImages.length > 0) result.agentImages = agentImages;
-  }
-
-  return result;
-}
-
-/** Scan the exact finalized tree that will be packed, including generated files. */
-function assertShippableStagingTree(staging: string): void {
-  const sources: Array<{ path: string; bytes: Buffer }> = [];
-  const walk = (current: string): void => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const absolute = nodePath.join(current, entry.name);
-      if (entry.isDirectory()) {
-        walk(absolute);
-      } else if (entry.isFile()) {
-        sources.push({
-          path: nodePath.relative(staging, absolute).split(nodePath.sep).join("/"),
-          bytes: fs.readFileSync(absolute),
-        });
-      } else {
-        throw new Error(`Public artifact substance refusal: unsupported staged entry '${nodePath.relative(staging, absolute)}'`);
-      }
-    }
-  };
-  walk(staging);
-  assertShippableSubstance(sources);
 }
 
 /** Describe this artifact; inspecting an older archive never substitutes the current daemon's version. */
@@ -653,7 +273,7 @@ bundleRoutes.post("/create", async (c) => {
 
   try {
     // Read spec and detect format
-    const specYaml = fs.readFileSync(nodePath.resolve(specPath), "utf-8");
+    const specYaml = bundleIo.reader.readText(nodePath.resolve(specPath));
     const rawParsed = RigSpecCodec.parse(specYaml);
     const isPodAware = rawParsed && typeof rawParsed === "object" && Array.isArray((rawParsed as Record<string, unknown>).pods);
 
@@ -703,16 +323,16 @@ bundleRoutes.post("/create", async (c) => {
       // Pod-aware bundle creation
       // Validated above, before the drift guard ran.
       const effectiveRigRoot = rigRoot ? nodePath.resolve(rigRoot) : nodePath.dirname(nodePath.resolve(specPath));
-      const tmpStaging = fs.mkdtempSync(nodePath.join(os.tmpdir(), "pod-bundle-create-"));
+      const tmpStaging = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "pod-bundle-create-");
       try {
-        const assembler = new PodBundleAssembler({ fsOps: podAssemblerFsOps(c.get("pathJudgeIo")) });
+        const assembler = new PodBundleAssembler({ fsOps: bundleIo.fsOps.podAssembler(c.get("pathJudgeIo")) });
         const result = assembler.assemble({ rigRoot: effectiveRigRoot, rigSpecPath: nodePath.resolve(specPath), outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility });
 
         // Item 6 / Checkpoint 7.5 (QA-20260601 A2 repair): auto-detect
         // author bundle.yaml at the rig source root; vendor declared
         // cross-primitive content into staging + carry the fields onto
         // the manifest. computeIntegrity below covers the vendored content.
-        const authorPrimitives = consumeAuthorBundleYaml(effectiveRigRoot, tmpStaging);
+        const authorPrimitives = consumeAuthorBundleYaml(effectiveRigRoot, tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo);
         if (authorPrimitives.preconditions) result.manifest.preconditions = authorPrimitives.preconditions;
         if (authorPrimitives.skills) result.manifest.skills = authorPrimitives.skills;
         if (authorPrimitives.plugins) result.manifest.plugins = authorPrimitives.plugins;
@@ -727,21 +347,21 @@ bundleRoutes.post("/create", async (c) => {
         if (configuration && configuration.id !== actualConfigurationId) return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);
         result.manifest.configuration = { id: actualConfigurationId, ...(configuration?.preset ? { preset: configuration.preset } : {}) };
         result.manifest.assembler = { openrigVersion: getDaemonVersion() };
-        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, productionVendoredReadDeps, bundleIo));
+        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo));
         if (carriedPacks.length > 0) result.manifest.contextPacks = [...(result.manifest.contextPacks ?? []), ...carriedPacks];
-        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging, productionVendoredReadDeps, bundleIo);
+        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo);
 
-        const integrity = computeIntegrity(tmpStaging, integrityFsOps());
+        const integrity = computeIntegrity(tmpStaging, bundleIo.fsOps.integrity);
         result.manifest.integrity = integrity;
-        fs.writeFileSync(nodePath.join(tmpStaging, "bundle.yaml"), serializePodBundleManifest(result.manifest), "utf-8");
+        bundleIo.writer.writeFile(nodePath.join(tmpStaging, "bundle.yaml"), serializePodBundleManifest(result.manifest));
 
-        assertShippableStagingTree(tmpStaging);
+        assertShippableStagingTree(tmpStaging, bundleIo.reader);
         const archiveHash = await bundleIo.archive.pack(tmpStaging, nodePath.resolve(outputPath));
         eventBus.emit({ type: "bundle.created", bundleName, bundleVersion, archiveHash });
         const warning = [driftWarning, ...(result.warnings ?? []), ...(authorPrimitives.warnings ?? [])].filter(Boolean).join("; ");
         return c.json({ ...bundleBuildIdentity(result.manifest, archiveHash), bundleName, bundleVersion, archiveHash, schemaVersion: 2, agents: result.manifest.agents.length, ...(warning ? { warning } : {}) }, 201);
       } finally {
-        fs.rmSync(tmpStaging, { recursive: true, force: true });
+        bundleIo.writer.removeTree(tmpStaging);
       }
     }
 
@@ -771,7 +391,7 @@ bundleRoutes.post("/create", async (c) => {
       }
     }
 
-    const fsOps = realFsOps();
+    const fsOps = bundleIo.fsOps.packageResolver;
     const packages = [];
     for (const ref of refsToBundle) {
       const cleanRef = ref.startsWith("local:") ? ref.slice(6) : ref;
@@ -789,9 +409,9 @@ bundleRoutes.post("/create", async (c) => {
       });
     }
 
-    const tmpStaging = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-create-"));
+    const tmpStaging = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "bundle-create-");
     try {
-      const assembler = new BundleAssembler({ fsOps: assemblerFsOps() });
+      const assembler = new BundleAssembler({ fsOps: bundleIo.fsOps.assembler });
       const manifest = assembler.assemble({
         specPath: nodePath.resolve(specPath), packages, outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility,
       });
@@ -801,7 +421,7 @@ bundleRoutes.post("/create", async (c) => {
       // auto-detect author bundle.yaml in source dir; vendor + carry
       // cross-primitive fields before integrity. Re-serialize bundle.yaml
       // since the assembler already wrote one without these fields.
-      const legacyAuthorPrimitives = consumeAuthorBundleYaml(specDir, tmpStaging);
+      const legacyAuthorPrimitives = consumeAuthorBundleYaml(specDir, tmpStaging, bundleIo.fsOps.vendoredReadDeps, bundleIo);
       const hasLegacyPrimitives = legacyAuthorPrimitives.skills || legacyAuthorPrimitives.plugins ||
         legacyAuthorPrimitives.workflowSpecs || legacyAuthorPrimitives.contextPacks || legacyAuthorPrimitives.agentImages || legacyAuthorPrimitives.preconditions;
       if (hasLegacyPrimitives || manifest.assembler) {
@@ -812,20 +432,20 @@ bundleRoutes.post("/create", async (c) => {
         if (legacyAuthorPrimitives.contextPacks) manifest.contextPacks = legacyAuthorPrimitives.contextPacks;
         if (legacyAuthorPrimitives.agentImages) manifest.agentImages = legacyAuthorPrimitives.agentImages;
         const { serializeLegacyBundleManifest } = await import("../domain/bundle/bundle-types.js");
-        fs.writeFileSync(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest), "utf-8");
+        bundleIo.writer.writeFile(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest));
       }
 
-      const integrity = computeIntegrity(tmpStaging, integrityFsOps());
-      writeIntegrity(tmpStaging, integrity, integrityFsOps());
+      const integrity = computeIntegrity(tmpStaging, bundleIo.fsOps.integrity);
+      writeIntegrity(tmpStaging, integrity, bundleIo.fsOps.integrity);
       manifest.integrity = integrity;
 
-      assertShippableStagingTree(tmpStaging);
+      assertShippableStagingTree(tmpStaging, bundleIo.reader);
       const archiveHash = await bundleIo.archive.pack(tmpStaging, nodePath.resolve(outputPath));
       eventBus.emit({ type: "bundle.created", bundleName, bundleVersion, archiveHash });
       const warning = [driftWarning, ...(legacyAuthorPrimitives.warnings ?? [])].filter(Boolean).join("; ");
       return c.json({ ...bundleBuildIdentity(manifest, archiveHash), bundleName, bundleVersion, archiveHash, packages: manifest.packages.length, ...(warning ? { warning } : {}) }, 201);
     } finally {
-      fs.rmSync(tmpStaging, { recursive: true, force: true });
+      bundleIo.writer.removeTree(tmpStaging);
     }
   } catch (err) {
     // A culture file the guard refuses (FIFO, oversize, hard-linked) is a caller-correctable input, like the
@@ -851,7 +471,7 @@ bundleRoutes.post("/inspect", async (c) => {
     archiveHash = dr.actual;
   } catch { /* missing digest = invalid */ }
 
-  const tmpDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-inspect-"));
+  const tmpDir = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "bundle-inspect-");
   try {
     // Extract with the SAME shared safety pre-scan that unpack() uses, but without
     // content integrity verification (inspect must be able to REPORT a broken
@@ -868,10 +488,10 @@ bundleRoutes.post("/inspect", async (c) => {
     await bundleIo.archive.extractSafely(bundlePath, tmpDir);
 
     const manifestPath = nodePath.join(tmpDir, "bundle.yaml");
-    if (!fs.existsSync(manifestPath)) {
+    if (!bundleIo.reader.exists(manifestPath)) {
       return c.json({ error: "Bundle missing bundle.yaml", digestValid }, 200);
     }
-    const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
+    const manifestYaml = bundleIo.reader.readText(manifestPath);
     const rawParsed = parsePodBundleManifest(manifestYaml) as Record<string, unknown>;
     const describeBehaviour = (identity: ReturnType<typeof bundleBuildIdentity>, filesVerified: boolean): BundleBehaviour => {
       const generator = { openrigVersion: getDaemonVersion() };
@@ -959,7 +579,7 @@ bundleRoutes.post("/inspect", async (c) => {
         integrity: { algorithm: "sha256" as const, files: integritySection.files ?? {} },
       } : undefined;
       const integrityResult = integrityCompat
-        ? verifyIntegrity(tmpDir, integrityCompat, integrityFsOps())
+        ? verifyIntegrity(tmpDir, integrityCompat, bundleIo.fsOps.integrity)
         : { passed: false, mismatches: [], missing: [], extra: [], errors: ["no integrity section"] };
       const identity = bundleBuildIdentity(podManifest, archiveHash);
       const behaviour = describeBehaviour(identity, integrityResult.passed);
@@ -968,7 +588,7 @@ bundleRoutes.post("/inspect", async (c) => {
 
     const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml));
     const integrityResult = manifest.integrity
-      ? verifyIntegrity(tmpDir, manifest, integrityFsOps())
+      ? verifyIntegrity(tmpDir, manifest, bundleIo.fsOps.integrity)
       : { passed: false, mismatches: [], missing: [], extra: [], errors: ["no integrity section"] };
     const identity = bundleBuildIdentity(manifest, archiveHash);
     const behaviour = describeBehaviour(identity, integrityResult.passed);
@@ -976,7 +596,7 @@ bundleRoutes.post("/inspect", async (c) => {
   } catch (err) {
     return c.json({ error: (err as Error).message }, 500);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    bundleIo.writer.removeTree(tmpDir);
   }
 });
 
@@ -986,11 +606,12 @@ bundleRoutes.post("/inspect", async (c) => {
 // Empty audit file returns []. Reader fails-open on malformed JSONL lines
 // (forward-compat with future record-shape evolutions).
 bundleRoutes.get("/history", (c) => {
+  const { bundleIo } = getDeps(c);
   const rig = c.req.query("rig");
   const since = c.req.query("since");
   const reader = new BundleAuditReader({
     opts: { auditPath: bundleAuditPath() },
-    fsOps: auditFsOps(),
+    fsOps: bundleIo.fsOps.audit,
   });
   const records = reader.list({
     rig: typeof rig === "string" && rig.length > 0 ? rig : undefined,
@@ -1034,7 +655,7 @@ bundleRoutes.post("/install", async (c) => {
   // the Item-3 conflict check, not the safety validation.
   let installMeta: { bundleManifest: Record<string, unknown>; rigName: string | undefined };
   try {
-    installMeta = await extractInstallTimeMetadata(bundleIo.archive, bundlePath);
+    installMeta = await extractInstallTimeMetadata(bundleIo, bundlePath);
   } catch (err) {
     return c.json({
       error: "Bundle install pre-check could not run (extraction failed)",
@@ -1142,6 +763,7 @@ bundleRoutes.post("/install", async (c) => {
         eventBus.emit({ type: "bootstrap.partial", runId: result.runId, sourceRef: bundlePath, rigId: result.rigId, completed: ok, failed: fail });
       }
       writeInstallAudit({
+        auditFsOps: bundleIo.fsOps.audit,
         bundlePath, outcome: result.status === "completed" ? "success" : "partial", targetRigId: result.rigId,
         targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
         bundleManifest: installMeta?.bundleManifest,
@@ -1152,6 +774,7 @@ bundleRoutes.post("/install", async (c) => {
     eventBus.emit({ type: "bootstrap.failed", runId: result.runId, sourceRef: bundlePath, error: result.errors[0] ?? "failed" });
     // The pre-launch hook may have routed contents before a later failure; the result carries what it did.
     writeInstallAudit({
+      auditFsOps: bundleIo.fsOps.audit,
       bundlePath, outcome: "failed",
       targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
       bundleManifest: installMeta?.bundleManifest,
@@ -1163,6 +786,7 @@ bundleRoutes.post("/install", async (c) => {
     bootstrapRepo.updateRunStatus(run.id, "failed");
     eventBus.emit({ type: "bootstrap.failed", runId: run.id, sourceRef: bundlePath, error: (err as Error).message });
     writeInstallAudit({
+      auditFsOps: bundleIo.fsOps.audit,
       bundlePath, outcome: "failed",
       targetRigName: installMeta?.rigName, cliVersion: clientCliVersion,
       bundleManifest: installMeta?.bundleManifest,

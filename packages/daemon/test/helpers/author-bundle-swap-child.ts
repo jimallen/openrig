@@ -7,12 +7,14 @@
 // Prints one JSON line {helper: <staged helper.txt text>, fired: <hook ran>, linked: <source helper.txt is a symlink>}.
 import fs from "node:fs";
 import path from "node:path";
-import { consumeAuthorBundleYaml } from "../../src/routes/bundles.js";
+import { productionVendoredReadDeps } from "../../src/adapters/node-guarded-file-reader.js";
+import { consumeAuthorBundleYaml } from "../../src/domain/bundle/author-bundle-vendoring.js";
+import { bundleIo } from "./bundle-io.js";
 
 const [sourceRoot, staging, fifo] = process.argv.slice(2) as [string, string, string];
 let fired = false;
 const helper = path.join(sourceRoot, "skills", "s", "helper.txt");
-consumeAuthorBundleYaml(sourceRoot, staging, {
+consumeAuthorBundleYaml(sourceRoot, staging, productionVendoredReadDeps, bundleIo, {
   afterGuardedPass: (declared) => {
     if (declared !== "skills/s") return;
     fs.unlinkSync(helper);

@@ -2,15 +2,17 @@
 //
 // A regression that reads a FIFO with no writer BLOCKS FOREVER inside a synchronous read. In the vitest worker
 // that would hang the whole run; here it hangs only this child, which the parent kills on a timeout, so the
-// regression FAILS the test instead. Usage: node --import tsx bundle-create-child.ts <tmpDir>
+// regression FAILS the test instead of hanging vitest. Usage: node --import tsx bundle-create-child.ts <tmpDir>
 // Prints one JSON line {status, body} for POST /api/bundles/create against <tmpDir>/rig.yaml.
 import path from "node:path";
 import { Hono } from "hono";
 import { bundleRoutes } from "../../src/routes/bundles.js";
+import { bundleIo } from "./bundle-io.js";
 
 const tmpDir = process.argv[2]!;
 // The real route, mounted bare (no database): a refusal never reaches the parts of the handler that need one.
-const app = new Hono();
+const app = new Hono<{ Variables: Record<string, unknown> }>();
+app.use("*", async (c, next) => { c.set("bundleIo", bundleIo); await next(); });
 app.route("/api/bundles", bundleRoutes);
 const res = await app.request("/api/bundles/create", {
   method: "POST",

@@ -593,7 +593,8 @@ const SINGLE_SRC: Record<string, number> = {
  */
 type CensusSection = "src" | "test" | "extra" | "rest";
 const MIN_PROVABLE_BY_SECTION: Record<CensusSection, { minFiles: number; minDeletes: number }> = {
-  src: { minFiles: 5, minDeletes: 10 },
+  // workspaces-pocg.32.2 moved 3 routes/bundles.ts mkdtemp/rmSync calls behind BundleIo.writer.removeTree (10 -> 7).
+  src: { minFiles: 5, minDeletes: 7 },
   test: { minFiles: 700, minDeletes: 1000 },
   extra: { minFiles: 1, minDeletes: 1 },
   rest: { minFiles: 25, minDeletes: 80 },

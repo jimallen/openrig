@@ -19,6 +19,7 @@ const MOVED = [
 
 // Files born in the folder after the move (not moved): workspaces-egy6.10 added the compatibility verdict.
 const ADDED = [
+  "author-bundle-vendoring", // pocg.32.2 moved author-bundle vendoring out of routes/bundles.ts into domain/bundle/
   "bundle-compatibility", "bundle-install-facts", "bundle-io", "bundle-ports", // pocg.9.24 added the install facts port
   "package-install-service", "package-manifest", "package-repository", "package-resolve-helper", "package-resolver", // pocg.10.16 & pocg.10.32 moved package-* modules into domain/bundle/
 ];
