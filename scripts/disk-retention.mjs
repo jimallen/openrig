@@ -54,6 +54,8 @@ export const DEFAULT_GATES_MIN_AGE_DAYS = 7;
 export const DEFAULT_KEEP_GATES = 20;
 export const DEFAULT_HUMAN_CANDIDATE_LIMIT = 40;
 export const MAX_VERDICT_DESCEND_DEPTH = 4;
+export const MIN_COMMIT_SHA_LEN = 7;
+export const FULL_COMMIT_SHA_LEN = 40;
 const MAX_SESSION_DIR_CHARS = 24;
 
 export const EXIT_OK = 0;
@@ -200,8 +202,26 @@ export function parseRigPsNodesJson(rawJson) {
 /** Extract the installed commit SHA from `rig --version` output (e.g. `0.6.10 (542a1e4e)` -> `"542a1e4e"`). */
 export function parseLiveInstallCommit(versionOutput) {
   if (!versionOutput || typeof versionOutput !== "string") return null;
-  const m = versionOutput.match(/\(([0-9a-f]{5,40})\b/i);
+  const m = versionOutput.match(/\(([0-9a-f]{7,40})\b/i);
   return m ? m[1].toLowerCase() : null;
+}
+
+/** Parse a deploy pointer file body (`current.json` or plain text) into a non-empty target string, or `null` if malformed/empty (pure). */
+export function parseDeployPointerContent(raw, isJson = false) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (isJson) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      const candidate = parsed.deploy ?? parsed.current ?? parsed.path ?? parsed.name;
+      return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+  return trimmed;
 }
 
 /** Parse `lsof -Fn` output into absolute file paths held open by processes (pure). */
@@ -226,7 +246,7 @@ export function extractDeployRecordMeta(rawJson) {
     const rec = JSON.parse(rawJson);
     if (!rec || typeof rec !== "object") return { targetCommit: null, rollbackPaths: [] };
     const targetRaw = rec.target ?? rec.commit ?? rec.sha ?? rec.steps?.after_install?.snapshot?.healthz?.commit ?? null;
-    const targetCommit = typeof targetRaw === "string" && /^[0-9a-f]{5,40}$/i.test(targetRaw.trim())
+    const targetCommit = typeof targetRaw === "string" && /^[0-9a-f]{7,40}$/i.test(targetRaw.trim())
       ? targetRaw.trim().toLowerCase()
       : null;
     const rollbackPaths = [];
@@ -262,7 +282,7 @@ export function isReferencedByActiveProcess(candidatePath, activePaths) {
   return false;
 }
 
-/** Check whether a deploy entry matches the live installed commit or explicit deploy pointer. */
+/** Check whether a deploy entry matches the live installed commit (release record or full 40-char SHA) or explicit deploy pointer. */
 function isLiveDeployEntry(entry, { liveInstallCommit, protectedDeployNames, protectedDeployPaths }) {
   if (protectedDeployNames.has(entry.name)) return true;
   const normEntry = resolve(entry.path);
@@ -272,20 +292,46 @@ function isLiveDeployEntry(entry, { liveInstallCommit, protectedDeployNames, pro
   }
   if (liveInstallCommit) {
     const commitLower = liveInstallCommit.toLowerCase();
+    if (commitLower.length < MIN_COMMIT_SHA_LEN) return false;
+    // Authoritative match: `release-record.json` target commit.
+    // Never fall through to folder-name token matching when a release record already declares a target commit.
     if (entry.targetCommit) {
       const tc = entry.targetCommit.toLowerCase();
-      if (tc.startsWith(commitLower) || commitLower.startsWith(tc)) return true;
+      return tc.length >= MIN_COMMIT_SHA_LEN && (tc.startsWith(commitLower) || commitLower.startsWith(tc));
     }
-    // Match folder names carrying at least a 5-char commit token (e.g. `release-542a1-sparky` for `542a1e4e`).
-    const prefix5 = commitLower.slice(0, 5);
+    // Without a release record, require a full-length 40-hex commit SHA token in the folder name
+    // so a coincidental short hex token (e.g. 5-hex or 8-hex) can never keep or mask the live deploy.
     const nameTokens = entry.name.toLowerCase().split(/[^0-9a-z]+/);
     for (const tok of nameTokens) {
-      if (/^[0-9a-f]{5,40}$/.test(tok) && (commitLower.startsWith(tok) || tok.startsWith(prefix5))) {
+      if (tok.length === FULL_COMMIT_SHA_LEN && /^[0-9a-f]{40}$/.test(tok) && tok.startsWith(commitLower)) {
         return true;
       }
     }
   }
   return false;
+}
+
+/** Verify every declared deploy pointer target matches at least one real (non-symlink) deploy entry (pure, fail-closed). */
+function findMissingDeployPointerRefusals(snapshot, liveDeployInfo) {
+  const refusals = [];
+  const realEntries = [...snapshot.rsiDeploys, ...snapshot.handover].filter((e) => !e.isSymlink);
+  for (const name of liveDeployInfo.protectedDeployNames ?? []) {
+    if (!realEntries.some((e) => e.name === name)) {
+      refusals.push(`live deploy pointer target missing: "${name}" matched 0 entries in rsi/deploys or handover (refusing to prune)`);
+    }
+  }
+  for (const rawPath of liveDeployInfo.protectedDeployPaths ?? []) {
+    const p = resolve(rawPath);
+    const matched = realEntries.some((e) => {
+      const normEntry = resolve(e.path);
+      const withSep = normEntry.endsWith(sep) ? normEntry : `${normEntry}${sep}`;
+      return p === normEntry || p.startsWith(withSep);
+    });
+    if (!matched) {
+      refusals.push(`live deploy pointer target missing: "${p}" matched 0 entries in rsi/deploys or handover (refusing to prune)`);
+    }
+  }
+  return refusals;
 }
 
 /**
@@ -553,6 +599,10 @@ export function buildRetentionPlan({
   for (const e of [...snapshot.rsiDeploys, ...snapshot.handover]) {
     if (e.recordError) refusals.push(e.recordError);
   }
+  for (const pointerErr of liveDeployInfo.pointerErrors ?? []) {
+    refusals.push(pointerErr);
+  }
+  refusals.push(...findMissingDeployPointerRefusals(snapshot, liveDeployInfo));
   if (
     hasDeployEntries
     && !liveDeployInfo.liveInstallCommit
@@ -584,20 +634,19 @@ export function buildRetentionPlan({
     protectedDeployPaths: liveDeployInfo.protectedDeployPaths,
   });
 
-  // R8: when a live commit is known (with no explicit deploy pointer) yet 0 rsi/deploys entries
-  // matched it, refuse fail-closed (applies to rsi/deploys only, not handover).
-  const hasDeployPointer = (liveDeployInfo.protectedDeployNames ?? []).length > 0
-    || (liveDeployInfo.protectedDeployPaths ?? []).length > 0;
+  // R8 + d70j: whenever rsi/deploys is non-empty, at least one real entry MUST be identified
+  // as the live deploy (by matching pointer, release-record target, or full 40-char SHA).
+  // Applies to rsi/deploys only (not handover).
   if (
     snapshot.rsiDeploys.length > 0
-    && liveDeployInfo.liveInstallCommit
-    && !hasDeployPointer
     && !rsiDeploysResult.kept.some((k) => k.reason === "live-install-deploy")
   ) {
     return {
       refused: true,
       refusals: [
-        `live deploy unmatched: installed commit ${liveDeployInfo.liveInstallCommit} matched 0 entries in rsi/deploys (refusing to prune without identifying the live deploy)`,
+        liveDeployInfo.liveInstallCommit
+          ? `live deploy unmatched: installed commit ${liveDeployInfo.liveInstallCommit} matched 0 entries in rsi/deploys (refusing to prune without identifying the live deploy)`
+          : "live deploy unmatched: no live deploy pointer or commit matched any entry in rsi/deploys (refusing to prune without identifying the live deploy)",
       ],
       candidates: [],
       kept: [],
@@ -988,55 +1037,86 @@ function readLiveSeatsFromRig() {
   return parseRigPsNodesJson(r.stdout);
 }
 
-/** Read live deploy commit (`rig --version`) and any `current` pointer symlinks/files under `openrigHome`. */
-function readLiveDeployInfoFromHost(openrigHome) {
+/** Read live deploy commit (`rig --version`) and any `current` pointer symlinks/files under `openrigHome` (fail-closed on missing/broken pointers). */
+export function readLiveDeployInfoFromHost(
+  openrigHome,
+  { runRigVersion = () => spawnSync("rig", ["--version"], { encoding: "utf8", timeout: 10_000 }) } = {},
+) {
   const protectedDeployNames = [];
   const protectedDeployPaths = [];
+  const pointerErrors = [];
 
   // Read optional pointer symlinks or pointer files under rsi/ and handover/.
   const pointerCandidates = [
-    join(openrigHome, "rsi", "current"),
-    join(openrigHome, "rsi", "deploys", "current"),
-    join(openrigHome, "rsi", "current.txt"),
-    join(openrigHome, "rsi", "current.json"),
-    join(openrigHome, "handover", "current"),
+    { path: join(openrigHome, "rsi", "current"), scope: "rsi-deploys" },
+    { path: join(openrigHome, "rsi", "deploys", "current"), scope: "rsi-deploys" },
+    { path: join(openrigHome, "rsi", "current.txt"), scope: "rsi-deploys" },
+    { path: join(openrigHome, "rsi", "current.json"), scope: "rsi-deploys" },
+    { path: join(openrigHome, "handover", "current"), scope: "handover" },
   ];
-  for (const ptr of pointerCandidates) {
+  for (const { path: ptr, scope } of pointerCandidates) {
     let st;
     try {
       st = lstatSync(ptr);
-    } catch {
+    } catch (err) {
+      const code = err && typeof err === "object" ? err.code : null;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      pointerErrors.push(`live deploy pointer unreadable (${ptr}): ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
+    let resolvedTarget;
     if (st.isSymbolicLink()) {
       try {
         const rawTarget = readlinkSync(ptr);
-        const resolved = resolve(dirname(ptr), rawTarget);
-        protectedDeployPaths.push(resolved);
-        protectedDeployNames.push(basename(resolved));
-      } catch { /* ignore unreadable link */ }
+        resolvedTarget = resolve(dirname(ptr), rawTarget);
+      } catch (err) {
+        pointerErrors.push(`live deploy pointer symlink unreadable (${ptr}): ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
     } else if (st.isFile()) {
+      let raw;
       try {
-        const raw = readFileSync(ptr, "utf8").trim();
-        if (ptr.endsWith(".json")) {
-          const parsed = JSON.parse(raw);
-          const candidate = parsed?.deploy ?? parsed?.current ?? parsed?.path ?? parsed?.name;
-          if (typeof candidate === "string" && candidate.trim()) {
-            const val = candidate.trim();
-            if (val.startsWith("/")) protectedDeployPaths.push(resolve(val));
-            protectedDeployNames.push(basename(val));
-          }
-        } else if (raw) {
-          if (raw.startsWith("/")) protectedDeployPaths.push(resolve(raw));
-          protectedDeployNames.push(basename(raw));
-        }
-      } catch { /* ignore malformed pointer file */ }
+        raw = readFileSync(ptr, "utf8");
+      } catch (err) {
+        pointerErrors.push(`live deploy pointer file unreadable (${ptr}): ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      const val = parseDeployPointerContent(raw, ptr.endsWith(".json"));
+      if (!val) {
+        pointerErrors.push(`live deploy pointer file malformed or empty (${ptr})`);
+        continue;
+      }
+      if (val.startsWith("/")) {
+        resolvedTarget = resolve(val);
+      } else if (val.includes("/")) {
+        resolvedTarget = resolve(dirname(ptr), val);
+      } else if (scope === "handover") {
+        resolvedTarget = resolve(join(openrigHome, "handover", val));
+      } else {
+        resolvedTarget = resolve(join(openrigHome, "rsi", "deploys", val));
+      }
+    } else {
+      pointerErrors.push(`live deploy pointer is not a file or symlink (${ptr})`);
+      continue;
     }
+
+    let targetSt;
+    try {
+      targetSt = lstatSync(resolvedTarget);
+    } catch {
+      pointerErrors.push(`live deploy pointer target missing (${ptr} -> ${resolvedTarget})`);
+      continue;
+    }
+    if (targetSt.isSymbolicLink() || !targetSt.isDirectory()) {
+      pointerErrors.push(`live deploy pointer target is not a real directory (${ptr} -> ${resolvedTarget})`);
+      continue;
+    }
+    protectedDeployPaths.push(resolvedTarget);
   }
 
   let liveInstallCommit = null;
   let liveDeployError = null;
-  const ver = spawnSync("rig", ["--version"], { encoding: "utf8", timeout: 10_000 });
+  const ver = runRigVersion();
   if (ver.error) {
     liveDeployError = `live deploy unknown: rig --version unavailable (${ver.error.message})`;
   } else if (ver.status !== 0) {
@@ -1047,7 +1127,7 @@ function readLiveDeployInfoFromHost(openrigHome) {
       liveDeployError = "live deploy unknown: rig --version output contained no commit SHA";
     }
   }
-  return { liveInstallCommit, liveDeployError, protectedDeployNames, protectedDeployPaths };
+  return { liveInstallCommit, liveDeployError, protectedDeployNames, protectedDeployPaths, pointerErrors };
 }
 
 /**

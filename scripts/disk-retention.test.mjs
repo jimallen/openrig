@@ -28,6 +28,7 @@ import {
   parseLsofFieldNames,
   parseRigPsNodesJson,
   readActiveProcessPathsFromHost,
+  readLiveDeployInfoFromHost,
   readProcActivePaths,
   sanitizeSessionForPath,
   verifyNoSymlinkEscape,
@@ -1023,4 +1024,313 @@ test("end-to-end main() dry-run vs --apply --trash-dir preserves verdicts, live 
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
+});
+
+test("d70j Item 1: missing, dangling, or malformed deploy pointers fail closed (exit 3, 0 moved) while valid pointer succeeds", () => {
+  // Pure domain checks: missing pointer name/path refuses even when liveInstallCommit matches another entry.
+  const baseSnap = {
+    rsiDeploys: [
+      {
+        name: "d-live",
+        path: "/or/rsi/deploys/d-live",
+        mtimeMs: OLD_10D,
+        sizeBytes: 100,
+        isDir: true,
+        isSymlink: false,
+        targetCommit: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a",
+      },
+      { name: "d-old", path: "/or/rsi/deploys/d-old", mtimeMs: OLD_10D - 1000, sizeBytes: 100, isDir: true, isSymlink: false },
+    ],
+    handover: [],
+    codexSeats: [],
+    piState: [],
+    workspaceSeats: [],
+    cosGates: [],
+  };
+  const opts = parseArgs(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
+  const missingByName = buildRetentionPlan({
+    snapshot: baseSnap,
+    options: opts,
+    liveSeats: [],
+    activePaths: [],
+    liveDeployInfo: {
+      liveInstallCommit: "542a1e4e",
+      liveDeployError: null,
+      protectedDeployNames: ["missing-deploy"],
+      protectedDeployPaths: [],
+    },
+    nowMs: NOW,
+  });
+  assert.equal(missingByName.refused, true);
+  assert.equal(missingByName.candidates.length, 0);
+  assert.ok(missingByName.refusals.some((r) => r.includes("missing-deploy")));
+
+  const missingByPath = buildRetentionPlan({
+    snapshot: baseSnap,
+    options: opts,
+    liveSeats: [],
+    activePaths: [],
+    liveDeployInfo: {
+      liveInstallCommit: null,
+      liveDeployError: null,
+      protectedDeployNames: [],
+      protectedDeployPaths: ["/or/rsi/deploys/missing-path"],
+    },
+    nowMs: NOW,
+  });
+  assert.equal(missingByPath.refused, true);
+  assert.equal(missingByPath.candidates.length, 0);
+  assert.ok(missingByPath.refusals.some((r) => r.includes("missing-path")));
+
+  // A handover pointer pointing to a valid handover entry must NOT bypass R8 for unmatched rsi/deploys.
+  const handoverOnlyPtr = buildRetentionPlan({
+    snapshot: {
+      ...baseSnap,
+      rsiDeploys: [
+        { name: "rel-a", path: "/or/rsi/deploys/rel-a", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+        { name: "rel-b", path: "/or/rsi/deploys/rel-b", mtimeMs: OLD_10D - 1000, sizeBytes: 100, isDir: true, isSymlink: false },
+      ],
+      handover: [
+        { name: "ho-live", path: "/or/handover/ho-live", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+      ],
+    },
+    options: opts,
+    liveSeats: [],
+    activePaths: [],
+    liveDeployInfo: {
+      liveInstallCommit: "542a1e4e",
+      liveDeployError: null,
+      protectedDeployNames: ["ho-live"],
+      protectedDeployPaths: ["/or/handover/ho-live"],
+    },
+    nowMs: NOW,
+  });
+  assert.equal(handoverOnlyPtr.refused, true);
+  assert.equal(handoverOnlyPtr.candidates.length, 0);
+  assert.ok(handoverOnlyPtr.refusals.some((r) => r.includes("live deploy unmatched")));
+
+  // Fixture-filesystem end-to-end checks through real readLiveDeployInfoFromHost (via main() with injected rig version).
+  const cases = [
+    ["rsi/current.txt missing target", (oh) => writeFileSync(join(oh, "rsi", "current.txt"), "does-not-exist\n")],
+    ["rsi/current.json missing target", (oh) => writeFileSync(join(oh, "rsi", "current.json"), JSON.stringify({ deploy: "does-not-exist" }))],
+    ["rsi/current.json malformed", (oh) => writeFileSync(join(oh, "rsi", "current.json"), "{broken-json")],
+    ["rsi/deploys/current dangling symlink", (oh) => symlinkSync("does-not-exist", join(oh, "rsi", "deploys", "current"))],
+    ["handover/current dangling symlink", (oh) => symlinkSync("does-not-exist", join(oh, "handover", "current"))],
+  ];
+
+  for (const [label, writePointer] of cases) {
+    const base = mkdtempSync(join(tmpdir(), "d70j-ptr-"));
+    try {
+      const orHome = join(base, "oh");
+      const trashDir = join(base, "trash");
+      mkdirSync(join(orHome, "rsi", "deploys", "d-live"), { recursive: true });
+      mkdirSync(join(orHome, "rsi", "deploys", "d-old"), { recursive: true });
+      mkdirSync(join(orHome, "handover", "ho-old"), { recursive: true });
+      touchWithAge(
+        join(orHome, "rsi", "deploys", "d-live", "release-record.json"),
+        JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }),
+        OLD_10D,
+      );
+      touchWithAge(join(orHome, "rsi", "deploys", "d-old", "pkg.tgz"), "old", OLD_10D - 2000);
+      touchWithAge(join(orHome, "handover", "ho-old", "pkg.tgz"), "ho", OLD_10D - 2000);
+      setDirMtime(join(orHome, "rsi", "deploys", "d-live"), OLD_10D);
+      setDirMtime(join(orHome, "rsi", "deploys", "d-old"), OLD_10D - 2000);
+      setDirMtime(join(orHome, "handover", "ho-old"), OLD_10D - 2000);
+      writePointer(orHome);
+
+      // Adapter-level check: readLiveDeployInfoFromHost itself must record pointerErrors and never emit the missing target path.
+      const hostInfo = readLiveDeployInfoFromHost(orHome, { runRigVersion: () => ({ status: 0, stdout: "0.6.10 (542a1e4e)\n" }) });
+      assert.ok(hostInfo.pointerErrors.length > 0, `${label}: readLiveDeployInfoFromHost must report pointerErrors`);
+      assert.equal(hostInfo.protectedDeployPaths.length, 0, `${label}: missing pointer target must not be emitted in protectedDeployPaths`);
+
+      const applyOut = [];
+      const rc = main(
+        ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+        {
+          nowMs: NOW,
+          readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+          readActivePaths: () => [],
+          readLiveDeployInfo: (oh) => readLiveDeployInfoFromHost(oh, { runRigVersion: () => ({ status: 0, stdout: "0.6.10 (542a1e4e)\n" }) }),
+          log: (s) => applyOut.push(s),
+          logErr: () => {},
+        },
+      );
+      assert.equal(rc, EXIT_REFUSED, `${label}: expected EXIT_REFUSED`);
+      const payload = JSON.parse(applyOut.join("\n"));
+      assert.equal(payload.refused, true, `${label}: expected refused=true`);
+      assert.equal(payload.candidates.length, 0, `${label}: expected 0 candidates`);
+      assert.ok(payload.refusals.some((r) => /pointer/i.test(r)), `${label}: refusal must name pointer (${payload.refusals.join("; ")})`);
+      assert.equal(existsSync(join(orHome, "rsi", "deploys", "d-old")), true, `${label}: must move nothing`);
+      assert.equal(existsSync(trashDir), false, `${label}: must not create trashDir`);
+    } finally {
+      rmSync(base, { recursive: true, force: true });
+    }
+  }
+
+  // Positive control: valid rsi/current symlink to existing real dir keeps it and prunes older deploys.
+  const validBase = mkdtempSync(join(tmpdir(), "d70j-ptr-ok-"));
+  try {
+    const orHome = join(validBase, "oh");
+    const trashDir = join(validBase, "trash");
+    for (const [name, mtime] of [["d-live", OLD_10D - 5000], ["d-old", OLD_10D - 1000], ["d-new", OLD_10D]]) {
+      const p = join(orHome, "rsi", "deploys", name);
+      mkdirSync(p, { recursive: true });
+      touchWithAge(join(p, "pkg.tgz"), name, mtime);
+      setDirMtime(p, mtime);
+    }
+    symlinkSync(join("deploys", "d-live"), join(orHome, "rsi", "current"));
+    const applyOut = [];
+    const rc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--trash-dir", trashDir, "--apply", "--json"],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+        readActivePaths: () => [],
+        readLiveDeployInfo: (oh) => readLiveDeployInfoFromHost(oh, { runRigVersion: () => ({ status: 0, stdout: "0.6.10 (542a1e4e)\n" }) }),
+        log: (s) => applyOut.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(rc, EXIT_OK);
+    const payload = JSON.parse(applyOut.join("\n"));
+    assert.equal(payload.refused, false);
+    assert.deepEqual(payload.candidates.map((c) => c.path), [join(orHome, "rsi", "deploys", "d-old")]);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d-live")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d-new")), true);
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "d-old")), false);
+  } finally {
+    rmSync(validBase, { recursive: true, force: true });
+  }
+
+  // Scope isolation: handover/current -> handover/shared-name must NOT satisfy rsi/deploys/shared-name live-install match.
+  const crossScopeBase = mkdtempSync(join(tmpdir(), "d70j-ptr-scope-"));
+  try {
+    const orHome = join(crossScopeBase, "oh");
+    mkdirSync(join(orHome, "handover", "shared-name"), { recursive: true });
+    mkdirSync(join(orHome, "rsi", "deploys", "shared-name"), { recursive: true });
+    touchWithAge(join(orHome, "handover", "shared-name", "pkg.tgz"), "ho", OLD_10D);
+    touchWithAge(join(orHome, "rsi", "deploys", "shared-name", "pkg.tgz"), "rsi", OLD_10D);
+    setDirMtime(join(orHome, "handover", "shared-name"), OLD_10D);
+    setDirMtime(join(orHome, "rsi", "deploys", "shared-name"), OLD_10D);
+    symlinkSync("shared-name", join(orHome, "handover", "current"));
+    const out = [];
+    const rc = main(
+      ["--openrig-home", orHome, "--keep-deploys", "1", "--json"],
+      {
+        nowMs: NOW,
+        readLiveSeats: () => [{ session: "exec-cos@openrig", runtime: "claude-code" }],
+        readActivePaths: () => [],
+        readLiveDeployInfo: (oh) => readLiveDeployInfoFromHost(oh, { runRigVersion: () => ({ status: 0, stdout: "0.6.10 (542a1e4e)\n" }) }),
+        log: (s) => out.push(s),
+        logErr: () => {},
+      },
+    );
+    assert.equal(rc, EXIT_REFUSED);
+    const payload = JSON.parse(out.join("\n"));
+    assert.equal(payload.refused, true);
+    assert.ok(payload.refusals.some((r) => r.includes("live deploy unmatched")));
+  } finally {
+    rmSync(crossScopeBase, { recursive: true, force: true });
+  }
+});
+
+test("d70j Item 2: short coincidental hex name tokens do not satisfy live-commit match; release record or full 40-char SHA required", () => {
+  // Short 5-hex tokens rejected in parsers.
+  assert.equal(parseLiveInstallCommit("0.6.10 (542a1)\n"), null);
+  assert.equal(extractDeployRecordMeta(JSON.stringify({ target: "542a1" })).targetCommit, null);
+
+  const opts = parseArgs(["--openrig-home", "/or", "--keep-deploys", "1"], {}, "/srv/example-user");
+
+  // 1. Coincidental 5-hex AND 8-hex folder name tokens without release-record.json MUST NOT satisfy live-install-deploy -> R8 refuses.
+  for (const shortName of ["release-542a1-host", "release-542a1e4e-host"]) {
+    const plan = buildRetentionPlan({
+      snapshot: {
+        rsiDeploys: [
+          { name: shortName, path: `/or/rsi/deploys/${shortName}`, mtimeMs: OLD_10D - 5000, sizeBytes: 100, isDir: true, isSymlink: false },
+          { name: "d-newest", path: "/or/rsi/deploys/d-newest", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+        ],
+        handover: [],
+        codexSeats: [],
+        piState: [],
+        workspaceSeats: [],
+        cosGates: [],
+      },
+      options: opts,
+      liveSeats: [],
+      activePaths: [],
+      liveDeployInfo: { liveInstallCommit: "542a1e4e", liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] },
+      nowMs: NOW,
+    });
+    assert.equal(plan.refused, true, `${shortName}: short hex token must NOT satisfy live-commit match`);
+    assert.equal(plan.candidates.length, 0);
+  }
+
+  // 2. When a real deploy matches via release-record.json, a coincidental 5-hex folder is NOT kept as live-install-deploy.
+  const mixed = classifyDeployEntries(
+    [
+      { name: "release-542a1-coincidence", path: "/r/release-542a1-coincidence", mtimeMs: OLD_10D - 5000, sizeBytes: 100, isDir: true, isSymlink: false },
+      { name: "d-real-live", path: "/r/d-real-live", mtimeMs: OLD_10D - 6000, sizeBytes: 100, isDir: true, isSymlink: false, targetCommit: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" },
+      { name: "d-newest", path: "/r/d-newest", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+    ],
+    {
+      category: "rsi-deploys",
+      keepCount: 1,
+      minAgeMs: 24 * HOUR_MS,
+      nowMs: NOW,
+      activePaths: [],
+      liveInstallCommit: "542a1e4e",
+    },
+  );
+  assert.deepEqual(mixed.candidates.map((c) => c.name), ["release-542a1-coincidence"]);
+  assert.ok(mixed.kept.some((k) => k.name === "d-real-live" && k.reason === "live-install-deploy"));
+
+  // 3. Full 40-char SHA in folder name (without release-record.json) DOES match live-install-deploy.
+  const fullShaName = "release-542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a-host";
+  const fullShaPlan = buildRetentionPlan({
+    snapshot: {
+      rsiDeploys: [
+        { name: fullShaName, path: `/or/rsi/deploys/${fullShaName}`, mtimeMs: OLD_10D - 5000, sizeBytes: 100, isDir: true, isSymlink: false },
+        { name: "d-old", path: "/or/rsi/deploys/d-old", mtimeMs: OLD_10D - 1000, sizeBytes: 100, isDir: true, isSymlink: false },
+        { name: "d-newest", path: "/or/rsi/deploys/d-newest", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+      ],
+      handover: [],
+      codexSeats: [],
+      piState: [],
+      workspaceSeats: [],
+      cosGates: [],
+    },
+    options: opts,
+    liveSeats: [],
+    activePaths: [],
+    liveDeployInfo: { liveInstallCommit: "542a1e4e", liveDeployError: null, protectedDeployNames: [], protectedDeployPaths: [] },
+    nowMs: NOW,
+  });
+  assert.equal(fullShaPlan.refused, false);
+  assert.ok(fullShaPlan.kept.some((k) => k.name === fullShaName && k.reason === "live-install-deploy"));
+  assert.deepEqual(fullShaPlan.candidates.map((c) => c.name), ["d-old"]);
+
+  // 4. Authoritative release-record.json beats a full 40-char SHA in the folder name when targetCommit differs.
+  const recordOverridesName = classifyDeployEntries(
+    [
+      {
+        name: fullShaName,
+        path: `/r/${fullShaName}`,
+        mtimeMs: OLD_10D - 5000,
+        sizeBytes: 100,
+        isDir: true,
+        isSymlink: false,
+        targetCommit: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+      },
+      { name: "d-newest", path: "/r/d-newest", mtimeMs: OLD_10D, sizeBytes: 100, isDir: true, isSymlink: false },
+    ],
+    {
+      category: "rsi-deploys",
+      keepCount: 1,
+      minAgeMs: 24 * HOUR_MS,
+      nowMs: NOW,
+      activePaths: [],
+      liveInstallCommit: "542a1e4e",
+    },
+  );
+  assert.deepEqual(recordOverridesName.candidates.map((c) => c.name), [fullShaName]);
 });
