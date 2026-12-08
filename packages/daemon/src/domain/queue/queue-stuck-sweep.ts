@@ -49,6 +49,11 @@ export const STUCK_SWEEP_FINDING_TAG = "stuck-sweep-finding";
 /** Tag stamped on findings for orphaned prior-seat qitems (removed/replaced destination node). */
 export const STUCK_SWEEP_PRIOR_SEAT_TAG = "prior-seat";
 
+/** Durable non-replacement sink used when an orphaned prior-node row has neither an orchestrator nor a distinct sender.
+ *  Accepted unconditionally by topologyValidateRig (isHumanSeatSessionRef), resolves to noLocalNode (never stamps a live
+ *  node or credits rig parked / rig remove), and is always written with nudge: false so no one is woken. */
+export const STUCK_SWEEP_ORPHAN_SINK = "human@kernel";
+
 // S01 ladder marker vocabulary (the seam contract). S01 writes these transition-note
 // prefixes; the sweep derives "live ladder" from the latest marker. An attempt/rung is
 // LIVE, an exhausted marker hands the row back, and a later attempt starts a live cycle
@@ -647,7 +652,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
         : (candidate.row.sourceSession !== dest ? candidate.row.sourceSession : null);
       return {
         ...candidate,
-        route: safeRoute ?? dest,
+        route: safeRoute ?? STUCK_SWEEP_ORPHAN_SINK,
         priorSeat: true,
         suppressWake: safeRoute === null,
         why: `${candidate.why} [prior-seat (${status}): run rig queue fallback or cancel]`,

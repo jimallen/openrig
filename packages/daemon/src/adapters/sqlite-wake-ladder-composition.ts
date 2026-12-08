@@ -4,6 +4,8 @@ import type { AgentActivity } from "../domain/agent-activity.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import type { QueueItem } from "../domain/queue-repository.js";
+import type { QueueItems } from "../domain/queue-items.js";
+import { classifyDestinationNodeViaDirectory, isPriorNodeDestination } from "../domain/queue/queue-destination-node.js";
 import type { WaitingRecoveryOwner, WaitingView } from "../domain/queue/queue-waiting.js";
 import {
   makePromptStateReader,
@@ -21,6 +23,7 @@ import {
 import type { SessionNameLookup } from "../domain/session-name-lookup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "../domain/user-settings/settings-store.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
+import { DbSeatDirectory } from "./sqlite-seat-directory-repository.js";
 
 export function sqliteNodeHandoverAt(db: Database.Database): (nodeId: NodeId) => string | null {
   return (nodeId) => {
@@ -74,7 +77,7 @@ export function composeQueueRecoveryOwnsWake(
 export function composeReadWakeLadderBackstop(
   db: Database.Database,
   transitions: WakeLadderHistory,
-  items: WakeLadderBackstopItems,
+  items: WakeLadderBackstopItems & Partial<Pick<QueueItems, "destinationTargetsByIds">>,
   recoveryOwner: WaitingRecoveryOwner,
   sessionNames: SessionNameLookup,
   qitemId: QitemId,
@@ -84,6 +87,12 @@ export function composeReadWakeLadderBackstop(
   if (!sqliteConnectionOf(items).sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
   if (!sqliteConnectionOf(sessionNames).sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
   if (!sqliteConnectionOf(recoveryOwner).sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
+  const seatDirectory = new DbSeatDirectory(db, { nodeOfGeneration: () => null });
+  const isPriorNode = (id: QitemId, dest: string): boolean => {
+    const target = items.destinationTargetsByIds?.([id]).get(id);
+    if (!target || target.kind === "unrecorded") return false;
+    return isPriorNodeDestination(classifyDestinationNodeViaDirectory(seatDirectory, dest, target));
+  };
   return readWakeLadderBackstop(
     sqliteNodeHandoverAt(db),
     transitions,
@@ -93,6 +102,7 @@ export function composeReadWakeLadderBackstop(
     qitemId,
     settings,
     wakeSuspendOverride,
+    isPriorNode,
   );
 }
 

@@ -142,12 +142,17 @@ export function diagnoseSeatParked(
     );
     return !isPriorNodeDestination(status);
   });
+  const publicObligation = (row: ObligationRow): ObligationRow => ({
+    qitemId: row.qitemId,
+    state: row.state,
+    ...(row.summary !== undefined ? { summary: row.summary } : {}),
+  });
   const held: HeldObligation[] = ownedRows.filter((r) => r.state === "blocked").map((row) => {
     const wake = parseWake(deps.getParkWake?.(row.qitemId));
-    return { ...row, state: "blocked", wake, healthy: wake?.live === true && (!wake.unconsumed || wake.recoveryOwner === "queue-stuck-sweep") };
+    return { ...publicObligation(row), state: "blocked", wake, healthy: wake?.live === true && (!wake.unconsumed || wake.recoveryOwner === "queue-stuck-sweep") };
   });
   const unhealthyHeld = held.filter((row) => !row.healthy);
-  const open = ownedRows.filter((r) => r.state !== "blocked");
+  const open = ownedRows.filter((r) => r.state !== "blocked").map(publicObligation);
   const complete = read.rows.length < read.limit;
 
   const obligations: SeatParkedDiagnosis["obligations"] = {

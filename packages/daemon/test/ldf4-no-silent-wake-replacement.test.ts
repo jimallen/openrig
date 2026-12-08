@@ -29,7 +29,7 @@ import { diagnoseRigParked } from "../src/domain/parked-query.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { classifyDestinationNodeViaDirectory } from "../src/domain/queue/queue-destination-node.js";
-import { runStuckSweep, STUCK_SWEEP_PRIOR_SEAT_TAG } from "../src/domain/queue/queue-stuck-sweep.js";
+import { runStuckSweep, STUCK_SWEEP_ORPHAN_SINK, STUCK_SWEEP_PRIOR_SEAT_TAG } from "../src/domain/queue/queue-stuck-sweep.js";
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -380,6 +380,10 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     );
     expect(rigParked.parked).toBe(true);
     expect(rigParked.seats[0]?.obligations.openCount).toBe(3);
+    // N1: diagnoseSeatParked strips internal destinationTarget so GET /api/activity/parked JSON stays unchanged.
+    for (const item of rigParked.seats[0]!.obligations.items) {
+      expect("destinationTarget" in item).toBe(false);
+    }
 
     // 4. runWakeLadderTick retries the failed baton AND passes expectedNodeId: sameNodeId into maybeNudge/transport!
     sentWakes.length = 0;
@@ -485,7 +489,7 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     });
 
     deleteNodeDirectly(oldNodeId);
-    createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
+    const newNodeId = createRunningSeat(rig.id, WORKER_LOGICAL, WORKER_SEAT);
 
     sentWakes.length = 0;
     const sweep = await runStuckSweep({
@@ -507,11 +511,40 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     const selfFinding = sweep.findings.find((f) => f.qitemId === selfItem.qitemId);
     expect(selfFinding).toBeDefined();
     const selfRow = queueRepo.getById(selfFinding!.findingQitemId);
+    expect(selfRow?.destinationSession).toBe(STUCK_SWEEP_ORPHAN_SINK);
+    expect(selfRow?.destinationSession).not.toBe(WORKER_SEAT);
+    expect(queueRepo.destinationTargetOf(selfFinding!.findingQitemId)).toEqual({ kind: "noLocalNode" });
     expect(selfRow?.tags).toContain(STUCK_SWEEP_PRIOR_SEAT_TAG);
 
-    // Flush microtasks and confirm 0 wakes were sent to the replacement worker@demo
+    // Flush microtasks and confirm 0 wakes were sent to the replacement worker@demo or orphan sink
     await new Promise<void>((resolve) => setTimeout(resolve, 20));
-    expect(sentWakes.filter((w) => w.session === WORKER_SEAT)).toEqual([]);
+    expect(sentWakes.filter((w) => w.session === WORKER_SEAT || w.session === STUCK_SWEEP_ORPHAN_SINK)).toEqual([]);
+
+    // Replacement seat must NOT be credited in rig parked or blocked on rig remove by the finding row!
+    const postSweepParked = diagnoseRigParked(
+      {
+        getSeatState: (id: NodeId) => idleState(id),
+        getStructuralActivity: () => null,
+        listOpenObligations: (destination: string, limit: number) => {
+          const listed = queueRepo.list({ destinationSession: destination, state: ["pending", "in-progress", "blocked"], limit });
+          const targets = queueRepo.destinationTargetsByIds(listed.map((r) => r.qitemId));
+          return {
+            rows: listed.map((r) => ({
+              qitemId: r.qitemId,
+              state: r.state as "pending" | "in-progress" | "blocked",
+              summary: r.summary ?? null,
+              destinationTarget: targets.get(r.qitemId),
+            })),
+            limit,
+          };
+        },
+        getParkWake: (id) => queueRepo.getParkWakeStatus(id),
+      },
+      [{ seatNodeId: newNodeId, sessionName: WORKER_SEAT }],
+    );
+    expect(postSweepParked.parked).toBe(false);
+    expect(postSweepParked.seats[0]?.obligations.openCount).toBe(0);
+    expect(queueRepo.itemReads.activeIdsForDestinations([WORKER_SEAT], [newNodeId])).toEqual([]);
   });
 
   it("classifyDestinationNodeViaDirectory classifies unrecorded, noLocalNode (absent vs replaced), and node (current, removed, replaced)", () => {

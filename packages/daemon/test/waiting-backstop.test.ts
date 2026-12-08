@@ -184,13 +184,41 @@ describe("waiting face names the next action the existing ladder can actually ta
   });
 
   it("derives post-swap suspension from the current seat binding", async () => {
-    const id = await handoff(); advance(301);
-    db.prepare("INSERT INTO nodes (id,rig_id,logical_id,handover_at) VALUES ('worker-node','r','work.seat',?)").run(new Date().toISOString());
+    db.prepare("INSERT INTO nodes (id,rig_id,logical_id) VALUES ('worker-node','r','work.seat')").run();
+    db.prepare("INSERT INTO bindings (id,node_id,tmux_session) VALUES ('worker-binding','worker-node','worker@rig')").run();
     db.prepare("INSERT INTO sessions (id,node_id,session_name,status) VALUES ('worker-session','worker-node','worker@rig','running')").run();
+    const id = await handoff(); advance(301);
+    db.prepare("UPDATE nodes SET handover_at = ? WHERE id = 'worker-node'").run(new Date().toISOString());
     expect(view(id).nextBackstop).toMatchObject({ owner: "worker@rig", dueAt: "2026-09-08T00:08:01.000Z", suspendedUntil: "2026-09-08T00:08:01.000Z" });
     expect(view(id).nextBackstop.note).toContain("post-swap grace");
     const count = sends.length; await tick(); expect(sends).toHaveLength(count);
     advance(180); expect((await tick()).actions).toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
+  });
+
+  it("does not promise a ladder retry for a prior-node/replaced row that runWakeLadderTick skips", async () => {
+    db.prepare("INSERT INTO nodes (id,rig_id,logical_id) VALUES ('old-worker-node','r','work.seat')").run();
+    db.prepare("INSERT INTO bindings (id,node_id,tmux_session) VALUES ('old-worker-binding','old-worker-node','worker@rig')").run();
+    db.prepare("INSERT INTO sessions (id,node_id,session_name,status) VALUES ('old-worker-session','old-worker-node','worker@rig','running')").run();
+    const id = await handoff();
+    // Non-vacuity: while old-worker-node is live, both backstop readers promise queue-wake-ladder:retry.
+    expect(readWakeLadderBackstop(db, queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
+    expect(view(id).nextBackstop.mechanism).toBe("queue-wake-ladder:retry");
+
+    // Replace old-worker-node with a new node reusing the same session name.
+    db.prepare("DELETE FROM sessions WHERE node_id = 'old-worker-node'").run();
+    db.prepare("DELETE FROM bindings WHERE node_id = 'old-worker-node'").run();
+    db.prepare("DELETE FROM nodes WHERE id = 'old-worker-node'").run();
+    db.prepare("INSERT INTO nodes (id,rig_id,logical_id) VALUES ('new-worker-node','r','work.seat')").run();
+    db.prepare("INSERT INTO bindings (id,node_id,tmux_session) VALUES ('new-worker-binding','new-worker-node','worker@rig')").run();
+    db.prepare("INSERT INTO sessions (id,node_id,session_name,status) VALUES ('new-worker-session','new-worker-node','worker@rig','running')").run();
+
+    // Both composeReadWakeLadderBackstop and readWaitingView agree with runWakeLadderTick: no retry promised.
+    expect(readWakeLadderBackstop(db, queue.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), id, openSettingsStore())).toBeNull();
+    expect(view(id).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    const count = sends.length;
+    advance(600);
+    expect((await tick()).actions).toEqual([]);
+    expect(sends).toHaveLength(count);
   });
 
   it("uses injected recovery disposition facts lazily and propagates their read failure", async () => {

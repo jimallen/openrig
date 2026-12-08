@@ -506,7 +506,7 @@ function suspensionReason(handoverAt: (nodeId: NodeId) => string | null, session
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string, isPriorNode?: (qitemId: QitemId, destinationSession: string) => boolean): WaitingView["nextBackstop"] | null {
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
@@ -522,6 +522,7 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
       note: "Current recovery disposition owns the continuation; inspect that row. New source evidence is evaluated afresh.",
     };
   };
+  if (isPriorNode?.(qitemId, facts.destinationSession)) return recovery ? recoveryBackstop() : null;
   if (recovery && !["pending", "in-progress", "blocked"].includes(recovery.state)) return recoveryBackstop();
   if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop();
   const mode = unclaimedWakeMode(row);
@@ -880,7 +881,9 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         windowBudget.set(row.destinationSession, budgetFor(row.destinationSession) + 1);
         const rowTarget = targetOf(row.qitemId);
         const expectedNodeId = rowTarget.kind === "node" ? rowTarget.nodeId : undefined;
-        const outcome = await attemptWake(row.qitemId, row.destinationSession, expectedNodeId);
+        const outcome = expectedNodeId !== undefined
+          ? await attemptWake(row.qitemId, row.destinationSession, expectedNodeId)
+          : await attemptWake(row.qitemId, row.destinationSession);
         appendMarker(
           deps.queueRepo,
           row,

@@ -10,7 +10,7 @@ import type { QueueTransitionTelemetry } from "./finite-telemetry.js";
 import type { QueueEventJournal, QueuePorts } from "./queue-ports.js";
 import { WAKE_INTENT_PREFIX, labelForTmuxSend, type DeliveryCustody, type OutboxCustody, type OutboxOutcomeLabel, type SeatMessageClass } from "./outbox-handler.js";
 import { derivePickup, type PickupReceipt } from "./queue/queue-pickup.js";
-import { classifyDestinationNodeViaDirectory, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
+import { classifyDestinationNodeViaDirectory, isPriorNodeDestination, type DestinationNodeStatus } from "./queue/queue-destination-node.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
@@ -4031,7 +4031,17 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop((nodeId) => this.items.nodeHandoverAt(nodeId)?.text ?? null, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop(
+        (nodeId) => this.items.nodeHandoverAt(nodeId)?.text ?? null,
+        this.transitionLog,
+        this.itemReads,
+        this.waitingRecoveryOwner,
+        this.sessionNames,
+        qitemId,
+        this.settings,
+        this.wakeSuspendOverride,
+        (id, dest) => isPriorNodeDestination(this.classifyDestinationTarget(dest, this.destinationTargetOf(id))),
+      );
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;
