@@ -220,39 +220,34 @@ function claudeArgvIdentity(ids: ClaudeArgvIds, fork: boolean): string | null | 
   return ids.resume ?? ids["session-id"];
 }
 
+/** Claude CLI flags emitted by OpenRig that take a mandatory non-flag value (`--flag <val>` or `--flag=<val>`). */
+const CLAUDE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--permission-mode",
+  "--model",
+  "--name",
+  "--settings",
+  "--effort",
+  "--plugin-dir",
+  "--mcp-config",
+  "--allowedTools",
+]);
+
+/** Claude CLI boolean flags emitted by OpenRig (never take a value). */
+const CLAUDE_BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
+  "--dangerously-skip-permissions",
+  "--strict-mcp-config",
+]);
+
 // Managed fresh/resume/fork launches name the current Claude identity explicitly.
 function claudeSessionToken(args: string[]): string | null {
-  const ids: ClaudeArgvIds = { resume: null, "session-id": null };
-  let fork = false;
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]!;
-    if (index === 0 && /^\(\d+\.\d+\.\d+[^)]*\)$/.test(arg)) continue;
-    if (arg === "--settings") {
-      const value = args[++index];
-      if (!value || value.startsWith("-")) return null;
-      continue;
-    }
-    if (arg === "--remote-control") {
-      if (args[index + 1] && !args[index + 1]!.startsWith("-")) index += 1;
-      continue;
-    }
-    if (["--permission-mode", "--model", "--name", "--effort"].includes(arg)) { index += 1; continue; }
-    if (/^--(?:permission-mode|model|name|settings|effort)=/.test(arg)
-      || arg.startsWith("--remote-control=") || arg === "--dangerously-skip-permissions") continue;
-    if (arg === "--fork-session") { fork = true; continue; }
-    const identity = arg.match(/^--(session-id|resume)(?:=(.*))?$/);
-    if (!identity) return null; // Unknown argv is not positive identity proof.
-    const kind = identity[1] as keyof ClaudeArgvIds;
-    const value = identity[2] ?? args[++index];
-    if (ids[kind] !== null || !value || value.startsWith("-")) return null;
-    ids[kind] = value;
-  }
-  return claudeArgvIdentity(ids, fork) ?? null;
+  const identity = claudeSessionIdentity(args);
+  return typeof identity === "string" ? identity : null;
 }
 
-// Delivery-only reading of a Claude argv. Like the strict selector, it accepts
-// launch-only --settings. null: the argv parsed and names no session.
-// "unparsed": an argument was not recognised, so the argv proves nothing.
+// Strict reading of a Claude argv shared by identity proof (`claudeSessionToken`) and
+// delivery / direct-child verification (`claudeSessionIdentity`). null: the argv parsed
+// and names no session. "unparsed": an argument was not recognised or lacked a valid
+// value, so the argv proves nothing (workspaces-v5o1).
 function claudeSessionIdentity(args: string[]): string | null | { unparsed: true } {
   const unparsed = { unparsed: true } as const;
   const ids: ClaudeArgvIds = { resume: null, "session-id": null };
@@ -260,7 +255,7 @@ function claudeSessionIdentity(args: string[]): string | null | { unparsed: true
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
     if (index === 0 && /^\(\d+\.\d+\.\d+[^)]*\)$/.test(arg)) continue;
-    if (["--permission-mode", "--model", "--name", "--settings", "--effort"].includes(arg)) {
+    if (CLAUDE_VALUE_FLAGS.has(arg)) {
       const value = args[++index];
       if (!value || value.startsWith("-")) return unparsed;
       continue;
@@ -269,8 +264,16 @@ function claudeSessionIdentity(args: string[]): string | null | { unparsed: true
       if (args[index + 1] && !args[index + 1]!.startsWith("-")) index += 1;
       continue;
     }
-    if (/^--(?:permission-mode|model|name|settings|effort)=/.test(arg)
-      || arg.startsWith("--remote-control=") || arg === "--dangerously-skip-permissions") continue;
+    if (CLAUDE_BOOLEAN_FLAGS.has(arg) || arg.startsWith("--remote-control=")) continue;
+    const eqIndex = arg.indexOf("=");
+    if (eqIndex > 0) {
+      const flag = arg.slice(0, eqIndex);
+      const eqValue = arg.slice(eqIndex + 1);
+      if (CLAUDE_VALUE_FLAGS.has(flag)) {
+        if (!eqValue || eqValue.startsWith("-")) return unparsed;
+        continue;
+      }
+    }
     if (arg === "--fork-session") { fork = true; continue; }
     const identity = arg.match(/^--(session-id|resume)(?:=(.*))?$/);
     if (!identity) return unparsed; // Unknown argv is not positive identity proof.
