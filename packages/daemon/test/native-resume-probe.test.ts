@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assessNativeResumeProbe,
   buildNativeResumeCommand,
@@ -898,6 +898,23 @@ describe("native resume probe", () => {
       });
       expect(result.status).toBe("resumed");
       expect(result.code).toBe("active_runtime");
+    });
+  });
+
+  describe("Codex resume env forwarding (workspaces-ilu0.1)", () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it("ignores ambient OPENRIG_YOLO when env is omitted or empty and honors explicit env", () => {
+      vi.stubEnv("OPENRIG_YOLO", "1");
+      expect(buildCodexResumeCore("tok-1", null, false)).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, {})).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(buildNativeResumeCommand("codex", "tok-1")).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(buildNativeResumeCommand("codex", "tok-1", null, null, undefined, null, {})).toBe("codex -s workspace-write resume 'tok-1'");
+
+      expect(buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" }))
+        .toBe("codex -s danger-full-access -a never resume 'tok-1'");
+      expect(buildNativeResumeCommand("codex", "tok-1", null, "my-profile", undefined, null, { OPENRIG_YOLO: "1" }))
+        .toBe("codex -p 'my-profile' -s danger-full-access -a never resume 'tok-1'");
     });
   });
 });

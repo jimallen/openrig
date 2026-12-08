@@ -39,8 +39,8 @@ import { isRetiredRuntime, isVendor, type NativeRuntime, nativeRuntimeOf } from 
 
 // -- Helpers --
 
-function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null): string | null {
-  return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode, claudeConfigDir);
+function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null, env: NodeJS.ProcessEnv = {}): string | null {
+  return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode, claudeConfigDir, env);
 }
 
 function computeRecoveryGuidance(input: {
@@ -53,15 +53,18 @@ function computeRecoveryGuidance(input: {
   codeMode?: boolean;
   /** workspaces-8ul: the latest conversation's Claude config home, which every claude line it shows exports. */
   claudeConfigDir?: string | null;
+  /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
+  env?: NodeJS.ProcessEnv;
 }): NodeRecoveryGuidance | null {
   const { runtime, resumeToken, cwd, sessionName, codexConfigProfile, codeMode, claudeConfigDir } = input;
+  const env = input.env ?? {};
 
   if (runtime === "claude-code") {
     const commands: string[] = [];
     const notes: string[] = [];
 
     if (resumeToken) {
-      const cmd = buildNativeResumeCommand(runtime, resumeToken, sessionName, null, codeMode, claudeConfigDir);
+      const cmd = buildNativeResumeCommand(runtime, resumeToken, sessionName, null, codeMode, claudeConfigDir, env);
       if (cmd) commands.push(cmd);
     }
     if (cwd) {
@@ -88,13 +91,13 @@ function computeRecoveryGuidance(input: {
     const notes: string[] = [];
 
     if (resumeToken) {
-      commands.push(buildCodexResumeCore(resumeToken, codexConfigProfile));
+      commands.push(buildCodexResumeCore(resumeToken, codexConfigProfile, undefined, undefined, undefined, undefined, undefined, undefined, undefined, env));
     }
     if (cwd) {
       commands.push(`cd ${cwd}`);
     }
     if (!resumeToken) {
-      commands.push(buildCodexResumeCore("", codexConfigProfile, true));
+      commands.push(buildCodexResumeCore("", codexConfigProfile, true, undefined, undefined, undefined, undefined, undefined, undefined, env));
     }
 
     notes.push("Use workspace and recent prompt text to identify the right conversation.");
@@ -444,6 +447,8 @@ export interface SeatInventoryDeps {
   facts: SeatInventoryFacts;
   conversationRecord?: import("./seat-conversation-size.js").SeatConversationRecord;
   personaRelease?: (nodeId: NodeId) => import("./persona-release-drift.js").PersonaReleaseDrift;
+  /** workspaces-ilu0.1: caller-supplied environment for Codex resume command posture (defaults to {}, never process.env). */
+  env?: NodeJS.ProcessEnv;
 }
 
 /** PL-007: the rig's typed workspace block from its stored JSON; absent or malformed is no workspace (null). */
@@ -476,7 +481,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
     const rows = d.facts.seatRows({ rig: rigId });
 
     return rows.map((row) =>
-      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord }),
+      buildInventoryEntry(d.facts, row, { usableSnapshot, workspaceSpec, identityVerdicts, restoreOutcomes, orienteds, lastRestarts, personaRelease: d.personaRelease, conversationRecord: d.conversationRecord, env: d.env }),
     );
   });
 }
@@ -489,6 +494,7 @@ function inventoryOfRig(d: SeatInventoryDeps, rigId: RigId): NodeInventoryEntry[
 interface InventoryBuildContext {
   conversationRecord?: SeatInventoryDeps["conversationRecord"];
   personaRelease?: SeatInventoryDeps["personaRelease"];
+  env?: SeatInventoryDeps["env"];
   usableSnapshot: Snapshot | null;
   workspaceSpec: WorkspaceSpec | null;
   identityVerdicts: ReadonlyMap<LogicalId, SeatIdentity>;
@@ -590,7 +596,7 @@ function buildInventoryEntry(
       : row.bindingAttachmentType === "tmux" ? tmuxAttachCommand(row.sessionName)
       : row.bindingAttachmentType === "hc" ? hcAttachCommand(row.sessionName)
       : null,
-    resumeCommand: computeResumeCommand(row.runtime, row.resumeToken, row.codexConfigProfile, row.sessionCodeMode, row.sessionClaudeConfigDir),
+    resumeCommand: computeResumeCommand(row.runtime, row.resumeToken, row.codexConfigProfile, row.sessionCodeMode, row.sessionClaudeConfigDir, ctx.env ?? {}),
     // OPR.0.4.0.26: recoveryGuidance is NOT inlined per node in the LIST
     // payload. It duplicated ~47KB of templated prose across all nodes and
     // no node-list consumer reads it. The full guidance is recomputed on
@@ -649,6 +655,7 @@ function inventoryByRig(d: SeatInventoryDeps, rows: SeatInventoryFact[]): Map<st
       lastRestarts,
       personaRelease: d.personaRelease,
       conversationRecord: d.conversationRecord,
+      env: d.env,
     });
     let list = out.get(row.rigId);
     if (!list) { list = []; out.set(row.rigId, list); }
@@ -837,6 +844,7 @@ function detailOf(
       codexConfigProfile: entry.codexConfigProfile,
       codeMode: d.facts.latestSessionCodeMode(nodeId),
       claudeConfigDir: d.facts.latestSessionClaudeConfigDir(nodeId),
+      env: d.env ?? {},
     }),
     binding,
     startupFiles,

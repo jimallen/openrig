@@ -612,7 +612,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     },
   });
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
-    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord });
+    personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord, env: process.env });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
   const sessionRegistry = new SessionRegistry(sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.

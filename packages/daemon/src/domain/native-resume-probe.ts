@@ -57,6 +57,8 @@ export function buildNativeResumeCommand(
   codeMode?: boolean,
   /** workspaces-8ul: the Claude config home the conversation was launched with (sessions.claude_config_dir); null for the daemon's own. */
   claudeConfigDir?: string | null,
+  /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
+  env: NodeJS.ProcessEnv = {},
 ): string | null {
   if (!resumeToken) return null;
   if (runtime === "claude-code") {
@@ -64,7 +66,7 @@ export function buildNativeResumeCommand(
     return `${claudeConfigDirPrefix(claudeConfigDir)}${claudeCodeModePrefix(codeMode)}claude --resume ${shellQuote(resumeToken)}${nameSuffix}`;
   }
   if (runtime === "codex") {
-    return buildCodexResumeCore(resumeToken, codexConfigProfile);
+    return buildCodexResumeCore(resumeToken, codexConfigProfile, undefined, undefined, undefined, undefined, undefined, undefined, undefined, env);
   }
   return null;
 }
@@ -88,11 +90,13 @@ export function buildCodexResumeCore(
   daemonOptOut?: boolean,
   /** #75: optional reasoning effort for the seat. Emitted as -c 'model_reasoning_effort="<level>"'. */
   effort?: string | null,
+  /** workspaces-ilu0.1: caller-supplied environment (never defaults to process.env). */
+  env: NodeJS.ProcessEnv = {},
 ): string {
   // OPR.0.4.8.2: the RESUME path uses the SAME posture decision (codexPostureArg) as fresh/fork.
   // The shared decision keeps legacy profiles with the explicit bypass, and preserves resolved-posture precedence.
   const profileArg = codexConfigProfile ? ` -p ${shellQuote(codexConfigProfile)}` : "";
-  const profileOrPosture = precomputedPostureArg ?? codexPostureArg(profileArg, process.env, resolvedPosture);
+  const profileOrPosture = precomputedPostureArg ?? codexPostureArg(profileArg, env, resolvedPosture);
   // 0.5.2-07: -m is a top-level codex flag (matches the fresh-launch adapter), emitted before the
   // resume subcommand.
   const modelArg = model ? ` -m ${shellQuote(model)}` : "";

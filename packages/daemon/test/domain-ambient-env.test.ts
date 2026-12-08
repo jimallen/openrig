@@ -4,6 +4,15 @@ import os from "node:os";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
+import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
+import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { logicalId } from "../src/domain/logical-id.js";
+import { buildCodexResumeCore, buildNativeResumeCommand } from "../src/domain/native-resume-probe.js";
+import { SeatInventoryService } from "../src/domain/node-inventory.js";
+import { rigId } from "../src/domain/rig-id.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
@@ -21,11 +30,15 @@ function domainFiles(dir: string): string[] {
     return statSync(full).isDirectory() ? domainFiles(full) : full.endsWith(".ts") ? [full] : [];
   });
 }
-/** The file's source with line comments and block comments removed, so a sentence naming an environment variable is not a read of it. */
-function code(file: string): string {
-  return readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((line) => line.replace(/(^|\s)\/\/.*$/, "")).join("\n");
+/** Strip line comments and block comments so prose naming an env var is not a read of it. */
+function stripComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?\*\//g, "").split("\n").map((line) => line.replace(/(^|\s)\/\/.*$/, "")).join("\n");
 }
-const reads = (file: string) => (code(file).match(/process\.env/g) ?? []).length;
+function code(file: string): string {
+  return stripComments(readFileSync(file, "utf8"));
+}
+const countProcessEnvReads = (source: string) => (stripComments(source).match(/process\.env/g) ?? []).length;
+const reads = (file: string) => countProcessEnvReads(readFileSync(file, "utf8"));
 
 it("normal daemon tests resolve the Codex default under a fixture home (real-Codex opt-in is the stated exception)", () => {
   if (process.env.OPENRIG_E2E_REAL_CODEX === "1") return;
@@ -84,14 +97,13 @@ describe("the named domain sites read no process environment", () => {
     "provider/codex/codex-daemon-support.ts", "provider/codex/codex-network-default.ts", "provider/codex/codex-profile-preflight.ts", "provider/codex-usage-reader.ts",
     // workspaces-ilu0, slice 5: the Slack secrets are resolved from the environment the caller hands in.
     "gateway/slack/secrets.ts", "gateway/slack/slack-subsystem.ts", "gateway/connections-projection.ts", "health/health-context.ts", "user-settings/settings-browser.ts",
+    // workspaces-ilu0.1, slice D: Codex resume posture env is handed in from the composition root.
+    "native-resume-probe.ts",
   ];
   it.each(SITES)("%s", (name) => { expect(reads(path.join(DOMAIN, name))).toBe(0); });
 
-  // The positional census: every domain file with a process.env read, with its count. An added or removed read fails by name; the other
-  // sites are follow-ups of their own (workspaces-ilu0), so this list shrinks as they land and never grows without a decision.
-  const READ_SITES: Record<string, number> = {
-    "native-resume-probe.ts": 1,
-  };
+  // The positional census: every domain file with a process.env read, with its count. Now 0 across the whole domain tree (workspaces-ilu0.1).
+  const READ_SITES: Record<string, number> = {};
   it("census: the exact set of domain files that read process.env, with the population printed", () => {
     const files = domainFiles(DOMAIN);
     const found: Record<string, number> = {};
@@ -103,7 +115,9 @@ describe("the named domain sites read no process environment", () => {
     console.log(`domain-ambient-env census: ${files.length} domain .ts files, ${Object.keys(found).length} with a process.env read, ${occurrences} occurrences`);
     const sorted = (r: Record<string, number>) => Object.fromEntries(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)));
     expect(sorted(found)).toEqual(sorted(READ_SITES));
-    // positive control: the filter sees reads at all, and the tree is the whole domain (a wrong root would give a clean zero)
+    // positive control: the filter sees real reads and ignores comments even when READ_SITES is empty, and the tree is the whole domain.
+    expect(countProcessEnvReads("const v = process.env.OPENRIG_YOLO;")).toBe(1);
+    expect(countProcessEnvReads("// process.env.OPENRIG_YOLO\n/* process.env.OTHER */")).toBe(0);
     expect(files.length).toBeGreaterThan(200);
     expect(Object.keys(found).length).toBe(Object.keys(READ_SITES).length);
   });
@@ -182,8 +196,8 @@ describe("the composition roots read each ambient switch once and hand it in", (
     expect(calls[0]).toContain("ambient: { openrigHome: process.env.OPENRIG_HOME");
     expect(calls[0]).toContain("txnHoldMs: Number(process.env.OPENRIG_TEST_WF_TXN_HOLD_MS ?? 0)");
   });
-  it("startup.ts hands the process environment to the kernel boot, the permission-drift observer and the whoami service", () => {
-    for (const name of ["bootKernelIfNeeded", "PermissionDriftObserver", "WhoamiService"]) {
+  it("startup.ts hands the process environment to the kernel boot, the permission-drift observer, the whoami service and the seat inventory", () => {
+    for (const name of ["bootKernelIfNeeded", "PermissionDriftObserver", "WhoamiService", "SeatInventoryService"]) {
       const calls = argumentTexts("startup.ts", name);
       expect(calls, name).toHaveLength(1);
       expect(calls[0], name).toContain("env: process.env");
@@ -209,5 +223,55 @@ describe("the composition roots read each ambient switch once and hand it in", (
   it("the wake tick in index.ts hands the override to the ladder on every tick", () => {
     const text = readFileSync(path.resolve(import.meta.dirname, "../src/index.ts"), "utf8");
     expect(text).toContain("wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV]");
+  });
+});
+
+describe("workspaces-ilu0.1: Codex resume commands and SeatInventoryService ignore ambient OPENRIG_YOLO and honor injected env", () => {
+  it("buildCodexResumeCore and buildNativeResumeCommand ignore ambient OPENRIG_YOLO and honor explicit env", () => {
+    vi.stubEnv("OPENRIG_YOLO", "1");
+    expect(buildCodexResumeCore("tok-1", null, false)).toBe("codex -s workspace-write resume 'tok-1'");
+    expect(buildNativeResumeCommand("codex", "tok-1")).toBe("codex -s workspace-write resume 'tok-1'");
+
+    const explicitCore = buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" });
+    expect(explicitCore).toBe("codex -s danger-full-access -a never resume 'tok-1'");
+    const explicitNative = buildNativeResumeCommand("codex", "tok-1", null, null, undefined, null, { OPENRIG_YOLO: "1" });
+    expect(explicitNative).toBe("codex -s danger-full-access -a never resume 'tok-1'");
+  });
+
+  it("SeatInventoryService threads its injected env into ofRig().resumeCommand and detail().recoveryGuidance without leaking ambient process.env", () => {
+    vi.stubEnv("OPENRIG_YOLO", "1");
+    const db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    try {
+      db.exec(`
+        INSERT INTO rigs (id, name, created_at, updated_at) VALUES ('rig-1', 'demo', '2020-01-01 00:00:00', '2020-01-01 00:00:00');
+        INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd, created_at)
+          VALUES ('n1', 'rig-1', 'dev.one', 'worker', 'codex', '/project', '2020-01-01 00:00:01'),
+                 ('n2', 'rig-1', 'dev.two', 'worker', 'codex', '/project', '2020-01-01 00:00:02');
+        INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at, resume_token)
+          VALUES ('s1', 'n1', 'dev-one@demo', 'running', 'ready', '2020-01-01 00:00:03', 'tok-1'),
+                 ('s2', 'n2', 'dev-two@demo', 'running', 'ready', '2020-01-01 00:00:04', NULL);
+      `);
+      const facts = new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db));
+      const clean = new SeatInventoryService({ facts, env: {} });
+      const yolo = new SeatInventoryService({ facts, env: { OPENRIG_YOLO: "1" } });
+
+      const cleanRig = clean.ofRig(rigId("rig-1"));
+      const yoloRig = yolo.ofRig(rigId("rig-1"));
+      expect(cleanRig.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(yoloRig.find((n) => n.nodeId === "n1")?.resumeCommand).toBe("codex -s danger-full-access -a never resume 'tok-1'");
+
+      const cleanWithTok = clean.detail(rigId("rig-1"), logicalId("dev.one"));
+      const yoloWithTok = yolo.detail(rigId("rig-1"), logicalId("dev.one"));
+      expect(cleanWithTok?.recoveryGuidance?.commands[0]).toBe("codex -s workspace-write resume 'tok-1'");
+      expect(yoloWithTok?.recoveryGuidance?.commands[0]).toBe("codex -s danger-full-access -a never resume 'tok-1'");
+
+      const cleanLast = clean.detail(rigId("rig-1"), logicalId("dev.two"));
+      const yoloLast = yolo.detail(rigId("rig-1"), logicalId("dev.two"));
+      expect(cleanLast?.recoveryGuidance?.commands).toContain("codex -s workspace-write resume --last");
+      expect(yoloLast?.recoveryGuidance?.commands).toContain("codex -s danger-full-access -a never resume --last");
+    } finally {
+      db.close();
+    }
   });
 });

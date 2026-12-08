@@ -81,19 +81,19 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(on).not.toContain("--permission-mode acceptEdits");
   });
 
-  it("Codex resume: OFF -> explicit -s workspace-write floor flag; ON -> profile and full bypass", () => {
-    delete process.env.OPENRIG_YOLO;
-    const off = buildCodexResumeCore("tok-1", null, false);
+  it("Codex resume: OFF -> explicit -s workspace-write floor flag; ON -> explicit env bypass; ambient env ignored", () => {
+    process.env.OPENRIG_YOLO = "1";
+    const off = buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, {});
     expect(off).toBe("codex -s workspace-write resume 'tok-1'");
 
-    process.env.OPENRIG_YOLO = "1";
-    const on = buildCodexResumeCore("tok-1", null, false);
+    delete process.env.OPENRIG_YOLO;
+    const on = buildCodexResumeCore("tok-1", null, false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" });
     expect(on).toContain("-s danger-full-access");
   });
 
-  it("Codex resume ON retains the named config profile and sets full bypass", () => {
-    process.env.OPENRIG_YOLO = "1";
-    const on = buildCodexResumeCore("tok-1", "my-profile", false);
+  it("Codex resume ON retains the named config profile and sets full bypass via explicit env", () => {
+    delete process.env.OPENRIG_YOLO;
+    const on = buildCodexResumeCore("tok-1", "my-profile", false, undefined, undefined, undefined, undefined, undefined, undefined, { OPENRIG_YOLO: "1" });
     expect(on).toContain("-s danger-full-access");
     expect(on).toContain("-p 'my-profile'");
     expect(on).toContain("-a never");
