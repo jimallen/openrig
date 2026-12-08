@@ -27,7 +27,7 @@ export interface MissionStatusStore {
 export const MISSION_MANIFEST = "mission.yaml";
 const MISSION_COMPLETE = "complete";
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---/;
-const STATUS_LINE = /^\s*status\s*:\s*[^\r\n]*$/m;
+const STATUS_LINE = /^[ \t]*status[ \t]*:[^\r\n]*$/m;
 
 /** Mark the mission complete in its one status owner. Throws (writing nothing) when the manifest does not parse. */
 export function completeMission(store: MissionStatusStore, missionPath: string): void {

@@ -99,6 +99,19 @@ describe("workspaces-pocg.32.1: completeMission writes complete to the one owner
     expect(store.writes).toEqual([`${M}/SPEC.md`]);
     expect(store.files.get(`${M}/SPEC.md`)).toBe("---\nstatus: complete\n---\n");
   });
+
+  it("workspaces-sutf: completing a CRLF node document keeps the newline before status: so status reads back as complete", async () => {
+    const { completeMission, readMissionNodeDocumentStatus } = await domain();
+    const lastLine = memoryStore({ [`${M}/SPEC.md`]: "---\r\ntitle: M1\r\nstatus: active\r\n---\r\nbody\r\n" });
+    completeMission(lastLine, M);
+    expect(lastLine.files.get(`${M}/SPEC.md`)).toBe("---\ntitle: M1\r\nstatus: complete\n---\r\nbody\r\n");
+    expect(readMissionNodeDocumentStatus(lastLine, M)).toBe("complete");
+
+    const midLine = memoryStore({ [`${M}/SPEC.md`]: "---\r\ntitle: M1\r\nstatus: active\r\nowner: jim\r\n---\r\nbody\r\n" });
+    completeMission(midLine, M);
+    expect(midLine.files.get(`${M}/SPEC.md`)).toBe("---\ntitle: M1\r\nstatus: complete\r\nowner: jim\n---\r\nbody\r\n");
+    expect(readMissionNodeDocumentStatus(midLine, M)).toBe("complete");
+  });
 });
 
 describe("workspaces-pocg.32.1: readMissionNodeDocumentStatus reads the node document's front matter", () => {
