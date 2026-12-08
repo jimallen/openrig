@@ -316,6 +316,8 @@ export interface QueueUpdateInput {
   state?: QueueState;
   /** Explicit acknowledgment for a deliberate terminal → active repair. */
   reopen?: boolean;
+  /** workspaces-ldf4.5 (Option 3b): explicitly adopt a prior-node qitem onto the current live node. */
+  adopt?: boolean;
   /**
    * OPR.0.4.6.WF3 FR-6 — set ONLY by the workflow domain's own write
    * paths (projector close, route close): they hold the frontier
@@ -414,6 +416,8 @@ export interface QueueClaimInput {
   /** P21 §4 era-stamp: the route passes `transport:v1` (destinationSession derived from the
    *  transport header chokepoint). Threaded onto the claim transition; absence = claimed-era. */
   identityProvenance?: string | null;
+  /** workspaces-ldf4.5 (Option 3b): explicitly adopt a prior-node qitem onto the current live node. */
+  adopt?: boolean;
 }
 
 export interface QueueListOptions {
@@ -2489,6 +2493,57 @@ export class QueueRepository {
     this.items.clearActiveClosure(qitemId);
   }
 
+  /** workspaces-ldf4.5 (Option 3b): enforce explicit adoption (--adopt) when claiming or updating a prior-node qitem. */
+  private resolvePriorNodeAdoption(opts: {
+    readonly qitem: QueueItem;
+    readonly actorSession: string;
+    readonly verb: "claim" | "update";
+    readonly adopt?: boolean;
+    readonly exempt?: boolean;
+  }): { readonly adopted: false } | { readonly adopted: true; readonly adoptedTarget: TargetNode; readonly priorLabel: string } {
+    if (opts.exempt) return { adopted: false };
+    const currentTarget = this.destinationTargetOf(opts.qitem.qitemId);
+    const status = this.classifyDestinationTarget(opts.qitem.destinationSession, currentTarget);
+    if (!isPriorNodeDestination(status)) return { adopted: false };
+    const priorNodeId = currentTarget.kind === "node" ? currentTarget.nodeId : null;
+    const priorLabel = priorNodeId ?? "no-local-node";
+    const priorPhrase = priorNodeId ? `node ${priorNodeId}` : "absent seat at admission";
+    const fallbackCmd = `rig queue fallback ${opts.qitem.qitemId} --destination <seat>`;
+    const adoptCmd = `rig queue claim ${opts.qitem.qitemId} --adopt`;
+    const baseMeta = {
+      qitemId: opts.qitem.qitemId,
+      destinationSession: opts.qitem.destinationSession,
+      destinationNodeStatus: status,
+      priorNodeId,
+    };
+    if (opts.adopt !== true) {
+      const whatToDo = `reroute with '${fallbackCmd}' or adopt explicitly with '${adoptCmd}'`;
+      throw new QueueRepositoryError(
+        "prior_node_qitem",
+        `qitem ${opts.qitem.qitemId} belongs to ${status} ${priorPhrase} for ${opts.qitem.destinationSession}; refusing ${opts.verb} without --adopt. Reroute with ${fallbackCmd} or adopt with ${adoptCmd}.`,
+        { ...baseMeta, what_to_do: whatToDo },
+      );
+    }
+    if (opts.actorSession !== opts.qitem.destinationSession) {
+      const whatToDo = `reroute with '${fallbackCmd}' or cancel with 'rig queue update ${opts.qitem.qitemId} --state canceled'`;
+      throw new QueueRepositoryError(
+        "prior_node_qitem",
+        `only destination seat ${opts.qitem.destinationSession} can --adopt qitem ${opts.qitem.qitemId} (actor was ${opts.actorSession}); use ${fallbackCmd} instead.`,
+        { ...baseMeta, what_to_do: whatToDo },
+      );
+    }
+    const adoptedTarget = this.resolveDestinationTarget(opts.qitem.destinationSession);
+    if (adoptedTarget.kind !== "node") {
+      const whatToDo = `reroute with '${fallbackCmd}' (no live node exists for ${opts.qitem.destinationSession} to adopt onto)`;
+      throw new QueueRepositoryError(
+        "prior_node_qitem",
+        `cannot --adopt qitem ${opts.qitem.qitemId}: destination ${opts.qitem.destinationSession} has no live node (${status} ${priorPhrase}). Reroute with ${fallbackCmd}.`,
+        { ...baseMeta, what_to_do: whatToDo },
+      );
+    }
+    return { adopted: true, adoptedTarget, priorLabel };
+  }
+
   /**
    * Mark a qitem `in-progress` (claim). Computes closure_required_at from tier.
    */
@@ -2513,6 +2568,13 @@ export class QueueRepository {
       );
     }
 
+    const adoption = this.resolvePriorNodeAdoption({
+      qitem,
+      actorSession: input.destinationSession,
+      verb: "claim",
+      adopt: input.adopt,
+    });
+
     const ts = instantOf(new Date());
     const closureRequiredAt = computeClosureRequiredAt(ts, qitem.tier);
 
@@ -2521,13 +2583,16 @@ export class QueueRepository {
     // would neutralize the successor's own claims; the retiring generation's claims are released by gen.
     const txn = this.transaction(() => {
       this.items.recordClaim(input.qitemId, ts, closureRequiredAt, () => this.resolveOccupantGeneration?.(input.destinationSession) ?? null);
+      if (adoption.adopted) {
+        this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, ts);
+      }
 
       this.clearActiveClosure(input.qitemId, "in-progress");
       this.transitionLog.append({
         qitemId: input.qitemId,
         state: "in-progress",
         actorSession: input.destinationSession,
-        transitionNote: "claimed",
+        transitionNote: adoption.adopted ? `claimed; adopted-from-node:${adoption.priorLabel}` : "claimed",
         // Preserve the former gate as an audit pointer without marking a closure
         // or changing the note execution-view uses to exclude claim activity.
         closureTarget: qitem.state === "blocked" ? qitem.blockedOn ?? undefined : undefined,
@@ -2681,6 +2746,28 @@ export class QueueRepository {
       qitem.state as "done" | "canceled" | "handed-off",
     );
     const isStatePreservingAppend = input.state === undefined || (isGuardedTerminal && input.state === qitem.state);
+    const isSystemActor = input.actorSession === "daemon@kernel"
+      || input.actorSession.endsWith("@system")
+      || input.actorSession.startsWith("system:");
+    const isCoordinatorCancel = input.actorSession !== qitem.destinationSession
+      && (input.state === "canceled" || (input.state === "done" && input.closureReason === "canceled"));
+    const isNonDestinationNoteAppend = input.actorSession !== qitem.destinationSession && isStatePreservingAppend;
+    const adoption = this.resolvePriorNodeAdoption({
+      qitem,
+      actorSession: input.actorSession,
+      verb: "update",
+      adopt: input.adopt,
+      exempt: input.viaWorkflowVerb === true
+        || isSystemActor
+        || (isGuardedTerminal && isStatePreservingAppend)
+        || isCoordinatorCancel
+        || isNonDestinationNoteAppend,
+    });
+    const adoptStamp = adoption.adopted ? `adopted-from-node:${adoption.priorLabel}` : null;
+    const withAdoptNote = (baseNote: string | undefined): string | undefined => {
+      if (!adoptStamp) return baseNote;
+      return baseNote && baseNote.trim().length > 0 ? `${baseNote}; ${adoptStamp}` : adoptStamp;
+    };
 
     if (isStatePreservingAppend) {
       if (input.state === undefined && !hasNote) {
@@ -2708,11 +2795,15 @@ export class QueueRepository {
         );
       }
 
+      if (adoption.adopted) {
+        this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, instantOf(new Date()));
+      }
+
       this.transitionLog.append({
         qitemId: input.qitemId,
         state: qitem.state,
         actorSession: input.actorSession,
-        transitionNote: input.transitionNote,
+        transitionNote: withAdoptNote(input.transitionNote),
         // A note-only append does not clear the claim's retained park gate.
         // Carry its audit pointer so a later state write can end this chain.
         closureTarget: qitem.state === "in-progress" ? this.retainedClaimBlocker(input.qitemId) : undefined,
@@ -3038,6 +3129,9 @@ export class QueueRepository {
       state: input.state, updatedAt: ts, reopen: isReopen, closureReason: validation.closureReason,
       closureTarget: validation.closureTarget, handedOffTo: input.handedOffTo ?? null, blockedOn: nextBlockedOn,
     });
+    if (adoption.adopted) {
+      this.items.updateDestinationTarget(input.qitemId, adoption.adoptedTarget, ts);
+    }
 
     this.clearActiveClosure(input.qitemId, input.state);
 
@@ -3053,7 +3147,7 @@ export class QueueRepository {
       qitemId: input.qitemId,
       state: input.state,
       actorSession: input.actorSession,
-      transitionNote: isReopen ? `reopen acknowledged: ${input.transitionNote}` : input.transitionNote,
+      transitionNote: withAdoptNote(isReopen ? `reopen acknowledged: ${input.transitionNote}` : input.transitionNote),
       closureReason: validation.closureReason ?? undefined,
       closureTarget: validation.closureTarget ?? undefined,
       identityProvenance: input.identityProvenance ?? null, // P21 §4 era-stamp

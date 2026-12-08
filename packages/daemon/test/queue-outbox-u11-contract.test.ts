@@ -352,6 +352,7 @@ function makeInMemoryQueueRig() {
       if (row) records.set(id, { ...row, evidenceRef });
     },
     setMintingGeneration: () => undefined,
+    updateDestinationTarget: () => undefined,
     countDestinationState: () => 0,
     recentActiveIdsForDestination: () => [],
     withReadSnapshot: (read) => read(),

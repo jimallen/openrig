@@ -350,6 +350,8 @@ export interface QueueItems {
   releaseGenerationClaim(id: QitemId, at: Instant): void;
   /** Persist a validated state and closure update in the caller's transaction. */
   updateStateAndClosure(id: QitemId, change: QueueStateWrite): void;
+  /** Re-stamp recorded destination target provenance inside an active transaction (workspaces-ldf4.5 --adopt). */
+  updateDestinationTarget(id: QitemId, destinationTarget: TargetNode, updatedAt: Instant): void;
   /** Persisted state of a wake's item, or undefined when absent. */
   wakeItemStateOf(id: QitemId): string | undefined;
   /** Active items bearing this retained pump result, in database order. */

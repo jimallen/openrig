@@ -252,6 +252,7 @@ export function queueRoutes(): Hono {
         : err.code === "reopen_note_required" ? 400
         : err.code === "reopen_not_applicable" ? 400
         : err.code === "claim_destination_mismatch" ? 403
+        : err.code === "prior_node_qitem" ? 409
         : err.code === "qitem_not_claimable" ? 409
         : err.code === "qitem_not_in_progress" ? 409
         : err.code === "qitem_already_terminal" ? 409
@@ -593,13 +594,18 @@ export function queueRoutes(): Hono {
   // POST /:qitemId/claim
   app.post("/:qitemId/claim", async (c) => {
     const qitemId = mintQitemId(c.req.param("qitemId"));
-    const body = await jsonBody<{ destinationSession?: string }>(c);
+    const body = await jsonBody<{ destinationSession?: string; adopt?: boolean }>(c);
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
     const identity = requireActingIdentity(c, { verb: "queue claim", route: "queue.claim", bodyClaim: body.destinationSession });
     if (!identity.ok) return identity.response;
     const destinationSession = identity.session;
     try {
-      const item = getRepo(c).claim({ qitemId, destinationSession, identityProvenance: resolveRecordedProvenance(c, identity) });
+      const item = getRepo(c).claim({
+        qitemId,
+        destinationSession,
+        identityProvenance: resolveRecordedProvenance(c, identity),
+        ...(body.adopt === true ? { adopt: true } : {}),
+      });
       return c.json(item);
     } catch (err) {
       return errorResponse(c, err);
@@ -660,6 +666,7 @@ export function queueRoutes(): Hono {
       wakeAfterSeconds?: number;
       summary?: string | null;
       evidenceRef?: string | null;
+      adopt?: boolean;
     }>(c);
     // P21 I3 — the actor is the transport-derived sender (X-OpenRig-Session), NEVER a body claim.
     // P18 deliver-and-label: absent header + a body actor → claimed:v1; absent + no body → 400
@@ -685,6 +692,7 @@ export function queueRoutes(): Hono {
         wakeAfterSeconds: body.wakeAfterSeconds,
         summary: body.summary,
         evidenceRef: body.evidenceRef,
+        ...(body.adopt === true ? { adopt: true } : {}),
         identityProvenance: resolveRecordedProvenance(c, identity), // P21 §4 era-stamp: transport:v1 if the header proved it here, else claimed:v1 (resolveRecordedProvenance degrades)
       });
       const advisories = unstoredAdvisories(body, item);

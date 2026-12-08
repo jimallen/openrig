@@ -1074,15 +1074,16 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
     .command("claim <qitemId>")
     .description("Claim a qitem (pending → in-progress); computes closure_required_at from tier")
     .option("--destination <session>", "(deprecated, ignored) the claimant is derived from the seat env (X-OpenRig-Session); P21 I3 made the claim route derive it from the transport header")
+    .option("--adopt", "Explicitly adopt a prior-node qitem onto this seat's current live node (re-stamps destination_node_id and records adoption in queue_transitions)")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
     .option("--json", "JSON output for agents")
-    .action(async (qitemId: string, opts: { destination?: string; json?: boolean; full?: boolean }) => {
+    .action(async (qitemId: string, opts: { destination?: string; adopt?: boolean; json?: boolean; full?: boolean }) => {
       // P21 I3 reconcile: the claimant is DERIVED from the seat env — --destination deprecated + ignored,
       // no body claim. Verify the env (the header source) or the daemon returns 400 actor_required (no seat identity to record; P18 retired the 401 refusal).
       if (!requireSeatSession("destination")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/claim`, {});
+        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/claim`, opts.adopt ? { adopt: true } : {});
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "claim" }));
       }, { json: opts.json });
     });
@@ -1121,6 +1122,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
     .option("--summary <text>", "Summary persisted onto the item with a state change (a park, a close; a blank one isn't stored)")
     .option("--evidence-ref <path>", "Pointer to the durable artifact, persisted onto the item with a state change (a park, a close; a blank one isn't stored)")
     .option("--note <text>", "Transition note for the audit log")
+    .option("--adopt", "Explicitly adopt a prior-node qitem onto this seat's current live node (re-stamps destination_node_id and records adoption in queue_transitions)")
     .option("--full", "Print the whole response row(s) as today, even when output.compact is on (the receipt's waiting keeps only blocker and nextBackstop)")
     .option("--json", "JSON output for agents")
     .action(async (qitemId: string, opts: {
@@ -1135,6 +1137,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       summary?: string;
       evidenceRef?: string;
       note?: string;
+      adopt?: boolean;
       json?: boolean;
       full?: boolean;
     }) => {
@@ -1155,6 +1158,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           summary: opts.summary,
           evidenceRef: opts.evidenceRef,
           transitionNote: opts.note,
+          ...(opts.adopt ? { adopt: true } : {}),
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "update" }));
       }, { json: opts.json });
