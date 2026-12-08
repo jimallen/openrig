@@ -708,4 +708,109 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     expect(afterInst.status).toBe("active");
     expect(afterInst.createdByProvenance).toBe("transport:v1");
   });
+
+  it("F1 regression: relayed label-mode request with disagreeing body actor stamps claimed:v1 (or origin-unknown:v1 when X-OpenRig-Origin-Unknown=true), never relay:v1", async () => {
+    const w = setupWorld();
+
+    // 1. Relayed label-mode /instantiate with X-OpenRig-Provenance: seat-credential:v1 and disagreeing body actor -> claimed:v1.
+    const instRes = await w.post(
+      "/instantiate",
+      { specPath: w.linearSpecPath, rootObjective: "F1 relay mismatch instantiate", createdBySession: "impostor@rig" },
+      {
+        "X-OpenRig-Session": "peer-op@peer-rig@sparky",
+        "X-OpenRig-Relay": "sparky",
+        "X-OpenRig-Provenance": "seat-credential:v1",
+      },
+    );
+    expect(instRes.status).toBe(201);
+    const created = (await instRes.json()) as { instance: { instanceId: string; createdBySession: string }; entryQitemId: string };
+    expect(created.instance.createdBySession).toBe("impostor@rig");
+    expect(readProvenanceField(created.instance, "createdByProvenance")).toBe("claimed:v1");
+    expect(w.transitionsFor(created.entryQitemId)[0]).toMatchObject({
+      actor_session: "impostor@rig",
+      identity_provenance: "claimed:v1",
+    });
+
+    // 2. Relayed label-mode /:id/abort with X-OpenRig-Provenance: transport:v1 and disagreeing body actor -> claimed:v1.
+    const abortRes = await w.post(
+      `/${created.instance.instanceId}/abort`,
+      { reason: "F1 relay mismatch abort", actorSession: "impostor-aborter@rig" },
+      {
+        "X-OpenRig-Session": "peer-op@peer-rig@sparky",
+        "X-OpenRig-Relay": "sparky",
+        "X-OpenRig-Provenance": "transport:v1",
+      },
+    );
+    expect(abortRes.status).toBe(200);
+    const trails = w.trailsFor(created.instance.instanceId);
+    expect(trails).toHaveLength(1);
+    expect(trails[0]?.actorSession).toBe("impostor-aborter@rig");
+    expect(readProvenanceField(trails[0], "identityProvenance")).toBe("claimed:v1");
+
+    // 3. Relayed label-mode mismatch WITH X-OpenRig-Origin-Unknown: true -> origin-unknown:v1 (X3 preserved).
+    const unknownRes = await w.post(
+      "/instantiate",
+      { specPath: w.linearSpecPath, rootObjective: "F1 relay mismatch origin-unknown", createdBySession: "impostor2@rig" },
+      {
+        "X-OpenRig-Session": "peer-op@peer-rig@sparky",
+        "X-OpenRig-Relay": "sparky",
+        "X-OpenRig-Provenance": "seat-credential:v1",
+        "X-OpenRig-Origin-Unknown": "true",
+      },
+    );
+    expect(unknownRes.status).toBe(201);
+    const unknownCreated = (await unknownRes.json()) as { instance: { createdBySession: string } };
+    expect(unknownCreated.instance.createdBySession).toBe("impostor2@rig");
+    expect(readProvenanceField(unknownCreated.instance, "createdByProvenance")).toBe("origin-unknown:v1");
+  });
+
+  it("Note 3 regression: recoverGraphOperation refuses a revision receipt whose stored provenance is outside IDENTITY_PROVENANCES", async () => {
+    const w = setupWorld();
+    const createRes = await w.post(
+      "/instantiate-lifecycle",
+      {
+        missionPath: w.missionPath,
+        operationKey: "op-note3-create",
+        rootObjective: "Note 3 damaged receipt provenance",
+        createdBySession: "orch@rig",
+      },
+      { "X-OpenRig-Session": "orch@rig" },
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as { instance: { instanceId: string } };
+
+    writeFileSync(
+      join(w.missionPath, "mission.yaml"),
+      stringify({ kind: "mission", metadata: { name: "release-81xl", note: "note3-bump" }, composition: { slices: [] } }),
+    );
+    const proposalRes = await w.app.request(`/api/workflow/${created.instance.instanceId}/revision`);
+    expect(proposalRes.status).toBe(200);
+    const proposal = (await proposalRes.json()) as { operationKey: string; expectedVersion: number; proposedDigest: string };
+
+    const revRes = await w.post(
+      `/${created.instance.instanceId}/revision`,
+      {
+        operationKey: proposal.operationKey,
+        expectedVersion: proposal.expectedVersion,
+        expectedDigest: proposal.proposedDigest,
+        actorSession: "orch@rig",
+        reason: "adopt note3 bump",
+      },
+      { "X-OpenRig-Session": "orch@rig" },
+    );
+    expect(revRes.status).toBe(200);
+
+    // Hand-corrupt revisionHistory[0].provenance to a bogus enum string.
+    const row = w.db.prepare("SELECT lifecycle_binding_json FROM workflow_instances WHERE instance_id = ?").get(created.instance.instanceId) as { lifecycle_binding_json: string };
+    const corrupted = row.lifecycle_binding_json.replace('"provenance":"transport:v1"', '"provenance":"bogus:v9"');
+    expect(corrupted).not.toBe(row.lifecycle_binding_json);
+    w.db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = ? WHERE instance_id = ?").run(corrupted, created.instance.instanceId);
+
+    const opRes = await w.app.request(`/api/workflow/operations/${proposal.operationKey}`);
+    expect(opRes.status).toBe(422);
+    const opBody = (await opRes.json()) as { code: string; table: string; columns?: string[] };
+    expect(opBody.code).toBe("saved_row_unreadable");
+    expect(opBody.table).toBe("workflow_instances");
+    expect(opBody.columns).toContain("lifecycle_binding_json");
+  });
 });

@@ -319,3 +319,14 @@ export function resolveRecordedProvenance(
   // workspaces-8en0: a forwarder's seat-credential:v1 is, here, one hop away, so relay:v1, as transport:v1 is.
   return carried === "origin-unknown:v1" ? carried : carried === "transport:v1" || carried === "seat-credential:v1" ? "relay:v1" : "claimed:v1";
 }
+
+/**
+ * workspaces-81xl (F1): provenance for an unverified body-claimed actor (e.g. a label-mode request
+ * whose body actor disagrees with the transport/relayed sender header, or carries no transport
+ * header). Honors `X-OpenRig-Origin-Unknown: true` -> `"origin-unknown:v1"` (X3) and otherwise
+ * returns `"claimed:v1"` — NEVER upgraded by `X-OpenRig-Relay` / `X-OpenRig-Provenance` (which
+ * belong to the header's sender, never a disagreeing body claim).
+ */
+export function resolveClaimedBodyProvenance(c: Context): "origin-unknown:v1" | "claimed:v1" {
+  return c.req.header(ORIGIN_UNKNOWN_HEADER) === "true" ? "origin-unknown:v1" : "claimed:v1";
+}

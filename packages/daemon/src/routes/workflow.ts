@@ -16,7 +16,7 @@ import { UnreadableRowError } from "../domain/unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { SeatActingRoute } from "../domain/seat-identity/seat-acting-routes.js";
-import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { enforcesSeatCredential, relayedActorRefusal, requireActingIdentity, requireSenderIdentity, resolveClaimedBodyProvenance, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { Context } from "hono";
 
 /**
@@ -60,7 +60,7 @@ export function workflowRoutes(): Hono {
     const sender = requireSenderIdentity(c, { verb: route, bodyClaim: claim });
     const identityProvenance = sender.ok && sender.session === claim
       ? resolveRecordedProvenance(c, sender)
-      : resolveRecordedProvenance(c, { provenance: "claimed:v1" });
+      : resolveClaimedBodyProvenance(c);
     return { ok: true, session: claim, identityProvenance };
   }
 

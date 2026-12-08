@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { IdentityProvenance } from "./identity-provenance.js";
+import { isIdentityProvenance, type IdentityProvenance } from "./identity-provenance.js";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
 import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
@@ -199,7 +199,18 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
     ...(created.createdByProvenance !== null ? { provenance: created.createdByProvenance } : {}),
   } };
   const match = store.findRevisionReceipt(key);
-  if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt: JSON.parse(match.receiptJson) as Record<string, unknown> };
+  if (match) {
+    const receipt = JSON.parse(match.receiptJson) as Record<string, unknown>;
+    if (
+      "provenance" in receipt &&
+      receipt.provenance !== undefined &&
+      receipt.provenance !== null &&
+      (typeof receipt.provenance !== "string" || !isIdentityProvenance(receipt.provenance))
+    ) {
+      throw new UnreadableRowError("workflow_instances", match.instanceId, ["lifecycle_binding_json"]);
+    }
+    return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt };
+  }
   // OF-168: the scan above reads a damaged lifecycle binding as `{}`, so a revision receipt kept in one reads as "no such operation".
   // This readback is the idempotency guard (reviseGraph and instantiate go on to apply the effect when it finds nothing), so a
   // damaged binding that still carries this operation key (instr: the quoted key as the daemon wrote it, compact JSON, exact, no
