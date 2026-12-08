@@ -43,6 +43,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
 const stageId = (stage: string) => `seat-msg-compaction-${CYCLE}-${stage}`;
@@ -81,7 +82,7 @@ describe("compaction through the pump", () => {
     const rig = rigRepo.createRig("demo");
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve(seen.has(id) ? { kind: "seen", record: gateRecordAt(id, new Date(clock).toISOString()) } : { kind: "not_seen" }) };
     const hop: LastHop = { attempt: (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return Promise.resolve(hopResult); } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
@@ -391,7 +392,7 @@ describe("compaction through the pump", () => {
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
       const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
-      sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+      seedSeatBinding(sessions, next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
       generation = null;
       return waitUntilIdle(...args);
     });
@@ -445,7 +446,7 @@ describe("compaction through the pump", () => {
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
       const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
-      sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+      seedSeatBinding(sessions, next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
       return waitUntilIdle(...args);
     });
     const done = e.triggerManualCompact(high, { skipMap: true });

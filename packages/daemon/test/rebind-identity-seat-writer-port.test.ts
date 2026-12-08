@@ -19,6 +19,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NOW = () => new Date("2026-11-25T09:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
 
@@ -46,7 +47,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     const rig = repo.createRig("port-rig"), name = "worker@port-rig";
     const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { role: "worker", runtime: "claude-code" });
     registry.registerSession(node.id, mintSessionName(name));
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%7" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%7" });
     const tmux = {
       listPanes: vi.fn(() => Promise.resolve(panes)),
       getPanePid: vi.fn(() => Promise.resolve(4242)), getPaneCommand: vi.fn(() => Promise.resolve("claude")),

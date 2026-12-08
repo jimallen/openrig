@@ -45,6 +45,7 @@ import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.j
 import { testLaunchGenerations } from "../../daemon/test/helpers/launch-generations.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
+import { seedSeatBinding } from "../../daemon/test/helpers/test-seat-binding.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
@@ -65,7 +66,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "attention_required");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     if (mode !== "no token") sessionRegistry.sessionRecords.writeResumeToken(session.id, "claude_id", "token", "scrape");
     const attempt = eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap" });
     eventBus.emit({ type: "restore.completed", rigId: rig.id, snapshotId: "snap", result: {

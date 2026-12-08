@@ -30,6 +30,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { resumeRunningTranscriptCaptures } from "../src/domain/transcript-capture.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("transcript capture boot recovery", () => {
   let db: Database.Database;
   let tmpDir: string;
@@ -83,7 +84,7 @@ describe("transcript capture boot recovery", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName("dev-impl@restart-rig"));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: "dev-impl@restart-rig" });
+    seedSeatBinding(sessions, node.id, { tmuxSession: "dev-impl@restart-rig" });
 
     const capturePaneContent = vi.fn(() => Promise.resolve("recent claude work\n"));
     const module = await import("../src/domain/transcript-capture.js") as Record<string, unknown>;

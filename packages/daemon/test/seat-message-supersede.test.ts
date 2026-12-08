@@ -33,6 +33,7 @@ import { senderAlias } from "./helpers/sender-alias.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => fake as T;
 
@@ -314,7 +315,7 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
   }
   const outboxRows = (): number => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;

@@ -54,6 +54,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "fixture",
   freshStart: "unsupported",
@@ -230,7 +231,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime, cwd: "/project" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(`${logical.replace(".", "-")}@seat-rig`));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });
     }
     const rows = () => JSON.stringify(["nodes", "sessions", "bindings", "events"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
     const before = rows();

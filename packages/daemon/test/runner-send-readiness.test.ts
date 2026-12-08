@@ -33,6 +33,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-fixture@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
 // pane classifier reads it as a permission prompt (pinned below as the control), which is why the runner
@@ -69,7 +70,7 @@ describe("fixture L0: runner send readiness at the SessionTransport seam", () =>
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
   }
 
   function tmux(opts: { paneCommand: () => string | null; pane?: string }) {

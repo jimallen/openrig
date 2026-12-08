@@ -39,6 +39,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 const IDLE_PANE = "Conversation compacted\n❯ ";
@@ -114,7 +115,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     sessionName = "worker@drain";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName });
     clock = Date.now();
     pane = COMPACTING_PANE;
     deliver = false;
@@ -166,7 +167,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
-    monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+    monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
   });
 
   afterEach(() => {

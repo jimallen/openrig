@@ -23,14 +23,15 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 it.each(["actual", "guard_target_unknown", "guard_unavailable", "guard_target_changed"])("keeps a recorded-node committed wake pending on %s", async (reason) => {
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
  const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
  const a=rigs.addNode(rigs.createRig("qa-a").id,logicalId("worker"),{runtime:"claude-code"}); const seat="shared@qa";
- forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); sessions.updateBinding(a.id,{tmuxSession:seat,tmuxPane:"%1"});
+ forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, a.id, {tmuxSession:seat,tmuxPane:"%1"});
  const ports=testOutboxPorts(db); const admitted=targetNode.node(a.id); assert.equal(ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}).kind,"live");
- const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); sessions.updateBinding(b.id,{tmuxSession:seat,tmuxPane:"%2"});
+ const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, b.id, {tmuxSession:seat,tmuxPane:"%2"});
  const guard=composeSeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name));
  assert.equal(resolveGuardTarget(db,seat),null);
  db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2020-01-01T00:00:00.000Z",a.id); db.prepare("UPDATE sessions SET created_at = ? WHERE node_id = ?").run("2010-01-01T00:00:00.000Z",b.id); assert.equal(records.sessionNameLookup.newestRunningSeat(seat)?.nodeId,a.id);

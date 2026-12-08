@@ -24,6 +24,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
 // appears immediately after a choice. This is a transport control, not a native
@@ -42,7 +43,7 @@ describe("explicit prompt answer delivery", () => {
     const name = "worker@answer-test";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(registry, node.id, { tmuxSession: name });
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     if (mode !== "ordinary") activity.recordHookEvent({ runtime, sessionName: name,

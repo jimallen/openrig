@@ -14,6 +14,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { instantOf } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("ps session ordering", () => {
   let db: Database.Database;
   let registry: SessionRegistry;
@@ -69,7 +70,7 @@ describe("ps session ordering", () => {
     forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
     registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
-    registry.updateBinding(mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
+    seedSeatBinding(registry, mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('peer', 'r', 'qa')").run();
     registry.registerClaimedSession(mintNodeId("peer"), "qa@ordering");
     vi.setSystemTime(clock + 5_000);
@@ -91,7 +92,7 @@ describe("ps session ordering", () => {
     forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
     registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
-    registry.updateBinding(mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
+    seedSeatBinding(registry, mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
     if (withSibling) {
       vi.setSystemTime(clock + 4_000);
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('peer', 'r', 'qa')").run();

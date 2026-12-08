@@ -32,6 +32,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -54,7 +55,7 @@ describe("workspaces-kxaj — seat removal active-qitem check (Gap A) and fallba
     const node = rigRepo.addNode(rigId, mintLogicalId(logical), { role: "engineer", runtime: "claude-code", ...(podId ? { podId } : {}) });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessName });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessName });
     generations.set(sessName, `gen-${node.id}`);
     return node.id;
   }

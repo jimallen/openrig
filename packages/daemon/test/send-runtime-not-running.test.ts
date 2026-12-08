@@ -46,6 +46,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 function tmuxWithPane(db: Database.Database, getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
   const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -82,7 +83,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const node = rigRepo.addNode(rig.id, mintLogicalId(name.split("@")[0]!.replace("-", ".")), { role: "worker", runtime });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
     return { node, session };
   }
 
@@ -95,7 +96,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it.each([["claude-code", "zsh"], ["codex", "-bash"]])("%s seat showing %s: refused, nothing typed", async (runtime, shell) => {
     const { node } = seat(runtime, "dev-impl@my-rig");
     const { tmux, sendText, sendKeys } = tmuxWithPane(db, () => Promise.resolve(shell));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig", tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig", tmuxPane: "%1" });
     tmux.getPanePid = () => Promise.resolve(1135);
     const listProcesses = () => Promise.resolve([{ pid: 1135, ppid: 1, pgid: 1135, tpgid: 1135,
       executableName: shell.replace(/^-/, ""), command: shell, startedAt: "Thu Oct 1 11:00:00 2026" }]);
@@ -133,7 +134,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   function wrappedSeat(listProcesses = vi.fn(() => Promise.resolve(wrapperProcesses()))) {
     const { node, session } = seat("codex", "dev-check@my-rig");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
     updateResumeToken(sessionRegistry, session.id, "codex", nativeToken);
     const ports = tmuxWithPane(db, () => Promise.resolve("bash"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
@@ -216,7 +217,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it.each(["missing binding", "wrong bound pane", "missing resume identity", "changed process", "unavailable processes"])("refuses %s behind the shell label", async kind => {
     const { transport, node, session, tmux, listProcesses, sendText, sendKeys } = wrappedSeat();
-    if (kind === "missing binding") sessionRegistry.clearBinding(node.id);
+    if (kind === "missing binding") clearSeatBinding(sessionRegistry, node.id);
     if (kind === "wrong bound pane") tmux.getPanePid = target => Promise.resolve(target === "%1" ? 999 : 1135);
     if (kind === "missing resume identity") sessionRegistry.clearResumeToken(session.id);
     if (kind === "changed process") listProcesses.mockResolvedValueOnce(wrapperProcesses()).mockResolvedValueOnce(wrapperProcesses().slice(0, -1));
@@ -236,7 +237,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   function wrappedClaude(listProcesses = vi.fn(() => Promise.resolve(claudeProcesses()))) {
     const { node, session } = seat("claude-code", "dev-check@my-rig");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
     updateResumeToken(sessionRegistry, session.id, "claude_id", nativeToken);
     const ports = tmuxWithPane(db, () => Promise.resolve("sh"));
     ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));

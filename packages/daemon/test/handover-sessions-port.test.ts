@@ -17,6 +17,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { supersedeSeatSessions } from "./helpers/test-seat-binding.js";
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
  *  identifier ("…", `…`, […], '…'), with the quote escaped or not, as it reads inside a TypeScript string (workspaces-e366). */
@@ -125,7 +126,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       f.stale(elsewhere.id);
       const before = { superseded: f.row(ids.superseded!), detached: f.row(ids.detached!), exited: f.row(ids.exited!), elsewhere: f.row(elsewhere.id) };
 
-      expect(f.reg.supersedeLiveSessions(f.node.id)).toEqual([ids.running, ids.unknown]);
+      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids.running, ids.unknown]);
       for (const id of [ids.running!, ids.unknown!]) {
         expect(f.row(id).status).toBe("superseded");
         expect(f.row(id).last_seen_at).not.toBe("2000-01-01 00:00:00");
@@ -148,7 +149,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
         ids[status] = s.id;
       }
       const before = { stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) };
-      expect(f.reg.supersedeLiveSessions(f.node.id)).toEqual([ids.idle, ids.running, ids.unknown].sort());
+      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids.idle, ids.running, ids.unknown].sort());
       for (const word of ["running", "idle", "unknown"]) expect(f.row(ids[word]!).status, word).toBe("superseded");
       expect({ stopped: f.row(ids.stopped!), failed: f.row(ids.failed!), bogus: f.row(ids.bogus!) }).toEqual(before);
     } finally { f.db.close(); }
@@ -160,7 +161,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       f.reg.markIntentionallyStopped(s.id);
       const before = f.row(s.id);
-      expect(f.reg.supersedeLiveSessions(f.node.id)).toEqual([]);
+      expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([]);
       expect(f.row(s.id)).toEqual(before);
     } finally { f.db.close(); }
   });
@@ -171,7 +172,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       forceSessionStatus(f.reg, s.id, "running");
       f.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id = ?").run(s.id);
-      f.reg.supersedeLiveSessions(f.node.id);
+      supersedeSeatSessions(f.reg, f.node.id);
       expect(f.row(s.id)).toMatchObject({ status: "superseded", intentionally_stopped: 1 });
     } finally { f.db.close(); }
   });

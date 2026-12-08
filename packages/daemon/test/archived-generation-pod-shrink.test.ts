@@ -26,6 +26,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const RIG = "first-project";
 const SEAT = `crew-lead@${RIG}`;
 const FALLBACK = "orch-lead@ops-rig";
@@ -47,7 +48,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     const node = rigRepo.addNode(rig.id, mintLogicalId("crew.lead"), { runtime: "claude-code", podId: pod.id });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, status);
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT });
     return { rigId: rig.id, podId: pod.id, sessionId: session.id };
   }
 
@@ -151,7 +152,7 @@ describe("#141 shrink target members sharing a session name", () => {
     for (const id of ["crew.a", "crew.b"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", podId: pod.id });
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SHARED)).id, "running");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: SHARED });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SHARED });
     }
     target = { rigId: rig.id, podId: pod.id };
     const ops = rigRepo.createRig("ops-rig");
@@ -188,7 +189,7 @@ describe("#141 shrink target members sharing a session name", () => {
   it.each(["binding", "session row"])("an unarchived owner outside the target (by %s) still keeps its work out of the check", async (via) => {
     // The target members' bindings exist first, so a lookup that returned one of them before excluding it would miss this owner.
     const other = rigRepo.addNode(rigRepo.createRig("other-rig").id, mintLogicalId("dev.other"), { runtime: "claude-code" });
-    if (via === "binding") sessionRegistry.updateBinding(other.id, { tmuxSession: SHARED });
+    if (via === "binding") seedSeatBinding(sessionRegistry, other.id, { tmuxSession: SHARED });
     else forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(other.id, mintSessionName(SHARED)).id, "running");
     const work = await openWork();
 

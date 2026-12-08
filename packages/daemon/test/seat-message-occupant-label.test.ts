@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
 // `rig seat launch --fresh --stop --startup-from stored`, a message taken by the runner during a long turn): it arrived once in the
@@ -121,10 +122,10 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "a1").occupant_generation).toBeNull();
     });
     it("not when two live nodes answer to the seat's name: which agent it is for cannot be told (review F2)", () => {
-      registry.updateBinding(mintNodeId(nodeId), { tmuxSession: SEAT });
+      seedSeatBinding(registry, mintNodeId(nodeId), { tmuxSession: SEAT });
       const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string), mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
-      registry.updateBinding(other.id, { tmuxSession: SEAT });
+      seedSeatBinding(registry, other.id, { tmuxSession: SEAT });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(SEAT).kind).toBe("ambiguous");
       expect(() => targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)).toThrow("does not resolve to one seat node");
       expect(db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = 'two1'").get()).toBeUndefined();

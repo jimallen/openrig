@@ -17,9 +17,11 @@ import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
-export type TeardownSessionWrites = Pick<SessionRecords, "markIntentionallyStopped" | "clearBinding">;
+export type TeardownSessionWrites = Pick<SessionRecords, "markIntentionallyStopped">;
 
-export type TeardownSessionCheckAndWrites = Pick<SessionRecords, "bindingOf" | "markIntentionallyStopped" | "clearBinding">;
+export type TeardownSessionCheckAndWrites = Pick<SessionRecords, "bindingOf" | "markIntentionallyStopped">;
+
+export type TeardownSessionDetachWrite = Pick<SessionRecords, "markDetached">;
 
 export interface StoppedSeatCommit {
   readonly sessionId: string;
@@ -39,6 +41,8 @@ export interface RigTeardownStorage {
   commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void;
   /** Atomically mark an already-ended session intentionally stopped and clear its binding if neither changed during probe. */
   commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean;
+  /** End an adopted (origin=claimed) session row (current or older) as detached without killing its live terminal. */
+  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void;
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }>;
   otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }>;
   distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }>;
@@ -324,7 +328,7 @@ export class RigTeardownOrchestrator {
       // (nothing of ours stopped it), and leave its tmux session running. `detached`, not
       // `exited`, so the row still holds the name against another seat's kill. OF-155 (Jim, 2026-10-28): the seat's
       // LATEST adopted session is left running too, as rig seat stop leaves it.
-      this.sessionRecords.markDetached(session.sessionId);
+      this.deps.storage.detachAdoptedSession(session.sessionId, this.sessionRecords);
       (result.warnings ??= []).push(older
         ? `Session '${session.sessionName}' is an older row of this seat that was adopted (origin=claimed), not launched by OpenRig: its row was ended and its tmux session was left running.`
         : `Session '${session.sessionName}' was adopted (origin=claimed), not launched by OpenRig: rig down ended its row and left its tmux session running, as rig seat stop would. It is yours to stop: end it yourself if it is no longer wanted.${c.deleting ? " The rig is deleted, so nothing of OpenRig's holds it any more." : ""}`);

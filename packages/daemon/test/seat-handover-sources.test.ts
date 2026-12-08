@@ -36,6 +36,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "../src/adapters/node-seat-recap-shelf.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const nodePorts = { shelf: createNodeSeatRecapShelf(), markers: createNodeRestorePendingMarkerSource() };
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
@@ -150,7 +151,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
     if (opts?.resumeToken) {
       updateResumeToken(sessionRegistry, session.id, "codex_id", opts.resumeToken, "scrape");
     }

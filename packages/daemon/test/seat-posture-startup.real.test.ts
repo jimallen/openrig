@@ -33,6 +33,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "build-arch@sps-rig";
@@ -64,7 +65,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
       argv: ["/bin/sh", "-c", "printf '\\033]7501;state=working:app=pi-like\\033\\\\'; sleep 600"],
       name: hcTerminalName(SEAT), labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();

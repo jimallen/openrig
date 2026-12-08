@@ -24,6 +24,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
 const native = JSON.parse(readFileSync(new URL("./fixtures/claude-question-picker-2.1.289.json", import.meta.url), "utf8")) as Record<string, string>;
@@ -150,7 +151,7 @@ describe("ordinary transport under current and historical questions", () => {
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(registry, session.id, "running");
-        registry.updateBinding(node.id, { tmuxSession: name });
+        seedSeatBinding(registry, node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
         const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,

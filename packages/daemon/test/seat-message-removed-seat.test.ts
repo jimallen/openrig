@@ -67,6 +67,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const T0 = 7_000_000;
 const MIN = 60_000;
 const SEAT = "verify-ops@eztrack";
@@ -144,7 +145,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   const addSuccessor = () => {
     const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("verify.ops"), { runtime: "pi" });
     registry.mintOccupantTenure(node.id, "initial", "native-B");
-    registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
     return node.id;
   };
 
@@ -167,7 +168,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const node = rigs.addNode(mintRigId(liveRigId), mintLogicalId("verify.ops"), { runtime: "codex" });
     nodeId = node.id;
     registry.registerSession(mintNodeId(nodeId), mintSessionName(SEAT));
-    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(registry, mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SEAT });
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
     store = new CountingStore(db);
     gate = new StubGate();
@@ -287,7 +288,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const otherRig = rigs.createRig("eztrack");
       const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
       registry.registerSession(other.id, mintSessionName(SEAT));
-      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      seedSeatBinding(registry, other.id, { attachmentType: "hc", tmuxSession: SEAT });
       await pumpWith(hasGate).tick();
       expect(hop.calls).toEqual([]);
       expect(returned.map((item) => item.id)).toEqual(["no-node-then-ambiguous"]);
@@ -549,7 +550,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("refuses an ambiguous name without admitting a message", async () => {
       const duplicate = rigs.addNode(mintRigId(liveRigId), mintLogicalId("dev.duplicate"), { runtime: "pi" });
-      registry.updateBinding(duplicate.id, { attachmentType: "hc", tmuxSession: SEAT });
+      seedSeatBinding(registry, duplicate.id, { attachmentType: "hc", tmuxSession: SEAT });
       const pump = pumpWith(true);
       const response = await route(new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop }))(SEAT);
       expect(response.status).toBeGreaterThanOrEqual(400);
@@ -643,7 +644,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const otherRig = rigs.createRig("eztrack");
       const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
       registry.registerSession(other.id, mintSessionName(SEAT));
-      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      seedSeatBinding(registry, other.id, { attachmentType: "hc", tmuxSession: SEAT });
       const directory = new DbSeatDirectory(db, new SqliteSessionRecords(db));
       expect(directory.fate(SEAT, { generation: null, acceptedAt: null, admitted: targetNode.node(mintNodeId(nodeId)) })).toMatchObject({ kind: "live", nodeId });
       const guard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
@@ -661,7 +662,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       const otherRig = rigs.createRig("eztrack");
       const other = rigs.addNode(otherRig.id, mintLogicalId("verify.ops"), { runtime: "codex" });
       registry.registerSession(other.id, mintSessionName(SEAT));
-      registry.updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      seedSeatBinding(registry, other.id, { attachmentType: "hc", tmuxSession: SEAT });
       await pumpWith(false).tick();
       expect(row(db, "ambiguous-no-gate")).toMatchObject({ message_pause_reason: "target_ambiguous", lane: 2, attempts: 0 });
       expect(store.headOf(SEAT)?.pauseReason).toBe("target_ambiguous");

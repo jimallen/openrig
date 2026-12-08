@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface UpRouteNode {
   status?: string;
   logicalId: string;
@@ -670,7 +671,7 @@ describe("Up API route", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("worker@plan-adopted-rig"));
       db.prepare("UPDATE sessions SET origin = 'claimed', status = 'running' WHERE id = ?").run(sess.id);
-      sessionRegistry.updateBinding(node.id, { tmuxSession: "worker@plan-adopted-rig", tmuxPane: "%3" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "worker@plan-adopted-rig", tmuxPane: "%3" });
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       forceSessionStatus(sessionRegistry, sess.id, "detached");
       // The session is live and carries the seat's marker: the plan used to read that as a reattach. It must not now.

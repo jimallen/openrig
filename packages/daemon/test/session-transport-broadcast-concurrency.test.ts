@@ -27,6 +27,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const seat = (i: number) => `s${String(i).padStart(2, "0")}@bc-rig`;
 
 describe("SessionTransport.broadcast", () => {
@@ -44,7 +45,7 @@ describe("SessionTransport.broadcast", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`s${String(i).padStart(2, "0")}`), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(seat(i)));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat(i) });
     }
     transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
        rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, sleep: () => Promise.resolve(undefined),

@@ -54,6 +54,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
 delete cleanEnv.TMUX;
@@ -121,7 +122,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-26T07:00:00Z").toISOString());
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
 
       // THE VERB UNDER PROOF: set-model AFTER creation, BEFORE the managed successor.
       const lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: realTmux }));

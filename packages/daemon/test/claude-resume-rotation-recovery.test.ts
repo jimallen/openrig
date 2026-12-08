@@ -57,6 +57,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
 // SessionStart can land before the launch writes T1, while restore waits for readiness, or after
@@ -106,7 +107,7 @@ describe("managed Claude full down/up", () => {
       const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, old.id, "running");
       updateResumeToken(sessionRegistry, old.id, "claude_id", token, "scrape");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
       if (!legacy) db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       // legacy-keep: Claude resumes T1 and keeps its id.
       const rotated = scenario === "legacy-keep" ? token : "00000000-0000-4000-8000-000000001077";

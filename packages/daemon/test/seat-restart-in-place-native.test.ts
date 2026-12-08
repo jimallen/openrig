@@ -55,6 +55,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const TOKEN = "019a0000-0000-7000-8000-00000000c0de";
@@ -203,7 +204,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const refused = ((await realTmux.capturePaneContent(seat, 200)) ?? "").split("\n").some((line) => line.trim() === "PREFLIGHT-REFUSED");
     expect(refused, "the in-terminal preflight found the stub and the temp CODEX_HOME").toBe(false);
     const pane = (await terminalOf(seat)).address;
-    setupApp.sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane });
+    seedSeatBinding(setupApp.sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane });
     for (const pid of stubPids()) pids.add(pid);
     expect(stubPids(), "exactly one stub codex, started by the terminal").toHaveLength(1);
     interface RestartResponseBody {

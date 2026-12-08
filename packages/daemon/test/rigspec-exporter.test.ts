@@ -22,6 +22,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function setupDb(): Database.Database {
   const db = createFullTestDb();
   migrate(db, [workspacePrimitiveSchema]);
@@ -70,7 +71,7 @@ describe("RigSpecExporter", () => {
     });
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
     // Add a binding to n1 (should be excluded from export)
-    sessionRegistry.updateBinding(n1.id, { tmuxSession: "r99-orchestrator" });
+    seedSeatBinding(sessionRegistry, n1.id, { tmuxSession: "r99-orchestrator" });
     return { rig, n1, n2 };
   }
 

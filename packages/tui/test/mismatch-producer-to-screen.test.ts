@@ -23,6 +23,7 @@ import { stripAnsi } from "../src/theme.js";
 import type { ViewState } from "../src/types.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
+import { seedSeatBinding } from "../../daemon/test/helpers/test-seat-binding.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 
 const SESSION = "dev-odd@k3qe-rig";
@@ -38,7 +39,7 @@ async function produced(paneCommand: string) {
   const session = sessionRegistry.registerSession(node.id, mintSessionName(SESSION));
   forceSessionStatus(sessionRegistry, session.id, "running");
   db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
-  sessionRegistry.updateBinding(node.id, { tmuxSession: SESSION, tmuxPane: "%1", attachmentType: "tmux" });
+  seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SESSION, tmuxPane: "%1", attachmentType: "tmux" });
 
   // the real producer, over a tmux whose seat pane runs `paneCommand`. The pane-command classification decides the verdict;
   // the process lister is passed but not called on this path (measured: a counting lister recorded 0 calls).

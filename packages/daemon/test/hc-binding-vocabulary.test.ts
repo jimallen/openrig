@@ -1,3 +1,4 @@
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { storedTimeOf, parseInstant } from "../src/domain/time-values.js";
@@ -38,6 +39,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
 describe("hcAttachCommand", () => {
@@ -256,7 +258,7 @@ describe("ContextMonitor polls hc seats", () => {
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
     checkReady = vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
+    monitor = composeContextMonitor(db, store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();
@@ -274,7 +276,7 @@ describe("ContextMonitor polls hc seats", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET status = 'running', startup_status = ? WHERE id = ?").run(startup, session.id);
-    sessionRegistry.updateBinding(node.id, attachmentType === "external_cli"
+    seedSeatBinding(sessionRegistry, node.id, attachmentType === "external_cli"
       ? { attachmentType, externalSessionName: mintSessionName(sessionName) }
       : { attachmentType, tmuxSession: mintSessionName(sessionName) });
     writeFileSync(join(dir, "state", "context-usage", `${sessionName.replace(/[^a-zA-Z0-9@._-]/g, "_")}.json`), JSON.stringify({ ...SIDECAR, session_name: sessionName }));

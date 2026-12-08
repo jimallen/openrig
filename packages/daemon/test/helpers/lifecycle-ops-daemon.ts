@@ -35,6 +35,7 @@ import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace
 import { gateRecordAt } from "./gate-record.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./test-seat-binding.js";
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
 const POLLS = Number(process.env.LOD_POLLS ?? 4);
@@ -159,7 +160,7 @@ async function seedSeat(rigName: string, logical: string, seat: string, runtime:
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
   const [pane] = await tmux.listPanes(seat);
-  sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
+  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
   sessions.mintOccupantTenure(node.id, "fresh");
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', ?)").run(node.id, runtime);
   return { rig, node, session };
@@ -172,7 +173,7 @@ async function seedSibling(rigId: string, logical: string, seat: string) {
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
   const [pane] = await tmux.listPanes(seat);
-  sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
+  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
   sessions.mintOccupantTenure(node.id, "fresh");
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'stub')").run(node.id);
   return { node, session };

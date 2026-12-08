@@ -18,6 +18,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { InvalidTimeValueError, parseInstant } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const opened: Database.Database[] = [];
 afterEach(() => {
   for (const db of opened.splice(0)) if (db.open) db.close();
@@ -133,7 +134,7 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
     const sess = registry.registerSession(node.id, mintSessionName("dev-impl@s8-facts"));
     db.prepare("UPDATE sessions SET status = 'running', startup_status = 'ready', startup_completed_at = ? WHERE id = ?")
       .run("damaged-startup-ts", sess.id);
-    registry.updateBinding(node.id, { tmuxSession: "dev-impl@s8-facts", tmuxPane: "%9" });
+    seedSeatBinding(registry, node.id, { tmuxSession: "dev-impl@s8-facts", tmuxPane: "%9" });
     db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run("2026-10-14 04:30:00", node.id);
 
     const facts = new SqliteSeatStartupFacts(db);

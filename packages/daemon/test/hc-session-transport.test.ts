@@ -34,6 +34,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -90,7 +91,7 @@ describe("SessionTransport.send to an hc seat", () => {
   });
   afterEach(() => db.close());
 
-  const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
+  const bindAs = (attachmentType: "hc" | "tmux") => seedSeatBinding(sessionRegistry, mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
   const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
      rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore, eventBus,
     sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); },
@@ -183,7 +184,7 @@ describe("SessionTransport.send to an hc seat", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.shell"), { role: "worker", runtime: "terminal" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-shell@sh-rig"));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-shell@sh-rig" });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: "dev-shell@sh-rig" });
       const hc = hcDelivery(delivered());
       await transport(mockTmux().tmux, hc).send("dev-shell@sh-rig", "ls -la", { deliveryId: "wake-7" });
       expect(hc.deliver).toHaveBeenCalledWith("dev-shell@sh-rig", "ls -la", {});

@@ -23,6 +23,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
 // down, not inside the failed resumed send; that attempt retained only its footer.
@@ -276,7 +277,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const name = "worker-a@footer-test";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(registry, node.id, { tmuxSession: name });
     const prior = registry.currentOccupantTenure(node.id)!.generationUuid;
     const generation = priorGeneration
       ? registry.mintOccupantTenure(node.id, "handover").generationUuid

@@ -29,6 +29,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -125,7 +126,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     const rig = setup.rigRepo.createRig("selected");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "m" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'codex')").run(node.id, NOT_JSON);
     vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue(stubOf<Awaited<ReturnType<SeatLifecycleService["launchFresh"]>>>({ ok: true }));

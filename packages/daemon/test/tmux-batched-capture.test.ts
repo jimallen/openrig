@@ -16,6 +16,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
 function runTmux(argv: string[], panes: Panes, vanished = new Set<string>(), maxBuffer = Infinity): string {
@@ -178,7 +179,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime: "claude-code" });
       const sess = reg.registerSession(node.id, mintSessionName(`${n}@r`));
       forceSessionStatus(reg, sess.id, "running");
-      reg.updateBinding(node.id, { tmuxSession: `${n}@r`, attachmentType: "tmux" });
+      seedSeatBinding(reg, node.id, { tmuxSession: `${n}@r`, attachmentType: "tmux" });
     }
     return db;
   }

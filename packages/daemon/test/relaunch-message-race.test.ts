@@ -68,6 +68,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
 
@@ -154,7 +155,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     alive.add(SEAT);
     panes.set(SEAT, "%old");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
@@ -471,7 +472,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     new EventBus(new SqliteRigEventLog(db));
     const tmux = Object.assign(mockTmuxAdapter(), {
       hasSession: () => Promise.resolve(true),

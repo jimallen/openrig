@@ -28,6 +28,7 @@ import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-st
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
 
@@ -97,7 +98,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });
     // As `sendPreparedCompact` leaves it. An operator's manual sequence, so the default policy (disabled) drains it.
     new SqliteCompactionStageStore(handle).save({
       sessionName: seat, stage: "restore_prompt", stageGeneration: sessions.currentOccupantGenerationForSession(seat), stageCycle: CYCLE,

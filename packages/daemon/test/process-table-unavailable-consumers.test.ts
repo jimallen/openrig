@@ -33,6 +33,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const unreadable: NativeProcessLister = () => { return Promise.reject(new ProcessTableUnavailableError("fixture", new Error("ps exited 1"))); };
 const readableWithoutClaude: NativeProcessLister = () => Promise.resolve([
   { pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "zsh", command: "-zsh", startedAt: "Mon Nov 16 22:00:00 2026" },
@@ -76,7 +77,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     const name = "test-c@o9o72";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {

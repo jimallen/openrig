@@ -34,6 +34,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // 0.5.2-07 — THE MONEY PROOF (the EFFECT leg, PM gate). Boot a codex seat PINNED to a CHEAP model,
 // HAND IT OVER through the REAL SeatHandoverService + the REAL CodexRuntimeAdapter, then read the
 // SUCCESSOR'S EFFECTIVE model off its live TUI. The seat runs on the SPEC model (gpt-5.1-codex-mini),
@@ -125,7 +126,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
 
       const realTmux = stubOf<TmuxAdapter>(host);
       // The REAL adapter — createSuccessor's binding (carrying the spec model via A2-1) flows through

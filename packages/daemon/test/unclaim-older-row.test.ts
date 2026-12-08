@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const ADOPTED = "dev-adopted@team";
 
 describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)", () => {
@@ -142,7 +143,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     // conversation, so the relaunch is written as its outcome rather than driven through restore.
     const relaunched = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(seat.sessionName));
     forceSessionStatus(h.sessionRegistry, relaunched.id, "running");
-    h.sessionRegistry.updateBinding(mintNodeId(seat.nodeId), { tmuxSession: seat.sessionName, tmuxPane: "%2" });
+    seedSeatBinding(h.sessionRegistry, mintNodeId(seat.nodeId), { tmuxSession: seat.sessionName, tmuxPane: "%2" });
     await h.tmux.createSession(seat.sessionName);
     const relaunchedBinding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(relaunchedBinding?.tmuxSession).toBe(seat.sessionName);

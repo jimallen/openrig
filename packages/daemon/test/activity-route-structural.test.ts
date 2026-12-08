@@ -13,6 +13,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("5b — default node-route ACTIVITY consumes the structural cache (public-path)", () => {
   it("hook-less seat + cached structural agent_active → ACTIVITY running on the DEFAULT route, NO per-request capture", async () => {
     const db = createFullTestDb();
@@ -22,7 +23,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
     forceSessionStatus(reg, sess.id, "running");
-    reg.updateBinding(node.id, { tmuxSession: "dev-impl@r", attachmentType: "tmux" });
+    seedSeatBinding(reg, node.id, { tmuxSession: "dev-impl@r", attachmentType: "tmux" });
 
     // A capture-counting tmux behind the structural service; pre-populate one background observation.
     let captures = 0;

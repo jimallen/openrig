@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -27,7 +28,7 @@ describe("startup consent and effect boundary", () => {
     const rig = setup.rigRepo.createRig("selected");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     return { rig, node, session };
   }

@@ -16,6 +16,7 @@ import type { StartupStatus } from "../src/domain/startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 let db: Database.Database;
 let app: Hono;
 let repo: RigRepository;
@@ -89,7 +90,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
     const node = repo.addNode(rig.id, mintLogicalId("dev.w0"), { runtime: "codex" });
     const session = sessions.registerSession(node.id, mintSessionName("dev-w0@missing-terminal"));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    seedSeatBinding(sessions, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },

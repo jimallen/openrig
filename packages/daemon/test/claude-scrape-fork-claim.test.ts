@@ -21,6 +21,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
 const SEAT = mintSessionName("worker@kpp-scrape");
@@ -50,7 +51,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   forceSessionStatus(registry, retiree.id, "superseded");
   const successor = registry.registerSession(node.id, SEAT);
   forceSessionStatus(registry, successor.id, "running");
-  registry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+  seedSeatBinding(registry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const rows = [
     { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt: STARTED },

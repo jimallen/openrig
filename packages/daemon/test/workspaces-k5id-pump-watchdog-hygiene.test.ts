@@ -53,6 +53,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const T0 = 9_000_000;
 const SEAT = "build-impl5@openrig";
 
@@ -129,7 +130,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     const node = composedRigRepo.repository.addNode(rig.id, mintLogicalId("build.impl5"), { runtime: "pi" });
     nodeId = node.id;
     registry.registerSession(node.id, mintSessionName(SEAT));
-    registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: SEAT });
     firstGen = registry.mintOccupantTenure(node.id, "initial", "native-A").generationUuid;
     store = new MessageStore(db);
     hop = new RecordingHop();
@@ -187,7 +188,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     const pod = new SqlitePodRepository(db).createPod(mintRigId(liveRigId), "surge", "Surge");
     const extra = composedRigRepo.repository.addNode(mintRigId(liveRigId), mintLogicalId("build.ux"), { runtime: "claude-code", podId: pod.id });
     registry.registerSession(extra.id, mintSessionName("build-ux@openrig"));
-    registry.updateBinding(extra.id, { attachmentType: "hc", tmuxSession: "build-ux@openrig" });
+    seedSeatBinding(registry, extra.id, { attachmentType: "hc", tmuxSession: "build-ux@openrig" });
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.launched', ?)")
       .run(liveRigId, extra.id, JSON.stringify({ type: "node.launched", rigId: liveRigId, nodeId: extra.id, logicalId: "build.ux", sessionName: "build-ux@openrig" }));
     accept("shrink-open", "build-ux@openrig");
@@ -235,7 +236,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     expect((await lifecycle().removeNode(mintRigId(liveRigId), "build.impl5")).ok).toBe(true);
     const replacement = composedRigRepo.repository.addNode(mintRigId(liveRigId), mintLogicalId("build.impl5"), { runtime: "pi" });
     registry.registerSession(replacement.id, mintSessionName(SEAT));
-    registry.updateBinding(replacement.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(registry, replacement.id, { attachmentType: "hc", tmuxSession: SEAT });
     await pumpWith(true).tick();
     expect(hop.calls).toEqual([]);
     expect(returned).toEqual([expect.objectContaining({ id: "replaced-msg", evidence: "target_replaced" })]);
@@ -249,7 +250,7 @@ describe("workspaces-k5id Claim 1 — messages to removed seats end undeliverabl
     const archivedRig = composedRigRepo.repository.createRig("openrig");
     const archivedNode = composedRigRepo.repository.addNode(archivedRig.id, mintLogicalId("build.impl5"), { runtime: "pi" });
     registry.registerSession(archivedNode.id, mintSessionName(SEAT));
-    registry.updateBinding(archivedNode.id, { tmuxSession: SEAT, tmuxPane: "%9" });
+    seedSeatBinding(registry, archivedNode.id, { tmuxSession: SEAT, tmuxPane: "%9" });
     db.prepare("UPDATE rigs SET archived_at = '2026-11-01 00:00:00' WHERE id = ?").run(archivedRig.id);
 
     const ports = testOutboxPorts(db);

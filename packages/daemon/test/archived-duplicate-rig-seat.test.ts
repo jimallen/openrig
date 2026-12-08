@@ -36,6 +36,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
 
@@ -56,7 +57,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "planner", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, status);
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 

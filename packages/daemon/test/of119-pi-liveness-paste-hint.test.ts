@@ -44,6 +44,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -181,7 +182,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: SEAT });
+    seedSeatBinding(sessions, node.id, { tmuxSession: SEAT });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

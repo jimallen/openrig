@@ -26,14 +26,15 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { ClaudeNativeInbox, ACCEPT_SETTING_ARGV_FRAGMENT } from "../src/domain/claude-native-inbox.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 it.each([[true, true], [false, false], [false, true]])("native wake selects the recorded node (recorded newest: %s, recorded endpoint: %s)", async (aNewest, aEndpoint) => {
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
  const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
  const a=rigs.addNode(rigs.createRig("qa-a").id,logicalId("worker"),{runtime:"claude-code"}); const seat="shared@qa";
- forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); sessions.updateBinding(a.id,{tmuxSession:seat,tmuxPane:"%1"});
+ forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, a.id, {tmuxSession:seat,tmuxPane:"%1"});
  const ports=testOutboxPorts(db); const admitted=targetNode.node(a.id); assert.equal(ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}).kind,"live");
- const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); sessions.updateBinding(b.id,{tmuxSession:seat,tmuxPane:"%2"});
+ const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); seedSeatBinding(sessions, b.id, {tmuxSession:seat,tmuxPane:"%2"});
  const nodeTargets=new SqliteGuardNodeTargets(db,records);
  const guard=composeSeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name),(id)=>nodeTargets.targetOfNode(id),(id,address)=>nodeTargets.terminalAddressIsUnique(id,address));
  assert.equal(resolveGuardTarget(db,seat),null);

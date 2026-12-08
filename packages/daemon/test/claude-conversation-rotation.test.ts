@@ -36,6 +36,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
 const third = "00000000-0000-4000-8000-000000000598";
@@ -68,7 +69,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     // OpenRig launched this seat with `--resume original`.
     registry.recordResumeLaunch(session.id, original);
     // ... and observed the process it started (102 below) right after the launch.
@@ -181,7 +182,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: () => {
         calls.push("text");
-        if (mode === "changed-after-paste") registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
+        if (mode === "changed-after-paste") seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%2" });
         return Promise.resolve({ ok: true });
       },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },

@@ -40,6 +40,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0);
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -60,7 +61,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: SEAT });
+    seedSeatBinding(sessions, node.id, { tmuxSession: SEAT });
     store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(NOW) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });

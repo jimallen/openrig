@@ -9,6 +9,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -367,7 +368,7 @@ describe("SessionRegistry", () => {
   });
 
   it("updateBinding inserts new binding, returns typed Binding", () => {
-    const binding = registry.updateBinding(mintNodeId("node-1"), {
+    const binding = seedSeatBinding(registry, mintNodeId("node-1"), {
       tmuxSession: "r01-dev1-impl",
     });
     expect(binding.id).toBeDefined();
@@ -378,14 +379,14 @@ describe("SessionRegistry", () => {
 
   it("updateBinding partial update preserves existing fields", () => {
     // First: set tmux fields
-    registry.updateBinding(mintNodeId("node-1"), {
+    seedSeatBinding(registry, mintNodeId("node-1"), {
       tmuxSession: "r01-dev1-impl",
       tmuxWindow: "0",
       tmuxPane: "%1",
     });
 
     // Second: set the external session name only — tmux fields must survive
-    const updated = registry.updateBinding(mintNodeId("node-1"), {
+    const updated = seedSeatBinding(registry, mintNodeId("node-1"), {
       externalSessionName: mintSessionName("ext-42"),
     });
 
@@ -396,10 +397,10 @@ describe("SessionRegistry", () => {
   });
 
   it("updateBinding leaves the legacy cmux_workspace / cmux_surface columns alone (columns stay, nothing reads or writes them)", () => {
-    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
+    seedSeatBinding(registry, mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
     db.prepare("UPDATE bindings SET cmux_workspace = ?, cmux_surface = ? WHERE node_id = ?").run("ws-old", "surface-old", "node-1");
 
-    const updated = registry.updateBinding(mintNodeId("node-1"), { tmuxPane: "%9" });
+    const updated = seedSeatBinding(registry, mintNodeId("node-1"), { tmuxPane: "%9" });
 
     expect(updated.tmuxPane).toBe("%9");
     expect(Object.keys(updated).filter((k) => /cmux/i.test(k))).toEqual([]);
@@ -408,9 +409,9 @@ describe("SessionRegistry", () => {
   });
 
   it("updateBinding keeps exactly one row per node after multiple upserts", () => {
-    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
-    registry.updateBinding(mintNodeId("node-1"), { externalSessionName: mintSessionName("ext-42") });
-    registry.updateBinding(mintNodeId("node-1"), { tmuxPane: "%3" });
+    seedSeatBinding(registry, mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
+    seedSeatBinding(registry, mintNodeId("node-1"), { externalSessionName: mintSessionName("ext-42") });
+    seedSeatBinding(registry, mintNodeId("node-1"), { tmuxPane: "%3" });
 
     const rows = db
       .prepare("SELECT * FROM bindings WHERE node_id = ?")
@@ -443,10 +444,10 @@ describe("SessionRegistry", () => {
   // -- P2-T07: Stale-state repair methods --
 
   it("clearBinding removes binding row for node", () => {
-    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
+    seedSeatBinding(registry, mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
     expect(registry.getBindingForNode(mintNodeId("node-1"))).not.toBeNull();
 
-    registry.clearBinding(mintNodeId("node-1"));
+    clearSeatBinding(registry, mintNodeId("node-1"));
     expect(registry.getBindingForNode(mintNodeId("node-1"))).toBeNull();
   });
 

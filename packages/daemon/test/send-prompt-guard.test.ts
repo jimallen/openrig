@@ -31,6 +31,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
   "Authorize the 0.4.0 release?",
@@ -107,7 +108,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
   });
 
   // Seed a Codex seat (Codex emits no needs_input Notification — its guard is the PermissionRequest
@@ -116,7 +117,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
     return name;
   }
   afterEach(() => db.close());

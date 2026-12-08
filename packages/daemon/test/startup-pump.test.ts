@@ -48,6 +48,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
 const file = (absolutePath: string): ResolvedStartupFile => ({ path: absolutePath.slice(1), absolutePath, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"] } as ResolvedStartupFile);
@@ -88,7 +89,7 @@ describe("startup text through the pump", () => {
     nodeId = node.id;
     sessionId = sessions.registerSession(node.id, mintSessionName(SEAT)).id;
     forceSessionStatus(sessions, sessionId, "running");
-    sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
+    seedSeatBinding(sessions, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
     store = new MessageStore(db);
     guard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));

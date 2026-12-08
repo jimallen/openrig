@@ -29,6 +29,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { activityTimeOf, instantOf, parseInstant } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -99,7 +100,7 @@ describe("SeatAttentionReconciler", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@with-db"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     const identityVerdicts = new SqliteSeatIdentityVerdicts(db);
     const read = vi.spyOn(identityVerdicts, "getForNode").mockReturnValue({ nodeId: node.id, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing", evidence: { registeredPane: "%old", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: session.sessionName, observedAt: parseInstant("2026-01-01T00:00:00.000Z") });
     const service = new SeatAttentionReconciler({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts, startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: activityStore });
@@ -211,7 +212,7 @@ describe("SeatAttentionReconciler", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-rebind"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id,
       verdict: "pane_missing",
@@ -252,7 +253,7 @@ describe("SeatAttentionReconciler", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-unreadable-time"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id,
       verdict: "mismatch",
@@ -277,7 +278,7 @@ describe("SeatAttentionReconciler", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-ambiguous"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id,
       verdict: "pane_missing",

@@ -21,6 +21,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("SeatStatusService", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -67,7 +68,7 @@ describe("SeatStatusService", () => {
     const session = registry.registerSession(node.id, mintSessionName("dev-impl@missing-seat"));
     forceSessionStatus(registry, session.id, "running");
     forceStartupStatus(registry, session.id, "ready");
-    registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    seedSeatBinding(registry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     const stored = db.prepare("SELECT * FROM sessions WHERE id = ?").get(session.id);
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName,

@@ -24,6 +24,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/wake-pump-daemon.ts");
 
@@ -82,7 +83,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     for (const [logical, session] of [["dev", seat], ["relay", "relay@wake-rig"], ["sender", "sender@wake-rig"]] as const) {
       const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(session)).id, "running");
-      sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: session });
+      seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: session });
     }
     setup.close();
 

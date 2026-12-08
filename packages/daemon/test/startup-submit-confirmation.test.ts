@@ -38,6 +38,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
 
@@ -52,7 +53,7 @@ describe("startup prompt submission", () => {
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@startup-submit", session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     let composer = "", enters = 0;
     const submitted: string[] = [];
     const guard = composeSeatDeliveryGuard(db, (target) => target === name || target === node.id

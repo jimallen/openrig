@@ -1,3 +1,4 @@
+import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -57,7 +58,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
 
     monitor = composeContextMonitor(
       db,
-      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       {
         ensureContextCollector: vi.fn(),
         checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })),
@@ -168,7 +169,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     };
     const m2 = composeContextMonitor(
       db,
-      store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      store, new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       { ensureContextCollector: vi.fn(), checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })) },
       undefined,
       undefined,

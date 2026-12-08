@@ -45,6 +45,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
 describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle lease on a busy, unpumped seat", () => {
@@ -77,7 +78,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     sessionName = "worker@lease";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName });
     clock = Date.now();
     deliver = false;
     recordOnly = false;
@@ -129,7 +130,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     build = () => {
       // postCompactSendWaitMs is passed only when a row scales it: the default is what ships.
       enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
-      monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+      monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
     };
     writeFileSync(join(home, "state", "context-usage", `${sessionName}.json`), JSON.stringify({
       session_id: "fixture-session", session_name: sessionName, transcript_path: null, sampled_at: new Date().toISOString(),

@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -40,7 +41,7 @@ async function fixture() {
     const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(`${name}@fixture`));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: `%${i}` });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: `%${i}` });
     return [name, node];
   }));
   // The old server is gone. The sibling represents an unrelated live target.
@@ -80,7 +81,7 @@ async function fixture() {
   // Restore clears ONLY the selected node's binding before NodeLauncher. The
   // other detached binding still owns its historical %0 value.
   await guard.lifecycle([nodes.worker!.id], async () => {
-    sessionRegistry.clearBinding(nodes.worker!.id);
+    clearSeatBinding(sessionRegistry, nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
     expect(await composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, db }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
@@ -137,7 +138,7 @@ describe("shell launch after cold pane reuse (#141)", () => {
 
   it("still refuses a session name bound to two nodes", async () => {
     const f = await fixture();
-    f.sessionRegistry.updateBinding(f.nodes.sibling!.id, { tmuxSession: "worker@fixture" });
+    seedSeatBinding(f.sessionRegistry, f.nodes.sibling!.id, { tmuxSession: "worker@fixture" });
     expect(await f.tmux.sendShellCommand("worker@fixture", "must not send")).toMatchObject({ ok: false, code: "guard_target_unknown" });
     expect(f.commands).toEqual([]); expect(f.files.size).toBe(0);
   });

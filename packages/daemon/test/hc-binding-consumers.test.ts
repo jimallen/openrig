@@ -50,6 +50,7 @@ import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
 afterEach(() => {
@@ -81,7 +82,7 @@ function seedSeat(db: Database.Database, opts: {
   const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(opts.logicalId), { runtime: opts.runtime ?? "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName(opts.sessionName));
   forceSessionStatus(registry, session.id, "running");
-  registry.updateBinding(node.id, {
+  seedSeatBinding(registry, node.id, {
     attachmentType: opts.attachmentType,
     tmuxSession: opts.sessionName,
     ...(opts.tmuxPane ? { tmuxPane: opts.tmuxPane } : {}),
@@ -133,13 +134,13 @@ describe("session registry and rig repository carry terminal_address", () => {
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
 
-    const inserted = registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7" });
+    const inserted = seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7" });
     expect(inserted).toMatchObject({ attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7", tmuxPane: null });
 
-    const kept = registry.updateBinding(node.id, { tmuxWindow: "0" });
+    const kept = seedSeatBinding(registry, node.id, { tmuxWindow: "0" });
     expect(kept).toMatchObject({ attachmentType: "hc", terminalAddress: "t7" });
 
-    const moved = registry.updateBinding(node.id, { terminalAddress: "t12" });
+    const moved = seedSeatBinding(registry, node.id, { terminalAddress: "t12" });
     expect(moved).toMatchObject({ attachmentType: "hc", terminalAddress: "t12" });
     expect(db.prepare("SELECT attachment_type, terminal_address, tmux_pane FROM bindings WHERE node_id = ?").get(node.id))
       .toEqual({ attachment_type: "hc", terminal_address: "t12", tmux_pane: null });
@@ -154,7 +155,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
-    expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" }))
+    expect(seedSeatBinding(registry, node.id, { tmuxSession: "a@rig", tmuxPane: "%1" }))
       .toMatchObject({ attachmentType: "tmux", tmuxPane: "%1", terminalAddress: null });
   });
 
@@ -165,8 +166,8 @@ describe("session registry and rig repository carry terminal_address", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(old));
     const registry = new SessionRegistry(new SqliteSessionRecords(old));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
-    expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" })).toMatchObject({ tmuxPane: "%1", terminalAddress: null });
-    expect(registry.updateBinding(node.id, { tmuxPane: "%2" })).toMatchObject({ tmuxPane: "%2" });
+    expect(seedSeatBinding(registry, node.id, { tmuxSession: "a@rig", tmuxPane: "%1" })).toMatchObject({ tmuxPane: "%1", terminalAddress: null });
+    expect(seedSeatBinding(registry, node.id, { tmuxPane: "%2" })).toMatchObject({ tmuxPane: "%2" });
   });
 });
 
@@ -346,7 +347,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const before = resolveGuardTarget(db, "hc@rig");
     expect(before).toMatchObject({ nodeId, session: "hc@rig", pane: "t7" });
 
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(mintNodeId(nodeId), { terminalAddress: "t8" });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), mintNodeId(nodeId), { terminalAddress: "t8" });
 
     expect(resolveGuardTarget(db, "hc@rig")).toMatchObject({ pane: "t8" });
     // A name that is the address resolves the seat, as a pane id resolves a tmux seat.

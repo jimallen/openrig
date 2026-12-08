@@ -5,7 +5,7 @@ import { ContextMonitor, type ContextMonitorTransaction } from "../domain/contex
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import type { SeatStartupFacts } from "../domain/seat-startup-facts.js";
-import type { SessionRecords } from "../domain/session-records.js";
+import type { SeatWriter } from "../domain/seat/seat-writer.js";
 import type { ProviderWindowSampleInput, UsageSamples } from "../domain/usage-samples.js";
 import { sqliteConnectionForEventLog } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
@@ -13,7 +13,7 @@ import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 export function composeContextMonitor(
   db: Database.Database,
   store: ContextUsageStore,
-  sessionRecords: SessionRecords,
+  seatWriter: SeatWriter,
   events: RigEventLog,
   startupFacts: SeatStartupFacts,
   claudeContextProvisioner?: ClaudeContextProvisioner,
@@ -31,7 +31,7 @@ export function composeContextMonitor(
   return new ContextMonitor(
     tx,
     store,
-    sessionRecords,
+    seatWriter,
     events,
     startupFacts,
     claudeContextProvisioner,

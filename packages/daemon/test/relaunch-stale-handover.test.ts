@@ -62,6 +62,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
 
@@ -152,7 +153,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.ux2"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     alive.add(SEAT);
     // The occupant has held the seat for five days: compactions and same-session relaunches keep one tenure.
     const boot = new Date(now - 5 * 24 * HOUR).toISOString().replace("T", " ").replace(/\.\d+Z$/, "");

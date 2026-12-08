@@ -44,6 +44,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const DAEMON_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 
 class RecordingSeatWriter extends SqliteSeatWriter {
@@ -296,7 +297,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     forceSessionStatus(sessionRegistry, detachedRow.id, "detached");
     const runningRow = sessionRegistry.registerSession(node.id, mintSessionName("seat-a@inv3-rig"));
     forceSessionStatus(sessionRegistry, runningRow.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: mintSessionName("seat-a@inv3-rig"), tmuxPane: "%4" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("seat-a@inv3-rig"), tmuxPane: "%4" });
 
     const beforeSeat = reader.seat(seatId(rig.id, logical))!;
     const plannedSupersede = planFreshLaunch(beforeSeat).supersede;
@@ -361,7 +362,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
 
     const priorSession = sessionRegistry.registerSession(node.id, mintSessionName("seat-a@inv2-rb-rig"));
     forceSessionStatus(sessionRegistry, priorSession.id, "idle");
-    sessionRegistry.updateBinding(node.id, {
+    seedSeatBinding(sessionRegistry, node.id, {
       tmuxSession: mintSessionName("seat-a@inv2-rb-rig"),
       tmuxPane: "%7",
       externalSessionName: mintSessionName("surface-prior-a"),
@@ -453,7 +454,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
 
     // Simulate regrown seat state: wipe session rows, leave a prior binding.
     db.prepare("DELETE FROM sessions WHERE node_id = ?").run(node.id);
-    sessionRegistry.updateBinding(node.id, { tmuxSession: derived, tmuxPane: "%5" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: derived, tmuxPane: "%5" });
 
     const tmux = makeTmux();
     const nodeLauncher = composeNodeLauncher(composedRigRepo, {

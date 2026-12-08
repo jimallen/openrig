@@ -55,6 +55,7 @@ import type { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function buildPiRestoreOrchestrator(opts: {
   paneCommand: string;
   piIdentityReader?: PiSeatIdentityReader;
@@ -160,7 +161,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       const sName = sessionName("dev-pi@sweep-pi");
       const sess = sessionRegistry.registerSession(node.id, sName);
       forceSessionStatus(sessionRegistry, sess.id, "running");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: sName, tmuxPane: "%1" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sName, tmuxPane: "%1" });
 
       let paneCmd = "zsh";
       const reconciler = new SeatIdentityReconciler({
@@ -321,7 +322,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
         const sess = env.sessionRegistry.registerSession(node.id, sName);
         updateResumeToken(env.sessionRegistry, sess.id, "pi_session_file", expectedFile, "hook");
         forceSessionStatus(env.sessionRegistry, sess.id, "running");
-        env.sessionRegistry.updateBinding(node.id, { tmuxSession: sName, tmuxPane: "%1" });
+        seedSeatBinding(env.sessionRegistry, node.id, { tmuxSession: sName, tmuxPane: "%1" });
         const snap = env.snapshotCapture.captureSnapshot(rig.id, "manual");
         forceSessionStatus(env.sessionRegistry, sess.id, "detached");
         const outcome = await env.orchestrator.restore(snap.id);
@@ -366,7 +367,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
         updateResumeToken(env.sessionRegistry, sess.id, "pi_session_file", expectedFile, "hook");
         forceSessionStatus(env.sessionRegistry, sess.id, "running");
         env.createdSessions.add(sName);
-        env.sessionRegistry.updateBinding(node.id, { tmuxSession: sName, tmuxPane: "%1" });
+        seedSeatBinding(env.sessionRegistry, node.id, { tmuxSession: sName, tmuxPane: "%1" });
         env.eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-1" });
         env.eventBus.emit({
           type: "restore.completed",

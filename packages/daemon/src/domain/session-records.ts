@@ -1,7 +1,7 @@
 // SessionRecords: the Session aggregate's port (workspaces-pocg.9 U12c, slice 1). The aggregate is a session row and its binding; this port answers the
 // questions anchored on them and takes the writes other adapters compose. It speaks the domain's words and holds no SQL, no `Database` and no table name.
 //
-// WRITES. markDetached, markSuperseded, supersedeLiveSessions and clearBinding are plain statements on the adapter's one connection, with NO transaction of
+// WRITES. markDetached and markSuperseded are plain statements on the adapter's one connection, with NO transaction of
 // their own, so an adapter that owns a cross-aggregate operation (U12d's seat detachment: the session, the claim and the event on one commit) runs them
 // inside its own `db.transaction`. A refused status move is the same result value it always was; it is the caller's to read.
 //
@@ -18,7 +18,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { ResumeIdentityQuery, ResumeIdentityRecordFacts, ResumeLaunchPlan } from "./resume-identity.js";
 import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure, StatusTransitionResult } from "./session-registry.js";
 import type { ResumeTokenWrite } from "./resume-token-policy.js";
-import type { Binding, BindingFields, Session } from "./types.js";
+import type { Binding, Session } from "./types.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SessionStatus } from "./session-status.js";
 import type { StartupStatus } from "./startup-status.js";
@@ -186,18 +186,11 @@ export interface SessionRecords {
   markDetached(sessionId: string): StatusTransitionResult;
   /** A newer occupant took the seat: status `superseded`, by the status table. */
   markSuperseded(sessionId: string): StatusTransitionResult;
-  /** Every live row of the seat becomes superseded, last_seen_at stamped; the ids are returned in id order. Seat handover's commit. */
-  supersedeLiveSessions(seat: NodeId): string[];
-  /** The seat is no longer attached to a terminal: its binding row is removed. */
-  clearBinding(seat: NodeId): void;
   /** The unique binding and current occupant for a capture of this seat/session, or null when none or ambiguous.
    * Startup uses the rig database for this port; a hand-built app can supply a split sessionRecords. */
   captureBindingOf(seat: NodeId, session: string | null): { pane: string | null; occupant: string | null } | null;
   /** The seat's binding, or null when it has none. */
   bindingOf(seat: NodeId): Binding | null;
-  /** Bind the seat: a new row when it has none, else a partial update where each field left out keeps the row's value. The write is its own atomic step
-   *  (a savepoint under a caller's transaction, so a caller's rollback undoes it). Returns the row as written. */
-  bind(seat: NodeId, fields: BindingFields): Binding;
   /** Every session row of the rig, oldest first (by creation time), whatever its status. */
   sessionsOfRig(rig: RigId): Session[];
   /** Records the restore policy on an existing session, if it still exists. */
@@ -214,8 +207,6 @@ export interface SessionRecords {
   sessionsOfSeat(seat: NodeId, order: "id" | "creation"): LatestNodeSession[];
   /** The seat's live-status (running, idle, unknown) rows other than `except`, oldest first (creation time, then id). */
   liveSessionsOfSeatExcept(seat: NodeId, except: string): LatestNodeSession[];
-  /** The ids of the seat's rows not yet retired (status neither superseded nor exited): detached rows included. */
-  unretiredSessionIdsOf(seat: NodeId): string[];
   /** Per seat of the rig, its newest session row (by creation time, then id) when that row is live (running, idle or unknown). */
   latestLiveSessionsOfRig(rig: RigId): LatestLiveSession[];
   /** Unarchived rigs with at least one node whose newest session (created time, then id) is running. */
@@ -359,11 +350,8 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   ownerOtherThan: () => { throw new SessionRecordsUnavailableError("ownerOtherThan"); },
   markDetached: () => { throw new SessionRecordsUnavailableError("markDetached"); },
   markSuperseded: () => { throw new SessionRecordsUnavailableError("markSuperseded"); },
-  supersedeLiveSessions: () => { throw new SessionRecordsUnavailableError("supersedeLiveSessions"); },
-  clearBinding: () => { throw new SessionRecordsUnavailableError("clearBinding"); },
   captureBindingOf: () => { throw new SessionRecordsUnavailableError("captureBindingOf"); },
   bindingOf: () => { throw new SessionRecordsUnavailableError("bindingOf"); },
-  bind: () => { throw new SessionRecordsUnavailableError("bind"); },
   sessionsOfRig: () => { throw new SessionRecordsUnavailableError("sessionsOfRig"); },
   setRestorePolicy: () => { throw new SessionRecordsUnavailableError("setRestorePolicy"); },
   deliberatelyStoppedIdsOfRig: () => { throw new SessionRecordsUnavailableError("deliberatelyStoppedIdsOfRig"); },
@@ -372,7 +360,6 @@ export const UNAVAILABLE_SESSION_RECORDS: SessionRecords = {
   latestSessionOf: () => { throw new SessionRecordsUnavailableError("latestSessionOf"); },
   sessionsOfSeat: () => { throw new SessionRecordsUnavailableError("sessionsOfSeat"); },
   liveSessionsOfSeatExcept: () => { throw new SessionRecordsUnavailableError("liveSessionsOfSeatExcept"); },
-  unretiredSessionIdsOf: () => { throw new SessionRecordsUnavailableError("unretiredSessionIdsOf"); },
   latestLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("latestLiveSessionsOfRig"); },
   olderLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("olderLiveSessionsOfRig"); },
   supersededLiveSessionsOfRig: () => { throw new SessionRecordsUnavailableError("supersededLiveSessionsOfRig"); },

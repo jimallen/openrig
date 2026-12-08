@@ -17,6 +17,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
   let order: string[];
@@ -184,7 +185,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-live@forced-rig"));
       forceSessionStatus(setup.sessionRegistry, session.id, "running");
-      setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+      seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
       expect((await setup.app.request(`/api/rigs/${rig.id}/archive`, { method: "POST", body: "not json" })).status).toBe(409);
       expect((await archive(rig.id, { force: "true" })).status).toBe(409);
       expect((await archive(rig.id, { force: 1 })).status).toBe(409);
@@ -196,7 +197,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-live@busy-rig"));
       forceSessionStatus(setup.sessionRegistry, session.id, "running");
-      setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+      seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
       const notified = watch(rig.id);
       const refused = await show(await archive(rig.id));
       expect(refused.status).toBe(409);

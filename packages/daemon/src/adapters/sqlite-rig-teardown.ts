@@ -9,9 +9,11 @@ import type {
   RigTeardownStorage,
   StoppedSeatCommit,
   TeardownSessionCheckAndWrites,
+  TeardownSessionDetachWrite,
   TeardownSessionWrites,
 } from "../domain/rig-teardown.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
+import { deleteSeatBindingRow } from "./sqlite-seat-binding.js";
 
 export class SqliteRigTeardownStorage implements RigTeardownStorage {
   constructor(private readonly db: Database.Database) {
@@ -26,7 +28,7 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
   commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {
     this.db.transaction(() => {
       sessions.markIntentionallyStopped(input.sessionId);
-      sessions.clearBinding(input.nodeId);
+      deleteSeatBindingRow(this.db, input.nodeId);
     })();
   }
 
@@ -38,11 +40,15 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
         && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
       ) {
         sessions.markIntentionallyStopped(input.sessionId);
-        sessions.clearBinding(input.nodeId);
+        deleteSeatBindingRow(this.db, input.nodeId);
         return true;
       }
       return false;
     })();
+  }
+
+  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void {
+    sessions.markDetached(sessionId);
   }
 
   unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {

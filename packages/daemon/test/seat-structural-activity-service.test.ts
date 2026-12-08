@@ -19,6 +19,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function mkTmux(content: string | null, counter?: { captures: number }): TmuxAdapter {
   return stubOf<TmuxAdapter>({
     capturePaneContent: () => {
@@ -102,7 +103,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${m}`), { runtime: "claude-code" });
       const sess = reg.registerSession(node.id, mintSessionName(`${m}@r`));
       forceSessionStatus(reg, sess.id, "running");
-      reg.updateBinding(node.id, { tmuxSession: `${m}@r`, attachmentType: "tmux" });
+      seedSeatBinding(reg, node.id, { tmuxSession: `${m}@r`, attachmentType: "tmux" });
     }
     return db;
   }

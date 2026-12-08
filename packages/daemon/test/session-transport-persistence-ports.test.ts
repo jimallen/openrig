@@ -13,6 +13,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); });
 
@@ -23,7 +24,7 @@ function fixture() {
   const seat = rigRepo.addNode(rig.id, logicalId("dev.worker"), { runtime: "codex" });
   const name = sessionName("dev-worker@private-port-test"), session = registry.registerSession(seat.id, name);
   forceSessionStatus(registry, session.id, "running");
-  registry.updateBinding(seat.id, { tmuxSession: name, tmuxPane: "%19" });
+  seedSeatBinding(registry, seat.id, { tmuxSession: name, tmuxPane: "%19" });
   return { db, records, rig, seat, name, session, lookup: new SqliteSessionNameLookup(db), facts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)) };
 }
 

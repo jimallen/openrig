@@ -33,6 +33,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const RULE_120 = "─".repeat(120);
 const RULE_297 = "─".repeat(297);
 const RULE_40 = "─".repeat(40);
@@ -365,7 +366,7 @@ describe("workspaces-x3cp: delivery impact measurement on empty agy composer wit
     const name = "build-impl@x3cp-rig";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { tmuxSession: name });
+    seedSeatBinding(registry, node.id, { tmuxSession: name });
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
     const now = new Date("2026-12-06T22:58:00Z");
     const store = new AgentActivityStore({

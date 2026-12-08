@@ -36,6 +36,7 @@ import { SqliteSeatHistoryFacts } from "../src/adapters/sqlite-seat-history-fact
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
     const result = classifyPaneActivity("Working on task...\n⠋ Processing files\nesc to interrupt");
@@ -566,7 +567,7 @@ describe("SessionTransport", () => {
     });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
     return { rig, node, session };
   }
 
@@ -577,7 +578,7 @@ describe("SessionTransport", () => {
     });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("r00-legacy-worker-a"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "r00-legacy-worker-a" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "r00-legacy-worker-a" });
     return { rig, node, session };
   }
 
@@ -588,7 +589,7 @@ describe("SessionTransport", () => {
       runtime: "claude-code",
     });
     const session = sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
-    sessionRegistry.updateBinding(node.id, {
+    seedSeatBinding(sessionRegistry, node.id, {
       attachmentType: "external_cli",
       externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });
@@ -971,7 +972,7 @@ describe("SessionTransport", () => {
     const address = "worker@verification";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(address));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: address });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: address });
     let message = kind === "raw" ? "Check the blue ledger, then report its total."
       : `From: sender@fixture\nTo: ${address}\nSent: 10-13 10:00Z\n---\nCheck the blue ledger.\nReport its total.\n---\n↩ Reply: rig send sender@fixture '...'`;
     const render = (glyph: string, text: string) => glyph + " " + text.split("\n").join("\n  ");
@@ -1414,7 +1415,7 @@ describe("SessionTransport", () => {
       const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, IDLE_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, {
-        sleep: async (ms) => { await clock.sleep(ms); sessionRegistry.updateBinding(node.id, { tmuxPane: "%rebound" }); },
+        sleep: async (ms) => { await clock.sleep(ms); seedSeatBinding(sessionRegistry, node.id, { tmuxPane: "%rebound" }); },
         waitForIdlePollMs: 10,
       });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -2201,7 +2202,7 @@ describe("SessionTransport", () => {
     });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("infra-ui@term-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "infra-ui@term-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "infra-ui@term-rig" });
 
     const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
@@ -2498,12 +2499,12 @@ describe("SessionTransport", () => {
     const devNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const devSess = sessionRegistry.registerSession(devNode.id, mintSessionName("dev-impl@multi-rig"));
     forceSessionStatus(sessionRegistry, devSess.id, "running");
-    sessionRegistry.updateBinding(devNode.id, { tmuxSession: "dev-impl@multi-rig" });
+    seedSeatBinding(sessionRegistry, devNode.id, { tmuxSession: "dev-impl@multi-rig" });
     // orch pod
     const orchNode = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { role: "orchestrator", runtime: "claude-code" });
     const orchSess = sessionRegistry.registerSession(orchNode.id, mintSessionName("orch-lead@multi-rig"));
     forceSessionStatus(sessionRegistry, orchSess.id, "running");
-    sessionRegistry.updateBinding(orchNode.id, { tmuxSession: "orch-lead@multi-rig" });
+    seedSeatBinding(sessionRegistry, orchNode.id, { tmuxSession: "orch-lead@multi-rig" });
 
     const transport = createTransport();
     const result = await transport.resolveSessions({ pod: "dev", rig: "multi-rig" });
@@ -2596,7 +2597,7 @@ describe("SessionTransport", () => {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName });
     }
     function twins() {
       const a = rigRepo.createRig("twin");
@@ -2888,7 +2889,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(LEASE_SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: LEASE_SEAT });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: LEASE_SEAT });
 
     target = { nodeId: node.id, session: LEASE_SEAT, occupant: "g1", pane: "%1" };
     guard = composeSeatDeliveryGuard(db, (name) => (name === LEASE_SEAT || name === node.id ? { ...target } : null));
@@ -2975,7 +2976,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
   });
 
   it("retains a wait send to a guarded external_cli seat, as main does", async () => {
-    sessionRegistry.updateBinding(target.nodeId, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext-1") });
+    seedSeatBinding(sessionRegistry, target.nodeId, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext-1") });
     await guard.set(target.nodeId, true, "person", "protect a draft");
     const result = await transport.send(LEASE_SEAT, "hi", { waitForIdleMs: 1500 });
     expect(result).toMatchObject({ ok: true, outcome: "retained" });

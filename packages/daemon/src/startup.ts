@@ -3680,7 +3680,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
-  const contextMonitor = composeContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
+  const contextMonitor = composeContextMonitor(db, contextUsageStore, seatWriter, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,

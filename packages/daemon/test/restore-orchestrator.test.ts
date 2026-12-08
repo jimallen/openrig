@@ -82,6 +82,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -277,7 +278,7 @@ describe("RestoreOrchestrator", () => {
     }
 
     if (opts?.withBinding) {
-      sessionRegistry.updateBinding(mintNodeId(nodeMap[opts.withBinding]!), { tmuxSession: `r99-${opts.withBinding}` });
+      seedSeatBinding(sessionRegistry, mintNodeId(nodeMap[opts.withBinding]!), { tmuxSession: `r99-${opts.withBinding}` });
     }
 
     if (opts?.withCheckpoint) {
@@ -1472,7 +1473,7 @@ describe("RestoreOrchestrator", () => {
 
     // Add externalSessionName to the binding before snapshot
     const nodeId = snap.data.nodes[0]!.id;
-    sessionRegistry.updateBinding(nodeId, { externalSessionName: mintSessionName("surface-42") });
+    seedSeatBinding(sessionRegistry, nodeId, { externalSessionName: mintSessionName("surface-42") });
 
     // Capture the exact prior binding state
     const priorBinding = sessionRegistry.getBindingForNode(nodeId);
@@ -1516,7 +1517,7 @@ describe("RestoreOrchestrator", () => {
     });
 
     const nodeId = snap.data.nodes[0]!.id;
-    sessionRegistry.updateBinding(nodeId, { externalSessionName: mintSessionName("surface-99") });
+    seedSeatBinding(sessionRegistry, nodeId, { externalSessionName: mintSessionName("surface-99") });
     const sess = sessionRegistry.registerSession(nodeId, mintSessionName("r99-worker"));
     forceSessionStatus(sessionRegistry, sess.id, "idle");
 
@@ -3012,7 +3013,7 @@ describe("RestoreOrchestrator", () => {
     // Left on the live seat: a binding and a session row that no process backs (tmux reports no session).
     const stale = sessionRegistry.registerSession(newNode.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, stale.id, "detached");
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName });
 
     // The delivery guard's lifecycle claim is re-bound for the live seat, never the vanished node id.
     const rebindLifecycle = vi.fn<(id: string) => void>();
@@ -3032,7 +3033,7 @@ describe("RestoreOrchestrator", () => {
 
   it("a regrown seat whose launch fails gets its prior binding back on the NEW node id (compensation), and the restore still returns", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-launchfail-rig");
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const tmux = mockTmux();
     vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
 
@@ -3047,7 +3048,7 @@ describe("RestoreOrchestrator", () => {
 
   it("a regrown seat bound to an hc terminal gets its terminal address back with its prior binding when the launch fails", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-hc-launchfail-rig");
-    sessionRegistry.updateBinding(newNode.id, { attachmentType: "hc", tmuxSession: sessionName, terminalAddress: "t7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { attachmentType: "hc", tmuxSession: sessionName, terminalAddress: "t7" });
     const tmux = mockTmux();
     vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
 
@@ -3059,7 +3060,7 @@ describe("RestoreOrchestrator", () => {
 
   it("a regrown seat whose resume concludes failed is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-rollback-rig");
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" });
 
     const orch = createOrchestrator({ claude });
@@ -3159,7 +3160,7 @@ describe("RestoreOrchestrator", () => {
         const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
         forceSessionStatus(sessionRegistry, session.id, "running");
         updateResumeToken(sessionRegistry, session.id, "claude_id", "tok-1");
-        sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, tmuxPane: "%7" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "test");
         rigRepo.setServicesRecord(rig.id, { kind: "compose", specJson: "{}", rigRoot: "/rig-root", composeFile: "compose.yaml" });
 
@@ -3574,7 +3575,7 @@ describe("RestoreOrchestrator", () => {
 
   it("pod-aware: a regrown seat with no runtime adapter is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-noadapter-rig", { podId: "pod-noadapter" });
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
 
     const result = await createOrchestrator().restore(snap.id);
 
@@ -3586,7 +3587,7 @@ describe("RestoreOrchestrator", () => {
 
   it("pod-aware: a regrown seat whose runtime reports fresh continuity is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-freshcont-rig", { podId: "pod-freshcont" });
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({ ok: true, startupStatus: "ready", continuityOutcome: "fresh" });
     try {
@@ -3624,7 +3625,7 @@ describe("RestoreOrchestrator", () => {
 
   it("workspaces-mo3k: the rolled-back fresh launch's continuity outcome is cleared, so no label describes a session that is not running", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-freshcont-label-rig", { podId: "pod-freshcont-label" });
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     // What the real orchestrator records for a launch that concluded fresh (the restore asked to resume).
     const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockImplementation((input) => {
@@ -3640,7 +3641,7 @@ describe("RestoreOrchestrator", () => {
 
   it("pod-aware: a regrown seat whose saved conversation is gone is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-gone-rig", { podId: "pod-gone" });
-    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    seedSeatBinding(sessionRegistry, newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue(
       { ok: false, startupStatus: "failed", errors: ["no conversation found"], recovery: "retry_fresh", missingConversation: true });
@@ -5266,7 +5267,7 @@ describe("RestoreOrchestrator", () => {
       // Bind a tmux session name so the reconciler can probe.
       const sessionName = `test-${logicalId}@${rigName}`;
       if (opts.withBinding ?? true) {
-        sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
+        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName });
       }
 
       // Seed a session row, optionally with resume token.
@@ -5642,7 +5643,7 @@ describe("RestoreOrchestrator", () => {
       // Seed a successfully-resumed outcome. Reconciler should refuse.
       const rig = rigRepo.createRig("r80");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: "r80-worker" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "r80-worker" });
       eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-x" });
       eventBus.emit({
         type: "restore.completed",
@@ -5860,7 +5861,7 @@ describe("RestoreOrchestrator", () => {
         resume: vi.fn(() => {
           // Simulate post-launch binding data (the launched row the merge
           // would otherwise preserve) before the resume concludes failed.
-          sessionRegistry.updateBinding(nodeId, { externalSessionName: mintSessionName("launched-surface") });
+          seedSeatBinding(sessionRegistry, nodeId, { externalSessionName: mintSessionName("launched-surface") });
           return Promise.resolve({ ok: false as const, code: "resume_failed", message: "err" });
         }),
       });
@@ -6146,9 +6147,9 @@ describe("RestoreOrchestrator", () => {
       // A1 premise: occupancy is STATED — capture records the exactly-one-running row.
       forceSessionStatus(sessionRegistry, sess.id, "running");
       if (typeof opts.boundName === "string") {
-        sessionRegistry.updateBinding(node.id, { tmuxSession: opts.boundName });
+        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: opts.boundName });
       } else if (opts.bindEmpty) {
-        sessionRegistry.updateBinding(node.id, { externalSessionName: mintSessionName("s1") }); // binding row, tmux_session null
+        seedSeatBinding(sessionRegistry, node.id, { externalSessionName: mintSessionName("s1") }); // binding row, tmux_session null
       }
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       return { rigId: rig.id, nodeId: node.id, snapId: snap.id };
@@ -6445,7 +6446,7 @@ describe("RestoreOrchestrator", () => {
       const aId = snap.data.nodes.find((n) => n.logicalId === "seat-a")!.id;
       const bId = snap.data.nodes.find((n) => n.logicalId === "seat-b")!.id;
       // Seat A's prior state: a surface on its binding and an idle (not running) session row.
-      sessionRegistry.updateBinding(aId, { externalSessionName: mintSessionName("surface-prior-a") });
+      seedSeatBinding(sessionRegistry, aId, { externalSessionName: mintSessionName("surface-prior-a") });
       const priorSession = sessionRegistry.registerSession(aId, mintSessionName("r99-seat-a-prior"));
       forceSessionStatus(sessionRegistry, priorSession.id, "idle");
       return { snap, aId, bId, priorSessionId: priorSession.id };
@@ -6589,7 +6590,7 @@ describe("RestoreOrchestrator", () => {
 
     it("restore: a throw in the launcher's tail, after it committed the session and binding, is NOT rolled back over the live launch", async () => {
       const { snap, aId, bId } = seedTwoSeats();
-      sessionRegistry.updateBinding(aId, { tmuxPane: "%7" });
+      seedSeatBinding(sessionRegistry, aId, { tmuxPane: "%7" });
       const tmux = mockTmux();
       // launchNode commits, then calls finishLaunchBinding before it returns; the seat is launched but never reported.
       tmux.finishLaunchBinding = vi.fn((name: string) => {
@@ -6687,7 +6688,7 @@ describe("RestoreOrchestrator", () => {
 
     it("restore: a pre-commit throw on the SECOND seat is compensated; the first seat's new session is not its evidence", async () => {
       const { snap, aId, bId } = seedTwoSeats();
-      sessionRegistry.updateBinding(bId, { tmuxSession: "r99-seat-b", externalSessionName: mintSessionName("surface-prior-b") });
+      seedSeatBinding(sessionRegistry, bId, { tmuxSession: "r99-seat-b", externalSessionName: mintSessionName("surface-prior-b") });
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-b", "launcher exploded on B");
 

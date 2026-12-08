@@ -16,6 +16,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
   sessions = new Map<string, { id: string; pane: string; created: number }>();
@@ -117,7 +118,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.check"), { role: "checker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-check@first-project-claude"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: mintSessionName("dev-check@first-project-claude"), ...(pane ? { tmuxPane: pane } : {}) });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("dev-check@first-project-claude"), ...(pane ? { tmuxPane: pane } : {}) });
     return { sessionId: session.id, sessionName: mintSessionName("dev-check@first-project-claude"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/tmp" };
   }
 
@@ -154,7 +155,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const [name, probe] = [...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-"))!;
       const rig = rigRepo.createRig("adopter");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: probe.pane });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: probe.pane });
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 
@@ -170,7 +171,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const probe = [...tmux.sessions.values()].find((_, i) => [...tmux.sessions.keys()][i]!.startsWith("rigged-refresh-"))!;
       const rig = rigRepo.createRig("stale-writer");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.stale"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: mintSessionName("dev-stale@stale-writer"), tmuxPane: probe.pane });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("dev-stale@stale-writer"), tmuxPane: probe.pane });
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 
@@ -200,7 +201,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       if (!name || tmux.sessions.get(name) === undefined) return;
       const rig = rigRepo.createRig("adopter");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: tmux.sessions.get(name)!.pane });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: tmux.sessions.get(name)!.pane });
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 

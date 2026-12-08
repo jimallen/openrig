@@ -37,6 +37,7 @@ import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type SeatMessage, type SeatMessageUrgency } from "../src/domain/seat-messaging/ports.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const MARKER = "[openrig-msg m-1:0123456789abcdef0123]";
 const BODY = `Stop that checker now\n${MARKER}`;
 const FOOTER = "  GPT-6-Sol low · /work/cx1 · Run sleep 45 command\n  ? for shortcuts";
@@ -235,7 +236,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const node = rigRepo.addNode(rigRepo.createRig("hr").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: (m) => { hopped.push(m); return Promise.resolve({ kind: "paused", reason: "busy" }); } };
     const ports = { gateFor: () => gate, hopFor: () => hop };

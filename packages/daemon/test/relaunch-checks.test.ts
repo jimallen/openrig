@@ -55,6 +55,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
 const STARTED = "Sat Jan  1 12:00:00 2000";
@@ -148,7 +149,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     alive.add(SEAT);
     // The retiring occupant's tenure began at 08:30Z on the 16th; a handover written before that is an earlier tenure's.
     const tenure = sessionRegistry.mintOccupantTenure(node.id, "fresh");

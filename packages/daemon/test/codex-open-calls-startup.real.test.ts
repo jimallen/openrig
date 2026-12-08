@@ -33,6 +33,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "cx1@o31-rig";
@@ -90,7 +91,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
       const terminal = await core.client.call<{ id: string }>("terminal.run", {
         argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
       });
-      sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: terminal.id });
+      seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: terminal.id });
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       expect(store.recordHookEvent({ sessionName: seat, runtime: "codex", hookEvent: "UserPromptSubmit", subtype: null, occurredAt: new Date(now - 90_000).toISOString(), generation }).ok).toBe(true);
     };

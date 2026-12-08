@@ -41,6 +41,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
 const LEAD = "lead@hr";
@@ -75,7 +76,7 @@ describe("a wake on a seat the pump serves", () => {
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(session)).id, "running");
-      sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: session, tmuxPane: "%1" });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: session, tmuxPane: "%1" });
     }
     const gate: SeatGate = { version: 1, lookup: (_seat, id) => { const record = seen.get(id); return Promise.resolve(record ? { kind: "seen" as const, record } : { kind: "not_seen" as const }); } };
     const hop: LastHop = {

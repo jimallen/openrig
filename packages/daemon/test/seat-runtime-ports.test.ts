@@ -26,6 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { conversationId } from "../src/domain/seat-messaging/codex-seat-server.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("the seats the pump serves", () => {
   let db: Database.Database;
   let home: string;
@@ -37,7 +38,7 @@ describe("the seats the pump serves", () => {
     const rig = rigs.createRig(`r${++n}`);
     const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
     const name = `dev@r${n}`;
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: name });
     return { name, rigId: rig.id };
   };
   const declareHook = (name: string) => {
@@ -148,7 +149,7 @@ describe("the seats the pump serves", () => {
     declareHook("build-impl-alpha@fallback");
     expect(ports.gateFor("build-impl-alpha@fallback")?.version).toBe(3);
     expect(ports.gateFor("build-impl-alpha@other")).toBeNull();
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: "custom@fallback" });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: "custom@fallback" });
     declareHook("custom@fallback");
     expect(ports.gateFor("custom@fallback")?.version).toBe(3);
     expect(ports.gateFor("build-impl-alpha@fallback")).toBeNull();
@@ -160,7 +161,7 @@ describe("the seats the pump serves", () => {
     const bound = rigs.addNode(rig.id, mintLogicalId("a.b.c"), { role: "worker", runtime: "codex" });
     const unbound = rigs.addNode(rig.id, mintLogicalId("a-b.c"), { role: "worker", runtime: "pi" });
     const name = "a-b-c@sosy";
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(bound.id, { attachmentType: "hc", tmuxSession: name });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), bound.id, { attachmentType: "hc", tmuxSession: name });
     declareHook(name);
     expect(ports.hopFor(name)).toBeInstanceOf(CodexSeatHop);
     expect(ports.gateFor(name, targetNode.node(unbound.id))).toBeNull();
@@ -193,11 +194,11 @@ describe("the seats the pump serves", () => {
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: old.name });
     declareHook(old.name);
     expect(ports.gateFor(old.name)?.version).toBe(3);
     const other = rigs.addNode(rigs.createRig("twin").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), other.id, { attachmentType: "hc", tmuxSession: old.name });
     expect(ports.gateFor(old.name)).toBeNull();
   });
 
@@ -206,7 +207,7 @@ describe("the seats the pump serves", () => {
     const own = db.prepare("SELECT node_id AS id FROM bindings WHERE tmux_session = ?").get(original.name) as { id: string };
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const other = rigs.addNode(original.rigId, mintLogicalId("other"), { role: "worker", runtime: "fixture" });
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: original.name });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), other.id, { attachmentType: "hc", tmuxSession: original.name });
     declareHook(original.name); sidecar(roots().pi, original.name, { seatGate: 1 });
     expect(ports.gateFor(original.name)).toBeNull();
     const target = targetNode.node(mintNodeId(own.id));

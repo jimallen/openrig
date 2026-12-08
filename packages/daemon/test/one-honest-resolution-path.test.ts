@@ -33,6 +33,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
 // adapter's probe classifies three error classes and the shared resolution
@@ -113,7 +114,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%5" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%5" });
     return { rig, node, session };
   }
 

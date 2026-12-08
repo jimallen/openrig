@@ -6,6 +6,8 @@ import type { TimeText } from "./time-values.js";
 
 export interface EligibleSession {
   nodeId: NodeId;
+  rigId: RigId;
+  logicalId: LogicalId;
   sessionId: string;
   sessionName: SessionName;
   runtime: string | null;

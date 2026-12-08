@@ -34,6 +34,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const BANNER = [
   " long output above",
   "■ You've hit your usage limit. Upgrade to Pro (...), visit",
@@ -370,7 +371,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-qa@test-rig", attachmentType: "tmux" });
     return { sessionName: "dev-qa@test-rig" as string };
   }
 

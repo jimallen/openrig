@@ -53,6 +53,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // `code_mode: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.code_mode) and land on the launch binding, so that
 // fresh, resume, restore, fork and handover launches all set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (workspaces-o9o.123). What the binding
@@ -428,7 +429,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     const name = "exec-cos@pod-restore";
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'conv-1' WHERE id = ?").run(old.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     rigRepo.setNodeClaudeRetainedFields(node.id, { remoteControl: false, askInModal: false, codeMode: !launchedInCodeMode });
@@ -492,7 +493,7 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
     const name = "exec-cos@fresh-restore";
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     let live = true;
     const partialTmux: Partial<TmuxAdapter> = {

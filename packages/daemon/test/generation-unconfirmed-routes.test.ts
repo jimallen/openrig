@@ -13,6 +13,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const POD_YAML = (name: string) => [
   'version: "0.2"',
   `name: ${name}`,
@@ -62,7 +63,7 @@ describe("#141 generation_unconfirmed crosses both import routes as a 409", () =
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.a"), { runtime: "claude-code", cwd: "/" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`crew-a@${name}`));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: `crew-a@${name}` });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: `crew-a@${name}` });
     forceSessionStatus(setup.sessionRegistry, session.id, "detached");
     return rig;
   }

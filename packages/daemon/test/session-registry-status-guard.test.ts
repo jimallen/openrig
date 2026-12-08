@@ -11,6 +11,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { supersedeSeatSessions } from "./helpers/test-seat-binding.js";
 describe("SessionRegistry.transition / restoreStatus", () => {
   let db: Database.Database;
   let registry: SessionRegistry;
@@ -177,7 +178,7 @@ describe("SessionRegistry.transition / restoreStatus", () => {
   it("supersedeLiveSessions supersedes exactly the live rows of the node (the SQL set comes from the owner) and leaves terminal rows alone", () => {
     const live = [row("running"), row("idle"), row("unknown")];
     const terminal = [row("exited", 1), row("detached"), row("superseded")];
-    expect(registry.supersedeLiveSessions(mintNodeId("node-1")).sort()).toEqual([...live].sort());
+    expect(supersedeSeatSessions(registry, mintNodeId("node-1")).sort()).toEqual([...live].sort());
     for (const id of live) expect(read(id).status).toBe("superseded");
     expect(read(terminal[0]!)).toMatchObject({ status: "exited", intent: 1 });
     expect(read(terminal[1]!).status).toBe("detached");

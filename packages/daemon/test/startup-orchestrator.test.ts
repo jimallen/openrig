@@ -60,6 +60,7 @@ import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE_SHELL: NativeProcessRow = { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "zsh", command: "-zsh", startedAt: T0 };
@@ -324,7 +325,7 @@ describe("StartupOrchestrator", () => {
       const release = join(root, "release-a"), current = join(root, "current");
       mkdirSync(release); symlinkSync(release, current);
       for (const role of roles) writeFileSync(join(release, `${role}.md`), `${role} role`);
-      sessionRegistry.updateBinding(seed.nodeId, { tmuxSession: "r01-impl" });
+      seedSeatBinding(sessionRegistry, seed.nodeId, { tmuxSession: "r01-impl" });
       const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-a");
       db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
       const writes: string[] = [];
@@ -350,7 +351,7 @@ describe("StartupOrchestrator", () => {
     try {
       const a = join(root, "release-a"), b = join(root, "release-b"), current = join(root, "current");
       mkdirSync(a); mkdirSync(b); writeFileSync(join(a, "role.md"), "old role"); writeFileSync(join(b, "role.md"), "new role"); symlinkSync(a, current);
-      sessionRegistry.updateBinding(seed.nodeId, { tmuxSession: "r01-impl" });
+      seedSeatBinding(sessionRegistry, seed.nodeId, { tmuxSession: "r01-impl" });
       const writer = new SqlitePersonaLaunchWriter(db, () => "nonce-a");
       db.transaction(() => writer.beginOccupant(seed.nodeId, seed.sessionId))();
       const role: ResolvedStartupFile = { path: "role.md", absolutePath: join(a, "role.md"), ownerRoot: a, orientation: "role", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] };

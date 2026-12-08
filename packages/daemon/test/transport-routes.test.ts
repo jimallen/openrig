@@ -38,6 +38,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type TransportJson = {
   ok: boolean;
   sessionName: string;
@@ -124,12 +125,12 @@ describe("transport routes", () => {
     const node1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const sess1 = sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, sess1.id, "running");
-    sessionRegistry.updateBinding(node1.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, node1.id, { tmuxSession: "dev-impl@my-rig" });
 
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const sess2 = sessionRegistry.registerSession(node2.id, mintSessionName("dev-qa@my-rig"));
     forceSessionStatus(sessionRegistry, sess2.id, "running");
-    sessionRegistry.updateBinding(node2.id, { tmuxSession: "dev-qa@my-rig" });
+    seedSeatBinding(sessionRegistry, node2.id, { tmuxSession: "dev-qa@my-rig" });
     return { rig, node1, node2 };
   }
 
@@ -137,7 +138,7 @@ describe("transport routes", () => {
     const rig = rigRepo.createRig("rigged-buildout");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch1.lead"), { role: "orchestrator", runtime: "claude-code" });
     const session = sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
-    sessionRegistry.updateBinding(node.id, {
+    seedSeatBinding(sessionRegistry, node.id, {
       attachmentType: "external_cli",
       externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });
@@ -745,7 +746,7 @@ describe("transport routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.fixture"), { role: "worker", runtime: "fixture" });
     const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-fixture@my-rig"));
     forceSessionStatus(sessionRegistry, sess.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-fixture@my-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-fixture@my-rig" });
   }
 
   const runnerAnswer = (state: AgentActivity["state"], reason: string): AgentActivity =>
@@ -823,7 +824,7 @@ describe("transport routes", () => {
     // The binding flips during the first idle-wait poll: the pre-paste recipient check must refuse.
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux,
       waitForIdlePollMs: 10,
-      sleep: () => { sessionRegistry.updateBinding(node1.id, { tmuxPane: "%rebound" });  return Promise.resolve(); } });
+      sleep: () => { seedSeatBinding(sessionRegistry, node1.id, { tmuxPane: "%rebound" });  return Promise.resolve(); } });
     const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 50 }),

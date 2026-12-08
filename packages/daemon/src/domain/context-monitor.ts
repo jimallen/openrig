@@ -9,7 +9,8 @@ import type { UsageSamples, ProviderWindowSampleInput } from "./usage-samples.js
 import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import type { RigEventLog } from "./rig-event-log.js";
-import type { SessionRecords } from "./session-records.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
+import { seatId } from "./seat/seat.js";
 import type { EligibleSession, SeatStartupFacts } from "./seat-startup-facts.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -44,7 +45,7 @@ export interface ContextMonitorTransaction {
  */
 export class ContextMonitor {
   private tx: ContextMonitorTransaction;
-  private sessionRecords: SessionRecords;
+  private seatWriter: SeatWriter;
   /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
   private events: RigEventLog;
   private store: ContextUsageStore;
@@ -59,7 +60,7 @@ export class ContextMonitor {
   constructor(
     tx: ContextMonitorTransaction,
     store: ContextUsageStore,
-    sessionRecords: SessionRecords,
+    seatWriter: SeatWriter,
     events: RigEventLog,
     private readonly startupFacts: SeatStartupFacts,
     claudeContextProvisioner?: ClaudeContextProvisioner,
@@ -69,7 +70,7 @@ export class ContextMonitor {
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
     this.tx = tx;
-    this.sessionRecords = sessionRecords;
+    this.seatWriter = seatWriter;
     this.events = events;
     this.store = store;
     this.usageSamples = usageSamples ?? null;
@@ -266,20 +267,21 @@ export class ContextMonitor {
       // snapshot read so WAL contention cannot fail a later read-to-write upgrade.
       this.tx.runImmediateTransaction(() => {
         if (!isCurrent()) return;
+        const seat = seatId(session.rigId, session.logicalId);
         if (readiness.ready) {
           // A live prompt does not deliver saved context. Check after the await:
           // startup may have reached an attention gate while we were observing.
           // An unreadable newest startup event cannot show the saved context was delivered: the seat stays as it is
           // (OF-51, review B3), as it did when the parse threw here at base.
           if (readFreshStartupPending(this.events, session.nodeId, session.sessionId) !== "not_pending") return;
-          // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
+          // The precondition on THIS row (failed or attention_required) is SeatWriter's onlyFrom; the one above, about the NODE's newer
           // startup, is not a fact about this row and stays here.
-          this.sessionRecords.transitionStartup(session.sessionId, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
+          this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 
         if (isAttentionRequiredReadinessCode(readiness.code)) {
-          this.sessionRecords.transitionStartup(session.sessionId, "attention_required");
+          this.seatWriter.markStartup(seat, "attention_required");
         }
       });
     } catch {

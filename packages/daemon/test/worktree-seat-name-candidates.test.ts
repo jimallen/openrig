@@ -10,6 +10,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { createDaemon } from "../src/startup.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Simulate a future change in the resolver's legacy-name derivation without changing stored seat identities.
 vi.mock("../src/domain/logical-id.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/domain/logical-id.js")>();
@@ -52,7 +53,7 @@ describe("workspaces-pmud: worktree owner inventory retains every plausible seat
     const bound = daemon.deps.rigRepo.addNode(rig.id, qualifyLogicalId("bound", "seat"));
     const recorded = daemon.deps.rigRepo.addNode(rig.id, qualifyLogicalId("recorded", "seat"));
     daemon.deps.sessionRegistry.registerSession(bound.id, sessionName("old-bound@pmud-private"));
-    daemon.deps.sessionRegistry.updateBinding(bound.id, { tmuxSession: "claimed@pmud-private" });
+    seedSeatBinding(daemon.deps.sessionRegistry, bound.id, { tmuxSession: "claimed@pmud-private" });
     daemon.deps.sessionRegistry.registerSession(recorded.id, sessionName("history@pmud-private"));
     const old = daemon.deps.rigRepo.createRig("pmud-archived");
     archivedNode = daemon.deps.rigRepo.addNode(old.id, qualifyLogicalId("archived", "seat")).id;

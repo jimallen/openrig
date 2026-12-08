@@ -40,6 +40,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
   thresholdPercent: 80,
@@ -125,12 +126,12 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     const claude = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(claude.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
-    sessionRegistry.updateBinding(claude.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, claude.id, { tmuxSession: "dev-impl@my-rig" });
 
     const codex = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const s2 = sessionRegistry.registerSession(codex.id, mintSessionName("dev-qa@my-rig"));
     forceSessionStatus(sessionRegistry, s2.id, "running");
-    sessionRegistry.updateBinding(codex.id, { tmuxSession: "dev-qa@my-rig" });
+    seedSeatBinding(sessionRegistry, codex.id, { tmuxSession: "dev-qa@my-rig" });
     return { claudeNodeId: claude.id, codexNodeId: codex.id };
   }
 
@@ -192,7 +193,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     const live = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(live.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
-    sessionRegistry.updateBinding(live.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, live.id, { tmuxSession: "dev-impl@my-rig" });
     usageStore.persist(live.id, knownUsage("dev-impl@my-rig", 42));
     const oldRig = rigRepo.createRig("my-rig-old");
     const old = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });

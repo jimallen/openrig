@@ -48,6 +48,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
   afterKill: ((name: string) => Promise<void>) | null = null;
@@ -90,7 +91,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", podId: pod.id });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane!.id });   // an hc seat's binding: the terminal's address, no tmux pane
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane!.id });   // an hc seat's binding: the terminal's address, no tmux pane
       seats.push({ member, name, nodeId: node.id, sessionId: session.id });
     }
     // The reconciler's timer is created outside every operation: its polls run in the context taken here, not in the operation's (where `ownsLifecycle` would pass for `lifecycleHeld`).

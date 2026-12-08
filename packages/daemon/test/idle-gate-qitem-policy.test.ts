@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NOW = new Date("2026-07-03T12:00:00.000Z");
 const FRESH = "2026-07-03T11:59:00.000Z"; // 1 min ago — within 5 min freshness
 const STALE = "2026-07-03T11:50:00.000Z"; // 10 min ago — past freshness
@@ -91,7 +92,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, attachmentType: "tmux" });
   }
 
   function seedActivity(hookEvent: string, occurredAt: string): void {

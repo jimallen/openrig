@@ -14,6 +14,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A stand-in result that names only the fields the route reads, typed as the real method's result so a misspelt field is a compile error. */
 function standIn<T>(fields: Partial<T>): T { return fields as T; }
 type Continued = Awaited<ReturnType<SeatLifecycleService["continueFreshStartup"]>>;
@@ -36,7 +37,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const rig = setup.rigRepo.createRig(opts.rigName ?? "selected");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId(opts.logicalId ?? "operator.agent"), { runtime: opts.runtime ?? "codex", model: "configured-model" });
     const session = opts.history === false ? null : setup.sessionRegistry.registerSession(node.id, mintSessionName(`operator-agent@${opts.rigName ?? "selected"}`));
-    if (session) setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    if (session) seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "absent" as const }));
     return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!, session };
   }

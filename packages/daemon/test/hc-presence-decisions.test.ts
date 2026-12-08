@@ -27,6 +27,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** The host environment a seat host of that kind answers as (the adapter's own kind is what startup hands the domain). */
 const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapter.hostKind });
 
@@ -79,7 +80,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
   function seat() {
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
-    registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
+    seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
   const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })

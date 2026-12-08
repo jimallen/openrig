@@ -38,6 +38,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev@hr";
 
 describe("a wake's record", () => {
@@ -70,7 +71,7 @@ describe("SessionTransport and the pump", () => {
     const rig = rigRepo.createRig("hr");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: extra.runtime ?? "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: (m) => { hopCalls.push(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
@@ -94,7 +95,7 @@ describe("SessionTransport and the pump", () => {
     it("keeps an ambiguous name at admission from falling through to direct input", () => {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const other = rigs.addNode(rigs.createRig("other").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), other.id, { attachmentType: "hc", tmuxSession: SEAT });
       const handoff = new PumpHandOff(built.store, built.pump, NO_SEAT_MESSAGING_PORTS);
       expect(handoff.takes(SEAT)).toBe(true);
       expect(handoff.accept({ id: messageId("ambiguous"), seat: SEAT, sender: "lead@hr", body: "hello" })).toMatchObject({ kind: "ambiguous" });

@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
 const pane = (footer: string) => ["● Started the build in the background.", "", RULE, "❯ ", RULE, `  ${footer}`].join("\n");
@@ -35,7 +36,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, mintSessionName(SESSION));
   forceSessionStatus(reg, sess.id, "running");
-  reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
+  seedSeatBinding(reg, node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
   const writer = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),

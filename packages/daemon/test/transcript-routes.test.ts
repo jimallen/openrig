@@ -37,6 +37,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface TranscriptRouteBody {
   session?: string;
   content?: string;
@@ -219,7 +220,7 @@ describe("transcript routes", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
@@ -254,7 +255,7 @@ describe("transcript routes", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@my-rig" });
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
@@ -282,7 +283,7 @@ describe("transcript routes", () => {
     for (const [logical, session, attachmentType] of [["dev-hc", "dev-hc@my-rig", "hc"], ["dev-ex", "dev-ex@my-rig", "external_cli"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, mintSessionName(session));
-      sessionRegistry.updateBinding(node.id, { attachmentType, tmuxSession: session });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType, tmuxSession: session });
     }
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);

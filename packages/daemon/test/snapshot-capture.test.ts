@@ -29,6 +29,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -61,7 +62,7 @@ describe("SnapshotCapture", () => {
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator", runtime: "claude-code" });
     const n2 = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
-    sessionRegistry.updateBinding(n1.id, { tmuxSession: "r99-demo1-lead" });
+    seedSeatBinding(sessionRegistry, n1.id, { tmuxSession: "r99-demo1-lead" });
     return { rig, n1, n2 };
   }
 

@@ -32,6 +32,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
 // its history stays READABLE, and the successor boots under the SAME seat name, on BOTH the graceful and forced retiree-exit
@@ -86,7 +87,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
         forceSessionStatus(sessionRegistry, session.id, "running");
         forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
-        sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
+        seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 
         const marker = stubOf<RuntimeAdapter>({
           runtime: "codex",

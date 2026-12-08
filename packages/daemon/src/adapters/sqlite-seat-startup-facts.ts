@@ -16,6 +16,8 @@ export function sqliteConnectionForSeatStartupFacts(facts: SeatStartupFacts): { 
 
 interface EligibleSessionSqlRow {
   node_id: NodeId;
+  rig_id: RigId;
+  logical_id: LogicalId;
   session_id: string;
   session_name: SessionName;
   runtime: string | null;
@@ -55,6 +57,8 @@ export class SqliteSeatStartupFacts implements SeatStartupFacts {
     const rows = this.db.prepare(`
       SELECT
         n.id as node_id,
+        n.rig_id,
+        n.logical_id,
         s.id as session_id,
         s.session_name,
         n.runtime,
@@ -96,6 +100,8 @@ export class SqliteSeatStartupFacts implements SeatStartupFacts {
     `).all(...(nodeId === undefined ? [] : [nodeId])) as EligibleSessionSqlRow[];
     return rows.map((row) => ({
       nodeId: row.node_id,
+      rigId: row.rig_id,
+      logicalId: row.logical_id,
       sessionId: row.session_id,
       sessionName: row.session_name,
       runtime: row.runtime,

@@ -20,6 +20,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SESSION = "build-arch@eztrack";
 
 function piSeat(reader: SeatTerminalStatusReader | undefined) {
@@ -29,7 +30,7 @@ function piSeat(reader: SeatTerminalStatusReader | undefined) {
   const rig = rigRepo.createRig("eztrack");
   const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
   forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SESSION)).id, "running");
-  reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
+  seedSeatBinding(reg, node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   const writer = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: new EventBus(new SqliteRigEventLog(db)),

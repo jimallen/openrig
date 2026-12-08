@@ -45,6 +45,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type SnapshotData = Parameters<SnapshotRepository["createSnapshot"]>[2];
 
 function makeTmux() {
@@ -207,7 +208,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds, { [nodeIds[0]!]: emptyStartupContext("claude-code") });
     const nonTarget = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), mintSessionName("dev-guard@test-rig"));
     forceSessionStatus(sessionRegistry, nonTarget.id, "running");
-    sessionRegistry.updateBinding(mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
+    seedSeatBinding(sessionRegistry, mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
     db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run("attention_required", nonTarget.id);
     const before = {
       session: db.prepare("SELECT * FROM sessions WHERE id = ?").get(nonTarget.id),
@@ -234,7 +235,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const nonTarget = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), mintSessionName("dev-guard@test-rig"));
     forceSessionStatus(sessionRegistry, nonTarget.id, "running");
-    sessionRegistry.updateBinding(mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
+    seedSeatBinding(sessionRegistry, mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
     db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run("attention_required", nonTarget.id);
     const before = {
       session: db.prepare("SELECT * FROM sessions WHERE id = ?").get(nonTarget.id),
@@ -412,7 +413,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), mintSessionName("dev-driver@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(mintNodeId(nodeIds[0]!), { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, mintNodeId(nodeIds[0]!), { tmuxSession: session.sessionName, tmuxPane: "%1" });
     tmux.hasSession.mockResolvedValue(true);
     tmux.getPaneCommand.mockResolvedValue("bash");
     tmux.getPanePid.mockResolvedValue(10);
@@ -544,7 +545,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const grown = rigRepo.addNode(mintRigId(seeded.rigId), mintLogicalId("dev.driver"), { role: "driver", runtime: liveRuntime, podId: "pod-1" });
     const session = sessionRegistry.registerSession(grown.id, seeded.session.sessionName);
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(grown.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, grown.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     return { ...seeded, grown, session };
   }
 

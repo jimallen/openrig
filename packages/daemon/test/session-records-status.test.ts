@@ -18,6 +18,7 @@ import type { NodeId } from "../src/domain/node-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { clearSeatBinding, supersedeSeatSessions } from "./helpers/test-seat-binding.js";
 const open: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); while (open.length) open.pop()!.close(); });
 
@@ -201,7 +202,7 @@ describe("supersedeLiveSessions", () => {
         }
         return prepare(sql);
       });
-      const ids = kind === "port" ? records.supersedeLiveSessions(seat) : registry.supersedeLiveSessions(seat);
+      const ids = kind === "port" ? records.supersedeLiveSessions(seat) : supersedeSeatSessions(registry, seat);
       expect(fired, "the second connection's write fired once, on the supersede UPDATE").toBe(1);
       return { ids, stored: db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(id) };
     } finally {
@@ -228,7 +229,7 @@ describe("supersedeLiveSessions", () => {
     const p = seed(w, w.a, { status: "running", stopped: 1 });
     const r = seed(w, w.b, { status: "running", stopped: 1 });
     expect(w.records.supersedeLiveSessions(w.a)).toEqual([p]);
-    expect(w.registry.supersedeLiveSessions(w.b)).toEqual([r]);
+    expect(supersedeSeatSessions(w.registry, w.b)).toEqual([r]);
     expect(stored(w, p)).toEqual(stored(w, r));
     expect((row(w, p) as { intentionally_stopped: number }).intentionally_stopped).toBe(1);
   });
@@ -247,7 +248,7 @@ describe("clearBinding", () => {
     w.db.prepare("INSERT INTO bindings (id, node_id, tmux_session) VALUES ('b-a', ?, 'sa'), ('b-b', ?, 'sb')").run(w.a, w.b);
     w.records.clearBinding(w.a);
     expect(w.db.prepare("SELECT node_id FROM bindings").all()).toEqual([{ node_id: w.b }]);
-    w.registry.clearBinding(w.b);
+    clearSeatBinding(w.registry, w.b);
     expect(w.db.prepare("SELECT node_id FROM bindings").all()).toEqual([]);
   });
 });

@@ -26,6 +26,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A seat host that answers as hc does: one pane per terminal, whose id is the terminal's address. */
 class HcHostStandIn extends TmuxAdapter {
   override readonly hostKind = "hc" as const;
@@ -70,7 +71,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("a respawned terminal (t3 to t9) moves the registered pane to t9 and leaves tmux_pane NULL", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    seedSeatBinding(registry, mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
     const out = await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t9" });
@@ -79,7 +80,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("a migrated row (hc, no address yet) gains its address", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION });
+    seedSeatBinding(registry, mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION });
     expect(row(nodeId).terminal_address).toBeNull();
     await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t9" });
@@ -104,7 +105,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("workspaces-pocg.10.5.2: a pane that resolves records no identity observation", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    seedSeatBinding(registry, mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
     const out = await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ n: 0 });
@@ -143,7 +144,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("workspaces-pocg.10.5.2 (N1 control): a resolved pane hands the writer nothing", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    seedSeatBinding(registry, mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
     const writer = new RecordingWriter(db, registry);
     await reconcilerWith(writer, new HcHostStandIn(() => ["t9"])).reconcileSession({ ...SEAT_KEY(), rigId: mintRigId(rigId) });
     expect(writer.verdicts).toHaveLength(0);
@@ -168,7 +169,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("control: on a tmux host the pane id still goes in tmux_pane", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(mintNodeId(nodeId), { tmuxSession: SESSION, tmuxPane: "%1" });
+    seedSeatBinding(registry, mintNodeId(nodeId), { tmuxSession: SESSION, tmuxPane: "%1" });
     // A tmux-kind stand-in: same answers as the hc one, default hostKind.
     class TmuxStandIn extends TmuxAdapter {
       constructor() { super(() => Promise.reject(new Error("hc stand-in: no exec")), undefined, () => Promise.reject(new Error("hc stand-in: no exec"))); }

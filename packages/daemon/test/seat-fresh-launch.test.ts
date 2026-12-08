@@ -57,6 +57,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -341,7 +342,7 @@ describe("SeatLifecycleService.launchFresh", () => {
         ? sessionRegistry.registerClaimedSession(node.id, sessionName)
         : sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, tmuxPane: "%old" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, tmuxPane: "%old" });
       alive.add(sessionName);
       livePanes.set(sessionName, "%old");
     }
@@ -363,7 +364,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const seat = seedSeat({ clean: !live });
     const sibling = rigRepo.addNode(seat.rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", cwd: SEAT_DIR });
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName("dev-qa@fresh-rig"));
-    sessionRegistry.updateBinding(sibling.id, { tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
+    seedSeatBinding(sessionRegistry, sibling.id, { tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
     alive.add(siblingSession.sessionName);
     const adapterSpies = (["project", "deliverStartup", "launchHarness", "checkReady"] as const).map((name) => vi.spyOn(adapter, name));
     const before = db.serialize();
@@ -565,7 +566,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const adoptedName = "dev-adopted@adopted-rig";
     const adopted = sessionRegistry.registerClaimedSession(adoptedNode.id, adoptedName);
     forceSessionStatus(sessionRegistry, adopted.id, "running");
-    sessionRegistry.updateBinding(adoptedNode.id, { tmuxSession: adoptedName, tmuxPane: "%adopted" });
+    seedSeatBinding(sessionRegistry, adoptedNode.id, { tmuxSession: adoptedName, tmuxPane: "%adopted" });
     alive.add(adoptedName);
     db.prepare(
       "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')",
@@ -581,7 +582,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     forceSessionStatus(sessionRegistry, historical.id, "running");
     const current = sessionRegistry.registerSession(seat.node.id, mintSessionName(seat.sessionName));
     forceSessionStatus(sessionRegistry, current.id, "running");
-    sessionRegistry.updateBinding(seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
     alive.add(seat.sessionName);
     livePanes.set(seat.sessionName, "%old");
     alive.add(historical.sessionName);
@@ -602,7 +603,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     forceSessionStatus(sessionRegistry, historical.id, "running");
     const current = sessionRegistry.registerSession(seat.node.id, mintSessionName(seat.sessionName));
     forceSessionStatus(sessionRegistry, current.id, "running");
-    sessionRegistry.updateBinding(seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
     alive.add(seat.sessionName);
     livePanes.set(seat.sessionName, "%old");
     alive.add(historical.sessionName);
@@ -632,7 +633,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     alive.delete(seat.sessionName);
     const newer = sessionRegistry.registerSession(seat.node.id, mintSessionName("r00-current-other"));
     forceSessionStatus(sessionRegistry, newer.id, "running");
-    sessionRegistry.updateBinding(seat.node.id, { tmuxSession: "r00-current-other", tmuxPane: "%other" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { tmuxSession: "r00-current-other", tmuxPane: "%other" });
     alive.add(seat.sessionName);
 
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, stop: true, reason: "collision discriminator" });
@@ -677,7 +678,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName("dev-qa@fresh-rig"));
     forceSessionStatus(sessionRegistry, siblingSession.id, "running");
     forceStartupStatus(sessionRegistry, siblingSession.id, "ready");
-    sessionRegistry.updateBinding(sibling.id, { attachmentType: "tmux", tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
+    seedSeatBinding(sessionRegistry, sibling.id, { attachmentType: "tmux", tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
     alive.add(siblingSession.sessionName);
     livePanes.set(siblingSession.sessionName, "%qa");
     // This hook runs after the managed occupant was killed, before the final probe.
@@ -780,7 +781,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       forceSessionStatus(sessionRegistry, older.id, "running");
       const current = sessionRegistry.registerSession(seat.node.id, mintSessionName(seat.sessionName));
       forceSessionStatus(sessionRegistry, current.id, "running");
-      sessionRegistry.updateBinding(seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
+      seedSeatBinding(sessionRegistry, seat.node.id, { tmuxSession: seat.sessionName, tmuxPane: "%old" });
       alive.add(seat.sessionName);
       livePanes.set(seat.sessionName, "%old");
       const server = modelServerLifetime();
@@ -866,7 +867,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const siblingName = "dev-qa@fresh-rig";
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName(siblingName));
     forceSessionStatus(sessionRegistry, siblingSession.id, "running");
-    sessionRegistry.updateBinding(sibling.id, { tmuxSession: siblingName, tmuxPane: "%sibling" });
+    seedSeatBinding(sessionRegistry, sibling.id, { tmuxSession: siblingName, tmuxPane: "%sibling" });
     alive.add(siblingName);
     db.prepare(
       "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES ('q-fresh', '2026-09-03T00:00:00Z', '2026-09-03T00:00:00Z', 'op@rig', ?, 'pending', 'work')",
@@ -1075,7 +1076,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     alive.delete(seat.sessionName);
     const second = sessionRegistry.registerSession(seat.node.id, mintSessionName("r00-stale-other"));
     forceSessionStatus(sessionRegistry, second.id, "running");
-    sessionRegistry.updateBinding(seat.node.id, { tmuxSession: "r00-stale-other", tmuxPane: "%stale" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { tmuxSession: "r00-stale-other", tmuxPane: "%stale" });
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "discard all history" });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.message);

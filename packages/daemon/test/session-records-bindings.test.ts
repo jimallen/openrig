@@ -18,6 +18,7 @@ import type { NodeId } from "../src/domain/node-id.js";
 import type { Binding, BindingFields } from "../src/domain/types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface Fixture { db: Database.Database; rigRepo: RigRepository; registry: SessionRegistry; records: SqliteSessionRecords; seat: () => NodeId }
 
 const open: Database.Database[] = [];
@@ -57,7 +58,7 @@ describe("bindingOf", () => {
 
   it("answers the row as a Binding: every column, the default type, and the row's own id and updated_at", () => {
     const seat = f.seat();
-    f.registry.updateBinding(seat, first());
+    seedSeatBinding(f.registry, seat, first());
     const row = rows(f.db, seat)[0]!;
     expect(f.records.bindingOf(seat)).toEqual({
       id: row.id, nodeId: seat, attachmentType: "hc", tmuxSession: "a@rig", tmuxWindow: "w1", tmuxPane: "%1",
@@ -67,13 +68,13 @@ describe("bindingOf", () => {
 
   it("a row with nothing but its seat reads as a tmux binding with null columns (the NULL address and name stay null, not undefined)", () => {
     const seat = f.seat();
-    f.registry.updateBinding(seat, {});
+    seedSeatBinding(f.registry, seat, {});
     expect(f.records.bindingOf(seat)).toMatchObject({ attachmentType: "tmux", tmuxSession: null, tmuxWindow: null, tmuxPane: null, terminalAddress: null, externalSessionName: null });
   });
 
   it("asks only the seat it was given", () => {
     const [a, b] = [f.seat(), f.seat()];
-    f.registry.updateBinding(a, { tmuxSession: "a@rig" });
+    seedSeatBinding(f.registry, a, { tmuxSession: "a@rig" });
     expect(f.records.bindingOf(b)).toBeNull();
     expect(f.records.bindingOf(a)?.tmuxSession).toBe("a@rig");
   });
@@ -180,7 +181,7 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
   it("preserves a non-canonical stored binding timestamp through the registry reader", () => {
     const f = full();
     const seat = f.seat();
-    f.registry.updateBinding(seat, first());
+    seedSeatBinding(f.registry, seat, first());
     const timestamp = "2031-02-03T04:05:06.789+02:30";
     f.db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(timestamp, seat);
     const row = rows(f.db, seat)[0]!;
@@ -202,7 +203,7 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
     expect(shape(a.records.bindingOf(seatA))).toEqual(shape(b.registry.getBindingForNode(seatB)));
     for (const fields of SEQUENCE) {
       const fromPort = a.records.bind(seatA, fields);
-      const fromRegistry = b.registry.updateBinding(seatB, fields);
+      const fromRegistry = seedSeatBinding(b.registry, seatB, fields);
       expect(shape(fromPort), JSON.stringify(fields)).toEqual(shape(fromRegistry));
       expect(fromPort.updatedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
       expect(shape(a.records.bindingOf(seatA))).toEqual(shape(b.registry.getBindingForNode(seatB)));
@@ -218,10 +219,10 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
     const [a, b] = [make(), make()];
     const [seatA, seatB] = [a.seat(), b.seat()];
     a.records.bind(seatA, first());
-    b.registry.updateBinding(seatB, first());
+    seedSeatBinding(b.registry, seatB, first());
     for (const [db, seat] of [[a.db, seatA], [b.db, seatB]] as const) db.prepare("UPDATE bindings SET updated_at = ? WHERE node_id = ?").run(OLD, seat);
     const fromPort = a.records.bind(seatA, { tmuxPane: "%9" });
-    const fromRegistry = b.registry.updateBinding(seatB, { tmuxPane: "%9" });
+    const fromRegistry = seedSeatBinding(b.registry, seatB, { tmuxPane: "%9" });
     for (const [who, bound] of [["the port", fromPort], ["the registry", fromRegistry]] as const) {
       expect(bound.updatedAt, `${who} moved updated_at off the fixed old time`).not.toBe(OLD);
       expect(bound.updatedAt, who).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
@@ -238,10 +239,9 @@ describe("parity with SessionRegistry (the two copies of the binding SQL, until 
 });
 
 describe("the unavailable port", () => {
-  it("refuses bindingOf and bind loudly", () => {
+  it("refuses bindingOf loudly", () => {
     const seat = "node-x" as NodeId;
     expect(() => UNAVAILABLE_SESSION_RECORDS.bindingOf(seat)).toThrow(SessionRecordsUnavailableError);
-    expect(() => UNAVAILABLE_SESSION_RECORDS.bind(seat, {})).toThrow(SessionRecordsUnavailableError);
   });
 });
 

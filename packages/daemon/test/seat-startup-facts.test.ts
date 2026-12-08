@@ -12,6 +12,7 @@ import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The oracle is the original 44437f970 SQL, with only its connection receiver translated.
 function baseCandidates(db: Database.Database, nodeId?: NodeId): unknown[] {
     return db.prepare(`
@@ -82,7 +83,7 @@ describe("seat startup facts", () => {
     registry.registerSession(node.id, sessionName("dev-impl@facts"));
     const latest = registry.registerSession(node.id, sessionName("dev-impl@facts"));
     db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed' WHERE id = ?").run(latest.id);
-    registry.updateBinding(node.id, { tmuxSession: "dev-impl@facts", tmuxPane: "%1" });
+    seedSeatBinding(registry, node.id, { tmuxSession: "dev-impl@facts", tmuxPane: "%1" });
     db.prepare("UPDATE bindings SET attachment_type = 'hc', terminal_address = 'terminal-7' WHERE node_id = ?").run(node.id);
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_pending', '{}')").run(rig.id, node.id);
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, '{"error":"older"}');
@@ -105,7 +106,7 @@ describe("seat startup facts", () => {
       const name = sessionName(`dev-${label}@parity`);
       const session = registry.registerSession(node.id, name);
       db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed', resume_token = ?, startup_completed_at = ? WHERE id = ?").run(`token-${label}`, `2025-01-0${i+1}T00:00:00Z`, session.id);
-      registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: `%${i+10}`, tmuxWindow: `@${i+10}` });
+      seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: `%${i+10}`, tmuxWindow: `@${i+10}` });
       if (i === 1) db.prepare("UPDATE bindings SET attachment_type = 'hc', terminal_address = ? WHERE node_id = ?").run(`terminal-${label}`, node.id);
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, i === 1 ? "{damaged" : JSON.stringify({ error: `error-${label}` }));
       return { node, name };

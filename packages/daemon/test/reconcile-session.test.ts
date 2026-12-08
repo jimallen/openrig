@@ -26,6 +26,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<TmuxAdapter>) {
   const calls: Record<string, unknown[][]> = {};
@@ -220,7 +221,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/repo" });
     const sess = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@drift-rig"));
     setup.sessionRegistry.markDetached(sess.id);
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@drift-rig" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: "dev-impl@drift-rig" });
 
     const result = await setup.sessionReconciler.reconcileSession({ sessionName: "dev-impl@drift-rig" });
     expect(result.ok).toBe(true);

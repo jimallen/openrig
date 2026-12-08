@@ -24,6 +24,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The production state list drives the matrix: a newly added state is tested without updating this fixture.
 const STATES: Array<[string, string, string | null, string | null]> = [
   ...OUTBOX_DELIVERY_STATES.map((state): [string, string, string, string] => [state, state, "native_unconfirmed", "write_partial"]),
@@ -75,7 +76,7 @@ describe("same-id retries after a native write", () => {
       const seat = sessionName("shared@qa");
       const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running");
-      sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
       const ports = testOutboxPorts(db);
       expect(ports.seatDirectory.fate(seat, { generation: null, acceptedAt: null, admitted: targetNode.node(node.id) }).kind).toBe("live");
       const writes: string[] = [];

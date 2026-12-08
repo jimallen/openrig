@@ -34,6 +34,7 @@ import {
   type RigTeardownStorage,
   type StoppedSeatCommit,
   type TeardownSessionCheckAndWrites,
+  type TeardownSessionDetachWrite,
   type TeardownSessionWrites,
 } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -44,6 +45,7 @@ import type { PersistedEvent } from "../src/domain/types.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function collectIdentifiers(relPath: string): Set<string> {
   const full = fileURLToPath(new URL(`../src/${relPath}`, import.meta.url));
   const sf = ts.createSourceFile(full, readFileSync(full, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -59,14 +61,20 @@ function collectIdentifiers(relPath: string): Set<string> {
 class InMemoryRigTeardownStorage implements RigTeardownStorage {
   readonly stoppedCommits: StoppedSeatCommit[] = [];
   readonly alreadyStoppedCommits: AlreadyStoppedSeatCommit[] = [];
+  readonly detachedSessions: string[] = [];
   unstoppedRows: Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> = [];
+
+  constructor(
+    private readonly onClearBinding: (nodeId: NodeId) => void = () => {},
+    private readonly onDetachAdopted: (sessionId: string) => void = () => {},
+  ) {}
 
   isRigArchived(): boolean { return false; }
 
   commitStoppedSeat(input: StoppedSeatCommit, sessions: TeardownSessionWrites): void {
     this.stoppedCommits.push(input);
     sessions.markIntentionallyStopped(input.sessionId);
-    sessions.clearBinding(input.nodeId);
+    this.onClearBinding(input.nodeId);
   }
 
   commitAlreadyStoppedSeatIfUnchanged(input: AlreadyStoppedSeatCommit, sessions: TeardownSessionCheckAndWrites): boolean {
@@ -76,10 +84,16 @@ class InMemoryRigTeardownStorage implements RigTeardownStorage {
       && JSON.stringify(sessions.bindingOf(input.nodeId)) === JSON.stringify(input.expectedBinding)
     ) {
       sessions.markIntentionallyStopped(input.sessionId);
-      sessions.clearBinding(input.nodeId);
+      this.onClearBinding(input.nodeId);
       return true;
     }
     return false;
+  }
+
+  detachAdoptedSession(sessionId: string, sessions: TeardownSessionDetachWrite): void {
+    this.detachedSessions.push(sessionId);
+    sessions.markDetached(sessionId);
+    this.onDetachAdopted(sessionId);
   }
 
   unstoppedLatestEndedSessionsOfRig(): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
@@ -158,7 +172,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal", cwd: "/tmp" });
     const session = registry.registerSession(node.id, mintSessionName(seatName));
     forceSessionStatus(registry, session.id, "running");
-    registry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: seatName, tmuxWindow: "0", tmuxPane: "%1" });
+    seedSeatBinding(registry, node.id, { attachmentType: "tmux", tmuxSession: seatName, tmuxWindow: "0", tmuxPane: "%1" });
     return { rig, node, session, seatName: mintSessionName(seatName) };
   }
 
@@ -179,7 +193,10 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
 
   it("in-memory RigTeardownStorage drives both commitStoppedSeat (live) and commitAlreadyStoppedSeatIfUnchanged (ended) without SQLite storage", async () => {
     const { rig, node, session, seatName } = seedRunningSeat("s24-mem", "build-impl@s24-mem");
-    const fakeStorage = new InMemoryRigTeardownStorage();
+    const fakeStorage = new InMemoryRigTeardownStorage(
+      (nodeId) => sessionRecords.clearBinding(nodeId),
+      (sessionId) => { sessionRecords.markDetached(sessionId); },
+    );
     const orchestrator = new RigTeardownOrchestrator({
       storage: fakeStorage,
       files: nodeRigTeardownFiles,
@@ -263,7 +280,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     const { rig: rigB, node: nodeB, session: sessB } = seedRunningSeat("s24-rb2b", "build-impl@s24-rb2b");
     forceSessionStatus(registry, sessB.id, "exited");
     const staleBindingB = sessionRecords.bindingOf(nodeB.id);
-    registry.updateBinding(nodeB.id, { attachmentType: "tmux", tmuxSession: "build-impl@s24-rb2b", tmuxWindow: "1", tmuxPane: "%99" });
+    seedSeatBinding(registry, nodeB.id, { attachmentType: "tmux", tmuxSession: "build-impl@s24-rb2b", tmuxWindow: "1", tmuxPane: "%99" });
     const beforeB = Buffer.from(db.serialize());
     expect(
       storage.commitAlreadyStoppedSeatIfUnchanged(

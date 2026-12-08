@@ -15,6 +15,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { instantOf } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
@@ -251,7 +252,7 @@ describe("Rig CRUD routes", () => {
     const healthySession = sessionRegistry.registerSession(healthy.id, mintSessionName("dev-healthy@mixed-archive"));
     const missingSession = sessionRegistry.registerSession(missing.id, mintSessionName("dev-missing@mixed-archive"));
     for (const session of [healthySession, missingSession]) forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(missing.id, {
+    seedSeatBinding(sessionRegistry, missing.id, {
       tmuxSession: missingSession.sessionName, tmuxPane: "%1", attachmentType: "tmux",
     });
     new SeededSeatIdentityStore(db).upsert({
@@ -282,7 +283,7 @@ describe("Rig CRUD routes", () => {
     const missingSession = sessionRegistry.registerSession(missing.id, mintSessionName("dev-missing@stored-detached-archive"));
     forceSessionStatus(sessionRegistry, healthySession.id, "running");
     forceSessionStatus(sessionRegistry, missingSession.id, "detached");
-    sessionRegistry.updateBinding(missing.id, {
+    seedSeatBinding(sessionRegistry, missing.id, {
       tmuxSession: missingSession.sessionName, tmuxPane: "%1", attachmentType: "tmux",
     });
     new SeededSeatIdentityStore(db).upsert({
@@ -345,7 +346,7 @@ describe("Rig CRUD routes", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev.gone"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-gone@gone-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
@@ -427,7 +428,7 @@ describe("Rig CRUD routes", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-odd@mismatch-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
-    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeededSeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
       evidence: { registeredPane: "%1", observedPid: 4242, observedCommand: "bash", matchedLayer: null },

@@ -46,6 +46,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
 const autoScreen = "Restored conversation\n────────────────\n❯\u00a0\n────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n   ✘ Auto-update failed: no write permission to npm prefix · Run claude doctor\n  ● high · /effort\n";
@@ -72,7 +73,7 @@ describe("managed Claude full down/up", () => {
       const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, old.id, "running");
       updateResumeToken(sessionRegistry, old.id, "claude_id", token, "scrape");
-      sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       let live = true;
       const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -184,7 +185,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
     updateResumeToken(sessionRegistry, old.id, "claude_id", token, "scrape");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const atShell = mode === "generic-exit" || mode === "missing";
     let live = true;

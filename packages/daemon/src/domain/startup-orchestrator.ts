@@ -7,6 +7,8 @@ import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
+import type { SeatWriter } from "./seat/seat-writer.js";
+import { seatId, type SeatId } from "./seat/seat.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
@@ -230,6 +232,7 @@ interface StartupOrchestratorDeps {
   /** Composed transport handed in from the edge (workspaces-985z slice G2), never constructed inside the domain. */
   sessionTransport: SessionTransport;
   sessionRecords: SessionRecords;
+  seatWriter: SeatWriter;
   eventBus: EventBus;
   tmuxAdapter: StartupTerminal;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
@@ -278,6 +281,7 @@ export class StartupOrchestrator {
   private readonly startupContext: StartupContextWriter;
   private readonly nativePermissions: NativePermissionStore;
   private sessionRecords: SessionRecords;
+  private readonly seatWriter: SeatWriter;
   private eventBus: EventBus;
   private tmuxAdapter: StartupTerminal;
   private sleep: (ms: number) => Promise<void>;
@@ -299,6 +303,7 @@ export class StartupOrchestrator {
     this.nativePermissions = deps.nativePermissions;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
+    this.seatWriter = deps.seatWriter;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readFile = deps.readFile ?? (() => "");
@@ -409,7 +414,8 @@ export class StartupOrchestrator {
     catch (error) { console.error(`[openrig] persona launch identity unavailable: ${error instanceof Error ? error.message : String(error)}`); }
 
     // 1. Mark pending
-    this.sessionRecords.transitionStartup(input.sessionId, "pending");
+    const seat = this.seatIdFor(input);
+    if (seat) this.seatWriter.markStartup(seat, "pending");
     const context = input.isRestore ? "restore" : "fresh_start";
     let startupProof: StartupProofSelection;
     try {
@@ -859,7 +865,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    this.sessionRecords.transitionStartup(input.sessionId, "ready", { completedAt: instantOf(new Date()) });
+    if (seat) this.seatWriter.markStartup(seat, "ready", { completedAt: instantOf(new Date()) });
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -980,6 +986,13 @@ export class StartupOrchestrator {
   }
 
   /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
+  private seatIdFor(input: Pick<StartupInput, "rigId" | "nodeId">): SeatId | null {
+    try {
+      const node = this.rigRepo.getRig(input.rigId)?.nodes.find((candidate) => candidate.id === input.nodeId);
+      return node ? seatId(input.rigId, node.logicalId) : null;
+    } catch { return null; }
+  }
+
   private freshLaunchFor(input: StartupInput): string | null {
     try {
       const rig = this.rigRepo.getRig(input.rigId);
@@ -1014,7 +1027,8 @@ export class StartupOrchestrator {
         ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
         : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
-    this.sessionRecords.transitionStartup(input.sessionId, status);
+    const seat = this.seatIdFor(input);
+    if (seat) this.seatWriter.markStartup(seat, status);
     this.eventBus.emit({
       type: "node.startup_failed",
       rigId: input.rigId,

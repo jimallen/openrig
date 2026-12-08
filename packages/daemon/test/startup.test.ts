@@ -35,6 +35,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
  *  through that script, never through the new-session command line (OF-46). */
@@ -425,7 +426,7 @@ describe("createDaemon startup composition", () => {
       const rig = daemon.deps.rigRepo.createRig("persona-live-fixture");
       const node = daemon.deps.rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
       const session = daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@persona-live-fixture"));
-      daemon.deps.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName });
+      seedSeatBinding(daemon.deps.sessionRegistry, node.id, { tmuxSession: session.sessionName });
       const generation = daemon.db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1").get(node.id) as { generation_uuid: string };
       const writer = new SqlitePersonaLaunchWriter(daemon.db, () => "nonce-test");
       writer.beginOccupant(node.id, session.id);

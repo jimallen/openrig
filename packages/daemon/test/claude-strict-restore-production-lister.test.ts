@@ -22,6 +22,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
 // The executable-path witness is unavailable (as for exited or unreadable pids), so
@@ -77,7 +78,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
   const rig = repo.createRig("prod1091"), name = "worker@prod1091";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   registry.registerSession(node.id, mintSessionName(name));
-  registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1091" });
+  seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1091" });
   const tmux = {
     listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })])),
     listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1091" })])),

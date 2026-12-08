@@ -16,6 +16,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
   let db: Database.Database;
   let leaseRoot: string;
@@ -78,7 +79,7 @@ describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "claude-code", model: "fable", cwd: seatDir });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-live@live-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-live@live-rig", tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: "dev-live@live-rig", tmuxPane: "%1" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const tmux = setup.tmuxAdapter;
     const killSession = vi.fn(() => Promise.resolve({ ok: true as const }));

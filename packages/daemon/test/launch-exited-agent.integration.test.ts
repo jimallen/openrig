@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
 // process.title / foreground-process evidence here is bound to Linux.
@@ -68,7 +69,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     const agentPid = Number(readFileSync(ready, "utf8"));
     const session = sessions.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
     type SnapPayload = Parameters<SqliteSnapshotRepository["createSnapshot"]>[2];
     const snapshot = new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", stubOf<SnapPayload>({
       rig: stubOf<SnapPayload["rig"]>({ id: rig.id, name: rig.name }), nodes: rigs.getRig(rig.id)!.nodes,

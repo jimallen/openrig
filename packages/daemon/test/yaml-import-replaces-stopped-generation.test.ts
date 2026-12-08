@@ -48,6 +48,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
 const SEAT = "dev-impl@test-rig";
@@ -110,7 +111,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "impl", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     if (status === "detached") forceSessionStatus(sessionRegistry, session.id, "detached");
     return rig.id;
   };

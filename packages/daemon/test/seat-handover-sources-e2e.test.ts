@@ -38,6 +38,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
 // XDG paths, a verified stop at the end; skips when hc is unavailable).
@@ -108,7 +109,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
       // The incumbent's native conversation id — what fork must resolve + carry.
       updateResumeToken(sessionRegistry, session.id, "codex_id", "native-e2e-abc123", "scrape");
 
@@ -171,7 +172,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 
       const marker: Partial<RuntimeAdapter> = {
         runtime: "codex",
@@ -233,7 +234,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
-    sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: address });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: address });
     updateResumeToken(sessionRegistry, session.id, "codex_id", "parent-thread-0001", "scrape");
     if (opts.forkFrom) {
       // A fork source on another seat: the parent (that seat's conversation) differs from this seat's retiree.

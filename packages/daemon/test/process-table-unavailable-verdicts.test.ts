@@ -32,6 +32,7 @@ import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
 const dbs: Database.Database[] = [];
@@ -106,7 +107,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     const rig = repo.createRig("o9o67"), name = "worker@o9o67";
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime });
     registry.registerSession(node.id, mintSessionName(name));
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%67" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%67" });
     const tmux = { listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })])), listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%67" })])),
       getPanePid: vi.fn(() => Promise.resolve(4242)), getPaneCommand: vi.fn(() => Promise.resolve(command)) };
     const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id, sessionName: name, runtime,

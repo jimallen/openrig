@@ -64,6 +64,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const TOKEN = "tok-lead";
 
 function mockTmux(opts: { noPane?: boolean } = {}): TmuxAdapter {
@@ -276,7 +277,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   it.each([false, true])("OF-138: after a plain rig down the FR-5 derived-name fallback is not warned about (pod-aware: %s)", async (podAware) => {
     const { rigId, guidanceFile } = launchedSeat({ podAware });
     const nodeId = rigRepo.getRig(mintRigId(rigId))!.nodes[0]!.id;
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: podAware ? "orch-lead@poc" : "r01-lead" }); // a launched seat is bound
+    seedSeatBinding(sessionRegistry, nodeId, { tmuxSession: podAware ? "orch-lead@poc" : "r01-lead" }); // a launched seat is bound
     expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBeTruthy();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
       podAware,

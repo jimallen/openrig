@@ -64,6 +64,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
@@ -939,7 +940,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
 
       const rig = rigRepo.createRig(`r${Math.floor(Math.random() * 90) + 10}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: opts.runtime });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: `${rig.name}-worker` });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: `${rig.name}-worker` });
       const sess = sessionRegistry.registerSession(node.id, mintSessionName(`${rig.name}-worker`));
       if (opts.withResumeToken ?? true) {
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ? WHERE id = ?").run(
@@ -1122,7 +1123,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
 
       const rig = rigRepo.createRig("r55");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: "r55-worker" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "r55-worker" });
       eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-x" });
       eventBus.emit({
         type: "restore.completed",

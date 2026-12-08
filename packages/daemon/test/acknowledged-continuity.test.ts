@@ -33,6 +33,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { instantOf } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -44,7 +45,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const session = registry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(registry, session.id,'running');
   forceStartupStatus(registry, session.id,kind === 'startup' ? 'attention_required' : 'ready');
-  registry.updateBinding(node.id,{tmuxSession:name,tmuxPane:'%991'});
+  seedSeatBinding(registry, node.id, {tmuxSession:name,tmuxPane:'%991'});
   db.prepare('UPDATE nodes SET continuity_outcome = ? WHERE id = ?').run(explicit,node.id);
   if (kind === 'subset' || kind === 'full') {
     if (kind === 'full') bus.emit({type:'restore.started',rigId:rig.id,snapshotId:'synthetic-snapshot'});

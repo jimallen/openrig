@@ -23,6 +23,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("direct delivery when a name becomes ambiguous", () => {
   it.each(["no-write", "replacement", "native-prewrite", "native-uncertain", "unique"] as const)("keeps node identity through direct delivery: %s", async (scenario) => {
     const db = createDb();
@@ -35,7 +36,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       const seat = sessionName("shared@qa");
       const aSession = sessions.registerSession(a.id, seat);
       forceSessionStatus(sessions, aSession.id, "running");
-      sessions.updateBinding(a.id, { tmuxSession: seat, tmuxPane: "%1" });
+      seedSeatBinding(sessions, a.id, { tmuxSession: seat, tmuxPane: "%1" });
       const ports = testOutboxPorts(db);
       expect(ports.seatDirectory.fate(seat, { generation: null, acceptedAt: null, admitted: targetNode.node(a.id) }).kind).toBe("live");
 
@@ -57,7 +58,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
         const bSession = sessions.registerSession(b.id, seat);
         duplicateSessionId = bSession.id;
         forceSessionStatus(sessions, bSession.id, "running");
-        sessions.updateBinding(b.id, { tmuxSession: seat, tmuxPane: "%2" });
+        seedSeatBinding(sessions, b.id, { tmuxSession: seat, tmuxPane: "%2" });
       };
       vi.spyOn(inbox, "eligibility").mockImplementation(() => {
         if (scenario !== "native-uncertain" && scenario !== "native-prewrite") { if (scenario !== "unique") addDuplicate(); return Promise.resolve({ ok: false, reason: "fixture_no_socket" }); }

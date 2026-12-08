@@ -44,6 +44,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
 const TOKEN = "019a0000-0000-7000-8000-000000000001";
@@ -172,9 +173,9 @@ function world(options: WorldOptions = {}) {
   let livePane = options.hc ? "t1" : "%1";
   if (options.hc) {
     const registered = options.hc.registered === undefined ? "t1" : options.hc.registered;
-    sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, ...(registered ? { terminalAddress: registered } : {}) });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: SEAT, ...(registered ? { terminalAddress: registered } : {}) });
   } else {
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   }
   updateResumeToken(sessionRegistry, session.id, "codex_id", TOKEN, "scrape");
   const paneAsked: string[] = [];

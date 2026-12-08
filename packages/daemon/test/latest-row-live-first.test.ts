@@ -51,6 +51,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NAME = "dev-impl@alpha";
 
 describe("name-keyed latest-row lookups resolve a live rig before an archived one (OF-2)", () => {
@@ -364,8 +365,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("queue terminal-transport check follows the live seat's binding, not an archived tmux binding", () => {
     // Live seat attaches externally (no tmux); the archived predecessor had a tmux binding.
-    registry.updateBinding(mintNodeId(archived.nodeId), { tmuxSession: NAME });
-    registry.updateBinding(mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
+    seedSeatBinding(registry, mintNodeId(archived.nodeId), { tmuxSession: NAME });
+    seedSeatBinding(registry, mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     // workspaces-egy6.14: the queue's check is terminalTransportFor over the seat context's port.
     expect(terminalTransportFor(NAME, new SqliteSeatReader(db))).toBe(false);
   });
@@ -394,7 +395,7 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, mintSessionName(BOUND));
-      registry.updateBinding(node.id, { tmuxSession: BOUND });
+      seedSeatBinding(registry, node.id, { tmuxSession: BOUND });
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return node.id;
     };
@@ -454,7 +455,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       const session = registry.registerSession(node.id, mintSessionName(BOUND));
       db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
-      registry.updateBinding(node.id, { tmuxSession: BOUND, tmuxPane: pane });
+      seedSeatBinding(registry, node.id, { tmuxSession: BOUND, tmuxPane: pane });
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return node.id;
     };
@@ -481,7 +482,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
     const bind = (rigName: string) => {
       const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, mintSessionName(BOUND));
-      registry.updateBinding(node.id, { tmuxSession: BOUND });
+      seedSeatBinding(registry, node.id, { tmuxSession: BOUND });
       return node.id;
     };
     bind("alpha-a");

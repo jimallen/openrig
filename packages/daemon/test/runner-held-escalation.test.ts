@@ -56,6 +56,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const MIN = 60_000;
 const T0 = Date.parse("2026-12-07T03:34:00.000Z");
 const SEAT = "build-impl@eztrack";
@@ -121,8 +122,8 @@ describe("workspaces-1ozn: proactive rig CoS escalation for runner_held hung too
     const cosNode = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { role: "chief-of-staff", runtime: "claude-code" });
     const workerNode = rigs.addNode(rig.id, mintLogicalId("build.impl"), { role: "worker", runtime: "pi" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(db));
-    sessions.updateBinding(cosNode.id, { attachmentType: "tmux", tmuxSession: COS });
-    sessions.updateBinding(workerNode.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(sessions, cosNode.id, { attachmentType: "tmux", tmuxSession: COS });
+    seedSeatBinding(sessions, workerNode.id, { attachmentType: "hc", tmuxSession: SEAT });
     db.prepare("INSERT INTO sessions(id, node_id, session_name, status) VALUES ('s-cos', ?, ?, 'running')").run(cosNode.id, COS);
     db.prepare("INSERT INTO sessions(id, node_id, session_name, status) VALUES ('s-worker', ?, ?, 'running')").run(workerNode.id, SEAT);
 

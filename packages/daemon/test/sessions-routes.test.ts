@@ -15,6 +15,7 @@ import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface SessionListItem {
   sessionName?: string;
   nodeId?: string;
@@ -118,7 +119,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("r90");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const sessionName = "r90-worker";
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
@@ -236,7 +237,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "r01-dev1-impl" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "r01-dev1-impl" });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, {
       method: "POST",
@@ -608,7 +609,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
     // OPR.0.4.3 healthz-wedge: the per-node tmux pane-heuristic is now behind
     // ?full=true (cheap-default skips it) — request full to exercise the probe.
@@ -640,7 +641,7 @@ describe("Session routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@test-rig",
@@ -682,7 +683,7 @@ describe("Session routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@test-rig",
@@ -711,7 +712,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     sessionRegistry.registerClaimedSession(node.id, "orch-lead@test-rig");
-    sessionRegistry.updateBinding(node.id, {
+    seedSeatBinding(sessionRegistry, node.id, {
       attachmentType: "external_cli",
       externalSessionName: mintSessionName("orch-lead@test-rig"),
     });
@@ -738,7 +739,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
     // No ?full → cheap default.
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);

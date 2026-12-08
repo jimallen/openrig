@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { RigId } from "../src/domain/rig-id.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type RigSpecJson = {
   rigId: RigId;
   name: string;
@@ -660,7 +661,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       cwd: "/workspace/app",
     });
     sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@host-rig"));
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-impl@host-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: "dev-impl@host-rig" });
 
     const topology = () => ({
       pods: db.prepare("SELECT * FROM pods WHERE rig_id = ? ORDER BY id").all(rig.id),

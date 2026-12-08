@@ -20,6 +20,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const ROUTES = ["deliveryId+forceTmux", "committedOutboxIds", "pumpAttempt"] as const;
 const ID = "hkrk-retry";
 
@@ -34,7 +35,7 @@ async function firstFailureThenRetry(failAt: "enter" | "paste", route: (typeof R
     const seat = sessionName("shared@qa");
     const session = sessions.registerSession(node.id, seat);
     forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+    seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
     const ports = testOutboxPorts(db);
     const tmux = new TmuxAdapter(() => Promise.resolve(""), {
       writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert",

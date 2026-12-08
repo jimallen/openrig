@@ -3,6 +3,7 @@ import type { RigRepository } from "../../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../../src/domain/session-registry.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 
+import { seedSeatBinding } from "./test-seat-binding.js";
 /**
  * Test seam: leave a seat holding a session OpenRig did not launch (session row `origin=claimed`, binding naming the
  * session, discovery record claimed), the rows a legacy adoption wrote. Session adoption itself is gone (hc-w7); the
@@ -17,7 +18,7 @@ export function seedClaimedSession(
   const node = deps.rigRepo.getRig(mintRigId(opts.rigId))?.nodes.find((candidate) => candidate.logicalId === opts.logicalId);
   if (!node) throw new Error(`no node ${opts.logicalId} in rig ${opts.rigId}`);
   const session = deps.sessionRegistry.registerClaimedSession(node.id, discovered.tmuxSession);
-  deps.sessionRegistry.updateBinding(node.id, {
+  seedSeatBinding(deps.sessionRegistry, node.id, {
     tmuxSession: discovered.tmuxSession,
     ...(discovered.tmuxWindow ? { tmuxWindow: discovered.tmuxWindow } : {}),
     ...(discovered.tmuxPane ? { tmuxPane: discovered.tmuxPane } : {}),

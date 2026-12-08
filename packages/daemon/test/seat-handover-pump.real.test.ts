@@ -21,6 +21,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-handover-pump-daemon.ts");
 
@@ -89,7 +90,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
     const address = hcTerminalName(seat);
     const retiree = await core.client.call<{ id: string }>("terminal.run", { argv: ["/usr/bin/python3", "-I", join(dir, "seat.py"), dir, "retiree", "gate"], name: address, labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: retiree.id });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: retiree.id });
     const tenure = sessions.mintOccupantTenure(node.id, "fresh").generationUuid;
     handle.close();
     await until(() => existsSync(join(dir, "ready.retiree")), Boolean, "the retiree's first paint");

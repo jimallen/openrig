@@ -29,6 +29,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const token = "00000000-0000-4000-8000-000000000006";
 const autoScreen = "Restored conversation\n─────────\n❯\u00a0\n─────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
 const payload = "RC6 harmless startup content";
@@ -47,7 +48,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("auto-startup"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@auto-startup", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     const calls: { kind: string; text?: string; keys?: string[] }[] = [];
     let processReads = 0;
     const listProcesses = vi.fn(() => {

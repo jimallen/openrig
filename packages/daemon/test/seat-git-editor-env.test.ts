@@ -36,6 +36,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const GIT_ENV = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_SYSTEM: "/dev/null",
@@ -379,7 +380,7 @@ describe("workspaces-0ik2: non-interactive GIT_EDITOR and GIT_SEQUENCE_EDITOR ac
       const node = composed.repository.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd });
       const registry = new SessionRegistry(new SqliteSessionRecords(db));
       registry.registerSession(node.id, mintSessionName("dev-impl@rig-claude"), "initial", "gen-1", true, false);
-      registry.updateBinding(node.id, { tmuxSession: mintSessionName("dev-impl@rig-claude"), tmuxPane: "%1" });
+      seedSeatBinding(registry, node.id, { tmuxSession: mintSessionName("dev-impl@rig-claude"), tmuxPane: "%1" });
 
       const managed = composeClaudeManagedLaunch(db, { PATH: `${bin}:/usr/bin:/bin`, HOME: home }, {}, () => [], createNodeCliProbe());
       const prepared = await managed.prepare({ nodeId: node.id, session: "dev-impl@rig-claude", pane: "%1" }, "auto");

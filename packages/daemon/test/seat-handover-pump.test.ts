@@ -44,6 +44,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev-impl@seat-rig";
 
 describe("handover packets through the pump", () => {
@@ -72,7 +73,7 @@ describe("handover packets through the pump", () => {
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-04-20T12:00:00Z");
-    sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
+    seedSeatBinding(sessions, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.mintOccupantTenure(node.id, "fresh").generationUuid;
     store = new MessageStore(db);
     seen = new Set();

@@ -54,6 +54,7 @@ import { readQueuedBody } from "../src/domain/seat-messaging/queued-messages.js"
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
 const NEAR = "near-host";
@@ -80,7 +81,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const rig = rigRepo.createRig("far");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(FAR_SEAT)).id, "running");
-  sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
+  seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
   const hopCalls: string[] = [];
   const seen = new Set<string>();
   const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve((seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" })) };
@@ -294,7 +295,7 @@ describe("the far daemon's accept", () => {
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(far.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(far.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
-    registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
+    seedSeatBinding(registry, replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     expect(replacement.id).not.toBe(binding.nodeId);
     const response = await post(far.app, "/api/messages/accept-bound", originBody({ targetNodeId: binding.nodeId }));
     expect(response.status).toBe(409);
@@ -564,7 +565,7 @@ describe("the sender's daemon", () => {
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
-    registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
+    seedSeatBinding(registry, replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     near.pump.start();
     await until(() => rowOf(near.db, "replace-before-accept")?.message_state === "undeliverable", "the removed target is returned");
     expect(rowOf(farSide.db, FAR_ID("replace-before-accept"))).toBeUndefined();
@@ -583,7 +584,7 @@ describe("the sender's daemon", () => {
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
-    registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
+    seedSeatBinding(registry, replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     farSide.pump.start();
     await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept"))?.message_state === "undeliverable", "far node removal is recorded");
     expect(farSide.hopCalls).toEqual([]);

@@ -39,6 +39,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /** A status-reporting program on a pty that starts no run: idle at rest, it echoes what it is typed and stays idle. */
 const STUB = `
 import os, sys, tty
@@ -95,7 +96,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
       const node = rigRepo.addNode(rig.id, mintLogicalId(seat.split("@")[0]!), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: seat });
     }
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));

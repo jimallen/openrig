@@ -28,6 +28,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
 /** A fake tmux: `windows` answers list-windows -a, list-sessions names their sessions, a chain captures each listed pane. */
@@ -65,7 +66,7 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
     const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime });
     const sess = reg.registerSession(node.id, mintSessionName(`${n}@r`));
     forceSessionStatus(reg, sess.id, "running");
-    reg.updateBinding(node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${i + 1}`, attachmentType: "tmux" });
+    seedSeatBinding(reg, node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${i + 1}`, attachmentType: "tmux" });
     nodeIds[n] = node.id;
   });
   return { db, nodeIds };

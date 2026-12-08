@@ -37,6 +37,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 interface FakeTmux {
   adapter: TmuxAdapter;
   killed: string[];
@@ -141,7 +142,7 @@ describe("SeatLifecycleService", () => {
       : sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     updateResumeToken(sessionRegistry, session.id, "claude_session_id", "resume-uuid-1234", "hook");
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
     tmux.setAlive(sessionName, true);
     return { rig: existing, node, session, sessionName };
   }
@@ -342,7 +343,7 @@ describe("SeatLifecycleService", () => {
       const live = seatFixture("mixed-stops", "dev.lead");
       await service.stopSeat({ seatRef: stopped.sessionName, reason: "pause review" });
       sessionRegistry.markDetached(crashed.session.id);
-      sessionRegistry.clearBinding(crashed.node.id);
+      clearSeatBinding(sessionRegistry, crashed.node.id);
 
       expect(summary(stopped.rig.id).lifecycleState).toBe("degraded");
       forceStartupStatus(sessionRegistry, live.session.id, "attention_required");
@@ -378,7 +379,7 @@ describe("SeatLifecycleService", () => {
       const stopped = seatFixture("rebound-seat", "dev.qa");
       seatFixture("rebound-seat", "dev.impl");
       await service.stopSeat({ seatRef: stopped.sessionName, reason: "pause review" });
-      sessionRegistry.updateBinding(stopped.node.id, {
+      seedSeatBinding(sessionRegistry, stopped.node.id, {
         attachmentType: "tmux", tmuxSession: stopped.sessionName, tmuxPane: "%replacement",
       });
 
@@ -527,7 +528,7 @@ describe("SeatLifecycleService", () => {
     const done = seatFixture("s5-rig", "dev.done");
     tmux.setAlive(done.sessionName, false);
     sessionRegistry.markDetached(done.session.id);
-    sessionRegistry.clearBinding(done.node.id);
+    clearSeatBinding(sessionRegistry, done.node.id);
     const nothing = await service.cleanSeat({ seatRef: done.sessionName, reason: "x" });
     expect(nothing.ok).toBe(false);
     if (nothing.ok) throw new Error("expected refusal");
@@ -544,7 +545,7 @@ describe("SeatLifecycleService", () => {
     const newerName = "dev-impl-v2@s5-rig";
     const newer = sessionRegistry.registerSession(older.node.id, mintSessionName(newerName));
     forceSessionStatus(sessionRegistry, newer.id, "running");
-    sessionRegistry.updateBinding(older.node.id, { attachmentType: "tmux", tmuxSession: newerName, tmuxPane: "%2" });
+    seedSeatBinding(sessionRegistry, older.node.id, { attachmentType: "tmux", tmuxSession: newerName, tmuxPane: "%2" });
     tmux.setAlive(newerName, latestAlive);
     const snapshot = () => ({
       sessions: db.prepare("SELECT * FROM sessions WHERE node_id = ? ORDER BY id").all(older.node.id),
@@ -604,7 +605,7 @@ describe("SeatLifecycleService", () => {
     forceSessionStatus(sessionRegistry, seat.session.id, "exited");
     tmux.setAlive(seat.sessionName, false);
     const bindingName = "dev-impl-bound@s5-rig";
-    sessionRegistry.updateBinding(seat.node.id, { attachmentType: "tmux", tmuxSession: bindingName, tmuxPane: "%2" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { attachmentType: "tmux", tmuxSession: bindingName, tmuxPane: "%2" });
     tmux.setAlive(bindingName, true);
 
     const result = await service.cleanSeat({ seatRef: "dev.impl", reason: "inspect stale binding" });
@@ -624,7 +625,7 @@ describe("SeatLifecycleService", () => {
   ])("clean quotes adopted live binding %s whose latest row is terminal", async (name, quoted) => {
     const seat = seatFixture("s5-rig", "dev.impl", { origin: "claimed" });
     db.prepare("UPDATE sessions SET session_name = ?, status = 'exited' WHERE id = ?").run(name, seat.session.id);
-    sessionRegistry.updateBinding(seat.node.id, { attachmentType: "tmux", tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, seat.node.id, { attachmentType: "tmux", tmuxSession: name, tmuxPane: "%1" });
     tmux.setAlive(seat.sessionName, false);
     tmux.setAlive(name, true);
     const result = await service.cleanSeat({ seatRef: "dev.impl", reason: "inspect adopted binding" });
@@ -919,7 +920,7 @@ describe("SeatLifecycleService", () => {
 
     it("OF-54 F4: an older kill that fails after the latest was stopped says the latest WAS stopped", async () => {
       const { older, newerSession } = olderLiveSeat({ status: "running", alive: true });
-      sessionRegistry.updateBinding(older.node.id, { attachmentType: "tmux", tmuxSession: NEWER, tmuxPane: "%2" });
+      seedSeatBinding(sessionRegistry, older.node.id, { attachmentType: "tmux", tmuxSession: NEWER, tmuxPane: "%2" });
       const realKill = tmux.adapter.killSession.bind(tmux.adapter);
       tmux.adapter.killSession = async (name: string) =>
         name === older.sessionName ? { ok: false as const, code: "kill_failed", message: "boom" } : realKill(name);

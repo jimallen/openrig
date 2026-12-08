@@ -11,6 +11,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   let db: Database.Database;
   afterEach(() => db.close());
@@ -24,7 +25,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime, cwd: "/work" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-codex@r"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@r", tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@r", tmuxPane: "%1" });
     const post = async (route: string, body: Record<string, unknown> = {}) => {
       const res = await setup.app.request(`/api/seat/${route}/dev-codex%40r`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       return { status: res.status, body: await res.json() as Record<string, unknown> };

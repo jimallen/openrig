@@ -26,6 +26,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { parseInstant } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -56,11 +57,11 @@ describe("WhoamiService", () => {
 
     const sessA = sessionRegistry.registerSession(nodeA.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, sessA.id, "running");
-    sessionRegistry.updateBinding(nodeA.id, { tmuxSession: "dev-impl@my-rig" });
+    seedSeatBinding(sessionRegistry, nodeA.id, { tmuxSession: "dev-impl@my-rig" });
 
     const sessB = sessionRegistry.registerSession(nodeB.id, mintSessionName("dev-qa@my-rig"));
     forceSessionStatus(sessionRegistry, sessB.id, "running");
-    sessionRegistry.updateBinding(nodeB.id, { tmuxSession: "dev-qa@my-rig" });
+    seedSeatBinding(sessionRegistry, nodeB.id, { tmuxSession: "dev-qa@my-rig" });
 
     return { rig, nodeA, nodeB, sessA, sessB };
   }
@@ -142,7 +143,7 @@ describe("WhoamiService", () => {
         const sess = sessionRegistry.registerSession(node.id, mintSessionName(row.name));
         forceSessionStatus(sessionRegistry, sess.id, row.status);
       }
-      if (bindTmux) sessionRegistry.updateBinding(node.id, { tmuxSession: bindTmux });
+      if (bindTmux) seedSeatBinding(sessionRegistry, node.id, { tmuxSession: bindTmux });
       return node;
     }
 
@@ -213,7 +214,7 @@ describe("WhoamiService", () => {
     it("a bound peer with no session row is not judged unreachable (no evidence it is down)", () => {
       const { rig, self } = seedSelfWithRig();
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-adopted@my-rig" });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-adopted@my-rig" });
 
       const result = svc.resolve({ nodeId: self.id })!;
 
@@ -277,7 +278,7 @@ describe("WhoamiService", () => {
       it("an hc-bound peer whose terminal the reconciler confirmed gone is not reachable (its verdict names the terminal address, its tmux_pane is NULL)", () => {
         const { rig, self } = seedSelfWithRig();
         const dead = seedPeer("dev.killed", rig.id, [{ name: "dev-killed@my-rig", status: "running" }], "dev-killed@my-rig");
-        sessionRegistry.updateBinding(dead.id, { attachmentType: "hc", terminalAddress: "t7" });
+        seedSeatBinding(sessionRegistry, dead.id, { attachmentType: "hc", terminalAddress: "t7" });
         seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", { evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null } }));
 
@@ -540,7 +541,7 @@ describe("WhoamiService", () => {
     const rig = rigRepo.createRig("rigged-buildout");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch1.lead"), { role: "orchestrator", runtime: "claude-code" });
     sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
-    sessionRegistry.updateBinding(node.id, {
+    seedSeatBinding(sessionRegistry, node.id, {
       attachmentType: "external_cli",
       externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });

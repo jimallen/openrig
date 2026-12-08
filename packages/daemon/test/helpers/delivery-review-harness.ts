@@ -26,6 +26,7 @@ import { forceSessionStatus } from "./force-session-status.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./test-seat-binding.js";
 const HELPERS_DIR = dirname(fileURLToPath(import.meta.url));
 export const TEST_DIR = resolve(HELPERS_DIR, "..");
 export const DAEMON_DIR = resolve(TEST_DIR, "..");
@@ -92,7 +93,7 @@ export function createDeliveryReviewHarness(tag: string) {
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(h));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });
     h.close();
     const lead = `lead@lead${id}`;
     const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));
@@ -101,7 +102,7 @@ export function createDeliveryReviewHarness(tag: string) {
     const qport = freePort();
     const bindTerminal = (terminalAddress: string) => {
       const c = createDb(db);
-      try { new SessionRegistry(new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
+      try { seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(c)), node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
       finally { c.close(); }
     };
     const launch = async (ackDelay: number | null = null) => {

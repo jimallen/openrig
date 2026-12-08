@@ -22,6 +22,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
 const autoScreen = "Restored conversation\n─────────\n❯\u00a0\n─────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
@@ -58,7 +59,7 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     const name = "test-c@native-test", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     if (mode !== "missing-metadata") updateResumeToken(sessionRegistry, session.id, "claude_id", token, "scrape");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     const executable = ["versioned", "versioned-argv-only", "versioned-direct-pane"].includes(mode)
       ? "/fixture/.local/share/claude/versions/2.1.285"
       : mode === "other-semver" ? "/unrelated/2.1.285" : "/opt/claude";
@@ -123,14 +124,14 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
         return Promise.resolve(mode === "ambiguous-pane" ? [pane("%1"), pane("%2")] : [pane("%1")]);
       },
       capturePaneContent: () => {
-        if (mode === "changed-binding") sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
+        if (mode === "changed-binding") seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%2" });
         return Promise.resolve(mode === "onboarding" ? "Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder\n  2. No, exit"
           : bare ? "admin@fixture ~ % " : autoScreen);
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: () => {
         calls.push("text");
-        if (mode === "changed-after-paste") sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
+        if (mode === "changed-after-paste") seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%2" });
         return Promise.resolve({ ok: true });
       },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },

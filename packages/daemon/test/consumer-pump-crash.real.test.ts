@@ -26,6 +26,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/consumer-pump-daemon.ts");
 
@@ -95,7 +96,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });
     const generation = sessions.currentOccupantGenerationForSession(seat);
     expect(generation, "the seat's fixture has a tenure, so the generation rules are not vacuous").not.toBeNull();
     handle.close();

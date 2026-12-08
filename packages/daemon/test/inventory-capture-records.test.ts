@@ -10,6 +10,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const seat = nodeId("seat");
 const capture = () => new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter);
 
@@ -50,7 +51,7 @@ it.each(["nodes?full=true", "nodes/worker", "graph?full=true"])("routes %s read 
     const rig = setup.rigRepo.createRig("capture-rig");
     const node = setup.rigRepo.addNode(rig.id, logicalId("worker"), { runtime: "stub" });
     const name = sessionName("worker@capture-rig");
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%1" });
     const session = setup.sessionRegistry.registerSession(node.id, name);
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     const read = vi.spyOn(setup.sessionRecords, "captureBindingOf");

@@ -66,6 +66,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -1011,7 +1012,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(seat.nodeId);
     const snapshotId = await down(seat.rigId);
     // A seat that was bound and detached (not exited) when the restore began.
-    sessionRegistry.updateBinding(seat.nodeId, { tmuxSession: "dev-impl@team" });
+    seedSeatBinding(sessionRegistry, seat.nodeId, { tmuxSession: "dev-impl@team" });
     const latest = db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(seat.nodeId) as { id: string };
     forceSessionStatus(sessionRegistry, latest.id, "detached");
     fs.unlinkSync(path.join(root, "library", "team"));

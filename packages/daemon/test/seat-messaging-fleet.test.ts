@@ -28,6 +28,7 @@ import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
   let rigs: RigRepository;
@@ -39,7 +40,7 @@ describe("the fleet, as the pump reads it", () => {
     const name = `${logical}@${rigName}`;
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const session = registry.registerSession(node.id, mintSessionName(name));
-    registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    seedSeatBinding(registry, node.id, { attachmentType: "hc", tmuxSession: name });
     return { rigId: rig.id, nodeId: node.id, name, session };
   };
   const archive = (rigId: string) => db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("1970-01-02T00:00:00.000Z", rigId);
@@ -66,7 +67,7 @@ describe("the fleet, as the pump reads it", () => {
       db.prepare("UPDATE bindings SET tmux_session = ? WHERE node_id = ?").run(old.name, old.nodeId);
       const rig = rigs.createRig("r1b");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+      seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: old.name });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(old.name).kind).toBe("live");
     });
 
@@ -78,7 +79,7 @@ describe("the fleet, as the pump reads it", () => {
       const a = seat("r1");
       const rig = rigs.createRig("r2");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
+      seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: a.name });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(a.name)).toEqual({ kind: "ambiguous" });
     });
   });

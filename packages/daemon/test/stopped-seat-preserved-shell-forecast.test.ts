@@ -8,6 +8,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
@@ -61,7 +62,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     const session=h.sessionRegistry.getSessionsForRig(h.rig.id).find(s=>s.nodeId===h.node.id)!;
     // The chosen snapshot was taken while stopped. A later launch now left a preserved shell.
     forceSessionStatus(h.sessionRegistry, session.id,"running");
-    h.sessionRegistry.updateBinding(h.node.id,{tmuxSession:name,tmuxPane:"%fixture"});
+    seedSeatBinding(h.sessionRegistry, h.node.id, {tmuxSession:name,tmuxPane:"%fixture"});
     const createSessionSpy = vi.spyOn(h.tmux, "createSession");
     const getPaneCommandSpy = vi.spyOn(h.tmux, "getPaneCommand");
     h.live.add(name);getPaneCommandSpy.mockResolvedValue("bash");
@@ -74,7 +75,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     expect(advice.launched[0]!.error).toMatch(/Session alive, agent not running/);
     expect(createSessionSpy).not.toHaveBeenCalled();
     // Emulate a successful stop's durable state, retaining the selected snapshot.
-    forceSessionStatus(h.sessionRegistry, session.id,"exited");h.sessionRegistry.clearBinding(h.node.id);h.live.delete(name);
+    forceSessionStatus(h.sessionRegistry, session.id,"exited");clearSeatBinding(h.sessionRegistry, h.node.id);h.live.delete(name);
     getPaneCommandSpy.mockResolvedValue("claude");
     const applied=(await (await h.post(endpoint,body)).json()) as {launched:Array<{status:string}>};
     const promised=advice.launched[0]!.error.includes("start a fresh conversation")?"fresh-primed":"awaiting-decision";

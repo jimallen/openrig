@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
 const DAEMON_PACKAGE = resolve(here, "..");
@@ -148,7 +149,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
       const sessions = new SessionRegistry(new SqliteSessionRecords(c));
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
-      sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+      seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name });
       return node.id;
     });
     const gateDir = join(seatGateRoot(far.home), seatGateFolder(name));
@@ -158,7 +159,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       const launcher = join(far.dir, "openrig-tmux-send-stub");
       writeFileSync(launcher, `/usr/bin/python3 -I ${CODEX_SEAT} "$@"\n:\n`);
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, far.dir, RELAY, process.execPath, "codex"], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: far.dir });
-      far.withDb((c) => new SessionRegistry(new SqliteSessionRecords(c)).updateBinding(nodeId, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }));
+      far.withDb((c) => seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(c)), nodeId, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }));
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "first paint");
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
     };

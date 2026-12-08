@@ -12,6 +12,7 @@ import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
+import { seedSeatBinding } from "../../daemon/test/helpers/test-seat-binding.js";
 import { gcWorktrees } from "../src/worktree-gc.js";
 import { sweepWorktrees } from "../src/worktree-sweep.js";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -485,7 +486,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
         const session = daemon.deps.sessionRegistry.registerSession(node.id, sessionName(`live-${node.id}@khm-nits`));
         forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
       }
-      if (!second) daemon.deps.sessionRegistry.updateBinding(first.id, { tmuxSession: "bound@khm-nits" });
+      if (!second) seedSeatBinding(daemon.deps.sessionRegistry, first.id, { tmuxSession: "bound@khm-nits" });
       const tree = f.add("alias-nit", { detach: true });
       const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
       fs.writeFileSync(path.join(dir, "openrig-owner"), "session=k-l-m.n@khm-nits\n");

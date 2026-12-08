@@ -34,6 +34,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
 
@@ -82,7 +83,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     const session = reg.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
-    reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
+    seedSeatBinding(reg, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     updateResumeToken(reg, session.id, "codex_id", RETIREE_ID, "scrape");
     const retireeGeneration = reg.currentOccupantTenure(node.id)!.generationUuid;
     return { node, retiree: session.id, retireeGeneration };
@@ -223,7 +224,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const session = reg.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
-    reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
+    seedSeatBinding(reg, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     updateResumeToken(reg, session.id, "codex_id", RETIREE_ID, "scrape");
     return { node, retiree: session.id };
   }

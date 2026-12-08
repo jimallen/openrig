@@ -24,6 +24,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("native write uncertainty across the sweep", () => {
   it("does not resend a completed native write after close fails", async () => {
     const db = createDb();
@@ -36,7 +37,7 @@ describe("native write uncertainty across the sweep", () => {
       const seat = sessionName("shared@qa");
       const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running");
-      sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
       const ports = testOutboxPorts(db);
       expect(ports.seatDirectory.fate(seat, { generation: null, acceptedAt: null, admitted: targetNode.node(node.id) }).kind).toBe("live");
       const writes: string[] = [];

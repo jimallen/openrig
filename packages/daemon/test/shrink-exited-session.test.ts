@@ -24,6 +24,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
@@ -51,7 +52,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
         const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
         const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(sessionRegistry, session.id, "running");
-        sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane!.id });
+        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: pane!.id });
         seats.set(member, { node, session, name });
       }
       const stopped = seats.get("b")!;

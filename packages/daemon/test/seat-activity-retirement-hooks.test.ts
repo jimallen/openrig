@@ -23,6 +23,7 @@ import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcAdapter wires none), which is a product call not made here. The
 // first row's subject is the sweep's reading of the core's real membership, so it passes a clock of its own: the seat last moved in
 // 2023, far from wall clock, hence idle at every sweep, as the injected reader clock made it before.
@@ -83,7 +84,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)?.activity).toBe("idle-at-prompt");
     expect(await host.killSession(f.session.sessionName)).toEqual({ ok: true });
     forceSessionStatus(f.sessions, f.session.id, "exited");
-    f.sessions.clearBinding(f.node.id);
+    clearSeatBinding(f.sessions, f.node.id);
     // The successor is a new occupant under a different name (the handover shape; adopting an external session is dropped).
     const successor = "dev-b@retirement-hooks";
     expect(await host.createSession(successor, "/tmp"), "the successor got a terminal").toEqual({ ok: true });
@@ -136,7 +137,7 @@ describe("retired hook evidence through the real HTTP route", () => {
 
   it("a running non-tmux seat keeps its hook oracle across the tmux sampler sweep", async () => {
     const f = fixture();
-    f.sessions.updateBinding(f.node.id, { attachmentType: "external_cli" });
+    seedSeatBinding(f.sessions, f.node.id, { attachmentType: "external_cli" });
     await f.hook();
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)!.activity).toBe("idle-at-prompt");

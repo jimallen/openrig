@@ -190,12 +190,14 @@ export async function rebindAndVerifyPaneIdentity(input: {
   // the same current binding. A non-green verdict remains applicable and
   // therefore keeps the public topology in attention_required.
   // The pane id the host reports is the terminal address for an hc seat: it belongs in `terminal_address`, never in `tmux_pane`.
+  const existingBinding = input.sessionRecords.bindingOf(input.nodeId);
+  const isHc = existingBinding?.attachmentType === "hc";
   const bind = () => {
-    input.sessionRecords.bind(input.nodeId, {
+    input.seatWriter.bindTo(input.seat, {
       tmuxSession: input.sessionName,
-      ...(input.sessionRecords.bindingOf(input.nodeId)?.attachmentType === "hc"
-        ? { terminalAddress: pane.id }
-        : { tmuxPane: pane.id }),
+      tmuxWindow: existingBinding?.tmuxWindow ?? null,
+      tmuxPane: isHc ? null : pane.id,
+      ...(isHc ? { terminalAddress: pane.id } : {}),
     });
   };
   if (input.personaLaunch) input.personaLaunch.writer.bindOccupant(input.nodeId, input.personaLaunch.sessionId, bind);
@@ -348,7 +350,7 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
+        this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -424,7 +426,7 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
+        this.deps.seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -532,7 +534,7 @@ export class SeatAttentionReconciler {
   }
 
   private performEvidenceClear(
-    session: { id: string; nodeId: NodeId; rigId: RigId; startupStatus: string },
+    session: { id: string; nodeId: NodeId; rigId: RigId; logicalId: LogicalId; startupStatus: string },
     sessionName: string,
     startupClassActive: boolean,
     subsetOutcome: "failed" | "attention_required" | null,
@@ -540,13 +542,13 @@ export class SeatAttentionReconciler {
     previousError: string | null,
     identityClassCleared = false,
   ): ClearAttentionResult {
-    const { sessionRecords, eventBus } = this.deps;
+    const { seatWriter, eventBus } = this.deps;
     const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
 
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      sessionRecords.transitionStartup(session.id, "ready", { completedAt: instantOf(new Date()) });
+      seatWriter.markStartup(seatId(session.rigId, session.logicalId), "ready", { completedAt: instantOf(new Date()) });
       eventBus.emit({
         type: "seat.attention_cleared",
         rigId: session.rigId,

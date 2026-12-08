@@ -23,6 +23,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("same-id delivery custody", () => {
   it.each(["tmux", "native", "fallback", "handover", "ack-error"] as const)("only the first %s attempt writes", async (first) => {
     const db = createDb();
@@ -35,7 +36,7 @@ describe("same-id delivery custody", () => {
       const seat = sessionName("shared@qa");
       const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running");
-      sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
       const ports = testOutboxPorts(db);
       expect(ports.seatDirectory.fate(seat, { generation: null, acceptedAt: null, admitted: targetNode.node(node.id) }).kind).toBe("live");
       const writes: string[] = [];

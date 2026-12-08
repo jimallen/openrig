@@ -17,6 +17,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 type Answer = SessionProbe | Error;
 
 /** The shared adapter double with its session probe replaced. */
@@ -59,7 +60,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
       const node = rigRepo.addNode(rig.id, mintLogicalId(`n-${seat.name}`), { runtime: "codex" });
       const session = sessions.registerSession(node.id, mintSessionName(seat.name));
       forceSessionStatus(sessions, session.id, seat.status);
-      sessions.updateBinding(node.id, { tmuxSession: seat.name, tmuxPane: "%1", attachmentType: "tmux" });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat.name, tmuxPane: "%1", attachmentType: "tmux" });
       ids.push(session.id);
     }
     if (archived) expect(rigRepo.archiveRig(rig.id)).toBe(true);

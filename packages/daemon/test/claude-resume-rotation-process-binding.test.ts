@@ -43,6 +43,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const T1 = "00000000-0000-4000-8000-000000001080";
 const T2 = "00000000-0000-4000-8000-000000001081";
 const relayPath = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs", import.meta.url));
@@ -57,7 +58,7 @@ describe("resume launch marker binds the reporting process", () => {
       const name = "dev-worker@process-review", session = registry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(registry, session.id, "running");
       forceStartupStatus(registry, session.id, "attention_required");
-      registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
+      seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%1" });
       registry.recordResumeLaunch(session.id, T1);
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;

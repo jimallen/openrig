@@ -13,6 +13,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
@@ -33,7 +34,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", model });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
     return { rig, node, session, sessionName };
   }
 
@@ -145,7 +146,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
 
     await expectSurfaces("running", 2);
     setup.sessionRegistry.markDetached(crashed.session.id);
-    setup.sessionRegistry.clearBinding(crashed.node.id);
+    clearSeatBinding(setup.sessionRegistry, crashed.node.id);
     await expectSurfaces("degraded", 1);
   });
 

@@ -23,12 +23,12 @@ import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
 import {SqliteSessionRecords} from '../src/adapters/sqlite-session-records.js';
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { testOutboxPortsOver } from "./helpers/outbox-ports.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
-import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createDb } from "../src/db/connection.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -143,7 +143,7 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },stubOf<ContextUsageStore>({}), new InMemorySeats(), new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -372,8 +372,8 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
  const usage={availability:'known' as const,fresh:true,usedPercentage:90};
  const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{}});
- const candidate: EligibleSession={nodeId:mintNodeId('node-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
- const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, UNAVAILABLE_SESSION_RECORDS, new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
+ const candidate: EligibleSession={nodeId:mintNodeId('node-one'),rigId:mintRigId('rig-one'),logicalId:mintLogicalId('seat-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
+ const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, new InMemorySeats(), new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));

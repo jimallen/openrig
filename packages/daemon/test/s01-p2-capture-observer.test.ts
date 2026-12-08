@@ -32,6 +32,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
  * Contract: evidence/offline-contract-s01-s02-dev60/CONTRACT.md rev 2.2 §1.5 and
@@ -77,7 +78,7 @@ describe("S01/S02 P2 capture observer", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const s = sessions.registerSession(node.id, mintSessionName("dev-impl@obs-rig"));
     forceSessionStatus(sessions, s.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: "dev-impl@obs-rig", tmuxPane: pane });
+    seedSeatBinding(sessions, node.id, { tmuxSession: "dev-impl@obs-rig", tmuxPane: pane });
     // registerSession mints the first occupant tenure; read the real one back.
     occupant = (db.prepare(`SELECT generation_uuid AS g FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1`)
       .get(node.id) as { g: string }).g;
@@ -173,7 +174,7 @@ describe("S01/S02 P2 capture observer", () => {
     it("identity is frozen at attempt entry even if the binding changes mid-send", async () => {
       const node = seed("%7");
       const t = terminal({
-        sendText: () => { sessions.updateBinding(node.id, { tmuxPane: "%99" }); return Promise.resolve({ ok: true as const }); },
+        sendText: () => { seedSeatBinding(sessions, node.id, { tmuxPane: "%99" }); return Promise.resolve({ ok: true as const }); },
       });
       const o = new CaptureObserver();
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
@@ -184,7 +185,7 @@ describe("S01/S02 P2 capture observer", () => {
     it.each([undefined, 100])("readiness probes carry the send-entry binding after a rebind (wait=%s)", async (waitForIdleMs) => {
       const node = seed();
       const t = terminal({ capture: () => {
-        sessions.updateBinding(node.id, { tmuxPane: "%99" });
+        seedSeatBinding(sessions, node.id, { tmuxPane: "%99" });
         return Promise.resolve("idle\n❯ ");
       } });
       const o = new CaptureObserver();

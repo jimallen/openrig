@@ -1,5 +1,5 @@
 import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
-import type { Session, Binding, BindingFields } from "./types.js";
+import type { Session, Binding } from "./types.js";
 import type { SessionName } from "./session-name.js";
 import type { SessionRecords } from "./session-records.js";
 import type { Instant, StoredTime } from "./time-values.js";
@@ -397,17 +397,6 @@ export class SessionRegistry {
     return this.sessionRecords.latestSessionOf(nodeId);
   }
 
-  /** workspaces-fcw: a handover's commit. Every live row of the node (not superseded, detached or exited) becomes superseded and
-   *  has last_seen_at stamped; the ids are returned in id order. Unlike markSuperseded it leaves intentionally_stopped as it is.
-   *  No transaction of its own: seat handover calls it inside its commit transaction. */
-  supersedeLiveSessions(nodeId: NodeId): string[] {
-    return this.sessionRecords.supersedeLiveSessions(nodeId);
-  }
-
-  clearBinding(nodeId: NodeId): void {
-    this.sessionRecords.clearBinding(nodeId);
-  }
-
   /** OF-259: the runtime of the seat a session name belongs to: the node of the running session row of that name, else of the newest one (names are
    *  reused across a rig's generations). Null when no row names it. */
   runtimeOfSessionName(sessionName: string): string | null {
@@ -420,9 +409,5 @@ export class SessionRegistry {
 
   getBindingForNode(nodeId: NodeId): Binding | null {
     return this.sessionRecords.bindingOf(nodeId);
-  }
-
-  updateBinding(nodeId: NodeId, fields: BindingFields): Binding {
-    return this.sessionRecords.bind(nodeId, fields);
   }
 }

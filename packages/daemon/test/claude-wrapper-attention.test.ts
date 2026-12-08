@@ -33,6 +33,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
 const startedAt = "Fri Oct  2 20:00:00 2026";
@@ -51,7 +52,7 @@ function fixture(token: string | null = null) {
   forceSessionStatus(registry, session.id, "running");
   forceStartupStatus(registry, session.id, "attention_required");
   db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run(token, session.id);
-  registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane });
+  seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: pane });
   store.upsert({ nodeId: node.id, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
     evidence: { registeredPane: pane, observedPid: 100, observedCommand: "bash", matchedLayer: null }, sessionName: name, observedAt: instantOf(new Date()) });
   type SessionRow = Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number];

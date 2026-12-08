@@ -15,6 +15,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 import { reserveGeneration } from "./helpers/reserve-generation.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
 describe("AgentActivityStore", () => {
@@ -40,7 +41,7 @@ describe("AgentActivityStore", () => {
     const sessionName = runtime === "codex" ? "dev-qa@test-rig" : "dev-impl@test-rig";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
     return { rig, node, session, sessionName };
   }
 
@@ -292,7 +293,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
     const sessionName = "dev-qa@gen-rig";
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
     return { node, sessionName };
   }
 

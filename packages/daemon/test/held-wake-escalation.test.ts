@@ -40,6 +40,7 @@ import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
@@ -48,7 +49,7 @@ function fixture(runtime = "claude-code") {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), bus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
-  forceSessionStatus(sessionRegistry, session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });
+  forceSessionStatus(sessionRegistry, session.id, "running"); seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
   const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
   const clock = { value: new Date() }, now = () => clock.value;
   let currentGeneration: string | null = generation;

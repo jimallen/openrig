@@ -50,6 +50,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // `ask_in_modal: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.ask_in_modal) and land on the launch binding, so that
 // fresh, resume, restore, fork and handover launches all carry the ask-in-modal Stop hook. What the binding turns into on the
@@ -355,7 +356,7 @@ describe("ask_in_modal: the pod-aware restore's FRESH relaunch (no resume token)
     const name = "exec-cos@fresh-restore";
     const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: "%old" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     let live = true;
     const partialTmux: Partial<TmuxAdapter> = {

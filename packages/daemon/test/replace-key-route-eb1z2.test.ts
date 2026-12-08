@@ -31,6 +31,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const SEAT = "dev@hr";
 const SENDER = "lead@hr";
 type Hop = "pauses" | "holds";
@@ -45,7 +46,7 @@ describe("eb1z.2: the send route carries a replace key to the Supersession", () 
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const node = rigRepo.addNode(rigRepo.createRig("hr").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
+    seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: () => opts.hop === "holds" ? new Promise<LastHopResult>(() => undefined) : Promise.resolve({ kind: "paused", reason: "busy" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };

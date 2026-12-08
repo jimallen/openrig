@@ -27,6 +27,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const NAME = "dev-impl@alpha";
 
 function terminalTransport(db: Database.Database, dest: string): boolean {
@@ -51,8 +52,8 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
     const rig = rigRepo.createRig("alpha");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     if (opts.withSession) registry.registerSession(node.id, mintSessionName(NAME));
-    if (opts.tmux) registry.updateBinding(node.id, { tmuxSession: NAME });
-    else registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
+    if (opts.tmux) seedSeatBinding(registry, node.id, { tmuxSession: NAME });
+    else seedSeatBinding(registry, node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     if (opts.archived) expect(rigRepo.archiveRig(rig.id)).toBe(true);
     return node.id;
   }
@@ -84,9 +85,9 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
     const rig = rigRepo.createRig("gamma");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, mintSessionName("custom-name@gamma")); // composes to seat "custom-name", not "dev-impl"
-    registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
+    seedSeatBinding(registry, node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     expect(terminalTransport(db, "custom-name@gamma")).toBe(false);
-    registry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "custom-name@gamma" });
+    seedSeatBinding(registry, node.id, { attachmentType: "tmux", tmuxSession: "custom-name@gamma" });
     expect(terminalTransport(db, "custom-name@gamma")).toBe(true);
   });
 

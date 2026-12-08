@@ -40,6 +40,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const START = "\u001b[200~";
 const END = "\u001b[201~";
 const CSI8_END = "\u009b201~";
@@ -196,7 +197,7 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessions, session.id, "running");
-      sessions.updateBinding(node.id, { tmuxSession: seat });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat });
     }
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -579,7 +580,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessions, session.id, "running");
-      sessions.updateBinding(node.id, { tmuxSession: seat });
+      seedSeatBinding(sessions, node.id, { tmuxSession: seat });
     }
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });

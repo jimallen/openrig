@@ -38,6 +38,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-10T08:07:12.000Z");
 const SEAT = "exec-cos@eztrack";
@@ -69,7 +70,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     nodeId = node.id;
     const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 1 }));

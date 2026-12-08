@@ -29,6 +29,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-daemon.ts");
 
@@ -97,7 +98,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${serial}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
-    sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat });
     const leadRig = rigs.createRig(`lead-rig-${serial}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "claude-code" });
     handle.close();

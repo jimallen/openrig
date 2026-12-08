@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({
   ...await original<typeof import("../src/domain/kernel-boot.js")>(),
   defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })),
@@ -62,7 +63,7 @@ describe("o9o.71: the TUI's explicit fresh launch of a stopped-pane seat runs th
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@tui-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "exited");
     // A stopped seat keeps its last binding: that names the session the TUI observed stopped.
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const lease = await setup.app.request(`/api/seat/lease/${encodeURIComponent("dev-impl@tui-rig")}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ holder: "ui-test-host", pid: process.pid }),

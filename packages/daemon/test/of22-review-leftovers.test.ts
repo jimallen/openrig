@@ -42,6 +42,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 type CapturedMonitorDeps = ConstructorParameters<typeof ModelDivergenceMonitor>[0];
 const captured = vi.hoisted(() => ({ deps: null as null | CapturedMonitorDeps }));
@@ -82,7 +83,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
-    registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
+    seedSeatBinding(registry, node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     expect(terminalTransport(db, "r01-dev1-impl")).toBe(true);
   });
 
@@ -158,7 +159,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     forceSessionStatus(registry, session.id, "running");
     const seat = { nodeId: node.id, rigId: rig.id, rigName: "bindread", runtime: "claude-code", pinnedModel: "claude-fable-5", sessionName: name, generation: "gen-1" };
     const noBinding = await captured.deps!.readEffectiveModel(seat);
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%9", attachmentType: "tmux" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%9", attachmentType: "tmux" });
     const bound = await captured.deps!.readEffectiveModel(seat);
     const reasonOf = (read: { ok: true; model: string } | { ok: false; reason: string }): string => (read.ok ? "" : read.reason);
     expect(reasonOf(noBinding)).toContain("no canonical tmux pane binding");

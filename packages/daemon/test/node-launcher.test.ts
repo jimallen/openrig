@@ -47,6 +47,7 @@ import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -631,7 +632,7 @@ describe("NodeLauncher", () => {
   it("node already bound -> error", async () => {
     const { rig, node } = seedRigWithNode();
     // Pre-bind the node
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "r01-dev1-impl" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "r01-dev1-impl" });
     const launcher = createLauncher();
 
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));

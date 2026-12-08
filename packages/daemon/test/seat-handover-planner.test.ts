@@ -19,6 +19,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("SeatHandoverPlanner", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -42,7 +43,7 @@ describe("SeatHandoverPlanner", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig" });
     return { rig, node, session };
   }
 
@@ -177,7 +178,7 @@ describe("SeatHandoverPlanner", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
-    setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
+    seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: "dev-impl@seat-rig" });
     const response = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ whenIdle: true, reason: "refresh" }) });
     expect(response.status).toBe(202);
     const body = await response.json() as { renewal: { id: string; source: string; state: string } };

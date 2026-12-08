@@ -16,6 +16,7 @@ import { heldMessageIdsFor, openMessageIdsFor } from "./sqlite-message-queries.j
 import { appendEventInTransaction, sqliteConnectionForEventBus } from "./sqlite-rig-event-log.js";
 import { sqliteConnectionOf } from "./sqlite-connection-identity.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "./sqlite-rig-teardown.js";
+import { deleteSeatBindingRow } from "./sqlite-seat-binding.js";
 
 type CheckedRigRecords = RigRecords & { sharesConnectionWith(handle: unknown): boolean };
 type EdgeDeps = Omit<ConstructorParameters<typeof RigEdgeService>[0], "rigRecords"> & {
@@ -44,7 +45,7 @@ export class SqliteRigLifecycleStorage implements RigLifecycleStorage {
     return this.db.transaction(() => {
       this.sessionRecords.markDetached(input.sessionId);
       if (input.clearBindingAndNodeClaim) {
-        this.sessionRecords.clearBinding(input.nodeId);
+        deleteSeatBindingRow(this.db, input.nodeId);
         this.discoveryRepo.releaseClaimByNodeId(input.nodeId);
       } else if (input.releaseSessionClaim) {
         this.discoveryRepo.releaseClaimByNodeAndSession(input.nodeId, input.sessionName);

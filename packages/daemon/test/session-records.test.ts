@@ -13,6 +13,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("SessionRecords", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -57,7 +58,7 @@ describe("SessionRecords", () => {
     it("a seat whose BINDING names the session owns it, with its rig's name and id and its own logical id", () => {
       const rig = rigRepo.createRig("bound-rig");
       const bound = rigRepo.addNode(rig.id, mintLogicalId("bound"));
-      registry.updateBinding(bound.id, { tmuxSession: "bound@rig", attachmentType: "tmux" });
+      seedSeatBinding(registry, bound.id, { tmuxSession: "bound@rig", attachmentType: "tmux" });
       const owner = records.ownerOtherThan("bound@rig", asker());
       expect(owner).toEqual({ nodeId: bound.id, logicalId: "bound", rigName: "bound-rig", rigId: rig.id });
     });
@@ -66,7 +67,7 @@ describe("SessionRecords", () => {
       const rig = rigRepo.createRig("pair");
       const a = rigRepo.addNode(rig.id, mintLogicalId("a"));
       const b = rigRepo.addNode(rig.id, mintLogicalId("b"));
-      registry.updateBinding(a.id, { tmuxSession: "shared@x", attachmentType: "tmux" });
+      seedSeatBinding(registry, a.id, { tmuxSession: "shared@x", attachmentType: "tmux" });
       expect(records.ownerOtherThan("shared@x", a.id)).toBeNull();
       expect(records.ownerOtherThan("shared@x", b.id)?.nodeId).toBe(a.id);
       expect(records.ownerOtherThan("shared@x", b.id, { excludeNodeIds: [a.id] })).toBeNull();
@@ -75,7 +76,7 @@ describe("SessionRecords", () => {
     it("a binding in an archived rig owns nothing when archived rigs are ignored, and does when they are not", () => {
       const rig = rigRepo.createRig("archived-bound");
       const bound = rigRepo.addNode(rig.id, mintLogicalId("bound"));
-      registry.updateBinding(bound.id, { tmuxSession: "arch@rig", attachmentType: "tmux" });
+      seedSeatBinding(registry, bound.id, { tmuxSession: "arch@rig", attachmentType: "tmux" });
       db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01T00:00:00Z", rig.id);
       expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: true })).toBeNull();
       expect(records.ownerOtherThan("arch@rig", asker(), { ignoreArchived: false })?.nodeId).toBe(bound.id);
@@ -86,7 +87,7 @@ describe("SessionRecords", () => {
     function seatWithSession() {
       const node = seatIn("w-rig", "w");
       const row = registry.registerSession(node, mintSessionName("w@w-rig"));
-      registry.updateBinding(node, { tmuxSession: "w@w-rig", attachmentType: "tmux" });
+      seedSeatBinding(registry, node, { tmuxSession: "w@w-rig", attachmentType: "tmux" });
       return { node, sessionId: row.id };
     }
 
@@ -178,8 +179,6 @@ describe("SessionRecords", () => {
       ["ownerOtherThan", () => UNAVAILABLE_SESSION_RECORDS.ownerOtherThan("x@y", "n" as NodeId)],
       ["markDetached", () => UNAVAILABLE_SESSION_RECORDS.markDetached("s")],
       ["markSuperseded", () => UNAVAILABLE_SESSION_RECORDS.markSuperseded("s")],
-      ["supersedeLiveSessions", () => UNAVAILABLE_SESSION_RECORDS.supersedeLiveSessions("n" as NodeId)],
-      ["clearBinding", () => UNAVAILABLE_SESSION_RECORDS.clearBinding("n" as NodeId)],
     ])("%s throws the unavailable error instead of answering 'no owner' or 'done'", (name, call) => {
       expect(call).toThrow(SessionRecordsUnavailableError);
       expect(call).toThrow(name);

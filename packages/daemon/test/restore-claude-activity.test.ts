@@ -190,7 +190,7 @@ describe("contained Claude restore activity resources", () => {
     expect(fs.existsSync(path.join(cwd, "CLAUDE.md"))).toBe(false);
     if (pod) expect(mockOf(adapter, "launchHarness")).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resumeToken: token }));
     const beforePoll = owned(); const writeCount = writes.filter(w => w.file === settingsPath).length;
-    const monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), adapter);
+    const monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: path.join(root, "state"), codexHome: path.join(root, "codex") }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), adapter);
     await monitor.pollOnce(); monitor.stop();
     expect(writes.filter(w => w.file === settingsPath).length).toBeGreaterThan(writeCount);
     expect(owned()).toEqual(beforePoll);

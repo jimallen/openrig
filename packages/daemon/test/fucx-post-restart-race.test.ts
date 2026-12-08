@@ -23,6 +23,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 describe("fucx real keep-open producer", () => {
   it("a refused direct row the pump never claimed can still retry directly", async () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
@@ -31,7 +32,7 @@ describe("fucx real keep-open producer", () => {
       const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(records);
       const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
-      forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      forceSessionStatus(sessions, session.id, "running"); seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
       const ports = testOutboxPorts(db); const id = messageId("released-direct-control");
       const tmux = new TmuxAdapter(() => Promise.resolve(""), { writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert" });
       Object.defineProperty(tmux, "messageHandOff", { value: { takes: () => false } });
@@ -54,7 +55,7 @@ describe("fucx real keep-open producer", () => {
       const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(records);
       const rig = rigs.createRig("qa-a"); const node = rigs.addNode(rig.id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
-      forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
+      forceSessionStatus(sessions, session.id, "running"); seedSeatBinding(sessions, node.id, { tmuxSession: seat, tmuxPane: "%1" });
        const ports = testOutboxPorts(db); const store = new MessageStore(db);
       const id = messageId(postRestartDeliveryId(41, node.id)); const writes: string[] = [];
       let gateAvailable = false;

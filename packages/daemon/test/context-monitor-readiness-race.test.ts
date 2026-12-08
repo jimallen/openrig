@@ -38,6 +38,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(done => { resolve = done; });
@@ -63,11 +64,11 @@ describe("ContextMonitor readiness ownership", () => {
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     forceStartupStatus(registry, session.id, "failed");
-    registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%11" });
+    seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%11" });
     return { rig, node, session };
   }
   function makeMonitor(runtime: string, checkReady: (binding: NodeBinding) => Promise<ReadinessResult>) {
-    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       undefined, undefined, { [runtime]: { checkReady } });
   }
   function state(id: string) {
@@ -85,11 +86,11 @@ describe("ContextMonitor readiness ownership", () => {
     const poll = monitor.pollOnce(); await entered.promise;
     if (change === "replacement") registry.registerSession(node.id, session.sessionName);
     if (change === "generation") registry.mintOccupantTenure(node.id, "handover");
-    if (change === "pane") registry.updateBinding(node.id, { tmuxPane: "%22" });
-    if (change === "window") registry.updateBinding(node.id, { tmuxWindow: "@22" });
-    if (change === "binding session") registry.updateBinding(node.id, { tmuxSession: "dev-replacement@fixture" });
-    if (change === "clear binding") registry.clearBinding(node.id);
-    if (change === "external") registry.updateBinding(node.id, { attachmentType: "external_cli" });
+    if (change === "pane") seedSeatBinding(registry, node.id, { tmuxPane: "%22" });
+    if (change === "window") seedSeatBinding(registry, node.id, { tmuxWindow: "@22" });
+    if (change === "binding session") seedSeatBinding(registry, node.id, { tmuxSession: "dev-replacement@fixture" });
+    if (change === "clear binding") clearSeatBinding(registry, node.id);
+    if (change === "external") seedSeatBinding(registry, node.id, { attachmentType: "external_cli" });
     if (change === "exited") forceSessionStatus(registry, session.id, "exited");
     if (change === "pending" || change === "ready") forceStartupStatus(registry, session.id, change);
     if (change === "new failed attempt") {
@@ -172,7 +173,7 @@ describe("ContextMonitor readiness ownership", () => {
   it.each(["claude-code", "codex"].flatMap(runtime => [true, false].map(ready => ({ runtime, ready }))))(
     "probes the recorded $runtime session despite a lasting binding mismatch (ready=$ready)", async ({ runtime, ready }) => {
       const { rig, node, session } = seed(runtime);
-      registry.updateBinding(node.id, { tmuxSession: "dev-other@fixture" });
+      seedSeatBinding(registry, node.id, { tmuxSession: "dev-other@fixture" });
       const binding = registry.getBindingForNode(node.id);
       const check = vi.fn(() => Promise.resolve(ready ? { ready: true } as const : blocked));
       const monitor = makeMonitor(runtime, check);

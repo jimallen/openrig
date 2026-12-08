@@ -43,6 +43,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
   entityId: "human-owner", class: "human" as const, displayName: "Owner", address: "human-owner@external",
@@ -508,7 +509,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName(seat)); forceSessionStatus(sessions, session.id, "running");
-    sessions.updateBinding(node.id, { tmuxSession: seat });
+    seedSeatBinding(sessions, node.id, { tmuxSession: seat });
     const sendText = vi.fn(), sendKeys = vi.fn();
     const tmuxAdapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
       capturePaneContent: () => Promise.resolve("› 1. Yes, continue\n  2. No, cancel"), getPaneCommand: () => Promise.resolve(null),

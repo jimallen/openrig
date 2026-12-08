@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
 const SEAT = "verify-sec@eztrack";
@@ -54,7 +55,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     now = T0; typed = []; open = []; dropped = 0;
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });
-    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    seedSeatBinding(new SessionRegistry(new SqliteSessionRecords(db)), node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const piRoot = join(home, "pi");
     const paths = piSeatPaths(piRoot, SEAT);
     mkdirSync(paths.seatRoot, { recursive: true });

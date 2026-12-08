@@ -4,11 +4,12 @@
  */
 import { createDb } from "./db/connection.js";
 import { migrate } from "./db/migrate.js";
-import { coreSchema } from "./db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "./db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "./db/migrations/003_events.js";
+import { ALL_MIGRATIONS } from "./db/all-migrations.js";
 import { RigRepository } from "./domain/rig-repository.js";
+import { SessionRegistry } from "./domain/session-registry.js";
+import { seatId } from "./domain/seat/seat.js";
 import { SqliteRigRepositoryRecords } from "./adapters/sqlite-rig-repository-records.js";
+import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "./adapters/sqlite-session-records.js";
 import { logicalId as mintLogicalId } from "./domain/logical-id.js";
 
@@ -17,7 +18,7 @@ const dbPath = process.argv[2] ?? "openrig.sqlite";
 console.log(`Seeding database: ${dbPath}`);
 
 const db = createDb(dbPath);
-migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema]);
+migrate(db, ALL_MIGRATIONS);
 
 const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
 
@@ -41,9 +42,11 @@ repo.addEdge(rig.id, orch.id, reviewer.id, "delegates_to");
 
 console.log("Created edges: orch->impl, orch->qa, impl->qa, orch->reviewer");
 
-// Add a tmux binding to the orchestrator directly through the SessionRecords port.
-new SqliteSessionRecords(db).bind(orch.id, {
+// Add a tmux binding to the orchestrator through SeatWriter.
+new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))).bindTo(seatId(rig.id, orch.logicalId), {
   tmuxSession: "r99-demo1-lead",
+  tmuxWindow: null,
+  tmuxPane: null,
 });
 console.log("Added tmux binding to orch1-lead (r99-demo1-lead)");
 
