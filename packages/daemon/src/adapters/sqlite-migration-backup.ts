@@ -1,9 +1,17 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import Database from "better-sqlite3";
-import type { PreMigrationBackupPort } from "../domain/db-migration-backup.js";
+import {
+  isManagedPreMigrationBackupFile,
+  type ManagedBackupEntry,
+  type PreMigrationBackupPort,
+} from "../domain/db-migration-backup.js";
 
 const PRIVATE_BACKUP_DIR_MODE = 0o700;
 const PRIVATE_BACKUP_FILE_MODE = 0o600;
+const PRIVATE_BACKUP_UMASK = 0o077;
+const SQLITE_HEADER = Buffer.from("SQLite format 3\0", "ascii");
 
 function lstatOrNull(targetPath: string): fs.Stats | null {
   try {
@@ -14,11 +22,86 @@ function lstatOrNull(targetPath: string): fs.Stats | null {
   }
 }
 
+function unlinkRegularIfPresent(targetPath: string): void {
+  const st = lstatOrNull(targetPath);
+  if (st && !st.isSymbolicLink() && st.isFile()) {
+    fs.unlinkSync(targetPath);
+  }
+}
+
+function hasValidSqliteHeader(filePath: string): boolean {
+  const flags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(filePath, flags);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size < SQLITE_HEADER.length) return false;
+    const buf = Buffer.alloc(SQLITE_HEADER.length);
+    const read = fs.readSync(fd, buf, 0, SQLITE_HEADER.length, 0);
+    return read === SQLITE_HEADER.length && buf.equals(SQLITE_HEADER);
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
+/**
+ * Verify a candidate pre-migration SQLite backup file:
+ * - regular non-symlink file with size > 0 and valid SQLite 3 header (refuses 0-byte empty files)
+ * - passes `PRAGMA integrity_check === "ok"`
+ * - non-empty schema with `schema_migrations` table containing at least 1 applied migration row
+ */
+export function verifyPreMigrationBackupFile(filePath: string): { bytes: number } {
+  const st = fs.lstatSync(filePath);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new Error(`Pre-migration backup at ${filePath} is not a regular file`);
+  }
+  if (st.size <= 0) {
+    throw new Error(`Pre-migration backup at ${filePath} is empty (0 bytes)`);
+  }
+  if (!hasValidSqliteHeader(filePath)) {
+    throw new Error(`Pre-migration backup at ${filePath} does not have a valid SQLite header`);
+  }
+
+  const checkDb = new Database(filePath, { readonly: true, fileMustExist: true });
+  try {
+    const integrity: unknown = checkDb.pragma("integrity_check", { simple: true });
+    if (integrity !== "ok") {
+      throw new Error(`Pre-migration backup at ${filePath} failed integrity_check: ${String(integrity)}`);
+    }
+    const tableRow = checkDb
+      .prepare("SELECT COUNT(*) AS cnt FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .get() as { cnt: number };
+    if (tableRow.cnt <= 0) {
+      throw new Error(`Pre-migration backup at ${filePath} has an empty schema (0 tables)`);
+    }
+    const migrationsTable = checkDb
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+      .get();
+    if (!migrationsTable) {
+      throw new Error(`Pre-migration backup at ${filePath} is missing schema_migrations table`);
+    }
+    const migrationsRow = checkDb
+      .prepare("SELECT COUNT(*) AS cnt FROM schema_migrations")
+      .get() as { cnt: number };
+    if (migrationsRow.cnt <= 0) {
+      throw new Error(`Pre-migration backup at ${filePath} has 0 recorded rows in schema_migrations`);
+    }
+  } finally {
+    checkDb.close();
+  }
+  return { bytes: st.size };
+}
+
 /**
  * SQLite + POSIX filesystem adapter for automatic pre-migration backups (workspaces-vas2).
- * Uses parameterized `VACUUM INTO ?` over the open better-sqlite3 handle (folding WAL into a single
- * self-contained 0600 file inside a 0700 directory, verified via `PRAGMA integrity_check`).
- * Refuses symlinks fail-closed and deletes only verified regular files via `unlinkSync`.
+ * Uses parameterized `VACUUM INTO ?` over the open better-sqlite3 handle into a private 0600-from-creation
+ * staging file (via `umask(0o077)` around the synchronous VACUUM), verifies non-empty size, SQLite header,
+ * `PRAGMA integrity_check`, and `schema_migrations` rows before atomically publishing to `destPath` via
+ * `linkSync` + `unlinkSync`. On any failure, unconditionally removes regular files at staging and `destPath`.
  */
 export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
   constructor(private readonly db: Database.Database) {}
@@ -48,48 +131,70 @@ export class SqliteMigrationBackupAdapter implements PreMigrationBackupPort {
     if (pre !== null) {
       throw new Error(`Refused pre-migration backup: destination ${destPath} already exists`);
     }
+    const stagingPath = path.join(
+      path.dirname(destPath),
+      `.${path.basename(destPath)}.tmp-${process.pid}-${randomBytes(6).toString("hex")}`,
+    );
+    if (lstatOrNull(stagingPath) !== null) {
+      throw new Error(`Refused pre-migration backup: staging path ${stagingPath} already exists`);
+    }
 
-    let created = false;
     try {
-      this.db.prepare("VACUUM INTO ?").run(destPath);
-      created = true;
-      const st = fs.lstatSync(destPath);
-      if (st.isSymbolicLink() || !st.isFile()) {
-        throw new Error(`Pre-migration backup at ${destPath} is not a regular file`);
-      }
-      fs.chmodSync(destPath, PRIVATE_BACKUP_FILE_MODE);
-
-      const checkDb = new Database(destPath, { readonly: true, fileMustExist: true });
-      let integrity: unknown;
+      const prevUmask = process.umask(PRIVATE_BACKUP_UMASK);
       try {
-        integrity = checkDb.pragma("integrity_check", { simple: true });
+        this.db.prepare("VACUUM INTO ?").run(stagingPath);
       } finally {
-        checkDb.close();
+        process.umask(prevUmask);
       }
-      if (integrity !== "ok") {
-        throw new Error(`Pre-migration backup at ${destPath} failed integrity_check: ${String(integrity)}`);
+
+      const st = fs.lstatSync(stagingPath);
+      if (st.isSymbolicLink() || !st.isFile()) {
+        throw new Error(`Pre-migration backup at ${stagingPath} is not a regular file`);
       }
-      return { bytes: fs.statSync(destPath).size };
+      fs.chmodSync(stagingPath, PRIVATE_BACKUP_FILE_MODE);
+
+      const { bytes } = verifyPreMigrationBackupFile(stagingPath);
+
+      if (lstatOrNull(destPath) !== null) {
+        throw new Error(`Refused pre-migration backup: destination ${destPath} appeared concurrently`);
+      }
+      fs.linkSync(stagingPath, destPath);
+      fs.unlinkSync(stagingPath);
+      return { bytes };
     } catch (err) {
-      if (created) {
+      // Pre-checks proved both stagingPath and destPath were free before we began; unconditionally
+      // remove any regular files created before or during the failure (e.g. EFBIG / ENOSPC / verification failure).
+      for (const candidate of [
+        stagingPath,
+        `${stagingPath}-journal`,
+        `${stagingPath}-wal`,
+        `${stagingPath}-shm`,
+        destPath,
+        `${destPath}-journal`,
+        `${destPath}-wal`,
+        `${destPath}-shm`,
+      ]) {
         try {
-          const partial = lstatOrNull(destPath);
-          if (partial && !partial.isSymbolicLink() && partial.isFile()) {
-            fs.unlinkSync(destPath);
-          }
+          unlinkRegularIfPresent(candidate);
         } catch {
-          // Best-effort cleanup of failed backup file; original error is rethrown below.
+          // Best-effort cleanup of failed backup artifacts; original error is rethrown below.
         }
       }
       throw err;
     }
   }
 
-  listManagedBackups(dir: string): string[] {
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => entry.name);
+  listManagedBackups(dir: string): ManagedBackupEntry[] {
+    const entries: ManagedBackupEntry[] = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const fullPath = path.join(dir, entry.name);
+      const st = lstatOrNull(fullPath);
+      if (!st || st.isSymbolicLink() || !st.isFile()) continue;
+      const valid = st.size > 0 && (!isManagedPreMigrationBackupFile(entry.name) || hasValidSqliteHeader(fullPath));
+      entries.push({ name: entry.name, bytes: st.size, valid });
+    }
+    return entries;
   }
 
   unlinkBackupFile(filePath: string): void {

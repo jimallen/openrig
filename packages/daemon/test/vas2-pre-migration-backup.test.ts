@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +17,10 @@ import {
   runPreMigrationBackup,
   selectBackupsToPrune,
 } from "../src/domain/db-migration-backup.js";
-import { SqliteMigrationBackupAdapter } from "../src/adapters/sqlite-migration-backup.js";
+import {
+  SqliteMigrationBackupAdapter,
+  verifyPreMigrationBackupFile,
+} from "../src/adapters/sqlite-migration-backup.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { FilePathSafetyError, PathSafety } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
@@ -102,6 +106,22 @@ describe("workspaces-vas2: pure domain pre-migration backup policy", () => {
     expect(skewed.kept).toContain("openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite");
     expect(skewed.kept).toHaveLength(2);
     expect(skewed.prune).not.toContain("openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite");
+
+    // Empty (0-byte) or invalid managed entries never occupy retention slots or displace real backups.
+    const withEmpties = selectBackupsToPrune(
+      [
+        { name: "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite", bytes: 4096, valid: true },
+        { name: "openrig-pre-migration-20261208T110000.000Z-before-146_b.sqlite", bytes: 4096, valid: true },
+        { name: "openrig-pre-migration-20261208T120000.000Z-before-147_c.sqlite", bytes: 0, valid: false },
+        { name: "openrig-pre-migration-20261208T130000.000Z-before-148_d.sqlite", bytes: 128, valid: false },
+      ],
+      2,
+    );
+    expect(withEmpties.kept).toEqual([
+      "openrig-pre-migration-20261208T110000.000Z-before-146_b.sqlite",
+      "openrig-pre-migration-20261208T100000.000Z-before-145_a.sqlite",
+    ]);
+    expect(withEmpties.prune).toEqual([]);
   });
 });
 
@@ -354,6 +374,212 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
       }
       expect(err).toBeInstanceOf(FilePathSafetyError);
       expect((err as FilePathSafetyError).code).toBe("path_protected");
+    }
+  });
+
+  it("F1 (W6): disk full / EFBIG during VACUUM INTO fails closed, applies no migration, and leaves no partial backup file", () => {
+    const dir = makeTempDir("vas2-f1-w6-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const priorMigrations = ALL_MIGRATIONS.slice(0, -1);
+
+    const seedDb = createDb(dbPath);
+    migrate(seedDb, priorMigrations);
+    seedDb.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-w6", "w6-rig");
+    seedDb.exec("CREATE TABLE IF NOT EXISTS vas2_pad (b BLOB)");
+    const ins = seedDb.prepare("INSERT INTO vas2_pad (b) VALUES (?)");
+    for (let i = 0; i < 64; i += 1) ins.run(Buffer.alloc(16384, i));
+    seedDb.close();
+
+    const readApplied = (p: string): string[] => {
+      const d = new Database(p, { readonly: true });
+      try {
+        return (d.prepare("SELECT name FROM schema_migrations ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name);
+      } finally {
+        d.close();
+      }
+    };
+    const before = readApplied(dbPath);
+
+    const script = path.join(dir, "child.mts");
+    const daemonDir = path.resolve(import.meta.dirname, "..");
+    fs.writeFileSync(script, `
+      import { createDb } from ${JSON.stringify(path.join(daemonDir, "src/db/connection.js"))};
+      import { inspectPendingMigrations, migrate } from ${JSON.stringify(path.join(daemonDir, "src/db/migrate.js"))};
+      import { ALL_MIGRATIONS } from ${JSON.stringify(path.join(daemonDir, "src/db/all-migrations.js"))};
+      import { runPreMigrationBackup } from ${JSON.stringify(path.join(daemonDir, "src/domain/db-migration-backup.js"))};
+      import { SqliteMigrationBackupAdapter } from ${JSON.stringify(path.join(daemonDir, "src/adapters/sqlite-migration-backup.js"))};
+      const db = createDb(${JSON.stringify(dbPath)});
+      const s = inspectPendingMigrations(db, ALL_MIGRATIONS);
+      try {
+        runPreMigrationBackup(
+          { dbPath: ${JSON.stringify(dbPath)}, appliedCount: s.appliedCount, pendingNames: s.pending.map((m) => m.name), now: new Date() },
+          new SqliteMigrationBackupAdapter(db),
+          (l) => console.log(l),
+        );
+      } catch (e) {
+        console.log("BACKUP_FAILED " + String(e));
+        db.close();
+        process.exit(3);
+      }
+      migrate(db, ALL_MIGRATIONS);
+      console.log("MIGRATED");
+      db.close();
+    `);
+
+    // File-size limit (512 * 512 B = 256 KiB) with SIGXFSZ ignored: write fails with EFBIG like ENOSPC.
+    const res = spawnSync(
+      "/bin/bash",
+      ["-c", `trap '' XFSZ; ulimit -f 512; exec "${process.execPath}" --import tsx "${script}"`],
+      { cwd: daemonDir, encoding: "utf8", env: { ...process.env } },
+    );
+    const out = `${res.stdout}${res.stderr}`;
+    expect(out, out).not.toContain("MIGRATED");
+    expect(res.status === 0, out).toBe(false);
+    expect(readApplied(dbPath)).toEqual(before);
+
+    const bdir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+    const leftovers = fs.existsSync(bdir) ? fs.readdirSync(bdir) : [];
+    expect(leftovers, out).toEqual([]);
+  });
+
+  it("F1 retention: empty (0-byte) managed-named files never count toward keep and never displace real backups", () => {
+    const dir = makeTempDir("vas2-f1-empty-retention-");
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+    const db = createDb(dbPath);
+    try {
+      migrate(db, ALL_MIGRATIONS.slice(0, 1));
+      const port = new SqliteMigrationBackupAdapter(db);
+
+      // Create 5 real backups (keep=5)
+      const realTimestamps = [
+        "2026-12-08T10:00:00.000Z",
+        "2026-12-08T11:00:00.000Z",
+        "2026-12-08T12:00:00.000Z",
+        "2026-12-08T13:00:00.000Z",
+        "2026-12-08T14:00:00.000Z",
+      ];
+      const realNames: string[] = [];
+      for (let i = 0; i < realTimestamps.length; i += 1) {
+        const outcome = runPreMigrationBackup(
+          {
+            dbPath,
+            appliedCount: i + 1,
+            pendingNames: [`10${i}_step.sql`],
+            now: new Date(realTimestamps[i]!),
+            keep: 5,
+          },
+          port,
+        );
+        expect(outcome.status).toBe("created");
+        if (outcome.status === "created") realNames.push(path.basename(outcome.backupPath));
+      }
+
+      // Seed 4 newer 0-byte managed-named files (as an older crash/EFBIG run could leave behind)
+      const emptyNames = [
+        "openrig-pre-migration-20261208T150000.000Z-before-105_step.sqlite",
+        "openrig-pre-migration-20261208T160000.000Z-before-106_step.sqlite",
+        "openrig-pre-migration-20261208T170000.000Z-before-107_step.sqlite",
+        "openrig-pre-migration-20261208T180000.000Z-before-108_step.sqlite",
+      ];
+      for (const name of emptyNames) {
+        fs.writeFileSync(path.join(backupDir, name), "", { mode: 0o600 });
+      }
+
+      // Take a 6th real backup with keep=5: must keep the 5 newest REAL backups (only realNames[0] pruned),
+      // NEVER pruning realNames[1..4] to make room for the 4 empty files.
+      const sixth = runPreMigrationBackup(
+        {
+          dbPath,
+          appliedCount: 6,
+          pendingNames: ["109_step.sql"],
+          now: new Date("2026-12-08T19:00:00.000Z"),
+          keep: 5,
+        },
+        port,
+      );
+      expect(sixth.status).toBe("created");
+      if (sixth.status === "created") {
+        expect(sixth.pruned).toEqual([realNames[0]]);
+        expect(sixth.kept).toBe(5);
+      }
+
+      const realRemaining = fs
+        .readdirSync(backupDir)
+        .filter((n) => isManagedPreMigrationBackupFile(n) && fs.statSync(path.join(backupDir, n)).size > 0)
+        .sort();
+      expect(realRemaining).toHaveLength(5);
+      for (const expectedReal of realNames.slice(1)) {
+        expect(realRemaining).toContain(expectedReal);
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  it("F1 verification & creation mode: refuses schema-less/empty DB snapshot and creates backup 0600 from creation (without relying on post-hoc chmod)", () => {
+    const dir = makeTempDir("vas2-f1-verify-mode-");
+    // 1. Direct verification refuses 0-byte file, non-SQLite file, schema-less DB, and DB missing schema_migrations
+    const zeroByteFile = path.join(dir, "zero.sqlite");
+    fs.writeFileSync(zeroByteFile, "", { mode: 0o600 });
+    expect(() => verifyPreMigrationBackupFile(zeroByteFile)).toThrow(/empty \(0 bytes\)/i);
+
+    const garbageFile = path.join(dir, "garbage.sqlite");
+    fs.writeFileSync(garbageFile, "not a sqlite database at all", { mode: 0o600 });
+    expect(() => verifyPreMigrationBackupFile(garbageFile)).toThrow(/valid SQLite header/i);
+
+    const noMigDbPath = path.join(dir, "no-mig.sqlite");
+    const noMigDb = new Database(noMigDbPath);
+    noMigDb.exec("CREATE TABLE dummy (id INTEGER PRIMARY KEY)");
+    noMigDb.close();
+    expect(() => verifyPreMigrationBackupFile(noMigDbPath)).toThrow(/missing schema_migrations table/i);
+
+    const zeroRowsMigDbPath = path.join(dir, "zero-rows-mig.sqlite");
+    const zeroRowsMigDb = new Database(zeroRowsMigDbPath);
+    zeroRowsMigDb.exec("CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)");
+    zeroRowsMigDb.close();
+    expect(() => verifyPreMigrationBackupFile(zeroRowsMigDbPath)).toThrow(/0 recorded rows in schema_migrations/i);
+
+    // 2. Schema-less DB (zero tables) -> vacuumIntoAndVerify refuses and leaves no file behind
+    const emptyDbPath = path.join(dir, "empty.sqlite");
+    const emptyDb = new Database(emptyDbPath);
+    try {
+      const port = new SqliteMigrationBackupAdapter(emptyDb);
+      const dest = path.join(dir, "should-not-exist.sqlite");
+      expect(() => port.vacuumIntoAndVerify(dest)).toThrow(/empty schema/i);
+      expect(fs.existsSync(dest)).toBe(false);
+    } finally {
+      emptyDb.close();
+    }
+
+    // 2. Real migrated DB: chmodSync spy proves file is already 0600 at creation before chmodSync runs
+    const dbPath = path.join(dir, "openrig.sqlite");
+    const db = createDb(dbPath);
+    try {
+      migrate(db, ALL_MIGRATIONS.slice(0, 1));
+      const port = new SqliteMigrationBackupAdapter(db);
+      const backupDir = path.join(dir, PRE_MIGRATION_BACKUPS_FOLDER);
+      port.ensurePrivateBackupDir(backupDir);
+      const dest = path.join(backupDir, "openrig-pre-migration-20261208T200000.000Z-before-002_next.sqlite");
+
+      const observedModesBeforeChmod: number[] = [];
+      const origChmod = fs.chmodSync.bind(fs);
+      vi.spyOn(fs, "chmodSync").mockImplementation((p, mode) => {
+        if (String(p).includes("openrig-pre-migration-")) {
+          observedModesBeforeChmod.push(fs.lstatSync(p).mode & 0o777);
+        }
+        origChmod(p, mode);
+      });
+
+      const res = port.vacuumIntoAndVerify(dest);
+      expect(res.bytes).toBeGreaterThan(0);
+      expect(fs.lstatSync(dest).mode & 0o777).toBe(0o600);
+      expect(observedModesBeforeChmod.length).toBeGreaterThan(0);
+      for (const m of observedModesBeforeChmod) {
+        expect(m).toBe(0o600);
+      }
+    } finally {
+      db.close();
     }
   });
 });

@@ -39,14 +39,22 @@ export type PreMigrationBackupOutcome =
       keep: number;
     };
 
+/** Metadata for one candidate file inside the pre-migration backup directory. */
+export interface ManagedBackupEntry {
+  readonly name: string;
+  readonly bytes: number;
+  /** False when the file is empty or fails structural SQLite-header check; ineligible for retention slots. */
+  readonly valid?: boolean;
+}
+
 /** Outbound port for SQLite/filesystem pre-migration backup operations. */
 export interface PreMigrationBackupPort {
   /** Ensure the private backup directory exists (0700) and is a real directory, never a symlink. */
   ensurePrivateBackupDir(dir: string): void;
-  /** Snapshot the open SQLite database into a new 0600 file at `destPath` and verify PRAGMA integrity_check === "ok". */
+  /** Snapshot the open SQLite database into a new 0600 file at `destPath` and verify integrity + schema. */
   vacuumIntoAndVerify(destPath: string): { bytes: number };
-  /** List regular non-symlink filenames directly inside `dir`. */
-  listManagedBackups(dir: string): string[];
+  /** List regular non-symlink entries directly inside `dir` with their byte sizes and header validity. */
+  listManagedBackups(dir: string): readonly ManagedBackupEntry[];
   /** Remove one verified regular non-symlink backup file. */
   unlinkBackupFile(filePath: string): void;
 }
@@ -136,15 +144,23 @@ export function planPreMigrationBackup(input: {
 }
 
 /**
- * Partition backup directory entries into newest `keep` managed backups to retain and older managed
- * backups to prune. Non-managed filenames are ignored and never pruned.
+ * Partition backup directory entries into newest `keep` real managed backups to retain and older
+ * real managed backups to prune. Non-managed filenames and empty/invalid entries (bytes <= 0 or
+ * valid === false) never occupy retention slots and can never displace a real backup.
  */
 export function selectBackupsToPrune(
-  entries: readonly string[],
+  entries: readonly (string | ManagedBackupEntry)[],
   keep: number,
   alwaysKeepFileName?: string,
 ): { kept: string[]; prune: string[] } {
-  const managed = entries.filter(isManagedPreMigrationBackupFile);
+  const managed: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry === "string") {
+      if (isManagedPreMigrationBackupFile(entry)) managed.push(entry);
+    } else if (isManagedPreMigrationBackupFile(entry.name) && entry.bytes > 0 && entry.valid !== false) {
+      managed.push(entry.name);
+    }
+  }
   // Fixed-width UTC timestamp prefix makes reverse code-unit sort strictly newest-first.
   managed.sort((a, b) => (a === b ? 0 : a > b ? -1 : 1));
   const kept: string[] = [];
