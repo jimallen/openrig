@@ -1,11 +1,11 @@
-import { shellQuote as quote } from "./shell-quote.js";
+import { shellQuote as quote } from "../shell-quote.js";
 import { createHash } from "node:crypto";
-import type { WorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "../workspace-repository.js";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "yaml";
-import { parseAddress, parseMarkdownSections, resolveAddress, slugifyHeader } from "./markdown-address.js";
-import type { ContextPackLibraryService } from "./context-packs/context-pack-library-service.js";
-import type { QitemId } from "./qitem-id.js";
+import { parseAddress, parseMarkdownSections, resolveAddress, slugifyHeader } from "../markdown-address.js";
+import type { ContextPackLibraryService } from "../context-packs/context-pack-library-service.js";
+import type { QitemId } from "../qitem-id.js";
 
 /** Filesystem port for reading workflow guidance manifests and catalogs. */
 export interface WorkflowGuidanceFiles {

@@ -26,7 +26,7 @@ import {
   workflowExceptionTags,
   type WorkflowExceptionClass,
 } from "./workflow-exception.js";
-import type { ExceptionRoute } from "./workflow-exception-router.js";
+import type { ExceptionRoute } from "./workflow/workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { QitemId } from "./qitem-id.js";
 import type { WorkflowInstances } from "./workflow-instances.js";

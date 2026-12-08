@@ -20,7 +20,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { WorkflowValidator } from "../src/domain/workflow-validator.js";
+import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { loadStarterWorkflowSpecs } from "../src/domain/workflow/starter-spec-loader.js";
 import { nodeStarterSpecFiles } from "../src/adapters/node-starter-spec-files.js";

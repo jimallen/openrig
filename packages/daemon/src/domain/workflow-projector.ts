@@ -1,6 +1,6 @@
 import { setOff } from "./active-occupant.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow/workflow-guidance.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 // PL-004 Phase D: workflow projector — transactional-scribe contract.
 //
@@ -24,7 +24,7 @@ import type { SessionNameLookup } from "./session-name-lookup.js";
 // All in one db.transaction. If any step throws, all rollback. After
 // commit, fan out events to subscribers + nudge next owner.
 
-import { workflowPlanningContext } from "./workflow-planning-context.js";
+import { workflowPlanningContext } from "./workflow/workflow-planning-context.js";
 import type { WorkflowRigDirectory } from "./workflow-rig-directory.js";
 import type { EventBus } from "./event-bus.js";
 import type { QueueRepository } from "./queue-repository.js";
@@ -41,15 +41,15 @@ import type {
 } from "./workflow-types.js";
 import { exceedsMaxHops, MAX_HOPS_BASELINE_V1 } from "./workflow-deadline.js";
 import { isHumanSeatSession } from "./human-route-enforcer.js";
-import { selectRoleSeat } from "./workflow-role-resolver.js";
+import { selectRoleSeat } from "./workflow/workflow-role-resolver.js";
 import {
   roleResolutionContext,
   tryResolveRoleByCapability,
   type RoleResolutionContext,
-} from "./workflow-role-context.js";
+} from "./workflow/workflow-role-context.js";
 import { classifyFailureOccurrence, classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
 import { newQitemId } from "./queue-repository.js";
-import { resolveExceptionRoute } from "./workflow-exception-router.js";
+import { resolveExceptionRoute } from "./workflow/workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";

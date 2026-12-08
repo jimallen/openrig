@@ -27,7 +27,7 @@ import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
+import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow/workflow-role-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

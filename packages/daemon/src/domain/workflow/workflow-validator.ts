@@ -17,9 +17,9 @@
 // Returns a structured ValidationResult — per PRD § Honest error
 // reporting "what failed + why it matters + what to do".
 
-import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
-import { resolveNextStep } from "./workflow-projector.js";
-import { isHumanSeatSession } from "./human-route-enforcer.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "../workflow-types.js";
+import { resolveNextStep } from "../workflow-projector.js";
+import { isHumanSeatSession } from "../human-route-enforcer.js";
 
 export interface ValidationIssue {
   code: string;

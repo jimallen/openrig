@@ -24,7 +24,7 @@ import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composit
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
-import { rigMemberExists } from "../src/domain/workflow-role-context.js";
+import { rigMemberExists } from "../src/domain/workflow/workflow-role-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -561,7 +561,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
 
   it("purity: rigMemberExists is sync SQL only — no async/await, no clock, no randomness, no tmux", () => {
     const source = readFileSync(
-      new URL("../src/domain/workflow-role-context.ts", import.meta.url),
+      new URL("../src/domain/workflow/workflow-role-context.ts", import.meta.url),
       "utf-8",
     );
     const start = source.indexOf("export function rigMemberExists");

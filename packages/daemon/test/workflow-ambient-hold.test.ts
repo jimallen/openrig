@@ -21,7 +21,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { readWorkflowGuidance } from "../src/domain/workflow-guidance.js";
+import { readWorkflowGuidance } from "../src/domain/workflow/workflow-guidance.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
@@ -29,8 +29,8 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 // workspaces-egy6.13 (review N1): the runtime's own guidance read is observed through a pass-through spy on the reader.
-vi.mock("../src/domain/workflow-guidance.js", async (importOriginal) => {
-  const original = await importOriginal<typeof import("../src/domain/workflow-guidance.js")>();
+vi.mock("../src/domain/workflow/workflow-guidance.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/workflow/workflow-guidance.js")>();
   return { ...original, readWorkflowGuidance: vi.fn(original.readWorkflowGuidance) };
 });
 

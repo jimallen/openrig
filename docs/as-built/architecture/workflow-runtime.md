@@ -30,7 +30,7 @@ All paths in this table are under `packages/daemon/src/`.
 |---|---|
 | [`domain/workflow-types.ts`](../../../packages/daemon/src/domain/workflow-types.ts) | Spec, instance, trail, frontier, and failure-occurrence contracts. |
 | [`WorkflowSpecCache`](../../../packages/daemon/src/domain/workflow-spec-cache.ts) | YAML parsing, source-hash cache, stored specs, diagnostics and retention. |
-| [`WorkflowValidator`](../../../packages/daemon/src/domain/workflow-validator.ts) | Roles, exits, routing/dependency edges, pins, cycles, and advisories. |
+| [`WorkflowValidator`](../../../packages/daemon/src/domain/workflow/workflow-validator.ts) | Roles, exits, routing/dependency edges, pins, cycles, and advisories. |
 | [`WorkflowRuntime`](../../../packages/daemon/src/domain/workflow-runtime.ts) | Instantiation, inspection, routing, resume, abort, and lifecycle facade. |
 | [`WorkflowProjector`](../../../packages/daemon/src/domain/workflow-projector.ts) | Close the current step and update its successor/frontier state. |
 | [`WorkflowInstanceStore`](../../../packages/daemon/src/domain/workflow-instance-store.ts) | Instances, guarded updates, frontier bindings, and failure occurrences. |
@@ -115,7 +115,7 @@ role is a different error.
 
 `resolveDefaultOwner` uses declared `preferred_targets` first, applying a
 harness match when pinned. With no preferred targets and a bound rig, it uses
-[`selectRoleSeat`](../../../packages/daemon/src/domain/workflow-role-resolver.ts):
+[`selectRoleSeat`](../../../packages/daemon/src/domain/workflow/workflow-role-resolver.ts):
 a running managed agent with the declared role and required runtime, ordered
 by pending-only backlog and then canonical coordinate. Infrastructure and
 unresolvable/adopted coordinates do not become implicit replacement agents.
@@ -217,7 +217,7 @@ transaction, with evidence `rig workflow trace <instance>` and a body naming
 the `rig workflow resume` command; a human gate's own parked packet carries the
 `human_gate_trip` identity, so no second item is created.
 
-[`resolveExceptionRoute`](../../../packages/daemon/src/domain/workflow-exception-router.ts)
+[`resolveExceptionRoute`](../../../packages/daemon/src/domain/workflow/workflow-exception-router.ts)
 selects per-class configuration, then workflow default, host default, and
 finally orchestrator-first behavior. An unresolved orchestrator route falls
 back to registered-human selection. A human gate is intrinsically human

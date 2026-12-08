@@ -1,9 +1,9 @@
 import { setOff } from "./active-occupant.js";
 import type { IdentityProvenance } from "./identity-provenance.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow/workflow-guidance.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
-import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
+import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow/workflow-exception-readiness.js";
 import { inspectGraph, recoverGraphOperation, reviseGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
 import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation } from "./lifecycle-obligations.js";
 // PL-004 Phase D: workflow runtime facade.
@@ -29,7 +29,7 @@ import {
   WorkflowInstanceStore,
   WorkflowInstanceError,
 } from "./workflow-instance-store.js";
-import { resolveExceptionRoute, type ExceptionRoute } from "./workflow-exception-router.js";
+import { resolveExceptionRoute, type ExceptionRoute } from "./workflow/workflow-exception-router.js";
 import type { WorkflowHumanDestination } from "./workflow-human-destination.js";
 import { classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js";
 import { newQitemId } from "./queue-repository.js";
@@ -50,7 +50,7 @@ import {
   type WorkflowAmbient,
 } from "./workflow-projector.js";
 import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
-import type { HostRegistryLookupFn } from "./workflow-validator.js";
+import type { HostRegistryLookupFn } from "./workflow/workflow-validator.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import { WorkflowSpecCache, WorkflowSpecError } from "./workflow-spec-cache.js";
 import type { WorkflowSpecs } from "./workflow-specs.js";
@@ -59,7 +59,7 @@ import {
   type SeatLivenessCheckFn,
   type ValidationResult,
   WorkflowValidator,
-} from "./workflow-validator.js";
+} from "./workflow/workflow-validator.js";
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { evaluateStepDeadline, type WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import { isUnreadableRowError, UnreadableRowError } from "./unreadable-row.js";
@@ -68,7 +68,7 @@ import {
   rigMemberExists,
   roleResolutionContext,
   tryResolveRoleByCapability,
-} from "./workflow-role-context.js";
+} from "./workflow/workflow-role-context.js";
 import { isHumanSeatSession } from "./human-route-enforcer.js";
 import { parseSessionName } from "./session-name.js";
 import type {

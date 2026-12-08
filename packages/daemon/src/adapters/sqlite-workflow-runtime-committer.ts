@@ -11,7 +11,7 @@ import {
   disarmAllWorkflowKeepalives,
   disarmWorkflowKeepalive,
   ensureWorkflowKeepaliveArmed,
-} from "../domain/workflow-keepalive-arming.js";
+} from "../domain/workflow/workflow-keepalive-arming.js";
 import type {
   StuckExceptionClosuresCommit,
   WorkflowAbortCommit,

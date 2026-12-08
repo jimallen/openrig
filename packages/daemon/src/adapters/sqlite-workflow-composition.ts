@@ -17,7 +17,7 @@ import { QueueRepositoryError, type QueueRepository } from "../domain/queue-repo
 import type { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import type { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
 import type { WatchdogJobsRepository } from "../domain/watchdog-jobs-repository.js";
-import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow-keepalive-arming.js";
+import { disarmWorkflowKeepalive, ensureWorkflowKeepaliveArmed } from "../domain/workflow/workflow-keepalive-arming.js";
 import type { IdentityProvenance } from "../domain/identity-provenance.js";
 import type { PersistedEvent } from "../domain/types.js";
 import type { QitemId } from "../domain/qitem-id.js";

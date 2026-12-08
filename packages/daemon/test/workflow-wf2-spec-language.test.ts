@@ -39,7 +39,7 @@ import { composeQueueRepository, type ComposedQueueRepository } from "../src/ada
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { parseWorkflowSpec, WorkflowSpecError } from "../src/domain/workflow-spec-cache.js";
-import { WorkflowValidator } from "../src/domain/workflow-validator.js";
+import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
 import { resolveNextStep } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";

@@ -10,7 +10,7 @@ import {
   WORKFLOW_EXCEPTION_ORCHESTRATOR_TIER,
   resolveExceptionRoute,
   type ExceptionRouteInput,
-} from "../src/domain/workflow-exception-router.js";
+} from "../src/domain/workflow/workflow-exception-router.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 
 const base = (over: Partial<ExceptionRouteInput> = {}): ExceptionRouteInput => ({

@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import type { WorkflowGuidanceFiles } from "../domain/workflow-guidance.js";
+import type { WorkflowGuidanceFiles } from "../domain/workflow/workflow-guidance.js";
 
 /** Production filesystem adapter for workflow guidance and planning context readers. */
 export const nodeWorkflowGuidanceFiles: WorkflowGuidanceFiles = {

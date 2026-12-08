@@ -65,7 +65,7 @@ describe("a home-dependent domain operation answers the host's home, whatever th
 describe("the named domain sites read no process environment", () => {
   const SITES = [
     "projection-planner.ts", "claude-compaction-enforcer.ts", "node-launcher.ts", "seat-restart-env.ts",
-    "workflow-guidance.ts", "workflow-projector.ts", "queue-wake-ladder.ts", "view-projector.ts",
+    "workflow/workflow-guidance.ts", "workflow-projector.ts", "queue-wake-ladder.ts", "view-projector.ts",
     // workspaces-ilu0, group C: the cwd resolution and the file write service ask the host (or are handed their values).
     "cwd-resolution.ts", "rigspec-preflight.ts", "profile-resolver.ts", "files/file-write-service.ts",
     // workspaces-ilu0, group C: the settings store is handed the environment its overrides are read from.

@@ -27,8 +27,8 @@
 import type {
   WatchdogJob,
   WatchdogJobsRepository,
-} from "./watchdog-jobs-repository.js";
-import type { QitemId } from "./qitem-id.js";
+} from "../watchdog-jobs-repository.js";
+import type { QitemId } from "../qitem-id.js";
 
 /**
  * Evaluation cadence for auto-armed keepalive jobs. Deadline-gated

@@ -26,7 +26,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
-import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
+import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow/workflow-role-resolver.js";
 import type { WorkflowSpec } from "../src/domain/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -127,7 +127,7 @@ describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => 
   it("STATIC IMPORT AUDIT: the policy module carries no clock / randomness / locale / db dependency", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const source = readFileSync(
-      join(here, "../src/domain/workflow-role-resolver.ts"),
+      join(here, "../src/domain/workflow/workflow-role-resolver.ts"),
       "utf-8",
     );
     // Audit CODE lines only — the module's own doc comments NAME the

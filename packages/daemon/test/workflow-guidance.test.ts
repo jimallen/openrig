@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { stringify } from "yaml";
-import { readWorkflowGuidance } from "../src/domain/workflow-guidance.js";
+import { readWorkflowGuidance } from "../src/domain/workflow/workflow-guidance.js";
 import { nodeWorkflowGuidanceFiles } from "../src/adapters/node-workflow-guidance-files.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
