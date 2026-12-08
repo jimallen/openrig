@@ -13,19 +13,22 @@
 // beforeOpen/afterRead). Rows that would HANG on a regression run in a CHILD process with a timeout, so a
 // regression fails the test instead of hanging the worker; FIFO rows with a writer attached kill it in `finally`.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import type Database from "better-sqlite3";
+import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { bundleIo } from "./helpers/bundle-io.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
+import { createNodeBundleIo } from "../src/adapters/node-bundle-io.js";
 import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
+import { bundleRoutes } from "../src/routes/bundles.js";
 import { consumeAuthorBundleYaml, type AuthorBundleHooks } from "../src/domain/bundle/author-bundle-vendoring.js";
 import type { VendoredTreeDeps } from "../src/domain/vendored-file-guard.js";
 
@@ -392,5 +395,75 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     symlinks.set(`${srcRoot}/skills/s/escape.txt`, "/outside/secret.txt");
     expect(() => consumeAuthorBundleYaml(srcRoot, dstRoot, memDeps, memFiles)).toThrow(/escaping bundle source root/);
     expect(written.has(`${dstRoot}/skills/s/escape.txt`)).toBe(false);
+  });
+
+  it("failing pod-aware POST /api/bundles/create removes its staging folder in finally (workspaces-pocg.32.2 F1)", async () => {
+    const isolatedTemp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bundle-create-pod-cleanup-")));
+    try {
+      declareSkill();
+      fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "skills/s/escape.txt"));
+
+      const isolatedBundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => isolatedTemp });
+      const makeSpy = vi.spyOn(isolatedBundleIo.writer, "makeUniqueDirectory");
+      const routeApp = new Hono<{ Variables: Record<string, unknown> }>();
+      routeApp.use("*", async (c, next) => { c.set("bundleIo", isolatedBundleIo); await next(); });
+      routeApp.route("/api/bundles", bundleRoutes);
+
+      const res = await routeApp.request("/api/bundles/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          specPath: path.join(root, "rig.yaml"),
+          bundleName: "pod-cleanup",
+          bundleVersion: "0.1.0",
+          outputPath: path.join(root, "pod-cleanup.rigbundle"),
+        }),
+      });
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(await res.text()).toMatch(/escaping bundle source root/);
+      expect(makeSpy).toHaveBeenCalledTimes(1);
+      expect(fs.readdirSync(isolatedTemp)).toEqual([]);
+    } finally {
+      fs.rmSync(isolatedTemp, { recursive: true, force: true });
+    }
+  });
+
+  it("failing legacy POST /api/bundles/create removes its staging folder in finally (workspaces-pocg.32.2 F1)", async () => {
+    const isolatedTemp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "bundle-create-legacy-cleanup-")));
+    try {
+      fs.mkdirSync(path.join(root, "test-pkg/skills/h"), { recursive: true });
+      fs.mkdirSync(path.join(root, "skills/s"), { recursive: true });
+      fs.writeFileSync(path.join(root, "rig.yaml"), LEGACY_SPEC);
+      fs.writeFileSync(path.join(root, "test-pkg/package.yaml"), LEGACY_PKG);
+      fs.writeFileSync(path.join(root, "test-pkg/skills/h/SKILL.md"), "# h\n");
+      fs.writeFileSync(path.join(root, "bundle.yaml"), "skills:\n  - skills/s/SKILL.md\n");
+      fs.writeFileSync(path.join(root, "skills/s/SKILL.md"), "# s\n");
+      fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
+      fs.symlinkSync(path.join(outside, "secret.txt"), path.join(root, "skills/s/escape.txt"));
+
+      const isolatedBundleIo = createNodeBundleIo({ openrigHome: () => root, tempDir: () => isolatedTemp });
+      const makeSpy = vi.spyOn(isolatedBundleIo.writer, "makeUniqueDirectory");
+      const routeApp = new Hono<{ Variables: Record<string, unknown> }>();
+      routeApp.use("*", async (c, next) => { c.set("bundleIo", isolatedBundleIo); await next(); });
+      routeApp.route("/api/bundles", bundleRoutes);
+
+      const res = await routeApp.request("/api/bundles/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          specPath: path.join(root, "rig.yaml"),
+          bundleName: "legacy-cleanup",
+          bundleVersion: "0.1.0",
+          outputPath: path.join(root, "legacy-cleanup.rigbundle"),
+        }),
+      });
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(await res.text()).toMatch(/escaping bundle source root/);
+      expect(makeSpy).toHaveBeenCalledTimes(1);
+      expect(fs.readdirSync(isolatedTemp)).toEqual([]);
+    } finally {
+      fs.rmSync(isolatedTemp, { recursive: true, force: true });
+    }
   });
 });
