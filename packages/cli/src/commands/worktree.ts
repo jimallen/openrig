@@ -80,7 +80,7 @@ export function worktreeCommand(seatInventory: WorktreeSeatInventory): Command {
     .option("--into <branch>", "The integration branch to be merged into, named explicitly (default: the remote default branch, origin/HEAD)")
     .option("--dry-run", "Report what would be removed; remove nothing")
     .option("--owner <seat>", "Only the worktrees whose owner marker names this seat: its session name (e.g. build-arch@openrig) or node id. Every other tree is left out of the report and is never removed; one whose marker cannot be read is kept, with the reason")
-    .option("--self", "Sweep this live seat's own merged worktrees (derived from OPENRIG_SESSION_NAME / OPENRIG_NODE_ID, verified against OPENRIG_SEAT_CREDENTIAL when present; every other safety check still applies)")
+    .option("--self", "Sweep this live seat's own merged worktrees (derived from OPENRIG_SESSION_NAME / OPENRIG_NODE_ID and requires a daemon-verified OPENRIG_SEAT_CREDENTIAL; every other safety check still applies)")
     .option("--owner-gone", "Recheck the sweep owner-gone rule: readable absent owner, at least 24h old, and HEAD an ancestor of the target")
     .option("--json", "JSON output for agents")
     .action(async (opts: { repo: string[]; merged?: boolean; olderThan?: string; into?: string; dryRun?: boolean; owner?: string; self?: boolean; ownerGone?: boolean; json?: boolean }) => {

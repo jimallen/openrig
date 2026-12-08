@@ -182,6 +182,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
         value: {
           sessions: ["build-impl@openrig", "build-impl2@openrig"],
           nodeIds: [NODE_LIVE_1, NODE_LIVE_2],
+          caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_LIVE_2 },
         },
       }),
     };
@@ -238,6 +239,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
         value: {
           sessions: ["build-impl2@openrig", "build-impl@openrig"],
           nodeIds: [NODE_LIVE_2, NODE_LIVE_OTHER],
+          caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_LIVE_2 },
         },
       }),
     };
@@ -314,6 +316,15 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
 
+      // 0. F1 regression: NO OPENRIG_SEAT_CREDENTIAL + seat B's env identity -> MUST FAIL CLOSED (treeB kept)!
+      vi.stubEnv("OPENRIG_SESSION_NAME", "build-b@re00-rig");
+      vi.stubEnv("OPENRIG_NODE_ID", nodeB.id);
+      vi.stubEnv("OPENRIG_SEAT_CREDENTIAL", "");
+      const absentCred = await runCli(["--repo", f.repo, "--merged", "--older-than", "24h", "--self", "--json"]);
+      expect(verdictOf(absentCred.report, treeB)?.outcome).toBe("kept");
+      expect(codes(verdictOf(absentCred.report, treeB))).toContain("owner-unreadable");
+      expect(fs.existsSync(treeB)).toBe(true);
+
       // 1. Spoof attempt: seat A's credential with OPENRIG_SESSION_NAME=build-b@re00-rig -> MUST FAIL CLOSED!
       vi.stubEnv("OPENRIG_SESSION_NAME", "build-b@re00-rig");
       vi.stubEnv("OPENRIG_NODE_ID", nodeB.id);
@@ -377,7 +388,11 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
         }
         return Promise.resolve({
           ok: true,
-          value: { sessions: ["build-impl@openrig", "build-impl2@openrig"], nodeIds: [NODE_LIVE_1, NODE_LIVE_2] },
+          value: {
+            sessions: ["build-impl@openrig", "build-impl2@openrig"],
+            nodeIds: [NODE_LIVE_1, NODE_LIVE_2],
+            caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_LIVE_2 },
+          },
         });
       },
     };

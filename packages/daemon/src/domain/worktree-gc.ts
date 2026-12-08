@@ -150,8 +150,8 @@ export function ownerScopeOfSelf(marker: Read<string | null> | undefined, self: 
  * Without `self`: any live session or node named on the marker returns `present: true` (unchanged).
  * With `self` (`--self`):
  *  - The daemon seat inventory MUST still be readable (any failure returns `{ ok: false }` -> `owner-unreadable`).
- *  - When the daemon resolved a presented seat credential (`seats.value.caller`), an invalid credential or any
- *    mismatch against `self` fails closed (`{ ok: false }` -> `owner-unreadable`).
+ *  - The daemon MUST certify a verified seat credential (`seats.value.caller?.verified === true`) that agrees
+ *    with `self`; an absent, invalid, or mismatched credential fails closed (`{ ok: false }` -> `owner-unreadable`).
  *  - `present` is `false` ONLY when the marker names `effectiveSelf` AND names NO other live seat in `seats.value`.
  */
 export function evaluateOwnerPresence(
@@ -173,19 +173,19 @@ export function evaluateOwnerPresence(
     return { ok: true, present: sessionPresent || nodePresent };
   }
 
-  let effectiveSelf: SelfSeatIdentity = self;
-  if (seats.value.caller !== undefined) {
-    if (!seats.value.caller.verified) {
-      return { ok: false, error: `seat credential is not valid for --self (${seats.value.caller.reason})` };
-    }
-    if (self.session !== null && self.session !== seats.value.caller.session) {
-      return { ok: false, error: `seat credential names ${seats.value.caller.session}, not ${self.session}` };
-    }
-    if (self.nodeId !== null && self.nodeId !== seats.value.caller.nodeId) {
-      return { ok: false, error: `seat credential names node ${seats.value.caller.nodeId}, not ${self.nodeId}` };
-    }
-    effectiveSelf = { session: seats.value.caller.session, nodeId: seats.value.caller.nodeId };
+  if (seats.value.caller === undefined) {
+    return { ok: false, error: "no daemon-verified seat credential was presented for --self (OPENRIG_SEAT_CREDENTIAL is required)" };
   }
+  if (!seats.value.caller.verified) {
+    return { ok: false, error: `seat credential is not valid for --self (${seats.value.caller.reason})` };
+  }
+  if (self.session !== null && self.session !== seats.value.caller.session) {
+    return { ok: false, error: `seat credential names ${seats.value.caller.session}, not ${self.session}` };
+  }
+  if (self.nodeId !== null && self.nodeId !== seats.value.caller.nodeId) {
+    return { ok: false, error: `seat credential names node ${seats.value.caller.nodeId}, not ${self.nodeId}` };
+  }
+  const effectiveSelf: SelfSeatIdentity = { session: seats.value.caller.session, nodeId: seats.value.caller.nodeId };
 
   const matchesSession = owner.session !== null && effectiveSelf.session !== null && owner.session === effectiveSelf.session;
   const matchesNode = owner.node !== null && effectiveSelf.nodeId !== null && owner.node === effectiveSelf.nodeId;

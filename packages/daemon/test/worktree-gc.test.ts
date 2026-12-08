@@ -274,6 +274,10 @@ describe("workspaces-re00: --self domain rules (evaluateOwnerPresence, seatMatch
     sessions: ["build-impl@openrig", "build-impl2@openrig"],
     nodeIds: [NODE_OTHER, NODE_SELF],
   };
+  const VERIFIED_SELF_SEATS: DaemonSeatInventorySnapshot = {
+    ...LIVE_SEATS,
+    caller: { verified: true, session: "build-impl2@openrig", nodeId: NODE_SELF },
+  };
   const mk = (session: string, node: string): { ok: true; value: string } => ({
     ok: true,
     value: `session=${session}\nnode=${node}\ncreated=2026-12-01T00:00:00Z\n`,
@@ -281,22 +285,22 @@ describe("workspaces-re00: --self domain rules (evaluateOwnerPresence, seatMatch
 
   it("evaluateOwnerPresence lifts owner-present ONLY when the marker names self and no other live seat", () => {
     // Own live tree (same session + same node) -> allowed (present: false)
-    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: false });
     // Own older-tenure tree (same session + departed node not in live nodeIds) -> allowed (present: false)
-    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_DEPARTED), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_DEPARTED), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: false });
     // Another live seat's tree -> blocked (present: true)
-    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_OTHER), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_OTHER), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: true });
     // Another DEPARTED seat's tree -> STILL blocked under --self (never authorizes removing a non-self tree)
-    expect(evaluateOwnerPresence(mk("gone-seat@openrig", NODE_DEPARTED), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("gone-seat@openrig", NODE_DEPARTED), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: true });
     // Split marker: self's session + ANOTHER live node -> blocked (present: true)
-    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_OTHER), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_OTHER), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: true });
     // Split marker: another live session + self's node -> blocked (present: true)
-    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }, SELF))
+    expect(evaluateOwnerPresence(mk("build-impl@openrig", NODE_SELF), { ok: true, value: VERIFIED_SELF_SEATS }, SELF))
       .toEqual({ ok: true, present: true });
     // Without self: own live tree stays blocked (present: true)
     expect(evaluateOwnerPresence(mk("build-impl2@openrig", NODE_SELF), { ok: true, value: LIVE_SEATS }))
@@ -328,6 +332,9 @@ describe("workspaces-re00: --self domain rules (evaluateOwnerPresence, seatMatch
     // Revoked/stale/unknown credential -> fails closed
     const revoked = evaluateOwnerPresence(marker, { ok: true, value: { ...LIVE_SEATS, caller: { verified: false, reason: "revoked" } } }, SELF);
     expect(revoked.ok).toBe(false);
+    // F1 regression: absent credential (caller undefined) -> MUST fail closed (never trust env alone)
+    const absent = evaluateOwnerPresence(marker, { ok: true, value: LIVE_SEATS }, SELF);
+    expect(absent.ok).toBe(false);
   });
 
   it("seatMatchesSelf and ownerScopeOfSelf reject explicit cross-seat sessions, unmarked trees, and unreadable markers", () => {
