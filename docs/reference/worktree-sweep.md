@@ -37,6 +37,15 @@ git config --local openrig.integrationBranch release-7
 
 The value must name an existing local branch at a commit; an ambiguous short name (for example, a matching tag) is refused. Notices use it both for the safety assessment and the suggested gc dry run. If it is unset, notices use `origin/HEAD`; if it is invalid or unreadable, they name the problem and offer no runnable gc command. This setting does not change the default of a directly invoked `rig worktree sweep` or `rig worktree gc`; pass `--into` explicitly there. Run the suggested dry run and review its result before removal.
 
+To exclude long-lived branches (such as release or integration branches) from the daemon's worktree-sweep notices without silencing them completely, add one or more branch globs to that repository's local Git configuration:
+
+```sh
+git config --local --add openrig.sweepExcludeBranch 'release-*'
+git config --local --add openrig.sweepExcludeBranch main
+```
+
+Patterns match the checked-out short branch name (without `refs/heads/`): `*` matches within one path segment (never across `/`), `**` matches across `/`, `?` matches one non-`/` character, and `[...]` matches a character class. Matching worktrees are omitted from the sweep notice's listed rows, and the notice reports how many trees were excluded and by which glob (the first matching glob in config order), so an exclusion is never silent. Detached-HEAD worktrees have no branch and never match. When `openrig.sweepExcludeBranch` is unset, sweep notices are unchanged; when any entry is invalid or the config cannot be read, the sweep fails closed (excludes nothing and reports the config error in the notice's `Errors` section). This setting changes the daemon's sweep notices only — `rig worktree gc` and `rig worktree sweep` decisions and keep reasons are unaffected.
+
 The report includes processes of the current user whose working directories are in linked worktrees, with their PID,
 parent PID, start time, working directory and command. Process identities can change: check the listed start time and
 parent before using the displayed single-PID `kill` command. The sweep never signals a process itself. A removed seat

@@ -6,7 +6,14 @@ import { execFile } from "node:child_process";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { OWNER_MARKER_FILE, RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
+import {
+  OWNER_MARKER_FILE,
+  RIG_WORKTREES_DIR,
+  SWEEP_EXCLUDE_BRANCH_CONFIG_KEY,
+  validateSweepExcludeBranchGlob,
+  type RepoListing,
+  type WorktreeFacts,
+} from "../domain/worktree-sweep.js";
 import type { WorktreeInventory, WorktreeListOptions } from "../domain/worktree-sweep-service.js";
 
 const execFileAsync = promisify(execFile);
@@ -207,6 +214,33 @@ async function mergeTarget(cwd: string): Promise<{ target: string | null; error?
   return { target: branch };
 }
 
+/** Read and validate per-repo branch exclusion globs from local Git config (`openrig.sweepExcludeBranch`).
+ *  Unset returns no globs and no error; unreadable or invalid values fail closed (no exclusions + named error). */
+async function sweepExcludeBranches(cwd: string): Promise<{ globs: readonly string[]; error?: string }> {
+  let raw: string;
+  try {
+    raw = await git(cwd, ["config", "--local", "--null", "--get-all", SWEEP_EXCLUDE_BRANCH_CONFIG_KEY]);
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 1) return { globs: [] };
+    return { globs: [], error: `could not read ${SWEEP_EXCLUDE_BRANCH_CONFIG_KEY}` };
+  }
+  const values = raw.split("\0");
+  if (values.at(-1) === "") values.pop();
+  const globs: string[] = [];
+  const seen = new Set<string>();
+  for (const value of values) {
+    const reason = validateSweepExcludeBranchGlob(value);
+    if (reason !== null) {
+      return { globs: [], error: `invalid ${SWEEP_EXCLUDE_BRANCH_CONFIG_KEY}: ${reason}` };
+    }
+    if (!seen.has(value)) {
+      seen.add(value);
+      globs.push(value);
+    }
+  }
+  return { globs };
+}
+
 /** The node adapter. */
 export function nodeWorktreeInventory(): WorktreeInventory {
   return {
@@ -223,7 +257,15 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       const main = parseWorktreePorcelain(porcelain)[0];
       if (!main || main.bare) return null;
       const target = await mergeTarget(cwd);
-      return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path), mergeTarget: target.target, ...(target.error ? { mergeTargetError: target.error } : {}) };
+      const exclude = await sweepExcludeBranches(cwd);
+      return {
+        commonDir: await canonical(commonDir),
+        mainWorktree: await canonical(main.path),
+        mergeTarget: target.target,
+        ...(target.error ? { mergeTargetError: target.error } : {}),
+        ...(exclude.globs.length ? { sweepExcludeBranches: exclude.globs } : {}),
+        ...(exclude.error ? { sweepExcludeBranchError: exclude.error } : {}),
+      };
     },
     async list(repo, opts) {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);

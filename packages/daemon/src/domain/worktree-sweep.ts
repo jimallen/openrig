@@ -31,6 +31,19 @@
 import path from "node:path";
 import { parseSessionName, validateSessionName } from "./session-name.js";
 import { surelyWithin, within } from "./worktree/worktree-removal.js";
+import {
+  SWEEP_EXCLUDE_BRANCH_CONFIG_KEY,
+  matchBranchGlob,
+  matchSweepExcludeBranch,
+  validateSweepExcludeBranchGlob,
+} from "./worktree-sweep-glob.js";
+
+export {
+  SWEEP_EXCLUDE_BRANCH_CONFIG_KEY,
+  matchBranchGlob,
+  matchSweepExcludeBranch,
+  validateSweepExcludeBranchGlob,
+};
 
 /** The folder seats' worktrees go in, inside the repo's main work tree (the shim's placement rule). */
 export const RIG_WORKTREES_DIR = ".rig-worktrees";
@@ -65,6 +78,10 @@ export interface SweepRepo {
   mergeTarget: string | null;
   /** Why a configured target is unusable, distinct from an absent target. */
   mergeTargetError?: string;
+  /** Validated per-repo branch globs excluded from sweep notices (`openrig.sweepExcludeBranch`). */
+  sweepExcludeBranches?: readonly string[];
+  /** Why `openrig.sweepExcludeBranch` could not be read or validated (fail-closed: excludes nothing). */
+  sweepExcludeBranchError?: string;
 }
 
 /** What the inventory port read about one registered worktree (never the main work tree). A null fact could not be read; `factError` says why. */
@@ -123,6 +140,8 @@ export interface SweepRow {
   why: string;
   command: string;
   processes?: readonly WorktreeProcess[];
+  /** First matching branch exclusion glob when this worktree is excluded from sweep notices. */
+  excludedByGlob?: string;
 }
 
 export interface RepoSweep {
@@ -257,7 +276,12 @@ export function sweepRepo(repo: SweepRepo, listing: RepoListing, live: LiveSeats
     const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
     const ownerLive = owner && !("ok" in live) && ((owner.session !== null && live.sessions.has(owner.session)) || (owner.node !== null && live.nodeIds.has(owner.node)));
     const held = !ownerLive ? processes.processes?.filter((p) => surelyWithin(tree.path, p.cwd)) : undefined;
-    return { cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path), ...(held?.length ? { processes: held } : {}) };
+    const excludedByGlob = matchSweepExcludeBranch(tree.branch, repo.sweepExcludeBranches);
+    return {
+      cls, repo: repo.mainWorktree, path: tree.path, owner: ownerText(tree.ownerMarker), why, command: nextCommand(cls, repo, tree.path),
+      ...(held?.length ? { processes: held } : {}),
+      ...(excludedByGlob !== null ? { excludedByGlob } : {}),
+    };
   });
   // A stray is an entry under .rig-worktrees that is not a registered tree and holds none: the shim's placement allows nested paths
   // (.rig-worktrees/a/b), so a folder that holds a tree is the tree's parent, not a stray (DDD review Q001). Non-git dot-prefixed
@@ -287,6 +311,8 @@ export interface RenderedSweep {
   listed: number;
   live: number;
   locked: number;
+  excluded: number;
+  excludedByGlob: Readonly<Record<string, number>>;
 }
 
 function rowLine(row: SweepRow): string {
@@ -323,12 +349,32 @@ export function normalizeSweepFingerprint(raw: string): string {
 /** The notice for one rig. `trigger`, `at`, live/locked counts, and per-row prose are outside the fingerprint; only the listed `(path + class)` set and errors belong to it. */
 export function renderSweep(report: SweepReport, trigger: string, at: string, recipientNote: string): RenderedSweep {
   const all = report.repos.flatMap((r) => r.rows);
-  const listedRows = all.filter((r) => (r.cls !== "LIVE" && r.cls !== "LOCKED") || (r.processes?.length ?? 0) > 0)
-    .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  // release-7's rule: a LIVE or LOCKED tree holding no process is counted, not listed; a tree holding a process is always listed.
   const unlisted = all.filter((r) => (r.cls === "LIVE" || r.cls === "LOCKED") && !(r.processes?.length ?? 0));
   const live = unlisted.filter((r) => r.cls === "LIVE").length;
   const locked = unlisted.filter((r) => r.cls === "LOCKED").length;
-  const errors = [...report.repos.flatMap((r) => (r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : [])), ...report.errors]
+  const candidates = all.filter((r) => !unlisted.includes(r));
+  // weaq: an exclusion silences the stale-tree notice only. A tree that holds a process is still listed with its PIDs.
+  const isExcluded = (r: SweepRow): boolean => r.excludedByGlob !== undefined && (r.processes?.length ?? 0) === 0;
+  const excludedRows = candidates.filter(isExcluded);
+  const listedRows = candidates
+    .filter((r) => !isExcluded(r))
+    .sort((a, b) => SWEEP_CLASS_ORDER.indexOf(a.cls) - SWEEP_CLASS_ORDER.indexOf(b.cls) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+  const globCounts = new Map<string, number>();
+  for (const r of excludedRows) {
+    const g = r.excludedByGlob!;
+    globCounts.set(g, (globCounts.get(g) ?? 0) + 1);
+  }
+  const sortedGlobs = [...globCounts.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const excludedByGlob: Record<string, number> = Object.fromEntries(sortedGlobs);
+  const excludedBreakdown = sortedGlobs.map(([glob, n]) => `${escapeSweepField(glob)}: ${n}`).join(", ");
+
+  const repoErrors = report.repos.flatMap((r) => [
+    ...(r.error ? [`repo ${r.repo.mainWorktree}: ${r.error}`] : []),
+    ...(r.repo.sweepExcludeBranchError ? [`repo ${r.repo.mainWorktree}: ${r.repo.sweepExcludeBranchError}`] : []),
+  ]);
+  const errors = [...repoErrors, ...report.errors]
     .map((e) => escapeSweepField(e, SWEEP_FIELD_MAX * 2));
   // Never hide a process behind the ordinary worktree-row cap: every PID must be actionable in the notice.
   const withProcesses = listedRows.filter((r) => (r.processes?.length ?? 0) > 0);
@@ -343,10 +389,12 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
     .map(([c, n]) => `${c.toLowerCase().replaceAll("_", " ")} ${n}`);
   const rig = escapeSweepField(report.rigName);
   const lockedSummary = locked > 0 ? `, ${locked} kept with git worktree lock` : "";
-  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${lockedSummary}${errors.length ? `, ${errors.length} error(s)` : ""}`;
-  const notListed = locked > 0
-    ? `${live} held by a live seat, ${locked} kept with git worktree lock are not listed.`
-    : `${live} held by a live seat are not listed.`;
+  const excludedSummary = excludedRows.length > 0 ? `, ${excludedRows.length} excluded by branch glob (${excludedBreakdown})` : "";
+  const summary = `${rig}: worktree sweep after ${trigger}: ${listedRows.length} to look at${counts.length ? ` (${counts.join(", ")})` : ""}, ${live} held by a live seat${lockedSummary}${excludedSummary}${errors.length ? `, ${errors.length} error(s)` : ""}`;
+  const heldCounts = locked > 0 ? `${live} held by a live seat, ${locked} kept with git worktree lock` : `${live} held by a live seat`;
+  const notListed = excludedRows.length > 0
+    ? `${heldCounts} and ${excludedRows.length} excluded by branch glob (${excludedBreakdown}) are not listed.`
+    : `${heldCounts} are not listed.`;
 
   const lines = [
     `Worktree sweep of rig ${rig} after ${trigger} (${at}). Report only: nothing was removed, pruned or stopped.`,
@@ -361,7 +409,7 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
   }
   if (errors.length) lines.push("", "Errors (each part named here was not swept):", ...errors.map((e) => `- ${e}`));
   lines.push("", recipientNote);
-  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live, locked };
+  return { fingerprint, summary, body: lines.join("\n"), listed: listedRows.length, live, locked, excluded: excludedRows.length, excludedByGlob };
 }
 
 const SWEEP_HEADER_RE = /^Worktree sweep of rig (.+) after .+ \([^)]+\)\. Report only:/;

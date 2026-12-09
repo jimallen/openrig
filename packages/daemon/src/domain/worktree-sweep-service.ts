@@ -212,7 +212,7 @@ export class WorktreeSweepService {
         const initial = sweepRepo(repo, listing, live, processes);
         const rows = [];
         for (const row of initial.rows) {
-          if (row.cls !== "OWNER_STOPPED") { rows.push(row); continue; }
+          if (row.cls !== "OWNER_STOPPED" || row.excludedByGlob !== undefined) { rows.push(row); continue; }
           if ("ok" in existing) {
             rows.push({ ...row, cls: "UNREADABLE" as const, why: `the existing seats could not be read (${existing.reason}), so owner absence is unknown` });
             continue;
