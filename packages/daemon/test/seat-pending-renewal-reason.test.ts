@@ -26,6 +26,12 @@ function idleAtPromptWithOpenWork(openRows: number) {
     liveState: idle, backgroundJobs: 0, orchestrator: chief, now: requested, thresholdMinutes: 0 };
 }
 
+/** The detail column of the only row: SqlitePendingRenewal returns it beside the PendingRenewal fields. */
+function detailOf(rows: readonly object[]): string {
+  const row = rows[0];
+  return row !== undefined && "detail" in row && typeof row.detail === "string" ? row.detail : "";
+}
+
 function sqliteStore() {
   const db: Database.Database = createDb();
   migrate(db, ALL_MIGRATIONS);
@@ -56,7 +62,8 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
     store.create({ id: "r1", seat, requestedAt: requested.toISOString(), expiresAt: new Date(requested.getTime() + 60_000).toISOString(), source: "rebuild", reason: "context", requestedBy: "exec-cos@openrig", state: "pending" });
     store.defer("r1", "Relaunch held: lease");
     store.expireDue(new Date(requested.getTime() + 60_000).toISOString());
-    expect(store.list(seat)).toMatchObject([{ state: "expired", detail: expect.stringContaining("Relaunch held: lease") }]);
+    expect(store.list(seat)).toMatchObject([{ state: "expired" }]);
+    expect(detailOf(store.list(seat))).toContain("Relaunch held: lease");
   });
 
   // Shape B (exec-cos 16:35Z): "when idle" means between turns. The idle alert's own questions do not hold a handover back.
@@ -74,7 +81,8 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
     ["the seat is working", (f) => ({ ...f, liveState: "working" }), "observed", /working/i],
     ["the seat waits on a person", (f) => ({ ...f, liveState: "needs_input" }), "observed", /needs input|waiting on a person/i],
     ["the seat runs background jobs", (f) => ({ ...f, ownedWork: 0, backgroundJobs: 2 }), "observed", /2 background jobs?/i],
-    ["the seat is not found running", () => null, "observed", /not found|not running|unavailable/i],
+    ["the seat is not found running", () => null, "observed", /not found running/i],
+    ["the seat is stopped", (f) => ({ ...f, seat: { ...f.seat, running: false } }), "observed", /the seat is not running/i],
     ["the seat's live state is unknown", (f) => ({ ...f, liveState: "unknown" }), "observed", /live state is unknown/i],
     ["the seat has no idle spell on record", (f) => ({ ...f, history: [] }), "observed", /no idle spell/i],
     ["background jobs could not be read", (f) => ({ ...f, ownedWork: 0 }), "failed", /background jobs? (could not|unreadable|unavailable)/i],
@@ -92,10 +100,28 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
       defer: (id, detail) => store.defer(id, detail), failPending: (id, detail) => store.failPending(id, detail), finish: (id, state, detail) => store.finish(id, state, detail),
     });
     await sweep.sweep();
-    expect(store.list(seat)).toMatchObject([{ state: "pending", detail: expect.stringMatching(said) }]);
+    expect(store.list(seat)).toMatchObject([{ state: "pending" }]);
+    expect(detailOf(store.list(seat))).toMatch(said);
     clock = new Date(requested.getTime() + 120_000);
     await sweep.sweep();
-    expect(store.list(seat)).toMatchObject([{ state: "expired", detail: expect.stringMatching(/^The renewal expired without executing\. Waiting \(last check /) }]);
-    expect(store.list(seat)).toMatchObject([{ detail: expect.stringMatching(said) }]);
+    expect(store.list(seat)).toMatchObject([{ state: "expired" }]);
+    expect(detailOf(store.list(seat))).toMatch(/^The renewal expired without executing\. Waiting \(last check 2026-12-08T21:57:35\.000Z\): /);
+    expect(detailOf(store.list(seat))).toMatch(said);
+  });
+
+  it("the final check inside the lifecycle lease names what it saw when it stops the cutover", async () => {
+    const store = sqliteStore();
+    store.create({ id: "f1", seat, requestedAt: requested.toISOString(), expiresAt: new Date(requested.getTime() + 600_000).toISOString(), source: "rebuild", reason: "context", requestedBy: "exec-cos@openrig", state: "pending" });
+    let live: LiveSeatState = "idle";
+    const sweep = new PendingRenewalSweep({
+      pending: () => store.pending(), now: () => new Date(requested.getTime() + 60_000), expireDue: (now) => store.expireDue(now),
+      observe: (): Promise<RenewalObservation> => Promise.resolve({ facts: { ...idleAtPromptWithOpenWork(0), liveState: live }, backgroundEvidence: "observed" }),
+      hold: () => Promise.resolve(null), claim: (id, now) => store.claim(id, now),
+      handover: async (_row, beforeCutover) => { live = "working"; return { ok: await beforeCutover() }; },
+      defer: (id, detail) => store.defer(id, detail), failPending: (id, detail) => store.failPending(id, detail), finish: (id, state, detail) => store.finish(id, state, detail),
+    });
+    await sweep.sweep();
+    expect(store.list(seat)).toMatchObject([{ state: "pending" }]);
+    expect(detailOf(store.list(seat))).toBe("Waiting (last check 2026-12-08T21:57:35.000Z): final check: the seat is working");
   });
 });
