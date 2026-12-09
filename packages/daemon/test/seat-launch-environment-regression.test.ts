@@ -4,7 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { SeatLaunchEnvironment, publicSeatEnvironment } from "../src/domain/seat-launch-environment.js";
+import { SeatLaunchEnvironment, publicSeatEnvironment, seatGitHookOverride } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
@@ -18,6 +18,10 @@ import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 const exec = promisify(execFile), roots: string[] = [];
+/** workspaces-f286: the git hook override a seat's launch line carries, spelled out here (not imported) so any change to it shows. */
+const GIT_OFF = `GIT_CONFIG_COUNT=${shellQuote("1")} GIT_CONFIG_KEY_0=${shellQuote("core.hooksPath")} GIT_CONFIG_VALUE_0=${shellQuote("/dev/null")}`;
+/** The warning's added sentence when a fallback line cannot carry the override. */
+const gitNotOff = (label: string) => ` Git hooks are not switched off for this launch (pane shell ${label}).`;
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs: 20 }) {
   const root = mkdtempSync(path.join(tmpdir(), "seat-env-regression-")); roots.push(root);
@@ -46,11 +50,11 @@ it.each(["transport", "missing-node", "missing-session", "different-node"])("A: 
   if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
   if (kind === "missing-session") delete f.identity.OPENRIG_SESSION_NAME;
   const command = await f.launch.command("seat@rig", "claude --resume 'old'", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") });
-  expect(command).toBe("claude --resume 'old'"); expect(f.warn).toHaveBeenCalledTimes(1);
+  expect(command).toBe(`${GIT_OFF} claude --resume 'old'`); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it("A: Codex metadata failure preserves its previous literal launch PATH", async () => {
   const f = fixture(); f.tmux.getSessionEnv.mockRejectedValue(Error("unavailable"));
-  expect(await f.launch.command("seat@rig", "codex --no-daemon", { codexCwd: f.cwd })).toBe(`env PATH=${shellQuote(f.env.PATH)} codex --no-daemon`);
+  expect(await f.launch.command("seat@rig", "codex --no-daemon", { codexCwd: f.cwd })).toBe(`env PATH=${shellQuote(f.env.PATH)} ${GIT_OFF} codex --no-daemon`);
   expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it.each(["not-a-url", "http://user:synthetic-secret@localhost:1234", "http://localhost:1234?token=synthetic-secret", "http://localhost:1234#synthetic-secret"])("A: unsafe URL is omitted without dropping other public metadata: %s", value => {
@@ -68,7 +72,7 @@ it("A/B: rig need not be on the daemon PATH; the linked CLI belongs to this inst
 it("A: a missing paired CLI does not introduce a launch refusal", async () => {
   const f = fixture();
   const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, path.join(f.root, "missing-cli"));
-  expect(await launch.command("seat@rig", "claude")).toBe("claude"); expect(f.warn).toHaveBeenCalledTimes(1);
+  expect(await launch.command("seat@rig", "claude")).toBe(`${GIT_OFF} claude`); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it("B: the owned rig-only directory leaves node/python/git/claude order intact", async () => {
   const f = fixture();
@@ -76,10 +80,10 @@ it("B: the owned rig-only directory leaves node/python/git/claude order intact",
   const paths = (await f.run(await f.launch.command("seat@rig", cmd))).stdout.trim().split("\n");
   expect(readlinkSync(paths[0]!)).toBe(realpathSync(f.cli)); expect(paths.slice(1)).toEqual(["node", "python", "git", "claude"].map(t => path.join(f.user, t)));
 });
-it.each(["claude", "codex"])("D: nushell retains the previous literal %s command", async runtime => {
+it.each(["claude", "codex"])("D: nushell retains the previous literal %s command (Codex's env form also switches git hooks off)", async runtime => {
   const f = fixture(); f.tmux.getPaneCommand.mockResolvedValue("nu");
   const command = await f.launch.command("seat@rig", `${runtime} --resume 'old'`, runtime === "codex" ? { codexCwd: f.cwd } : {});
-  expect(command).toBe(runtime === "codex" ? `env PATH=${shellQuote(f.env.PATH)} codex --resume 'old'` : "claude --resume 'old'");
+  expect(command).toBe(runtime === "codex" ? `env PATH=${shellQuote(f.env.PATH)} ${GIT_OFF} codex --resume 'old'` : "claude --resume 'old'");
   expect(command).not.toContain('"$PATH"'); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate Node interpreter while preserving user PATH", async kind => {
@@ -134,7 +138,7 @@ it("B: a reused link remains rig-only; unexpected contents are preserved and fal
   const rig = (await f.run(await f.launch.command("seat@rig", command))).stdout.trim();
   expect((await f.run(await f.launch.command("seat@rig", command))).stdout.trim()).toBe(rig);
   f.exe(path.join(path.dirname(rig), "node"), "#!/bin/sh\nexit 0\n");
-  expect(await f.launch.command("seat@rig", "claude")).toBe("claude");
+  expect(await f.launch.command("seat@rig", "claude")).toBe(`${GIT_OFF} claude`);
   expect(readdirSync(path.dirname(rig)).sort()).toEqual(["node", "rig"]);
   expect(readlinkSync(rig)).toBe(realpathSync(f.cli)); expect(f.warn).toHaveBeenCalledTimes(1);
 });
@@ -188,9 +192,11 @@ it.each([
   if (kind === "transport") f.tmux.getSessionEnv.mockRejectedValue(Error("synthetic-transport-secret"));
   if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
   if (kind === "nushell") f.tmux.getPaneCommand.mockResolvedValue("nu");
-  expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") })).toBe("claude");
+  // workspaces-f286: a POSIX pane (the fixture's bash) carries the git hook override on the fallback line; nushell cannot, and says so.
+  const nu = kind === "nushell";
+  expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") })).toBe(nu ? "claude" : `${GIT_OFF} claude`);
   expect(f.warn).toHaveBeenCalledTimes(1);
-  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.`);
+  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${nu ? gitNotOff("nu") : ""}`);
   expect(JSON.stringify(f.warn.mock.calls)).not.toContain("synthetic-transport-secret");
 });
 it.each([
@@ -201,7 +207,7 @@ it.each([
 ] as const)("F: a Pi fallback on pane foreground %j names the foreground it saw", async (shell, reason) => {
   const f = fixture(); f.tmux.getPaneCommand.mockResolvedValue(shell);
   expect(await f.launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
-  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.`);
+  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${gitNotOff(reason.slice("pi_pane_shell: ".length))}`);
 });
 
 // Jim, 2026-11-16, "Non-login shells": Codex runs a tool command in a LOGIN shell by default (allow_login_shell, default true), and a login
@@ -338,4 +344,76 @@ it("J: only the bounded read carries a timeout to exec; a pane read without one 
   expect(argvExec.mock.calls[0]).toHaveLength(1);
   expect(await tmux.getPaneCommand("%1", { timeoutMs: 250 })).toBe("zsh");
   expect(argvExec.mock.calls[1]![1]).toEqual({ timeoutMs: 250 });
+});
+
+// workspaces-f286: a git run from a script a seat starts (here by absolute path, so no PATH shim can see it) must run no git hook. The
+// dobby-backend incident: a census script's `git checkout` ran the account template's post-checkout hook, which updated a Claude
+// plugin marketplace. The hook here only writes a marker, in a throwaway repo made under the fixture's own HOME (no account config).
+it("workspaces-f286: a script's git checkout under the seat launch environment runs no git hook (positive control: the same script outside it does)", async () => {
+  const f = fixture();
+  const git = "/usr/bin/git";
+  const plain = { HOME: f.root, PATH: "/usr/bin:/bin" };
+  const repo = path.join(f.root, "repo");
+  await exec(git, ["init", "-q", repo], { env: plain });
+  await exec(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "init"], { env: plain });
+  const marker = path.join(f.root, "hook-ran");
+  writeFileSync(path.join(repo, ".git", "hooks", "post-checkout"), `#!/bin/sh\nprintf ran >> ${shellQuote(marker)}\n`, { mode: 0o700 });
+  const script = path.join(f.root, "census.sh");
+  writeFileSync(script, `#!/bin/sh\nset -e\n${git} -C ${shellQuote(repo)} checkout -q -b "$1"\n`, { mode: 0o700 });
+
+  // Control: outside the seat environment the hook is live.
+  await exec("/bin/sh", [script, "control"], { env: plain });
+  expect(readFileSync(marker, "utf8")).toBe("ran");
+
+  await f.run(await f.launch.command("seat@rig", `/bin/sh ${shellQuote(script)} seat`));
+  expect(readFileSync(marker, "utf8"), "the seat's script ran the hook").toBe("ran");
+});
+
+/** workspaces-f286 pins: a throwaway repo whose post-checkout hook appends to a marker, made under the fixture's own HOME. */
+async function hookRepo(f: ReturnType<typeof fixture>) {
+  const git = "/usr/bin/git", plain = { HOME: f.root, PATH: "/usr/bin:/bin" }, repo = path.join(f.root, "repo"), marker = path.join(f.root, "hook-ran");
+  await exec(git, ["init", "-q", repo], { env: plain });
+  await exec(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "init"], { env: plain });
+  writeFileSync(path.join(repo, ".git", "hooks", "post-checkout"), `#!/bin/sh\nprintf ran >> ${shellQuote(marker)}\n`, { mode: 0o700 });
+  const script = path.join(f.root, "census.sh");
+  writeFileSync(script, `#!/bin/sh\nset -e\n${git} -C ${shellQuote(repo)} checkout -q -b "$1"\n${git} -C ${shellQuote(repo)} config --get user.seat || true\n`, { mode: 0o700 });
+  const hookRuns = () => { try { return readFileSync(marker, "utf8").length / 3; } catch { return 0; } };
+  return { script, hookRuns };
+}
+
+it.each(["claude-code", "pi", "codex-free"] as const)("workspaces-f286: the %s launch form carries the override (leading assignments or /usr/bin/env)", async runtime => {
+  const f = fixture();
+  const { script, hookRuns } = await hookRepo(f);
+  const command = await f.launch.command("seat@rig", `/bin/sh ${shellQuote(script)} b-${runtime}`, runtime === "codex-free" ? {} : { runtime });
+  expect(command, "the corrected path was taken").toContain('"$PATH"');
+  expect(command).toContain(runtime === "claude-code" ? GIT_OFF : shellQuote("GIT_CONFIG_COUNT=1"));
+  await f.run(command);
+  expect(hookRuns()).toBe(0);
+});
+
+it("workspaces-f286: a fallback in a POSIX pane (identity unreadable) still runs no hook", async () => {
+  const f = fixture(); f.tmux.getSessionEnv.mockRejectedValue(Error("unavailable"));
+  const { script, hookRuns } = await hookRepo(f);
+  const command = await f.launch.command("seat@rig", `/bin/sh ${shellQuote(script)} fallback`);
+  expect(command).toBe(`${GIT_OFF} /bin/sh ${shellQuote(script)} fallback`);
+  await f.run(command);
+  expect(hookRuns()).toBe(0);
+});
+
+it("workspaces-f286: git config entries the seat environment already carries are kept; the override is appended after them", async () => {
+  const f = fixture();
+  Object.assign(f.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.seat", GIT_CONFIG_VALUE_0: "kept" });
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
+  const { script, hookRuns } = await hookRepo(f);
+  const command = await launch.command("seat@rig", `/bin/sh ${shellQuote(script)} appended`, { runtime: "claude-code" });
+  expect(command).toContain(`GIT_CONFIG_COUNT=${shellQuote("2")} GIT_CONFIG_KEY_1=${shellQuote("core.hooksPath")} GIT_CONFIG_VALUE_1=${shellQuote("/dev/null")}`);
+  const out = await f.run(command);
+  expect(out.stdout.trim()).toBe("kept");
+  expect(hookRuns()).toBe(0);
+});
+
+it("workspaces-f286: seatGitHookOverride appends after a numeric count and starts at 0 otherwise", () => {
+  expect(seatGitHookOverride({})).toEqual({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" });
+  expect(seatGitHookOverride({ GIT_CONFIG_COUNT: "3" })).toEqual({ GIT_CONFIG_COUNT: "4", GIT_CONFIG_KEY_3: "core.hooksPath", GIT_CONFIG_VALUE_3: "/dev/null" });
+  expect(seatGitHookOverride({ GIT_CONFIG_COUNT: "x" })).toEqual({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" });
 });

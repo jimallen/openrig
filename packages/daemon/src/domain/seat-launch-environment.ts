@@ -45,6 +45,18 @@ export function publicSeatEnvironment(env: Readonly<Record<string, string | unde
   return result;
 }
 
+/** The pane shells whose syntax takes leading `NAME=value` assignments (and the `$PATH` expression) as POSIX sh does. */
+const POSIX_PANE_SHELLS: readonly string[] = ["bash", "zsh", "sh", "dash", "ksh"];
+
+/** workspaces-f286: git's own config environment that switches git hooks off (core.hooksPath=/dev/null) for a seat's process and
+ *  everything it starts: scripts, subprocesses, git by absolute path. The account's git template installs a post-checkout hook in
+ *  every clone with side effects outside the repo, and the guard sees only the git a seat types, not one inside a script.
+ *  Appended after any GIT_CONFIG_COUNT entries the daemon's environment already gives seats, never replacing them. */
+export function seatGitHookOverride(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  const count = env.GIT_CONFIG_COUNT !== undefined && /^\d+$/.test(env.GIT_CONFIG_COUNT) ? Number(env.GIT_CONFIG_COUNT) : 0;
+  return { GIT_CONFIG_COUNT: String(count + 1), [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${count}`]: "/dev/null" };
+}
+
 /** Locate the CLI paired with this daemon, never a PATH-first global install.
  * The first layout is the bundled CLI; the second is the workspace build.
  */
@@ -170,15 +182,17 @@ export class SeatLaunchEnvironment {
     const codexEnv = target.codexCwd !== undefined
       ? [searchPath ? `PATH=${shellQuote(searchPath)}` : "", this.codexHome ? `CODEX_HOME=${shellQuote(this.codexHome)}` : ""].filter(Boolean)
       : [];
-    const fallback = codexEnv.length ? `env ${codexEnv.join(" ")} ${command}` : command;
+    const gitEnv = seatGitHookOverride(this.sessionEnv);
+    const original = command;
+    let shell: string | null = null;
     // The step under way names a failure that is not one of the typed refusals below.
     let step = "pane_read_failed";
     try {
       // Nushell does not expand "$PATH". Keep its pre-existing literal command.
-      const shell = await this.foreground(session);
+      shell = await this.foreground(session);
       if (shell === "nu" || shell === "nu.exe") throw new LaunchCorrectionUnavailable("non_posix_pane");
       // Pi keeps its existing command on shells where this PATH expression is not supported.
-      if (target.runtime === "pi" && !["bash", "zsh", "sh", "dash", "ksh"].includes(shell)) {
+      if (target.runtime === "pi" && !POSIX_PANE_SHELLS.includes(shell)) {
         throw new LaunchCorrectionUnavailable(`pi_pane_shell: ${foregroundLabel(shell)}`);
       }
       step = "identity_read_failed";
@@ -210,6 +224,7 @@ export class SeatLaunchEnvironment {
       step = "internal";
       const env = publicSeatEnvironment({ OPENRIG_TRANSCRIPTS_LINES: "", OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS: "", ...this.sessionEnv, ...identity });
       if (target.codexCwd !== undefined && this.codexHome) env.CODEX_HOME = this.codexHome;
+      Object.assign(env, gitEnv);
       // Classic Claude may be an rc alias or function, not a PATH executable.
       // Its caller sources the staged command in a pane-shell subshell. Leading
       // assignments preserve shell lookup; /usr/bin/env would bypass it.
@@ -224,7 +239,16 @@ export class SeatLaunchEnvironment {
       // include error text: transport errors may contain environment values.
       // The reason is a fixed code (plus, for Pi, a sanitized process name).
       const reason = error instanceof LaunchCorrectionUnavailable ? error.reason : step;
-      console.warn(`[seat launch] Environment correction unavailable for ${session} (${reason}); using the previous launch command.`);
+      // workspaces-f286: the previous command still switches git hooks off where the line can say so: through `env` (the Codex
+      // form, as before) or as leading assignments in a pane shell known to be POSIX. An unread or other shell keeps the line as
+      // it was, and the warning says the hooks are not off for this launch.
+      const gitAssignments = Object.entries(gitEnv).map(([key, value]) => `${key}=${shellQuote(value)}`);
+      const posix = shell !== null && POSIX_PANE_SHELLS.includes(shell);
+      const carried = codexEnv.length > 0 || posix;
+      const fallback = codexEnv.length ? `env ${[...codexEnv, ...gitAssignments].join(" ")} ${original}`
+        : posix ? `${gitAssignments.join(" ")} ${original}` : original;
+      const gitNote = carried ? "" : ` Git hooks are not switched off for this launch (pane shell ${foregroundLabel(shell ?? "")}).`;
+      console.warn(`[seat launch] Environment correction unavailable for ${session} (${reason}); using the previous launch command.${gitNote}`);
       return fallback;
     }
   }
