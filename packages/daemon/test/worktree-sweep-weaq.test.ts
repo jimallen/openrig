@@ -478,4 +478,36 @@ describe("workspaces-weaq: pure branch glob validator, matcher, and notice rende
     expect(out.rendered?.excluded).toBe(1);
     expect(assess).not.toHaveBeenCalled();
   });
+  it("an excluded tree that holds a live process is still listed with its PID; an excluded tree with none is counted as excluded (weaq Q1)", () => {
+    const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main", sweepExcludeBranches: ["release-*"] };
+    const mkTree = (over: Partial<WorktreeFacts>): WorktreeFacts => ({
+      path: "/r/.rig-worktrees/t", prunable: false, locked: false, branch: null, head: "abc123", dirtyEntries: 0, ownerMarker: null, factError: null, ...over,
+    });
+    const held = mkTree({ path: "/r/.rig-worktrees/rel7", branch: "release-7" });
+    const idle = mkTree({ path: "/r/.rig-worktrees/rel8", branch: "release-8" });
+    const noLive: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
+    const procs: ProcessCwds = {
+      ok: true,
+      cwds: ["/r/.rig-worktrees/rel7"],
+      processes: [{ pid: 4242, ppid: 1, startedAt: "2026-12-09T07:00:00.000Z", cwd: "/r/.rig-worktrees/rel7", command: "node serve.js" }],
+    };
+    const out = renderSweep(
+      { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [held, idle], rigWorktreeEntries: [] }, noLive, procs)] },
+      "seat launch", "2026-12-09T08:00:00.000Z", "footer",
+    );
+    expect(out.listed).toBe(1);
+    expect(out.excluded).toBe(1);
+    expect(out.excludedByGlob).toEqual({ "release-*": 1 });
+    expect(out.body).toContain("4242");
+    expect(out.body).toContain("/r/.rig-worktrees/rel7");
+    expect(out.body).not.toContain("/r/.rig-worktrees/rel8");
+    expect(out.summary).toContain("1 excluded by branch glob (release-*: 1)");
+    // Same tree with no exclusion configured is reported identically (same PID line).
+    const plain = renderSweep(
+      { rigName: "openrig", errors: [], repos: [sweepRepo({ ...repo, sweepExcludeBranches: undefined }, { trees: [held], rigWorktreeEntries: [] }, noLive, procs)] },
+      "seat launch", "2026-12-09T08:00:00.000Z", "footer",
+    );
+    const pidLines = (b: string): string[] => b.split("\n").filter((l) => l.includes("4242"));
+    expect(pidLines(out.body)).toEqual(pidLines(plain.body));
+  });
 });
