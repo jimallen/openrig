@@ -1,5 +1,5 @@
 // A seat's requested future handover. The durable claim is the at-most-once boundary: an interrupted claim is unknown, never retried.
-import { judgeIdleSeat, type IdleSeatFacts } from "./idle-seat-alert.js";
+import { idleSpellStart, type IdleSeatFacts } from "./idle-seat-alert.js";
 
 export interface PendingRenewal {
   readonly id: string;
@@ -45,8 +45,28 @@ export interface PendingRenewalPorts {
   finish(id: string, state: "completed" | "failed", detail?: string | null): void;
 }
 
-function confirmedIdle(observation: RenewalObservation | null): observation is RenewalObservation {
-  return observation !== null && observation.facts.liveState === "idle" && observation.backgroundEvidence !== "failed" && judgeIdleSeat(observation.facts).kind === "alert";
+/**
+ * Why a seat is not at an idle boundary for a handover, or null when it is (workspaces-exp7). A handover "when idle" means between turns: the
+ * seat runs, its live state is idle, it has an idle spell on record, and no background job of its own runs. It deliberately does not ask the
+ * idle alert's questions (open queue work, an orchestrator, a threshold): a successor inherits the seat's queue rows, and a Chief of Staff
+ * almost always owns some, so its requests expired unexecuted while it sat idle at its prompt.
+ */
+export function renewalWaitReason(observation: RenewalObservation | null): string | null {
+  if (observation === null) return "the seat was not found running";
+  const { facts, backgroundEvidence } = observation;
+  if (!facts.seat.running) return "the seat is not running";
+  if (facts.liveState === "working") return "the seat is working";
+  if (facts.liveState === "needs_input") return "the seat needs input (waiting on a person)";
+  if (facts.liveState !== "idle") return "the seat's live state is unknown";
+  if (backgroundEvidence === "failed") return "background jobs could not be read";
+  if (facts.backgroundJobs !== null && facts.backgroundJobs > 0) return `${facts.backgroundJobs} background job${facts.backgroundJobs === 1 ? "" : "s"} running`;
+  if (idleSpellStart(facts.history) === null) return "no idle spell on record yet";
+  return null;
+}
+
+/** The detail a waiting request carries: when the sweep last looked, and what it saw. Expiry keeps it. */
+export function waitingDetail(checkedAt: string, reason: string): string {
+  return `Waiting (last check ${checkedAt}): ${reason}`;
 }
 
 export class PendingRenewalSweep {
@@ -61,14 +81,28 @@ export class PendingRenewalSweep {
       this.ports.expireDue(this.ports.now().toISOString());
       for (const row of this.ports.pending()) {
         const first = await this.ports.observe(row);
-        if (!confirmedIdle(first)) { this.consecutiveIdle.delete(row.id); continue; }
-        if (first.backgroundEvidence === "unsupported" && !this.consecutiveIdle.has(row.id)) { this.consecutiveIdle.add(row.id); continue; }
+        const waitReason = renewalWaitReason(first);
+        if (waitReason !== null || first === null) {
+          this.consecutiveIdle.delete(row.id);
+          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), waitReason ?? "the seat was not found running"));
+          continue;
+        }
+        if (first.backgroundEvidence === "unsupported" && !this.consecutiveIdle.has(row.id)) {
+          this.consecutiveIdle.add(row.id);
+          this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `idle once; waiting for a second idle sweep (${first.facts.seat.runtime} background jobs cannot be observed)`));
+          continue;
+        }
         let claimed = false;
         try {
           const result = await this.ports.handover(row, async () => {
             try {
               const inside = await this.ports.observe(row);
-              if (!confirmedIdle(inside) || inside.backgroundEvidence !== first.backgroundEvidence) { this.consecutiveIdle.delete(row.id); return false; }
+              const insideReason = renewalWaitReason(inside);
+              if (insideReason !== null || inside === null || inside.backgroundEvidence !== first.backgroundEvidence) {
+                this.consecutiveIdle.delete(row.id);
+                this.ports.defer(row.id, waitingDetail(this.ports.now().toISOString(), `final check: ${insideReason ?? "background evidence changed"}`));
+                return false;
+              }
               const held = await this.ports.hold(row);
               if (held) { this.ports.defer(row.id, held); return false; }
               const checkedAt = this.ports.now().toISOString();

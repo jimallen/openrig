@@ -37,8 +37,11 @@ export class SqlitePendingRenewal {
     this.db.prepare("UPDATE pending_renewals SET state = 'failed', detail = ? WHERE id = ? AND state = 'pending'").run(detail, id);
   }
 
+  /** Expiry keeps what the request last waited on (workspaces-exp7): a bare "expired" named no reason. */
   expireDue(now: string): void {
-    this.db.prepare("UPDATE pending_renewals SET state = 'expired', detail = 'The renewal expired without executing.' WHERE state = 'pending' AND expires_at <= ?").run(now);
+    this.db.prepare(`UPDATE pending_renewals SET state = 'expired',
+      detail = 'The renewal expired without executing.' || CASE WHEN detail IS NULL OR detail = '' THEN '' ELSE ' ' || detail END
+      WHERE state = 'pending' AND expires_at <= ?`).run(now);
   }
 
   claim(id: string, now: string): boolean {
