@@ -154,6 +154,37 @@ describe("SessionTransport.send to an hc seat", () => {
       expect(text).toBe(`hello\n[openrig delivery ${tokenOf("delivery:wake-7")}]`);
     });
 
+    // workspaces-aykx: a slash command's runtime reads every following line as its arguments, so a command-led text goes out bare.
+    it("a command-led text (a slash command, with or without leading spaces) goes out exactly as given, with no token", async () => {
+      bindAs("hc");
+      const hc = hcDelivery(delivered());
+      const t = transport(mockTmux().tmux, hc);
+      for (const command of ["/model claude-sonnet-5-5", "  /compact"]) {
+        await t.send(SEAT, command, { deliveryId: `aykx-${command.trim()}` });
+        const [, text, options] = lastCall(hc);
+        expect(text, command).toBe(command);
+        expect(options.token, command).toBeUndefined();
+      }
+    });
+
+    it("a text that only mentions a slash command later keeps its token", async () => {
+      bindAs("hc");
+      const hc = hcDelivery(delivered());
+      await transport(mockTmux().tmux, hc).send(SEAT, "please run /model next", { deliveryId: "aykx-mention" });
+      const [, text, options] = lastCall(hc);
+      expect(options.token).toBe(tokenOf("delivery:aykx-mention"));
+      expect(text).toBe(`please run /model next\n[openrig delivery ${tokenOf("delivery:aykx-mention")}]`);
+    });
+
+    it("a caller's own token is passed through untouched for a command-led text too", async () => {
+      bindAs("hc");
+      const hc = hcDelivery(delivered());
+      await transport(mockTmux().tmux, hc).send(SEAT, "/model x", { deliveryToken: "tok" });
+      const [, text, options] = lastCall(hc);
+      expect(text).toBe("/model x");
+      expect(options.token).toBe("tok");
+    });
+
     it("the same delivery id carries the same token on every send, so a retry finds its first landing; another id does not", async () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());

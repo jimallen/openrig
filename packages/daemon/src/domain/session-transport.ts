@@ -2913,8 +2913,11 @@ export class SessionTransport {
     if (viaHc) {
       // Exactly once: an agent seat's message carries a short token derived from its delivery identity, so a send whose reply
       // was lost is settled by finding it on the screen and a retry of the same message finds its first landing (see
-      // hc-delivery-token). Other seats (a plain terminal) take the text as it is.
-      const hcToken = opts?.deliveryToken ?? (carriesDeliveryToken(runtime) ? deliveryTokenFor(deliveryKeyOf(opts)) : undefined);
+      // hc-delivery-token). Other seats (a plain terminal) take the text as it is. workspaces-aykx: so does a command-led text (a
+      // slash command, e.g. `rig send --raw '/model x'`): the runtime reads every line after the command as its arguments, and a
+      // slash command is turn-less, so a token could never settle it anyway (hc-delivery.ts). A caller's own token is its own.
+      const hcToken = opts?.deliveryToken
+        ?? (carriesDeliveryToken(runtime) && !startsLikeCommand(text) ? deliveryTokenFor(deliveryKeyOf(opts)) : undefined);
       const hcText = hcToken && opts?.deliveryToken === undefined ? withDeliveryToken(text, hcToken) : text;
       if (observed) observed.sentHash = hashSentText(hcText);
       const hcOutcome = await this.runStage(
