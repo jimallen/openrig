@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -2117,6 +2118,251 @@ test("workspaces-ngbp: state/agy enforces rig-ps protection across all runtimes,
     assert.equal(symPayload.refused, true);
     assert.equal(symPayload.candidates.length, 0);
     assert.ok(symPayload.refusals.some((r) => r.includes("agy")));
+  } finally {
+    for (const p of lockedPaths) {
+      try { chmodSync(p, 0o700); } catch { /* ignore */ }
+    }
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+// workspaces-leig: the section names restated independently of the script (a pin must not import what it pins).
+const LEIG_ALL_SECTIONS = [
+  "agy-state",
+  "codex-seats",
+  "cos-gates",
+  "handover",
+  "live-seat-bulk-evidence",
+  "pi-state",
+  "retired-seat-workspaces",
+  "rsi-deploys",
+];
+
+/** Map every path under `root` (no symlink follow) to its type and content hash, for byte-identity checks. */
+function leigTreeDigest(root) {
+  const out = {};
+  if (!existsSync(root)) return out;
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      const rel = full.slice(root.length);
+      const st = lstatSync(full);
+      if (st.isDirectory()) {
+        out[rel] = "dir";
+        stack.push(full);
+      } else {
+        out[rel] = `file:${createHash("sha256").update(readFileSync(full)).digest("hex")}`;
+      }
+    }
+  }
+  return out;
+}
+
+/** One old candidate in every section the plan prints, plus the live deploy and live seat the guards need. */
+function leigBuildAllSectionsFixture(base) {
+  const orHome = join(base, "openrig");
+  const wsDir = join(base, "workspaces");
+  const mkOld = (dir, file) => {
+    mkdirSync(dir, { recursive: true });
+    touchWithAge(join(dir, file), "bulk-bytes", OLD_10D);
+    setDirMtime(dir, OLD_10D);
+  };
+  // rsi-deploys: live deploy (release record) + newest kept + one old candidate.
+  const liveDeploy = join(orHome, "rsi", "deploys", "release-live");
+  mkOld(liveDeploy, "bundle.bin");
+  touchWithAge(join(liveDeploy, "release-record.json"), JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }), OLD_10D);
+  setDirMtime(liveDeploy, OLD_10D);
+  mkOld(join(orHome, "rsi", "deploys", "deploy-old"), "bundle.bin");
+  mkdirSync(join(orHome, "rsi", "deploys", "deploy-new"), { recursive: true });
+  touchWithAge(join(orHome, "rsi", "deploys", "deploy-new", "bundle.bin"), "newest", OLD_10D + 5000);
+  setDirMtime(join(orHome, "rsi", "deploys", "deploy-new"), OLD_10D + 5000);
+  // handover: newest kept + one old candidate.
+  mkOld(join(orHome, "handover", "handover-old"), "payload.tgz");
+  mkdirSync(join(orHome, "handover", "handover-new"), { recursive: true });
+  touchWithAge(join(orHome, "handover", "handover-new", "payload.tgz"), "newest", OLD_10D + 5000);
+  setDirMtime(join(orHome, "handover", "handover-new"), OLD_10D + 5000);
+  // codex-seats, pi-state, agy-state: one retired seat each.
+  mkOld(join(orHome, "codex-seats", "retired-codex@openrig"), "state.db");
+  mkOld(join(orHome, "state", "pi", "retired-pi@openrig"), "state.db");
+  mkOld(join(orHome, "state", "agy", "retired-agy@openrig"), "conv.db");
+  // live-seat-bulk-evidence: a live seat's evidence dir; retired-seat-workspaces: a retired seat's dir.
+  mkOld(join(wsDir, "verify-qa2", "unit-evidence"), "log.bin");
+  setDirMtime(join(wsDir, "verify-qa2"), OLD_10D);
+  mkOld(join(wsDir, "build-retired9", "scratch"), "log.bin");
+  setDirMtime(join(wsDir, "build-retired9"), OLD_10D);
+  // cos-gates: one old gate (run with --keep-gates 0).
+  mkOld(join(wsDir, "exec-cos", "gates", "gate-old"), "build.bin");
+  return { orHome, wsDir };
+}
+
+test("workspaces-leig: --apply --sections rsi-deploys,handover trashes only those two sections; every other section stays byte-identical; an unknown section exits 2 with nothing moved", () => {
+  const base = mkdtempSync(join(tmpdir(), "leig-sections-"));
+  try {
+    const { orHome, wsDir } = leigBuildAllSectionsFixture(base);
+    const trashDir = join(base, "trash");
+    const common = ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "0", "--json"];
+    let readerCalls = 0;
+    const deps = {
+      nowMs: NOW,
+      readLiveSeats: () => { readerCalls += 1; return [{ session: "verify-qa2@openrig", runtime: "claude-code" }]; },
+      readActivePaths: () => { readerCalls += 1; return []; },
+      readLiveDeployInfo: () => { readerCalls += 1; return { liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }; },
+    };
+    const run = (extra) => {
+      const logs = [];
+      const errs = [];
+      const rc = main([...common, ...extra], { ...deps, log: (s) => logs.push(s), logErr: (s) => errs.push(s) });
+      return { rc, logs, errs };
+    };
+
+    // Positive control: the full dry run has a candidate in every one of the eight sections.
+    const all = run([]);
+    assert.equal(all.rc, EXIT_OK);
+    const allPayload = JSON.parse(all.logs.join("\n"));
+    assert.deepEqual(Object.keys(allPayload.byCategory).sort(), LEIG_ALL_SECTIONS);
+    assert.equal(Object.hasOwn(allPayload, "sections"), false, "no --sections: plan carries no sections key (byte-identical default)");
+
+    const before = { openrig: leigTreeDigest(orHome), workspaces: leigTreeDigest(wsDir) };
+
+    // An unknown (typo) section is refused before anything is read or moved.
+    readerCalls = 0;
+    const typo = run(["--apply", "--trash-dir", trashDir, "--sections", "rsi-deploy,handover"]);
+    assert.equal(typo.rc, EXIT_USAGE);
+    assert.equal(typo.logs.length, 0);
+    assert.ok(typo.errs.some((e) => e.includes("rsi-deploy")), typo.errs.join("\n"));
+    assert.equal(readerCalls, 0);
+    assert.equal(existsSync(trashDir), false);
+    assert.deepEqual({ openrig: leigTreeDigest(orHome), workspaces: leigTreeDigest(wsDir) }, before);
+
+    // Dry run with the selection lists exactly the rsi-deploys + handover candidates and records the selection.
+    const dry = run(["--sections", "rsi-deploys,handover"]);
+    assert.equal(dry.rc, EXIT_OK);
+    const dryPayload = JSON.parse(dry.logs.join("\n"));
+    assert.deepEqual(dryPayload.sections, ["rsi-deploys", "handover"]);
+    const dryPaths = dryPayload.candidates.map((c) => c.path).sort();
+    assert.deepEqual(dryPaths, [
+      join(orHome, "handover", "handover-old"),
+      join(orHome, "rsi", "deploys", "deploy-old"),
+    ]);
+    assert.deepEqual({ openrig: leigTreeDigest(orHome), workspaces: leigTreeDigest(wsDir) }, before, "dry run moves nothing");
+
+    // --apply with the same selection moves exactly what the dry run listed, and nothing else.
+    const applied = run(["--apply", "--trash-dir", trashDir, "--sections", "rsi-deploys,handover"]);
+    assert.equal(applied.rc, EXIT_OK);
+    const appliedPayload = JSON.parse(applied.logs.join("\n"));
+    assert.deepEqual(appliedPayload.sections, ["rsi-deploys", "handover"]);
+    assert.deepEqual(appliedPayload.results.map((r) => r.path).sort(), dryPaths);
+    assert.ok(appliedPayload.results.every((r) => r.ok));
+    assert.equal(existsSync(join(orHome, "rsi", "deploys", "deploy-old")), false);
+    assert.equal(existsSync(join(orHome, "handover", "handover-old")), false);
+
+    const after = { openrig: leigTreeDigest(orHome), workspaces: leigTreeDigest(wsDir) };
+    const untouched = (digest, prefix) => Object.fromEntries(Object.entries(digest).filter(([k]) => k.startsWith(prefix)));
+    for (const prefix of ["/codex-seats", "/state"]) {
+      assert.ok(Object.keys(untouched(before.openrig, prefix)).length > 0, `positive control: ${prefix} has content`);
+      assert.deepEqual(untouched(after.openrig, prefix), untouched(before.openrig, prefix), `${prefix} byte-identical`);
+    }
+    assert.deepEqual(after.workspaces, before.workspaces, "live-seat-bulk-evidence, retired-seat-workspaces and cos-gates byte-identical");
+    // The kept deploys/handovers are untouched too.
+    for (const keptRel of ["/rsi/deploys/release-live", "/rsi/deploys/deploy-new", "/handover/handover-new"]) {
+      assert.deepEqual(untouched(after.openrig, keptRel), untouched(before.openrig, keptRel));
+    }
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-leig: --sections parsing refuses empty, unknown, value-less and workspace-only selections without --workspaces-dir; trims and de-duplicates; absent means no selection", () => {
+  const home = { OPENRIG_HOME: "/x/.openrig" };
+  assert.equal(Object.hasOwn(parseArgs([], home), "sections"), false, "no --sections: no selection key");
+  assert.deepEqual(parseArgs(["--sections", " handover , rsi-deploys,handover"], home).sections, ["handover", "rsi-deploys"]);
+  assert.deepEqual(
+    parseArgs(["--workspaces-dir", "/w", "--sections", "cos-gates,retired-seat-workspaces,live-seat-bulk-evidence"], home).sections,
+    ["cos-gates", "retired-seat-workspaces", "live-seat-bulk-evidence"],
+  );
+  for (const name of LEIG_ALL_SECTIONS) {
+    assert.deepEqual(parseArgs(["--workspaces-dir", "/w", "--sections", name], home).sections, [name], `accepts ${name}`);
+  }
+  assert.throws(() => parseArgs(["--sections", ""], home), /at least one section name/);
+  assert.throws(() => parseArgs(["--sections", " , ,"], home), /at least one section name/);
+  assert.throws(() => parseArgs(["--sections"], home), /--sections requires a value/);
+  assert.throws(() => parseArgs(["--sections", "--apply"], home), /--sections requires a value/);
+  assert.throws(() => parseArgs(["--sections", "handover,Handover"], home), /unknown section\(s\) Handover/);
+  assert.throws(() => parseArgs(["--sections", "rsi-deploys,cos-gate"], home), /unknown section\(s\) cos-gate/);
+  assert.throws(() => parseArgs(["--sections", "handover,cos-gates"], home), /--sections cos-gates requires --workspaces-dir/);
+  assert.throws(() => parseArgs(["--sections", "retired-seat-workspaces"], home), /requires --workspaces-dir/);
+  assert.throws(() => parseArgs(["--sections", "live-seat-bulk-evidence"], home), /requires --workspaces-dir/);
+});
+
+test("workspaces-leig: a selection keeps every guard: live seats of any runtime kept, unreadable kept, refusals still cover unselected sections, human plan names the selection", () => {
+  const base = mkdtempSync(join(tmpdir(), "leig-guards-"));
+  const lockedPaths = [];
+  try {
+    const { orHome, wsDir } = leigBuildAllSectionsFixture(base);
+    // A live seat (claude-code runtime) with old state in codex-seats, pi and agy must be kept under a selection.
+    for (const sub of ["codex-seats", join("state", "pi"), join("state", "agy")]) {
+      const p = join(orHome, sub, "verify-sec@openrig");
+      mkdirSync(p, { recursive: true });
+      touchWithAge(join(p, "state.db"), "live", OLD_10D);
+      setDirMtime(p, OLD_10D);
+    }
+    // An unreadable retired pi seat must be kept and reported.
+    const lockedSeat = join(orHome, "state", "pi", "retired-locked@openrig");
+    mkdirSync(join(lockedSeat, "inner"), { recursive: true });
+    touchWithAge(join(lockedSeat, "inner", "x.db"), "x", OLD_10D);
+    chmodSync(join(lockedSeat, "inner"), 0o000);
+    lockedPaths.push(join(lockedSeat, "inner"));
+    setDirMtime(lockedSeat, OLD_10D);
+
+    const liveSeats = [
+      { session: "verify-qa2@openrig", runtime: "claude-code" },
+      { session: "verify-sec@openrig", runtime: "claude-code" },
+    ];
+    const deps = {
+      nowMs: NOW,
+      readLiveSeats: () => liveSeats,
+      readActivePaths: () => [],
+      readLiveDeployInfo: () => ({ liveInstallCommit: "542a1e4e", protectedDeployNames: [], protectedDeployPaths: [] }),
+    };
+    const common = ["--openrig-home", orHome, "--workspaces-dir", wsDir, "--keep-deploys", "1", "--keep-gates", "0"];
+    const run = (extra, overrides = {}) => {
+      const logs = [];
+      const rc = main([...common, ...extra], { ...deps, ...overrides, log: (s) => logs.push(s), logErr: () => {} });
+      return { rc, out: logs.join("\n") };
+    };
+
+    const seatRun = run(["--json", "--sections", "codex-seats,pi-state,agy-state"]);
+    assert.equal(seatRun.rc, EXIT_OK);
+    const seatPlan = JSON.parse(seatRun.out);
+    assert.deepEqual(seatPlan.candidates.map((c) => c.path).sort(), [
+      join(orHome, "codex-seats", "retired-codex@openrig"),
+      join(orHome, "state", "agy", "retired-agy@openrig"),
+      join(orHome, "state", "pi", "retired-pi@openrig"),
+    ]);
+    assert.deepEqual(seatPlan.unreadable.map((u) => u.candidatePath), [lockedSeat]);
+    assert.deepEqual(Object.keys(seatPlan.byCategory).sort(), ["agy-state", "codex-seats", "pi-state"]);
+    // Kept counts only the selected sections: the live seat in each of the three, plus the unreadable pi seat.
+    assert.equal(seatPlan.keptCount, 4);
+
+    // A refusal raised by an unselected section's scan still refuses the selected run (fail-closed is global).
+    const refusedSeats = run(["--json", "--sections", "handover"], { readLiveSeats: () => null });
+    assert.equal(refusedSeats.rc, EXIT_REFUSED);
+    assert.equal(JSON.parse(refusedSeats.out).candidates.length, 0);
+    rmSync(join(orHome, "rsi", "deploys", "release-live", "release-record.json"));
+    const refusedDeploy = run(["--json", "--sections", "codex-seats"]);
+    assert.equal(refusedDeploy.rc, EXIT_REFUSED, "rsi-deploys live-deploy refusal holds when rsi-deploys is not selected");
+    touchWithAge(join(orHome, "rsi", "deploys", "release-live", "release-record.json"), JSON.stringify({ target: "542a1e4e2b0adaff85dd3bbe1ab20c7bbb57005a" }), OLD_10D);
+
+    // Human plan: the selection line appears only when selected; the default output has no such line.
+    const human = run(["--sections", "handover"]);
+    assert.equal(human.rc, EXIT_OK);
+    assert.match(human.out, /^Sections: handover \(only these are planned and applied\)$/m);
+    assert.match(human.out, /\[handover\]/);
+    assert.doesNotMatch(human.out, /\[(rsi-deploys|codex-seats|pi-state|agy-state|cos-gates|live-seat-bulk-evidence|retired-seat-workspaces)\]/);
+    const humanDefault = run([]);
+    assert.doesNotMatch(humanDefault.out, /^Sections:/m);
   } finally {
     for (const p of lockedPaths) {
       try { chmodSync(p, 0o700); } catch { /* ignore */ }

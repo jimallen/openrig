@@ -2,7 +2,7 @@
 // workspaces-xdez: Safe, dry-run-by-default disk retention tool for OpenRig hosts.
 //
 // Bounded context: host disk housekeeping (scripts/ edge).
-// - Domain core (pure, zero I/O): parseArgs, parseRigPsNodesJson, parseLiveInstallCommit,
+// - Domain core (pure, zero I/O): parseArgs, parseSectionSelection, parseRigPsNodesJson, parseLiveInstallCommit,
 //   parseLsofFieldNames, extractDeployRecordMeta, sanitizeSessionForPath, isProtectedVerdictFile,
 //   isReferencedByActiveProcess, classifyDeployEntries, classifyRuntimeSeatDirs,
 //   classifyWorkspaceEntries, classifyGateEntries, buildRetentionPlan, formatBytes,
@@ -33,6 +33,9 @@
 // - UnreadableFailClosed: any path under a candidate that cannot be read (`readdirSync` or
 //   `lstatSync` error) marks that candidate unknown — it is kept, never selected, and reported
 //   in its own section with the unreadable path and error.
+// - SectionSelection (workspaces-leig): `--sections a,b` plans and applies only candidates whose category is
+//   named; unknown or empty names are a usage error before anything is read; every refusal still covers the
+//   whole tree; without `--sections` the plan and its output are unchanged.
 // - TrashFirst: `--apply` moves targets via `gio trash` or `--trash-dir` (atomic rename
 //   preserving relative path from the named root), never calling recursive `rmSync`.
 import { spawnSync } from "node:child_process";
@@ -71,6 +74,24 @@ export const EXIT_REFUSED = 3;
 
 /** Protected file extensions inside `rsi/deploys/`, `handover/`, `.workspaces/`, and `exec-cos/gates/` (verdicts, receipts, docs). */
 export const PROTECTED_VERDICT_EXTS = new Set([".md", ".json"]);
+
+/**
+ * Every retention section (plan category) the classifiers emit, in plan order. `--sections` accepts only these
+ * names; the last three are scanned only under `--workspaces-dir`.
+ */
+export const RETENTION_SECTIONS = Object.freeze([
+  "rsi-deploys",
+  "handover",
+  "codex-seats",
+  "pi-state",
+  "agy-state",
+  "live-seat-bulk-evidence",
+  "retired-seat-workspaces",
+  "cos-gates",
+]);
+
+/** Sections that exist only when `--workspaces-dir` is given. */
+export const WORKSPACE_SECTIONS = new Set(["live-seat-bulk-evidence", "retired-seat-workspaces", "cos-gates"]);
 
 /** Explicit reason attached to seat/workspace folders judged retired only by absence from `rig ps`. */
 export const RETIRED_BY_ABSENCE_REASON = "absent from rig ps (judged by absence, not a retirement record)";
@@ -126,6 +147,7 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
   let verbose = false;
   let trashDir = null;
   let liveSeatsOverride = null;
+  let sections = null;
 
   const nextVal = (flag, i) => {
     const v = argv[i + 1];
@@ -157,6 +179,10 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
       }
       liveSeatsOverride = parsed;
     }
+    else if (arg === "--sections") {
+      sections = parseSectionSelection(nextVal(arg, i));
+      i += 1;
+    }
     else if (arg === "--apply") { apply = true; }
     else if (arg === "--json") { json = true; }
     else if (arg === "--verbose") { verbose = true; }
@@ -166,6 +192,12 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
 
   if (!openrigHome) {
     throw new Error("--openrig-home (or OPENRIG_HOME) is required");
+  }
+  if (sections && !workspacesDir) {
+    const needsWorkspaces = sections.filter((s) => WORKSPACE_SECTIONS.has(s));
+    if (needsWorkspaces.length > 0) {
+      throw new Error(`--sections ${needsWorkspaces.join(",")} requires --workspaces-dir (those sections are only scanned under it)`);
+    }
   }
 
   return {
@@ -182,7 +214,24 @@ export function parseArgs(argv, env = {}, defaultHome = "") {
     verbose,
     trashDir: trashDir ? resolve(trashDir) : null,
     liveSeatsOverride,
+    ...(sections ? { sections } : {}),
   };
+}
+
+/**
+ * Parse a `--sections` value into the selected section names, in the order given, without duplicates (pure).
+ * Refuses an empty selection and any name that is not a retention section, so a typo can never widen or empty the plan.
+ */
+export function parseSectionSelection(raw) {
+  const names = String(raw).split(",").map((s) => s.trim()).filter(Boolean);
+  if (names.length === 0) {
+    throw new Error(`--sections requires at least one section name (one of: ${RETENTION_SECTIONS.join(", ")})`);
+  }
+  const unknown = names.filter((n) => !RETENTION_SECTIONS.includes(n));
+  if (unknown.length > 0) {
+    throw new Error(`--sections: unknown section(s) ${unknown.join(", ")} (valid: ${RETENTION_SECTIONS.join(", ")})`);
+  }
+  return [...new Set(names)];
 }
 
 /** Parse `rig ps --nodes -A --json` output into active/recoverable seat records (pure, fail-closed on malformed JSON). */
@@ -818,10 +867,18 @@ export function buildRetentionPlan({
     }));
   }
 
+  // `--sections`: plan (and therefore apply) only the selected sections. Every classifier and every
+  // refusal above still ran over the whole tree, so a guard never weakens because its section is unselected.
+  const selected = options.sections ? new Set(options.sections) : null;
+  const inSelection = (item) => selected === null || selected.has(item.category);
+  const plannedCandidates = allCandidates.filter(inSelection);
+  const plannedKept = allKept.filter(inSelection);
+  const plannedUnreadable = allUnreadable.filter(inSelection);
+
   const byCategory = {};
   const absenceMap = new Map();
   let totalBytes = 0;
-  for (const c of allCandidates) {
+  for (const c of plannedCandidates) {
     totalBytes += c.sizeBytes;
     if (!byCategory[c.category]) byCategory[c.category] = { count: 0, bytes: 0 };
     byCategory[c.category].count += 1;
@@ -847,19 +904,20 @@ export function buildRetentionPlan({
   const retiredByAbsence = [...absenceMap.values()].sort(
     (a, b) => (b.sizeBytes - a.sizeBytes) || a.folderPath.localeCompare(b.folderPath),
   );
-  const unreadableSorted = [...allUnreadable].sort(
+  const unreadableSorted = [...plannedUnreadable].sort(
     (a, b) => a.category.localeCompare(b.category) || a.path.localeCompare(b.path) || a.candidatePath.localeCompare(b.candidatePath),
   );
 
   return {
     refused: false,
     refusals: [],
-    candidates: allCandidates,
-    kept: allKept,
+    candidates: plannedCandidates,
+    kept: plannedKept,
     totalBytes,
     byCategory,
     retiredByAbsence,
     unreadable: unreadableSorted,
+    ...(options.sections ? { sections: [...options.sections] } : {}),
   };
 }
 
@@ -879,6 +937,9 @@ export function formatHumanPlan(plan, { apply, verbose = false, results = null }
   }
   const mode = apply ? "APPLY (moved to trash)" : "DRY-RUN (no files modified; pass --apply to move to trash)";
   lines.push(`OpenRig disk retention — ${mode}`);
+  if (plan.sections) {
+    lines.push(`Sections: ${plan.sections.join(", ")} (only these are planned and applied)`);
+  }
   lines.push(`Candidates: ${plan.candidates.length} (${formatBytes(plan.totalBytes)}) | Kept: ${plan.kept.length}`);
   if (Object.keys(plan.byCategory).length > 0) {
     lines.push("By category:");
@@ -1507,7 +1568,8 @@ export function main(argv, {
     return EXIT_USAGE;
   }
   if (options.help) {
-    log("Usage: node scripts/disk-retention.mjs [--openrig-home <dir>] [--workspaces-dir <dir>] [--keep-deploys N] [--deploy-min-age-hours H] [--min-age-days D] [--gates-min-age-days D] [--keep-gates N] [--trash-dir <dir>] [--live-seats csv] [--verbose] [--json] [--apply]");
+    log("Usage: node scripts/disk-retention.mjs [--openrig-home <dir>] [--workspaces-dir <dir>] [--keep-deploys N] [--deploy-min-age-hours H] [--min-age-days D] [--gates-min-age-days D] [--keep-gates N] [--trash-dir <dir>] [--live-seats csv] [--sections csv] [--verbose] [--json] [--apply]");
+    log(`  --sections csv  plan and apply only these sections (${RETENTION_SECTIONS.join(", ")}); every refusal still checks the whole tree`);
     return EXIT_OK;
   }
 
@@ -1572,6 +1634,7 @@ export function main(argv, {
   if (options.json) {
     log(JSON.stringify({
       apply: options.apply,
+      ...(options.sections ? { sections: options.sections } : {}),
       refused: plan.refused,
       refusals: plan.refusals,
       totalBytes: plan.totalBytes,
