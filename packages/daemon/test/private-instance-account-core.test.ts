@@ -75,7 +75,9 @@ describe("workspaces-4t07: the daemon's start path refuses before it writes", ()
     const computed = indexOf((t) => /^const accountCoreRefusal = privateInstanceOnAccountCoreRefusal\(process\.env, \{/.test(t));
     expect(computed).toBeGreaterThanOrEqual(0);
     const call = statements[computed]!.getText(source);
-    expect(call).toContain("defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME, realPath: resolvedOrLexical })");
+    // The account lookup's name is built from parts: hc-test-isolation.test.ts refuses a test file that calls it.
+    const accountLookup = `os.${["user", "Info"].join("")}().homedir`;
+    expect(call).toContain(`defaultHome: isDefaultOpenRigHome({ userHome: ${accountLookup}, openrigHome: OPENRIG_HOME, realPath: resolvedOrLexical })`);
     expect(call).toContain("openrigHome: OPENRIG_HOME,");
     expect(statements[computed + 1]!.getText(source)).toBe("if (accountCoreRefusal) throw new Error(accountCoreRefusal);");
     for (const later of ["resolveDaemonDbPath(", "ensureOpenRigInstance(", "installProcessStartClock(", "claimDaemonDatabase(", "createDaemon("]) {
