@@ -5,7 +5,9 @@
 // Ubiquitous language:
 //   - a TASK REFERENCE is the id of one open task (a bead id, a queue item id) as its source states it;
 //   - a seat is REPRESENTED when at least one source reports an open task for it;
-//   - a seat is UNREPRESENTED when every source answered and none reports one;
+//   - a TRACKER is a source that knows every open task of the host (the configured command); OpenRig's own queue holds only the rows addressed to a
+//     seat, so an empty queue proves no absence (workspaces-pr1x: `rig seat unrepresented` listed seats UNREPRESENTED that held open beads);
+//   - a seat is UNREPRESENTED when every source answered, none reports one, and at least one source is a tracker;
 //   - a seat's representation is UNKNOWN when no source reports a task and at least one could not answer (failed, timed out, answered garbage), or
 //     when there is no source at all. Invariant (fail closed, never destructive): UNKNOWN is never read as unrepresented. A tracker that is down must
 //     not turn into "these seats have no task", since the CoS is prompted to remove an unrepresented seat (Jim's answer, 2026-11-30).
@@ -43,6 +45,8 @@ export type SeatTasksReading =
 export interface SeatTasks {
   /** A short name for the source, shown beside the tasks it reports and in an unknown reason (`queue`, `command`). */
   readonly source: string;
+  /** False for a source that holds only part of the host's tasks (OpenRig's own queue): its empty answer proves no absence. Default true (a tracker). */
+  readonly exhaustive?: boolean;
   tasksRepresenting(seat: TaskSeat): Promise<SeatTasksReading>;
 }
 
@@ -53,6 +57,9 @@ export type SeatRepresentation =
 
 /** What a seat with no source at all reads as: no source answered, so nothing is known (never unrepresented). */
 export const NO_TASK_SOURCE = "no task source is configured";
+
+/** The reason a seat reads UNKNOWN when only partial sources (the queue) answered: `tracker not configured: queue rows only`. */
+export const NO_TRACKER_PREFIX = "tracker not configured";
 
 /**
  * A seat's representation across every source. Represented as soon as one source reports an open task, even when another could not answer (one task
@@ -75,6 +82,8 @@ export async function representationOf(seat: TaskSeat, sources: readonly SeatTas
   }
   if (tasks.length > 0) return { state: "represented", tasks };
   if (reasons.length > 0) return { state: "unknown", reasons };
+  // Nothing found and every source answered: absence is proved only by a source that sees every task. Queue rows alone never prove it.
+  if (!sources.some((s) => s.exhaustive !== false)) return { state: "unknown", reasons: [`${NO_TRACKER_PREFIX}: ${sources.map((s) => s.source).join(", ")} rows only`] };
   return { state: "unrepresented" };
 }
 

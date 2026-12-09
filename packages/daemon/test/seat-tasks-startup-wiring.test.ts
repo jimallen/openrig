@@ -26,7 +26,7 @@ it("startup selects the tracker and representation sources from the current sett
     expect(admission.tracker()).toBeNull();
     expect(await admitSeat(seat, "task-closed", admission)).toMatchObject({ admitted: true, checkedBy: null });
     const off = await rows();
-    expect(off.get(seat.sessionName)).toEqual({ state: "unrepresented" });
+    expect(off.get(seat.sessionName)).toEqual({ state: "unknown", reasons: ["tracker not configured: queue rows only"] });
     expect(off.get("dev-queue@task-rig")).toEqual({ state: "represented", tasks: [{ source: "queue", ref: item.qitemId }] });
 
     const command = 'const a=process.argv.slice(1); process.stdout.write(JSON.stringify(a[0]==="dev-impl@task-rig" && a[1]==="task-rig" && a[2]==="dev.impl" ? ["task-open"] : []))';
@@ -40,7 +40,7 @@ it("startup selects the tracker and representation sources from the current sett
 
     vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");
     expect(admission.tracker()).toBeNull();
-    expect((await rows()).get(seat.sessionName)).toEqual({ state: "unrepresented" });
+    expect((await rows()).get(seat.sessionName)).toEqual({ state: "unknown", reasons: ["tracker not configured: queue rows only"] });
   } finally {
     daemon.db.close();
     vi.unstubAllEnvs();

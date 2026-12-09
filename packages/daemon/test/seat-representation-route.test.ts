@@ -47,7 +47,7 @@ describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
         { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" },
         { rigName: "openrig", logicalId: logicalId("verify.qa"), sessionName: "build-qa@openrig" },
       ],
-      sources: () => [queueSeatTasks(rows)],
+      sources: () => [queueSeatTasks(rows), { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }], // an empty tracker: the queue alone never proves a seat unrepresented (workspaces-pr1x)
     });
     expect((await reader.read()).map((r) => r.representation)).toEqual([
       { state: "represented", tasks: [{ source: "queue", ref: "q-pending" }] },

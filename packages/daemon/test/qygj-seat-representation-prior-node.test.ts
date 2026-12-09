@@ -89,7 +89,8 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
     const rows = sqliteOpenQueueRows(db);
     const reader = seatRepresentationReader({
       seats: () => [{ rigName: "openrig", logicalId: mintLogicalId("build.impl"), sessionName: seatName, nodeId: newNode }],
-      sources: () => [queueSeatTasks(rows)],
+      // a tracker that answers clean and empty: the queue alone never proves a seat unrepresented (workspaces-pr1x)
+      sources: () => [queueSeatTasks(rows), { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }],
     });
 
     // Replacement seat has ONLY prior-node / absent-target rows -> must read unrepresented on HTTP route too.
@@ -221,7 +222,7 @@ describe("workspaces-qygj: seat representation excludes prior-node open queue ro
       topology: new SqliteRigTopologyFacts(db),
       queue,
       inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)),
-      sources: () => [queueSource],
+      sources: () => [queueSource, { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) }],
       config: () => ({ minutes: 30 }),
       now: () => new Date(clock),
       log: () => undefined,

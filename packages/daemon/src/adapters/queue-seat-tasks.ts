@@ -82,6 +82,7 @@ export function sqliteOpenQueueRows(db: Database.Database, seatDirectory?: SeatD
 export function queueSeatTasks(queue: OpenQueueRows): SeatTasks {
   return {
     source: "queue",
+    exhaustive: false, // OpenRig's own rows only: an empty answer does not prove the seat holds no task in the host's tracker (workspaces-pr1x)
     tasksRepresenting(seat: TaskSeat): Promise<SeatTasksReading> {
       const ids = queue.openIdsFor(seat.sessionName, QUEUE_TASKS_READ_LIMIT, seat.nodeId);
       const tasks = ids.map(taskRef).filter((r): r is TaskRef => r !== null);

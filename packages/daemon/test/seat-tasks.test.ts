@@ -49,6 +49,22 @@ describe("representationOf (workspaces-gy8r)", () => {
     expect(await representationOf(seat("impl"), [])).toEqual({ state: "unknown", reasons: [NO_TASK_SOURCE] });
   });
 
+  it("is UNKNOWN, never unrepresented, when only OpenRig's own queue answered and no tracker is configured (workspaces-pr1x)", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => [] });
+    expect(await representationOf(seat("impl"), [queue]))
+      .toEqual({ state: "unknown", reasons: ["tracker not configured: queue rows only"] });
+  });
+
+  it("is represented by a queue row even with no tracker configured (workspaces-pr1x)", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => ["qitem-1"] });
+    expect(await representationOf(seat("impl"), [queue])).toEqual({ state: "represented", tasks: [{ source: "queue", ref: "qitem-1" }] });
+  });
+
+  it("is unrepresented when the queue is empty and a tracker answered clean (workspaces-pr1x)", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => [] });
+    expect(await representationOf(seat("impl"), [queue, source("command", known())])).toEqual({ state: "unrepresented" });
+  });
+
   it("is unrepresented only when every source answered and none reports a task", async () => {
     expect(await representationOf(seat("impl"), [source("queue", known()), source("command", known())])).toEqual({ state: "unrepresented" });
   });

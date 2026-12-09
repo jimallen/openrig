@@ -704,7 +704,9 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
     .addHelpText("after", `
 A seat is represented when an open task names it: an open queue row addressed to it (pending, in progress
 or blocked), or a task the host's tracker reports when seat_tasks.command is set. UNKNOWN means a source
-could not answer (a failing, slow or garbled tracker); it is never counted as unrepresented.
+could not answer (a failing, slow or garbled tracker); it is never counted as unrepresented. With no tracker
+configured, queue rows alone cannot show a seat has no task, so a seat with no queue row is UNKNOWN
+("tracker not configured: queue rows only"), not unrepresented.
 Exit: 0 every seat represented; 1 at least one unrepresented; 2 none unrepresented but at least one unknown.
 `)
     .action(async (opts: { rig?: string; all?: boolean; json?: boolean }) => {
