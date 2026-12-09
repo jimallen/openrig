@@ -19,6 +19,7 @@ DAEMON_PKG="$REPO_ROOT/packages/daemon/package.json"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/openrig-fresh-install.XXXXXX")"
 PORT="${OPENRIG_SMOKE_PORT:-17555}"
 DAEMON_PID=""
+PRIV=""     # workspaces-4t07: this run's own HOME / state / runtime dirs (short, under /tmp, so the hc socket path stays in bounds)
 TARBALL=""  # the file name npm pack printed for THIS run; cleanup removes that file only
 
 cleanup() {
@@ -26,6 +27,14 @@ cleanup() {
   # this one ran under an isolated OPENRIG_HOME + DB + port.
   if [ -n "${DAEMON_PID}" ] && kill -0 "${DAEMON_PID}" 2>/dev/null; then
     "${RIG_BIN:-}" daemon stop >/dev/null 2>&1 || kill "${DAEMON_PID}" 2>/dev/null || true
+  fi
+  # workspaces-4t07: the daemon may have started an hc core in this run's own runtime dir; stop that core (its env names only
+  # this run's dirs, and every HC_* was cleared below, so it cannot reach another core), then remove the dirs.
+  if [ -n "${PRIV}" ]; then
+    if command -v hc >/dev/null 2>&1; then
+      HOME="$PRIV/h" XDG_STATE_HOME="$PRIV/s" XDG_RUNTIME_DIR="$PRIV/r" hc server stop >/dev/null 2>&1 || true
+    fi
+    rm -rf "${PRIV}" 2>/dev/null || true
   fi
   rm -rf "${WORK}" 2>/dev/null || true
   # workspaces-ny5: only the tarball this run packed, by the exact name npm pack printed (never every *.tgz in the package
@@ -73,9 +82,14 @@ mkdir -p "$OPENRIG_HOME"
 # test listener, which the daemon honours for this private home only (OPENRIG_BIND_HOST takes only a tailnet address now).
 unset OPENRIG_BIND_HOST
 export OPENRIG_TEST_LISTENER=loopback
-# workspaces-4t07: a daemon whose home is not ~/.openrig refuses to start on the account's hc core. This smoke checks that the
-# install starts, in a clean VM or container whose account core it may share, so it opts in to sharing that core.
-export OPENRIG_SHARE_ACCOUNT_CORE=1
+# workspaces-4t07: a daemon whose home is not ~/.openrig refuses to start on the account's hc core, and this smoke has no need of
+# that core: it gets its own HOME, state dir and runtime dir, and no caller HC_* (run from a seat, HC_SOCKET names the account's core).
+for v in $(env | sed -n 's/^\(HC_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$v"; done
+unset OPENRIG_SHARE_ACCOUNT_CORE
+PRIV="$(mktemp -d /tmp/orsm.XXXXXX)"
+mkdir -p "$PRIV/h" "$PRIV/s" "$PRIV/r"
+chmod 700 "$PRIV/r"
+export HOME="$PRIV/h" XDG_STATE_HOME="$PRIV/s" XDG_RUNTIME_DIR="$PRIV/r"
 node "$RIG_BIN" daemon start --port "$PORT" --db "$WORK/state.db" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 

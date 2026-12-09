@@ -4,6 +4,7 @@ import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
 import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/terminal/hc-protocol.js";
+import { osResolvedPath } from "./os-resolved-path.js";
 export { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello };
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -155,7 +156,7 @@ export function notThisInstanceCore(expected: ThisInstanceCore, answeringId: str
 /** The account the process runs as: its uid names the host's runtime dir (`/run/user/<uid>`), its home the host's state dir. */
 export interface CoreAccount { uid: number; home: string }
 
-function currentAccount(): CoreAccount | null {
+export function currentAccount(): CoreAccount | null {
   try {
     const { uid, homedir: home } = userInfo();
     return uid >= 0 && home ? { uid, home } : null;
@@ -208,22 +209,37 @@ export const SHARE_ACCOUNT_CORE_ENV = "OPENRIG_SHARE_ACCOUNT_CORE";
 
 /** workspaces-4t07: why a daemon on OpenRig home `instance.openrigHome` must not start against this env's hc core, or null. An instance
  *  whose home is not the account's default (`instance.defaultHome`, decided by the caller with domain/default-home.ts) and whose core
- *  socket (resolveHcSocket) lies in the account's runtime dir (`/run/user/<uid>`) or the account's state dir (`<account home>/.local/state`) would put its seats on the account's core, beside the
- *  default instance's, usually because the operator changed OPENRIG_HOME and kept the account's HOME and runtime dir. The default
- *  install, an instance with its own runtime and state dirs, and an env naming no core location (resolveHcSocket's own refusal) pass;
- *  so does OPENRIG_SHARE_ACCOUNT_CORE=1, the explicit opt-in. */
+ *  socket (resolveHcSocket) lies in the account's runtime dir (`/run/user/<uid>`) or the account's state dir
+ *  (`<account home>/.local/state`) would put its seats on the account's core, beside the default instance's, usually because the
+ *  operator changed OPENRIG_HOME and kept the account's HOME and runtime dir. Paths are judged as the OS resolves them as well as as
+ *  written (review F1: `/var/run/user/<uid>` is `/run/user/<uid>` where /var/run links to /run): `realPath` resolves the nearest
+ *  existing ancestor (the socket may not exist yet), and a socket path the OS cannot resolve is refused, since it cannot be told apart
+ *  from the account's. The default install, an instance with its own runtime and state dirs, and an env naming no core location
+ *  (resolveHcSocket's own refusal) pass; so does OPENRIG_SHARE_ACCOUNT_CORE=1, the explicit opt-in. */
 export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, instance: { openrigHome: string; defaultHome: boolean },
-  account: CoreAccount | null = currentAccount()): string | null {
+  account: CoreAccount | null = currentAccount(), realPath: (path: string) => string = osResolvedPath): string | null {
   if (instance.defaultHome || account === null || env[SHARE_ACCOUNT_CORE_ENV] === "1") return null;
-  let socket: string;
-  try { socket = resolve(resolveHcSocket(env)); } catch { return null; }
-  const accountDirs = [`/run/user/${account.uid}`, resolve(account.home, ".local", "state")];
-  const inside = accountDirs.find((dir) => socket.startsWith(`${dir}/`));
-  if (inside === undefined) return null;
-  return `refusing to start: this instance's OpenRig home is ${instance.openrigHome}, not the account's default (${join(account.home, ".openrig")}), `
-    + `but its hc core socket ${socket} is in the account's ${inside.startsWith("/run/user/") ? "runtime" : "state"} dir (${inside}), so its seats would `
-    + "run on the account's own core. Give this instance its own XDG_RUNTIME_DIR and HOME (or its own HC_SOCKET), "
+  let named: string;
+  try { named = resolveHcSocket(env); } catch { return null; }
+  const socket = resolve(named);
+  let resolvedSocket: string | null;
+  try { resolvedSocket = realPath(socket); } catch { resolvedSocket = null; }
+  const asResolved = (dir: string): string => { try { return realPath(dir); } catch { return dir; } };
+  const accountDirs = [{ kind: "runtime", dir: `/run/user/${account.uid}` }, { kind: "state", dir: resolve(account.home, ".local", "state") }];
+  const inside = accountDirs.find(({ dir }) => [socket, resolvedSocket].some((path) => path !== null
+    && [dir, asResolved(dir)].some((form) => path.startsWith(`${form}/`))));
+  const fix = "Give this instance its own XDG_RUNTIME_DIR and HOME (or its own HC_SOCKET), "
     + `or set ${SHARE_ACCOUNT_CORE_ENV}=1 to share the account's core on purpose.`;
+  const home = `this instance's OpenRig home is ${instance.openrigHome}, not the account's default (${join(account.home, ".openrig")})`;
+  if (inside !== undefined) {
+    return `refusing to start: ${home}, but its hc core socket ${socket} is in the account's ${inside.kind} dir (${inside.dir}), so its seats would `
+      + `run on the account's own core. ${fix}`;
+  }
+  if (resolvedSocket === null) {
+    return `refusing to start: ${home}, and its hc core socket ${socket} cannot be resolved by the operating system, so it cannot be told `
+      + `apart from the account's own core. ${fix}`;
+  }
+  return null;
 }
 
 /** A check every `hello` this build makes to a socket must pass, beyond the generation: the daemon's pin on the core's version and

@@ -134,7 +134,9 @@ describe("the host's runtime dir with a state dir that is not the account's (sec
   it("passes another account's runtime dir (not this host user's)", () => {
     expect(refused({ HOME: "/scratch/home", XDG_RUNTIME_DIR: "/run/user/1001" })).toBeNull();
   });
-  it("passes a private OPENRIG_HOME beside the account's HOME and the host's runtime dir: it does not key the registry", () => {
+  // The core-start guard judges the core's runtime and state dirs only. Such a daemon is refused earlier, at its own start
+  // (privateInstanceOnAccountCoreRefusal, workspaces-4t07), unless OPENRIG_SHARE_ACCOUNT_CORE=1.
+  it("does not judge OPENRIG_HOME (the daemon's start refusal does): a private home with the account's HOME and the host's runtime dir passes this guard", () => {
     expect(refused({ HOME: "/home/u", XDG_RUNTIME_DIR: "/run/user/1000", OPENRIG_HOME: "/scratch/openrig" })).toBeNull();
   });
   it("refuses the host's runtime dir with a private HOME, naming both dirs", () => {

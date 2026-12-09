@@ -25,7 +25,7 @@ import { BOOT_INSTANT_FILE, FileBootInstantStore } from "./adapters/boot-instant
 import { removeParentSessionEnv } from "./domain/parent-session-env.js";
 import { listenerAddressProblem, resolveBindPlan, tailnetListenerToOpen, withTailnetListener, WAITING_FOR_TAILNET_REASON, type BindPlan } from "./domain/network/bind-plan.js";
 import { isDefaultOpenRigHome } from "./domain/default-home.js";
-import { privateInstanceOnAccountCoreRefusal } from "./adapters/hc-client.js";
+import { currentAccount, privateInstanceOnAccountCoreRefusal, type CoreAccount } from "./adapters/hc-client.js";
 import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue/queue-retention.js";
 import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
 import { RetentionSweepService } from "./domain/retention/retention-sweep-service.js";
@@ -299,14 +299,21 @@ function resolvedOrLexical(p: string): string {
   try { return osResolvedPath(p); } catch { return path.resolve(p); }
 }
 
+/** workspaces-4t07: why this daemon must not start on the account's hc core (privateInstanceOnAccountCoreRefusal), or null. The
+ *  default-home rule is the bind plan's (domain/default-home.ts); here a path the OS cannot resolve counts as itself, never as the
+ *  default, so a symlinked default home is still the default and an unresolvable one is judged as a private home. */
+export function accountCoreRefusalAtStart(env: NodeJS.ProcessEnv, openrigHome: string, account: CoreAccount | null): string | null {
+  return privateInstanceOnAccountCoreRefusal(env, {
+    openrigHome,
+    defaultHome: account !== null && isDefaultOpenRigHome({ userHome: account.home, openrigHome, realPath: resolvedOrLexical }),
+  }, account);
+}
+
 export async function startServer(port?: number, opts?: { realSimctl?: boolean }) {
   logStartupPhase("start begin");
   // workspaces-4t07: before anything is written, refuse an instance with its own OPENRIG_HOME whose seats would run on the account's
-  // hc core. The default-home rule is the bind plan's; a path that cannot be resolved counts as itself (not as the default) here.
-  const accountCoreRefusal = privateInstanceOnAccountCoreRefusal(process.env, {
-    openrigHome: OPENRIG_HOME,
-    defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME, realPath: resolvedOrLexical }),
-  });
+  // hc core.
+  const accountCoreRefusal = accountCoreRefusalAtStart(process.env, OPENRIG_HOME, currentAccount());
   if (accountCoreRefusal) throw new Error(accountCoreRefusal);
   const p = port ?? parseInt(readOpenRigEnv("OPENRIG_PORT", "RIGGED_PORT") ?? "7433", 10);
   // D15 — anchor the default db under OPENRIG_HOME, never a bare CWD-relative
