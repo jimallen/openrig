@@ -176,6 +176,21 @@ describe("SessionTransport.send to an hc seat", () => {
       expect(text).toBe(`please run /model next\n[openrig delivery ${tokenOf("delivery:aykx-mention")}]`);
     });
 
+    // verify-qa nit 1 (survivor K): only the text's FIRST line can make it command-led. An enveloped message whose body has a line
+    // starting with "/" (a path, a command it quotes) is an ordinary message and keeps its token.
+    it("a multi-line text whose later line starts with a slash keeps its token, an enveloped body included", async () => {
+      bindAs("hc");
+      const hc = hcDelivery(delivered());
+      const t = transport(mockTmux().tmux, hc);
+      const enveloped = "From: exec-cos@openrig\nTo: dev@my-rig\n---\n/model claude-sonnet-5-5 is what you asked for\n/tmp/log has the rest";
+      for (const [id, body] of [["aykx-multi", "hello\n/model x"], ["aykx-envelope", enveloped]] as const) {
+        await t.send(SEAT, body, { deliveryId: id });
+        const [, text, options] = lastCall(hc);
+        expect(options.token, id).toBe(tokenOf(`delivery:${id}`));
+        expect(text, id).toBe(`${body}\n[openrig delivery ${tokenOf(`delivery:${id}`)}]`);
+      }
+    });
+
     it("a caller's own token is passed through untouched for a command-led text too", async () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());
