@@ -2,13 +2,13 @@
 // the env, the instance and the account (all injected here) and of how the OS resolves paths (read-only realpath; the alias rows use
 // their own temp dirs or an injected resolver). No socket is opened, no core is started. The daemon's start path calls it before it
 // writes anything (a TypeScript parse of index.ts, never a grep of prose).
-import { mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { privateInstanceOnAccountCoreRefusal, resolveHcSocket, SHARE_ACCOUNT_CORE_ENV } from "../src/adapters/hc-client.js";
+import { hcSocketSpelling, privateInstanceOnAccountCoreRefusal, resolveHcSocket, SHARE_ACCOUNT_CORE_ENV } from "../src/adapters/hc-client.js";
 import { accountCoreRefusalAtStart } from "../src/index.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { osResolvedPath } from "../src/adapters/os-resolved-path.js";
@@ -113,6 +113,68 @@ describe("workspaces-4t07 review F1: the account's dirs are judged as the OS res
     const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", HC_SOCKET: join(root, "dangling", "default.sock") }, privateInstance, account, osResolvedPath);
     expect(refusal).toContain("cannot be resolved by the operating system, so it cannot be told apart from the account's own core");
     expect(refusal).toContain("OPENRIG_SHARE_ACCOUNT_CORE=1");
+  });
+});
+
+describe("workspaces-2xig (4t07 review F3): a `link/..` location is judged where the OS lands, not where `..` collapses lexically", () => {
+  /** <root>/acct is the account's home; <root>/y/lnk -> <acct>/.local/state/sub. Lexically `<root>/y/lnk/..` is <root>/y; the OS follows
+   *  the link first and lands in the account's state dir, where hc would bind. */
+  const layout = () => {
+    const root = mkTemp(join(tmpdir(), "2xig-dotdot-"));
+    const acct = join(root, "acct");
+    mkdirSync(join(acct, ".local", "state", "sub"), { recursive: true });
+    mkdirSync(join(root, "y"));
+    symlinkSync(join(acct, ".local", "state", "sub"), join(root, "y", "lnk"));
+    return { root, acct, dotdot: `${join(root, "y", "lnk")}/..` };
+  };
+
+  it("resolveHcSocket still names exactly what it named before: the spelling, normalized as path.join did", () => {
+    const envs: NodeJS.ProcessEnv[] = [
+      { XDG_RUNTIME_DIR: "/run/user/1000" }, { XDG_RUNTIME_DIR: "/run/user/1000/" }, { XDG_RUNTIME_DIR: "/tmp/x/lnk/..", HC_SESSION: "s1" },
+      { XDG_RUNTIME_DIR: "rel/run" }, { XDG_STATE_HOME: "/tmp/st/./a/../b" }, { HOME: "/home/acct" }, { HOME: "/home/acct/", HC_SESSION: "s.2" },
+      { HC_SOCKET: "/x/../y/default.sock" },
+    ];
+    for (const env of envs) {
+      const session = env.HC_SESSION || "default";
+      const before = env.HC_SOCKET ? env.HC_SOCKET : env.XDG_RUNTIME_DIR ? join(env.XDG_RUNTIME_DIR, "herdr-core", `${session}.sock`)
+        : join(env.XDG_STATE_HOME || join(env.HOME ?? "", ".local", "state"), "herdr-core", session, `${session}.sock`);
+      expect(resolveHcSocket(env), JSON.stringify(env)).toBe(before);
+    }
+    expect(hcSocketSpelling({ XDG_RUNTIME_DIR: "/tmp/x/lnk/.." })).toBe("/tmp/x/lnk/../herdr-core/default.sock");
+  });
+
+  it("XDG_STATE_HOME=<link>/.. into the account's state dir is refused", () => {
+    const { acct, dotdot } = layout();
+    const refusal = privateInstanceOnAccountCoreRefusal({ XDG_STATE_HOME: dotdot }, privateInstance, { uid: 1000, home: acct }, osResolvedPath);
+    expect(refusal).toContain(`is in the account's state dir (${join(acct, ".local", "state")})`);
+  });
+
+  it("HC_SOCKET spelled <link>/../herdr-core/... into the account's state dir is refused", () => {
+    const { acct, dotdot } = layout();
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", HC_SOCKET: `${dotdot}/herdr-core/default/default.sock` }, privateInstance,
+      { uid: 1000, home: acct }, osResolvedPath);
+    expect(refusal).toContain(`is in the account's state dir (${join(acct, ".local", "state")})`);
+  });
+
+  it("the same <link>/.. spelling that lands outside the account's dirs still starts (control)", () => {
+    const { root, acct } = layout();
+    mkdirSync(join(root, "elsewhere", "sub"), { recursive: true });
+    symlinkSync(join(root, "elsewhere", "sub"), join(root, "y", "away"));
+    expect(privateInstanceOnAccountCoreRefusal({ XDG_STATE_HOME: `${join(root, "y", "away")}/..` }, privateInstance, { uid: 1000, home: acct }, osResolvedPath))
+      .toBeNull();
+  });
+
+  // The account's runtime dir is /run/user/<uid> by name, so this row needs the real one, with a folder in it to link to (read only).
+  const uid = process.getuid?.() ?? -1;
+  const runtimeSub = (() => {
+    try { return readdirSync(`/run/user/${uid}`, { withFileTypes: true }).find((e) => e.isDirectory() && !e.isSymbolicLink())?.name ?? null; } catch { return null; }
+  })();
+  it.skipIf(runtimeSub === null)("XDG_RUNTIME_DIR=<link>/.. into /run/user/<uid> is refused (NOT RUN where /run/user/<uid> has no folder to link to, e.g. macOS)", () => {
+    const root = mkTemp(join(tmpdir(), "2xig-run-"));
+    symlinkSync(`/run/user/${uid}/${runtimeSub ?? ""}`, join(root, "lnk"));
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: `${join(root, "lnk")}/..` }, privateInstance,
+      { uid, home: "/home/acct-2xig" }, osResolvedPath);
+    expect(refusal).toContain(`is in the account's runtime dir (/run/user/${uid})`);
   });
 });
 

@@ -1,7 +1,7 @@
 import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
 import { userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { join, normalize, resolve } from "node:path";
 
 import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/terminal/hc-protocol.js";
 export { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello };
@@ -51,13 +51,24 @@ export function hcSessionOfSocketFileName(name: string): string | null {
  *  from the live core's open files; `<state>/herdr-core/<session>/<session>.sock`). */
 export function resolveHcSocket(env: NodeJS.ProcessEnv = process.env, home?: string): string {
   if (env.HC_SOCKET) return env.HC_SOCKET;
+  return normalize(hcSocketSpelling(env, home));
+}
+
+/**
+ * workspaces-2xig (4t07 review F3): the socket resolveHcSocket names, spelled as the env spells it, with no `..` or `.` collapsed.
+ * `join` and `resolve` collapse `link/..` onto the folder holding the link; the OS follows the link first, so hc binds where the
+ * link's parent is. A guard asks osResolvedPath about this spelling, never about the joined one. resolveHcSocket is this, normalized
+ * (HC_SOCKET is returned as given by both).
+ */
+export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: string): string {
+  if (env.HC_SOCKET) return env.HC_SOCKET;
   const session = env.HC_SESSION || "default";
-  if (env.XDG_RUNTIME_DIR) return join(env.XDG_RUNTIME_DIR, "herdr-core", hcSocketFileName(session));
+  if (env.XDG_RUNTIME_DIR) return `${env.XDG_RUNTIME_DIR}/herdr-core/${hcSocketFileName(session)}`;
   // The env names the location or there is none (OF-199): os.homedir() reads the passwd entry when HOME is unset, which is the
   // account's real home, so a daemon started without a HOME joined the account's real core. An empty value is no value.
-  const base = env.XDG_STATE_HOME || (home || env.HOME ? join(home || env.HOME!, ".local", "state") : "");
+  const base = env.XDG_STATE_HOME || (home || env.HOME ? `${home || env.HOME!}/.local/state` : "");
   if (!base) throw new HcUnavailableError("refusing to resolve an hc socket: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so there is no named location (the account's home is not assumed)");
-  return join(base, "herdr-core", session, hcSocketFileName(session));
+  return `${base}/herdr-core/${session}/${hcSocketFileName(session)}`;
 }
 
 /** Where hc keeps the identity of the core of this env's state dir: `<state dir>/herdr-core/<session>/core.json`, the state dir being
@@ -219,10 +230,11 @@ export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, inst
   account: CoreAccount | null, realPath: (path: string) => string): string | null {
   if (instance.defaultHome || account === null || env[SHARE_ACCOUNT_CORE_ENV] === "1") return null;
   let named: string;
-  try { named = resolveHcSocket(env); } catch { return null; }
+  try { named = hcSocketSpelling(env); } catch { return null; }
   const socket = resolve(named);
+  // The OS is asked about the socket as spelled (workspaces-2xig): `resolve` collapses `link/..` before the link is followed.
   let resolvedSocket: string | null;
-  try { resolvedSocket = realPath(socket); } catch { resolvedSocket = null; }
+  try { resolvedSocket = realPath(named); } catch { resolvedSocket = null; }
   const asResolved = (dir: string): string => { try { return realPath(dir); } catch { return dir; } };
   const accountDirs = [{ kind: "runtime", dir: `/run/user/${account.uid}` }, { kind: "state", dir: resolve(account.home, ".local", "state") }];
   const inside = accountDirs.find(({ dir }) => [socket, resolvedSocket].some((path) => path !== null
