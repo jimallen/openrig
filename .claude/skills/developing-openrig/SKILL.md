@@ -21,8 +21,18 @@ not by restarting the daemon you live in.
 
 A daemon you start by hand for a probe or a survey runs in a private `OPENRIG_HOME` with `OPENRIG_TEST_LISTENER=loopback`,
 which gives it one loopback listener and no other (the daemon refuses it in the default home `~/.openrig`, and beside
-`OPENRIG_BIND_HOST`). Left to its default a daemon listens only on the host's tailnet address, where every tailnet peer is
-trusted with no token (workspaces-06u5). Any tmux you start for it is
+`OPENRIG_BIND_HOST`). `OPENRIG_BIND_HOST=127.0.0.1` is not the way: an explicit bind must be a tailnet address of the host, so
+`rig daemon start` exits 1 with `daemon_listener: The daemon listens only on this host's tailnet address, and 127.0.0.1 is not one`
+(measured 2026-12-09, 0.6.10 f389fe2f; workspaces-6yqe). Left to its default a daemon listens only on the host's tailnet address,
+where every tailnet peer is trusted with no token (workspaces-06u5). Also set a private `TMUX_TMPDIR`: the daemon runs tmux
+with no socket flag, so without it a private daemon's seats land on your own default tmux server. Working form (short root, for
+the unix-socket path limit; `rig` must be the real binary, not a seat wrapper):
+
+    R=$(mktemp -d /tmp/pi-XXXXXX); mkdir -p $R/home $R/xdg $R/tmux $R/oh; chmod 700 $R/xdg
+    env -i HOME=$R/home XDG_RUNTIME_DIR=$R/xdg TMUX_TMPDIR=$R/tmux OPENRIG_HOME=$R/oh OPENRIG_TEST_LISTENER=loopback \
+      PATH=<dir of the real rig>:/usr/bin:/bin rig daemon start --no-kernel --port 17491     # prints "Daemon started on port 17491 (pid N)"
+
+`/healthz` then answers on `127.0.0.1:17491` and `ss -ltn` shows that one listener. Any tmux you start for it is
 private too: `env -i` with a private HOME, `tmux -f /dev/null -S <its own socket>`, and exact targets (`-t '=name:'`).
 
 ## Find your way
