@@ -1,7 +1,7 @@
 import type { CliProbe } from "../../cli-probe.js";
 import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
 import path from "node:path";
-import { publicSeatEnvironment } from "../../seat-launch-environment.js";
+import { publicSeatEnvironment, seatGitHookOverride } from "../../seat-launch-environment.js";
 import { NON_INTERACTIVE_GIT_EDITOR, SEAT_GIT_EDITOR_KEYS } from "../../seat/seat-git-editor.js";
 import { shellQuote } from "../../shell-quote.js";
 import { claudeClassicRendererEnvPrefix } from "../../yolo-mode.js";
@@ -168,6 +168,9 @@ export class ClaudeManagedLaunch {
     // workspaces-0ik2: Claude seats run Bash tool commands non-interactively. Preserve any non-empty user/seat
     // value in the pane shell (daemon env, launch env, or rc) and default unset/empty to `true`.
     const gitEditors = SEAT_GIT_EDITOR_KEYS.map(key => `"${key}=\${${key}:-${NON_INTERACTIVE_GIT_EDITOR}}"`);
+    // workspaces-f286 review F1: env -i passes only what it is given, so the git hook override is given here too, after the forwarded
+    // git config entries the seat inherits (they are in sessionEnv), so it appends to them (env takes the last of a repeated name).
+    const gitHooks = Object.entries(seatGitHookOverride(this.sessionEnv)).map(([key, value]) => shellQuote(`${key}=${value}`));
     // Expand in the target pane shell, whose terminal can differ from the daemon.
     // Empty and absent values remain absent after env -i.
     const terminal = ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
@@ -176,7 +179,7 @@ export class ClaudeManagedLaunch {
     return Object.freeze({ assertCurrent, configDir: context.configDir, executable: context.executable, command: (args: readonly string[], launchEnv: Readonly<Record<string, string>> = {}) => {
       assertCurrent();
       const launch = Object.entries(launchEnv).map(([key, value]) => shellQuote(`${key}=${value}`));
-      return `cd ${shellQuote(cwd)} && /usr/bin/env -i ${[...assignments, ...forwarded, ...gitEditors, ...terminal, ...launch, shellQuote(context.executable), ...args.map(shellQuote)].join(" ")}`;
+      return `cd ${shellQuote(cwd)} && /usr/bin/env -i ${[...assignments, ...forwarded, ...gitHooks, ...gitEditors, ...terminal, ...launch, shellQuote(context.executable), ...args.map(shellQuote)].join(" ")}`;
     } });
   }
 }

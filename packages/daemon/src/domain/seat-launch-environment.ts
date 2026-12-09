@@ -57,6 +57,20 @@ export function seatGitHookOverride(env: Readonly<Record<string, string | undefi
   return { GIT_CONFIG_COUNT: String(count + 1), [`GIT_CONFIG_KEY_${count}`]: "core.hooksPath", [`GIT_CONFIG_VALUE_${count}`]: "/dev/null" };
 }
 
+/** workspaces-f286 review F2: the git config entries a process env carries through git's environment (GIT_CONFIG_COUNT and its
+ *  KEY_<n>/VALUE_<n>, n below the count). A seat's pane inherits the daemon's own env (hc-seat.ts seatEnvironment; the tmux server the
+ *  daemon starts), so these are what a seat already has: the daemon hands them to the launch environment, which appends after them.
+ *  An unset or non-numeric count is no entries. */
+export function inheritedGitConfig(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
+  const raw = env.GIT_CONFIG_COUNT;
+  if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) === 0) return {};
+  const result: Record<string, string> = { GIT_CONFIG_COUNT: raw };
+  for (let n = 0; n < Number(raw); n++) {
+    for (const key of [`GIT_CONFIG_KEY_${n}`, `GIT_CONFIG_VALUE_${n}`]) if (env[key] !== undefined) result[key] = env[key]!;
+  }
+  return result;
+}
+
 /** Locate the CLI paired with this daemon, never a PATH-first global install.
  * The first layout is the bundled CLI; the second is the workspace build.
  */
@@ -170,6 +184,22 @@ export class SeatLaunchEnvironment {
   pathHead(): string[] {
     const seatBin = this.rigBin();
     return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME!))];
+  }
+
+  /** workspaces-f286 review: the git hook override alone, in front of `command`, through /usr/bin/env (any pane shell runs it). For a
+   *  launch that cannot take the full corrected line (a runner's launch_path_too_long retry). */
+  gitHookCommand(command: string): string {
+    return `/usr/bin/env ${Object.entries(seatGitHookOverride(this.sessionEnv)).map(([key, value]) => shellQuote(`${key}=${value}`)).join(" ")} ${command}`;
+  }
+
+  /** workspaces-f286 review: a runner launch whose corrected line was refused as too long (launch_path_too_long) is retried with
+   *  the git hook override alone in front of the bare command; only if that is refused the same way does the bare command go out,
+   *  and the warning says the hooks are not off for that launch. `send` types one line and returns the transport's result. */
+  async retryTooLongLaunch<R extends { ok: boolean; code?: string }>(session: string, command: string, send: (line: string) => Promise<R>): Promise<R> {
+    const result = await send(this.gitHookCommand(command));
+    if (result.ok || result.code !== "launch_path_too_long") return result;
+    console.warn(`[seat launch] The launch line for ${session} is too long to carry the git hook override; git hooks are not switched off for this launch.`);
+    return send(command);
   }
 
   async command(session: string, command: string, target: {

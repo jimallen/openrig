@@ -395,7 +395,10 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
     let textResult = await this.tmux.sendShellCommand(sessionName, command, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
     if (!textResult.ok && textResult.code === "launch_path_too_long" && command !== cmd) {
-      textResult = await this.tmux.sendShellCommand(sessionName, cmd, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
+      // workspaces-f286 review: the retry keeps the git hook override when its line fits; the bare command is the last resort.
+      const send = (line: string) => this.tmux.sendShellCommand(sessionName, line, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
+      const launchEnvironment = this.seatLaunchEnvironment;
+      textResult = launchEnvironment ? await launchEnvironment.retryTooLongLaunch(sessionName, cmd, send) : await send(cmd);
     }
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send agy launch command: ${textResult.message}` };

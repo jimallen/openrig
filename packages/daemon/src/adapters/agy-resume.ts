@@ -171,7 +171,10 @@ export class AgyResumeAdapter implements AgySeatResume {
 
     let textResult = await this.tmux.sendShellCommand(tmuxSessionName, command, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
     if (!textResult.ok && textResult.code === "launch_path_too_long" && command !== cmd) {
-      textResult = await this.tmux.sendShellCommand(tmuxSessionName, cmd, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
+      // workspaces-f286 review: the retry keeps the git hook override when its line fits; the bare command is the last resort.
+      const send = (line: string) => this.tmux.sendShellCommand(tmuxSessionName, line, undefined, { stageIfLong: true, execInScript: true, asTerminalProgram: true });
+      const launchEnvironment = this.options.seatLaunchEnvironment;
+      textResult = launchEnvironment ? await launchEnvironment.retryTooLongLaunch(tmuxSessionName, cmd, send) : await send(cmd);
     }
     if (!textResult.ok) {
       return { ok: false, code: "resume_failed", message: textResult.message };

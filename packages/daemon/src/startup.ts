@@ -932,6 +932,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // by the seat-handover full-cycle composer when it creates a successor
   // session (OPR.0.4.3.04), so a handed-over successor self-identifies +
   // reports activity exactly like a launched seat.
+  const { inheritedGitConfig } = await import("./domain/seat-launch-environment.js");
   const launchSessionEnv: Record<string, string | undefined> = {
     PATH: process.env.PATH,
     OPENRIG_HOME,
@@ -943,6 +944,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     USER: process.env.USER,
     LOGNAME: process.env.LOGNAME,
     CODEX_HOME: codexHome,
+    // workspaces-f286 review F2: the git config a seat inherits from this process, so the seat's git hook override appends after it.
+    ...inheritedGitConfig(process.env),
   };
   // workspaces-o9o.50: the rig-bin git shim is refreshed at every daemon start, not only at a seat launch. Running seats
   // exec <OPENRIG_HOME>/rig-bin/git on every git call, so without this a deploy reaches them only when some seat launches
