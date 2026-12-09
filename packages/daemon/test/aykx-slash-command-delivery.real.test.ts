@@ -105,15 +105,18 @@ describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat rea
   });
   afterAll(() => { db?.close(); core.stop(); });
 
-  /** Every bracketed paste the program received, in order: exactly what reached its input. */
+  /** Every bracketed paste the program received, in order: exactly what reached its input. The paste markers are ESC [200~ and
+   *  ESC [201~; the ESC is built from its code so the pattern holds no control character. */
+  const ESC = String.fromCharCode(27);
+  const PASTE = new RegExp(`${ESC}\\[200~([\\s\\S]*?)${ESC}\\[201~`, "g");
   const pastes = () => [...readFileSync(stdinLog, "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join("")
-    .matchAll(/\x1b\[200~([\s\S]*?)\x1b\[201~/g)].map((m) => m[1]);
+    .matchAll(PASTE)].map((m) => m[1]);
 
   it("`/model claude-sonnet-5-5` (a --raw send, with its delivery id) reaches the program as exactly that command, no token line", async () => {
     const before = pastes().length;
     const result = await transport.send(SEAT, "/model claude-sonnet-5-5", { deliveryId: "aykx-slash-1" });
     expect(result).toMatchObject({ ok: true, path: "hc" });
-    await until(async () => pastes(), (p) => p.length > before, "the slash command's paste");
+    await until(() => Promise.resolve(pastes()), (p) => p.length > before, "the slash command's paste");
     expect(pastes()[before]).toBe("/model claude-sonnet-5-5");
   }, 60_000);
 
@@ -121,7 +124,7 @@ describe.skipIf(!HC)("workspaces-aykx: a slash command sent to an agent seat rea
     const before = pastes().length;
     const result = await transport.send(SEAT, "hello", { deliveryId: "aykx-plain-1" });
     expect(result).toMatchObject({ ok: true, path: "hc" });
-    await until(async () => pastes(), (p) => p.length > before, "the message's paste");
+    await until(() => Promise.resolve(pastes()), (p) => p.length > before, "the message's paste");
     expect(pastes()[before]).toMatch(/^hello\n\[openrig delivery [0-9a-f]{12}\]$/);
   }, 60_000);
 });
