@@ -1,3 +1,4 @@
+import { inheritedGitConfig } from "../src/domain/seat-launch-environment.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -128,6 +129,7 @@ describe("S03 production managed capability selection", () => {
       OPENRIG_HOME: f.env.OPENRIG_HOME, openRigPort: "1", openRigHost: "127.0.0.1",
       resolvedActivityHookUrl: "http://127.0.0.1:1", resolvedActivityHookToken: "synthetic-only",
       providerAuthEnv: {}, daemonHome: f.env.HOME, codexHome: path.join(f.root, "codex"),
+      inheritedGitConfig,  // workspaces-f286: the initializer also carries the daemon's own git config entries (none in this env)
     }) as Record<string, string | undefined>;
     expect(sessionEnv).not.toHaveProperty("BEADS_ACTOR");
     for (const key of Object.keys(f.env)) delete f.env[key];
