@@ -101,6 +101,25 @@ rig daemon start
 
 To use a daemon that already runs elsewhere instead, set `OPENRIG_URL` to it.
 
+## A home other than `~/.openrig` needs its own seat host
+
+Seats run on an hc core, which the daemon finds from its environment
+(`HC_SOCKET`, else `XDG_RUNTIME_DIR`, else `XDG_STATE_HOME` or `HOME`), not
+from `$OPENRIG_HOME`. A daemon whose home is not `~/.openrig` but whose core
+would be the account's own (its socket in `/run/user/<uid>` or in
+`~/.local/state`) refuses to start, before the daemon writes anything, and says why:
+its seats would run beside the default instance's, on the same core. Give the
+instance its own runtime and state directories:
+
+```bash
+export OPENRIG_HOME=/path/to/another-home
+export HOME=/path/to/another-user-home XDG_RUNTIME_DIR=/path/to/another-runtime-dir
+rig daemon start --port 7444
+```
+
+To share the account's core on purpose (for example two preview daemons on
+one VM), set `OPENRIG_SHARE_ACCOUNT_CORE=1`; only the value `1` opts in.
+
 ## Permissions
 
 An instance is private to the user who runs it. Seat conversations (Pi session

@@ -57,7 +57,8 @@ start_daemon_or_explain_reset() {
   local port="$3"
 
   echo "==> Starting $label daemon (port $port)"
-  if ! OPENRIG_HOME="$home" rig daemon start \
+  # workspaces-4t07: both preview daemons share the VM account's hc core on purpose; a home other than ~/.openrig must say so.
+  if ! OPENRIG_HOME="$home" OPENRIG_SHARE_ACCOUNT_CORE=1 rig daemon start \
     --port "$port" \
     --db "$home/openrig.sqlite"; then
     echo

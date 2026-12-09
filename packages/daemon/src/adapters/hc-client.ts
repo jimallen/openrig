@@ -173,9 +173,10 @@ function currentAccount(): CoreAccount | null {
  *  dir is the destructive pair (two homes, one runtime dir, no lock between them; second plan read S2b). A core whose runtime dir is
  *  `/run/user/<this uid>` (named by XDG_RUNTIME_DIR or under it by HC_SOCKET) is refused unless its state dir is the account's own
  *  (`XDG_STATE_HOME`, else `$HOME/.local/state`, equal to `<account home>/.local/state`). A private runtime dir with a private HOME, the
- *  scratch cores' shape, and the production unit (account HOME, the manager's runtime dir) both pass. OPENRIG_HOME is not judged: it does not
- *  key the registry, and a second instance with its own OPENRIG_HOME and the account's HOME joins the same core. Never makes `resolveHcSocket`
- *  fall back to `/run/user/<uid>`: a scratch daemon would then talk to the host's core. */
+ *  scratch cores' shape, and the production unit (account HOME, the manager's runtime dir) both pass. OPENRIG_HOME is not judged here: it
+ *  does not key the registry. A second instance with its own OPENRIG_HOME and the account's HOME or runtime dir would join the account's
+ *  core; the daemon refuses that at start (privateInstanceOnAccountCoreRefusal, workspaces-4t07) unless OPENRIG_SHARE_ACCOUNT_CORE=1.
+ *  Never makes `resolveHcSocket` fall back to `/run/user/<uid>`: a scratch daemon would then talk to the host's core. */
 export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, account: CoreAccount | null = currentAccount()): string | null {
   if (env.HC_SOCKET || env.XDG_RUNTIME_DIR) return hostRuntimeWithOtherState(env, platform, account);
   if (platform === "linux") {
@@ -200,6 +201,29 @@ function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Plat
   return `refusing to start an hc core: it names the host's runtime dir (${hostRuntime}) but its state dir is ${state}, not the account's (${accountState}). `
     + "A core with another state dir in the host's runtime dir adopts the host's holders and ends the programs its own registry does not know. "
     + "Give this instance its own XDG_RUNTIME_DIR with its own HOME, or the account's own HOME with the host's.";
+}
+
+/** The env name an operator sets to "1" to let an instance with its own OPENRIG_HOME run its seats on the account's hc core on purpose. */
+export const SHARE_ACCOUNT_CORE_ENV = "OPENRIG_SHARE_ACCOUNT_CORE";
+
+/** workspaces-4t07: why a daemon on OpenRig home `instance.openrigHome` must not start against this env's hc core, or null. An instance
+ *  whose home is not the account's default (`instance.defaultHome`, decided by the caller with domain/default-home.ts) and whose core
+ *  socket (resolveHcSocket) lies in the account's runtime dir (`/run/user/<uid>`) or the account's state dir (`<account home>/.local/state`) would put its seats on the account's core, beside the
+ *  default instance's, usually because the operator changed OPENRIG_HOME and kept the account's HOME and runtime dir. The default
+ *  install, an instance with its own runtime and state dirs, and an env naming no core location (resolveHcSocket's own refusal) pass;
+ *  so does OPENRIG_SHARE_ACCOUNT_CORE=1, the explicit opt-in. */
+export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, instance: { openrigHome: string; defaultHome: boolean },
+  account: CoreAccount | null = currentAccount()): string | null {
+  if (instance.defaultHome || account === null || env[SHARE_ACCOUNT_CORE_ENV] === "1") return null;
+  let socket: string;
+  try { socket = resolve(resolveHcSocket(env)); } catch { return null; }
+  const accountDirs = [`/run/user/${account.uid}`, resolve(account.home, ".local", "state")];
+  const inside = accountDirs.find((dir) => socket.startsWith(`${dir}/`));
+  if (inside === undefined) return null;
+  return `refusing to start: this instance's OpenRig home is ${instance.openrigHome}, not the account's default (${join(account.home, ".openrig")}), `
+    + `but its hc core socket ${socket} is in the account's ${inside.startsWith("/run/user/") ? "runtime" : "state"} dir (${inside}), so its seats would `
+    + "run on the account's own core. Give this instance its own XDG_RUNTIME_DIR and HOME (or its own HC_SOCKET), "
+    + `or set ${SHARE_ACCOUNT_CORE_ENV}=1 to share the account's core on purpose.`;
 }
 
 /** A check every `hello` this build makes to a socket must pass, beyond the generation: the daemon's pin on the core's version and

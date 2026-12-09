@@ -73,6 +73,9 @@ mkdir -p "$OPENRIG_HOME"
 # test listener, which the daemon honours for this private home only (OPENRIG_BIND_HOST takes only a tailnet address now).
 unset OPENRIG_BIND_HOST
 export OPENRIG_TEST_LISTENER=loopback
+# workspaces-4t07: a daemon whose home is not ~/.openrig refuses to start on the account's hc core. This smoke checks that the
+# install starts, in a clean VM or container whose account core it may share, so it opts in to sharing that core.
+export OPENRIG_SHARE_ACCOUNT_CORE=1
 node "$RIG_BIN" daemon start --port "$PORT" --db "$WORK/state.db" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 
