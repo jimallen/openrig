@@ -4,7 +4,6 @@ import { userInfo } from "node:os";
 import { join, resolve } from "node:path";
 
 import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../domain/terminal/hc-protocol.js";
-import { osResolvedPath } from "./os-resolved-path.js";
 export { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello };
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -212,12 +211,12 @@ export const SHARE_ACCOUNT_CORE_ENV = "OPENRIG_SHARE_ACCOUNT_CORE";
  *  socket (resolveHcSocket) lies in the account's runtime dir (`/run/user/<uid>`) or the account's state dir
  *  (`<account home>/.local/state`) would put its seats on the account's core, beside the default instance's, usually because the
  *  operator changed OPENRIG_HOME and kept the account's HOME and runtime dir. Paths are judged as the OS resolves them as well as as
- *  written (review F1: `/var/run/user/<uid>` is `/run/user/<uid>` where /var/run links to /run): `realPath` resolves the nearest
- *  existing ancestor (the socket may not exist yet), and a socket path the OS cannot resolve is refused, since it cannot be told apart
+ *  written (review F1: `/var/run/user/<uid>` is `/run/user/<uid>` where /var/run links to /run): the caller's `realPath` (the daemon
+ *  passes osResolvedPath) resolves the nearest existing ancestor (the socket may not exist yet), and a socket path the OS cannot resolve is refused, since it cannot be told apart
  *  from the account's. The default install, an instance with its own runtime and state dirs, and an env naming no core location
  *  (resolveHcSocket's own refusal) pass; so does OPENRIG_SHARE_ACCOUNT_CORE=1, the explicit opt-in. */
 export function privateInstanceOnAccountCoreRefusal(env: NodeJS.ProcessEnv, instance: { openrigHome: string; defaultHome: boolean },
-  account: CoreAccount | null = currentAccount(), realPath: (path: string) => string = osResolvedPath): string | null {
+  account: CoreAccount | null, realPath: (path: string) => string): string | null {
   if (instance.defaultHome || account === null || env[SHARE_ACCOUNT_CORE_ENV] === "1") return null;
   let named: string;
   try { named = resolveHcSocket(env); } catch { return null; }

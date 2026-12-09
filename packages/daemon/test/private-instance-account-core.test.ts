@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { privateInstanceOnAccountCoreRefusal, resolveHcSocket, SHARE_ACCOUNT_CORE_ENV } from "../src/adapters/hc-client.js";
 import { accountCoreRefusalAtStart } from "../src/index.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { osResolvedPath } from "../src/adapters/os-resolved-path.js";
 
 const account = { uid: 1000, home: "/home/acct" };
 const accountEnv = { HOME: "/home/acct", XDG_RUNTIME_DIR: "/run/user/1000" };
@@ -20,12 +21,12 @@ const defaultInstance = { openrigHome: "/home/acct/.openrig", defaultHome: true 
 describe("workspaces-4t07: privateInstanceOnAccountCoreRefusal", () => {
   it("the default install on the account's core starts, as it does today", () => {
     expect(resolveHcSocket({ ...accountEnv })).toBe("/run/user/1000/herdr-core/default.sock");
-    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv }, defaultInstance, account)).toBeNull();
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct" }, defaultInstance, account)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv }, defaultInstance, account, osResolvedPath)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct" }, defaultInstance, account, osResolvedPath)).toBeNull();
   });
 
   it("a private home with the account's runtime dir is refused, naming the runtime dir, the fix and the opt-in", () => {
-    const refusal = privateInstanceOnAccountCoreRefusal({ ...accountEnv }, privateInstance, account);
+    const refusal = privateInstanceOnAccountCoreRefusal({ ...accountEnv }, privateInstance, account, osResolvedPath);
     expect(refusal).toBe(
       "refusing to start: this instance's OpenRig home is /tmp/private-openrig, not the account's default (/home/acct/.openrig), "
       + "but its hc core socket /run/user/1000/herdr-core/default.sock is in the account's runtime dir (/run/user/1000), so its seats would "
@@ -34,37 +35,37 @@ describe("workspaces-4t07: privateInstanceOnAccountCoreRefusal", () => {
   });
 
   it("a private home with the account's HOME and no runtime dir (the state-dir socket, as on macOS) is refused, naming the state dir", () => {
-    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct" }, privateInstance, account);
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct" }, privateInstance, account, osResolvedPath);
     expect(refusal).toContain("its hc core socket /home/acct/.local/state/herdr-core/default/default.sock is in the account's state dir (/home/acct/.local/state)");
   });
 
   it("a private home started from inside a seat (HC_SOCKET of the account's core) is refused", () => {
     const env = { HOME: "/tmp/p-home", XDG_RUNTIME_DIR: "/tmp/p-run", HC_SOCKET: "/run/user/1000/herdr-core/default.sock" };
-    expect(privateInstanceOnAccountCoreRefusal(env, privateInstance, account)).toContain("is in the account's runtime dir (/run/user/1000)");
+    expect(privateInstanceOnAccountCoreRefusal(env, privateInstance, account, osResolvedPath)).toContain("is in the account's runtime dir (/run/user/1000)");
   });
 
   it("a private home with its own runtime dir starts, whatever HOME it keeps", () => {
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: "/tmp/p-run" }, privateInstance, account)).toBeNull();
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct", XDG_RUNTIME_DIR: "/tmp/p-run" }, privateInstance, account)).toBeNull();
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home" }, privateInstance, account)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: "/tmp/p-run" }, privateInstance, account, osResolvedPath)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/home/acct", XDG_RUNTIME_DIR: "/tmp/p-run" }, privateInstance, account, osResolvedPath)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home" }, privateInstance, account, osResolvedPath)).toBeNull();
   });
 
   it("a sibling directory sharing the prefix is not the account's (/run/user/10000, /home/acct/.local/stateful)", () => {
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: "/run/user/10000" }, privateInstance, account)).toBeNull();
-    expect(privateInstanceOnAccountCoreRefusal({ XDG_STATE_HOME: "/home/acct/.local/stateful" }, privateInstance, account)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", XDG_RUNTIME_DIR: "/run/user/10000" }, privateInstance, account, osResolvedPath)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ XDG_STATE_HOME: "/home/acct/.local/stateful" }, privateInstance, account, osResolvedPath)).toBeNull();
   });
 
   it(`only ${SHARE_ACCOUNT_CORE_ENV}=1 opts in; any other value is still refused`, () => {
     expect(SHARE_ACCOUNT_CORE_ENV).toBe("OPENRIG_SHARE_ACCOUNT_CORE");
-    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv, OPENRIG_SHARE_ACCOUNT_CORE: "1" }, privateInstance, account)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv, OPENRIG_SHARE_ACCOUNT_CORE: "1" }, privateInstance, account, osResolvedPath)).toBeNull();
     for (const value of ["0", "true", "yes", ""]) {
-      expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv, OPENRIG_SHARE_ACCOUNT_CORE: value }, privateInstance, account), value).not.toBeNull();
+      expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv, OPENRIG_SHARE_ACCOUNT_CORE: value }, privateInstance, account, osResolvedPath), value).not.toBeNull();
     }
   });
 
   it("an env that names no core location, or no readable account, is left to the existing refusals", () => {
-    expect(privateInstanceOnAccountCoreRefusal({}, privateInstance, account)).toBeNull();
-    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv }, privateInstance, null)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({}, privateInstance, account, osResolvedPath)).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ ...accountEnv }, privateInstance, null, osResolvedPath)).toBeNull();
   });
 });
 
@@ -90,17 +91,26 @@ describe("workspaces-4t07 review F1: the account's dirs are judged as the OS res
     const home = join(root, "acct");
     mkdirSync(join(home, ".local", "state"), { recursive: true });
     symlinkSync(home, join(root, "alias"));
-    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: join(root, "alias") }, privateInstance, { uid: 1000, home });
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: join(root, "alias") }, privateInstance, { uid: 1000, home }, osResolvedPath);
     expect(refusal).toContain("is in the account's state dir");
     // Control: the same layout with a HOME of its own passes.
     mkdirSync(join(root, "other", ".local", "state"), { recursive: true });
-    expect(privateInstanceOnAccountCoreRefusal({ HOME: join(root, "other") }, privateInstance, { uid: 1000, home })).toBeNull();
+    expect(privateInstanceOnAccountCoreRefusal({ HOME: join(root, "other") }, privateInstance, { uid: 1000, home }, osResolvedPath)).toBeNull();
+  });
+
+  it("the account's own home path is a symlink (real dirs): a HOME naming the real home is still refused", () => {
+    const root = mkTemp(join(tmpdir(), "4t07-acct-alias-"));
+    const real = join(root, "real-home");
+    mkdirSync(join(real, ".local", "state"), { recursive: true });
+    symlinkSync(real, join(root, "acct-link"));
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: real }, privateInstance, { uid: 1000, home: join(root, "acct-link") }, osResolvedPath);
+    expect(refusal).toContain("is in the account's state dir");
   });
 
   it("a socket path the OS cannot resolve (a dangling symlink on the way) is refused: it cannot be told apart from the account's", () => {
     const root = mkTemp(join(tmpdir(), "4t07-dangling-"));
     symlinkSync(join(root, "missing"), join(root, "dangling"));
-    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", HC_SOCKET: join(root, "dangling", "default.sock") }, privateInstance, account);
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: "/tmp/p-home", HC_SOCKET: join(root, "dangling", "default.sock") }, privateInstance, account, osResolvedPath);
     expect(refusal).toContain("cannot be resolved by the operating system, so it cannot be told apart from the account's own core");
     expect(refusal).toContain("OPENRIG_SHARE_ACCOUNT_CORE=1");
   });
@@ -116,6 +126,15 @@ describe("workspaces-4t07 review N1: the start path's default-home judgement (ac
     expect(accountCoreRefusalAtStart(env, join(root, "openrig-link"), { uid: 1000, home })).toBeNull();
     expect(accountCoreRefusalAtStart(env, join(home, ".openrig"), { uid: 1000, home })).toBeNull();
     expect(accountCoreRefusalAtStart(env, join(root, "private-openrig"), { uid: 1000, home })).toContain("is in the account's runtime dir (/run/user/1000)");
+  });
+
+  it("the start path resolves the socket as the OS does: a HOME symlinked to the account's home is refused for a private home", () => {
+    const root = mkTemp(join(tmpdir(), "4t07-start-alias-"));
+    const home = join(root, "acct");
+    mkdirSync(join(home, ".local", "state"), { recursive: true });
+    symlinkSync(home, join(root, "alias"));
+    expect(accountCoreRefusalAtStart({ HOME: join(root, "alias") }, join(root, "private-openrig"), { uid: 1000, home }))
+      .toContain("is in the account's state dir");
   });
 
   it("no readable account: nothing to protect, no refusal", () => {

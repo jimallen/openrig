@@ -306,7 +306,7 @@ export function accountCoreRefusalAtStart(env: NodeJS.ProcessEnv, openrigHome: s
   return privateInstanceOnAccountCoreRefusal(env, {
     openrigHome,
     defaultHome: account !== null && isDefaultOpenRigHome({ userHome: account.home, openrigHome, realPath: resolvedOrLexical }),
-  }, account);
+  }, account, osResolvedPath);
 }
 
 export async function startServer(port?: number, opts?: { realSimctl?: boolean }) {

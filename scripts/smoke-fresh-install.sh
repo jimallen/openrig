@@ -30,7 +30,7 @@ cleanup() {
   fi
   # workspaces-4t07: the daemon may have started an hc core in this run's own runtime dir; stop that core (its env names only
   # this run's dirs, and every HC_* was cleared below, so it cannot reach another core), then remove the dirs.
-  if [ -n "${PRIV}" ]; then
+  if [ -n "${PRIV:-}" ]; then
     if command -v hc >/dev/null 2>&1; then
       HOME="$PRIV/h" XDG_STATE_HOME="$PRIV/s" XDG_RUNTIME_DIR="$PRIV/r" hc server stop >/dev/null 2>&1 || true
     fi
