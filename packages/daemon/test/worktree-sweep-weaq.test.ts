@@ -510,4 +510,24 @@ describe("workspaces-weaq: pure branch glob validator, matcher, and notice rende
     const pidLines = (b: string): string[] => b.split("\n").filter((l) => l.includes("4242"));
     expect(pidLines(out.body)).toEqual(pidLines(plain.body));
   });
+  it("counts a locked tree as locked (not excluded) and words live, locked and excluded counts together, after the rebase onto release-7's locked-tree rule", () => {
+    const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main", sweepExcludeBranches: ["release-*"] };
+    const mkTree = (over: Partial<WorktreeFacts>): WorktreeFacts => ({
+      path: "/r/.rig-worktrees/t", prunable: false, locked: false, branch: null, head: "abc123", dirtyEntries: 0, ownerMarker: null, factError: null, ...over,
+    });
+    const lockedExcludedBranch = mkTree({ path: "/r/.rig-worktrees/rel7-locked", branch: "release-7", locked: true });
+    const excluded = mkTree({ path: "/r/.rig-worktrees/rel8", branch: "release-8" });
+    const listed = mkTree({ path: "/r/.rig-worktrees/wip", branch: "feat-1", dirtyEntries: 1 });
+    const noLive: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
+    const procs: ProcessCwds = { ok: true, cwds: [] };
+    const out = renderSweep(
+      { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [lockedExcludedBranch, excluded, listed], rigWorktreeEntries: [] }, noLive, procs)] },
+      "seat launch", "2026-12-09T08:00:00.000Z", "footer",
+    );
+    expect(out.locked).toBe(1);
+    expect(out.excluded).toBe(1);
+    expect(out.listed).toBe(1);
+    expect(out.summary).toBe("openrig: worktree sweep after seat launch: 1 to look at (dirty 1), 0 held by a live seat, 1 kept with git worktree lock, 1 excluded by branch glob (release-*: 1)");
+    expect(out.body.split("\n")[1]).toBe("1 worktree(s) need a look; 0 held by a live seat, 1 kept with git worktree lock and 1 excluded by branch glob (release-*: 1) are not listed.");
+  });
 });
