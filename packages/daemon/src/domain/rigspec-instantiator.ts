@@ -1285,7 +1285,7 @@ export class PodRigInstantiator {
         edges: resolvedEdges,
         // workspaces-th5v: a cutover (rig remove, then rig add with another runtime or agent) is told at once that its rig's
         // recorded spec still declares the old identity, and the routes that let the seat launch fresh again.
-        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? []), ...cutoverNotes(this.cutoverNote(rigId, mintNodeId(launched.nodeId)))],
+        warnings: [...(materialized.result.warnings ?? []), ...(launchOutcome.result.warnings ?? []), ...cutoverNotes(this.cutoverNote(rigId, mintNodeId(launched.nodeId), rigRoot))],
       },
     };
   }
@@ -2994,12 +2994,31 @@ export class PodRigInstantiator {
   }
 
   /** workspaces-th5v: what the cutover recipe for one seat names: this rig's handle, the trusted shared-docs rigs folder and the seat as it runs. */
-  private cutoverRecipeFor(rig: { rig: { id: RigId; name: string } }, node: { logicalId: LogicalId; runtime?: string | null; agentRef?: string | null; profile?: string | null }): CutoverRecipeInput {
+  private cutoverRecipeFor(rig: { rig: { id: RigId; name: string } }, node: { logicalId: LogicalId; runtime?: string | null; agentRef?: string | null; profile?: string | null }, addedFrom?: string): CutoverRecipeInput {
+    const agentRef = node.agentRef ?? null;
     return {
       rigHandle: rigAdviceHandle(this.deps.rigRepo, rig.rig.id, rig.rig.name), rigName: rig.rig.name, logicalId: node.logicalId,
       sharedDocsRigsRoot: this.deps.specSourceTrust.exactDepthRoot?.() ?? null,
-      seat: { runtime: node.runtime ?? null, agentRef: node.agentRef ?? null, profile: node.profile ?? null },
+      seat: { runtime: node.runtime ?? null, agentRef: agentRef !== null && addedFrom !== undefined ? this.portableAgentRef(agentRef, addedFrom) : agentRef, profile: node.profile ?? null },
     };
+  }
+
+  /**
+   * workspaces-1qjk: the recipe has the operator declare the seat in a spec copy under the shared-docs rigs folder, where a `local:`
+   * ref (relative to the root the seat was added with) would not resolve. Such a ref is spelled for that copy: `agents-release:<rel>`
+   * when its folder is inside the deployed agents release, else `path:<absolute folder>`. Any other ref, or one that does not resolve
+   * from `addedFrom`, is returned as it is.
+   */
+  private portableAgentRef(ref: string, addedFrom: string): string {
+    if (!ref.startsWith("local:")) return ref;
+    const dir = resolveAgentRefDir(ref, addedFrom, this.deps.fsOps);
+    if (!dir.ok) return ref;
+    const release = this.deps.fsOps.agentsReleaseRoot;
+    if (release) {
+      const rel = nodePath.relative(nodePath.resolve(release), dir.dir);
+      if (rel && !rel.startsWith("..") && !nodePath.isAbsolute(rel)) return `agents-release:${rel.split(nodePath.sep).join("/")}`;
+    }
+    return `path:${dir.dir}`;
   }
 
   /**
@@ -3007,7 +3026,7 @@ export class PodRigInstantiator {
    * declares it with another runtime, agent or profile, and what to do about it. Null when the spec declares it as it is, does
    * not declare it, or cannot be read (a fresh launch reports those itself). Reads only.
    */
-  cutoverNote(rigId: RigId, nodeId: NodeId): string | null {
+  cutoverNote(rigId: RigId, nodeId: NodeId, addedFrom?: string): string | null {
     const specSource = this.deps.rigRepo.getRigSpecSource(rigId);
     if (!specSource) return null;
     const recorded = this.readRecordedSeatMember(rigId, nodeId, specSource);
@@ -3020,7 +3039,7 @@ export class PodRigInstantiator {
     const stored: StoredStartupRead = this.deps.storedStartupContext?.(nodeId, recorded.node.cwd ?? ".")
       ?? { ok: false, refusal: { ok: false, code: "startup_context_missing", message: "this daemon cannot read the seat's saved startup context here" } };
     const storedWithheld = storedReplayWithheld(storedReplayRefusal(stored, recorded.node.runtime ?? null));
-    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, recorded.node), storedWithheld });
+    const recipe = cutoverSpecRecipe({ ...this.cutoverRecipeFor(recorded.rig, recorded.node, addedFrom), storedWithheld });
     return identity.runtime
       ? `${head} rig seat apply-spec cannot change a runtime. ${recipe}`
       : `${head} To adopt the spec's agent_ref and profile instead, run rig seat apply-spec on this seat (dry run first, then --yes). ${recipe}`;

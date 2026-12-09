@@ -121,7 +121,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let projected: ProjectionPlan[];
   let inst: PodRigInstantiator;
   // The instantiator's agent-ref file system, kept so a row can wrap one of its reads (verify-qa F002).
-  let agentFs: { realpath: (p: string) => string };
+  let agentFs: { realpath: (p: string) => string; agentsReleaseRoot?: string };
   let service: SeatLifecycleService;
   /** The port rig add's cutover note reads the saved startup context through (verify-qa N2); a row may replace it. */
   let storedRead: (nodeId: NodeId, cwd: string) => StoredStartupRead;
@@ -1105,6 +1105,35 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(note[0]).not.toContain("refused too");
       expect(note[0]).toContain("rig seat apply-spec cannot change a runtime");
       expect(note[0]).not.toContain("run rig seat apply-spec");
+    });
+
+    // workspaces-1qjk: the recipe tells the operator to declare the seat in a spec copy under the shared-docs rigs folder. A local:
+    // ref is relative to the root the seat was added with (here the release), so echoed into that copy it would not resolve.
+    const cutoverNoteOfLocalAdd = async () => {
+      const seat = await launchRig();
+      retarget("bbbbbbb");
+      fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex"));
+      rigRepo.deleteNode(seat.node.id);
+      alive.clear();
+      const added = await inst.addMemberToPod(seat.rigId, "dev",
+        { id: "impl", agent_ref: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }, releaseB, { admit: admitAnyTask, cwdOverride: workdir });
+      expect(added.ok, JSON.stringify(added)).toBe(true);
+      const note = (added.ok ? added.result.warnings ?? [] : []).filter((w) => w.includes("startup_source_changed"));
+      expect(note).toHaveLength(1);
+      return note[0] ?? "";
+    };
+
+    it("1qjk: a local: ref the seat was added with is declared in the recipe as path:<absolute folder>", async () => {
+      const note = await cutoverNoteOfLocalAdd();
+      expect(note).toContain(`agent_ref: path:${path.join(releaseB, "agents", "impl")},`);
+      expect(note).not.toContain("agent_ref: local:");
+    });
+
+    it("1qjk: a local: ref inside the deployed agents release is declared as agents-release:<relative>", async () => {
+      agentFs.agentsReleaseRoot = path.join(root, "releases", "bbbbbbb");
+      const note = await cutoverNoteOfLocalAdd();
+      expect(note).toContain("agent_ref: agents-release:rigs/team/agents/impl,");
+      expect(note).not.toContain("agent_ref: local:");
     });
 
     // verify-qa N2: rig add's note asks the stored-replay rule a fresh launch's advice asks, over the context the launch saved,
