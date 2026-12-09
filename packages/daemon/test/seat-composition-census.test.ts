@@ -3,8 +3,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { composeSeatNameSql } from "../src/adapters/sqlite-seat-name-sql.js";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 9.4 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(9_400) });
 
 const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const legacyFirstDotExceptions = [{ file: "packages/daemon/src/domain/seat-destination.ts", reason: "Existing first-dot destination grammar is separately decided by workspaces-sosy; valid pod/member identifiers have one separator." }];

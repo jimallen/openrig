@@ -33,6 +33,10 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { createFullTestDb } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.6 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_600) });
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
 const DOMAIN_DIR = path.join(SRC_DIR, "domain");

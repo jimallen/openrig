@@ -17,9 +17,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { scanDeletes } from "./helpers/scoped-delete-census.js";
-import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, censusTimeout } from "./helpers/wait-timeout.js";
+
+// workspaces-8or4: this census costs 32.8 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(32_800) });
 
 const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
 

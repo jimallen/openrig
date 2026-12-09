@@ -6,10 +6,14 @@
 // for U12c-6's constructor change. The registry's own internal rows stay until then; the hook-identity decision (decideResumeIdentity, recordHookResumeIdentity, isTokenHeldByAnotherRow)
 // and the in-flight launch ledger move in U12c-4b and U12c-4c. This census only falls.
 // Instrument: TYPE-BASED (receiver type SessionRegistry over the daemon's own tsconfig program), the style of session-reads-registry-census.test.ts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 5.7 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(5_700) });
 
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");

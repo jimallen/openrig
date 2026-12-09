@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import ts from "typescript";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.8 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_800) });
 
 function columnFields(source: string, extra: Record<string, string> = {}): string[] {
   const entry = resolve("src/domain/seat/seat-inventory-facts.ts");

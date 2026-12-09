@@ -9,7 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
 import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
-import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut, censusTimeout } from "./helpers/wait-timeout.js";
+
+// workspaces-8or4: this census costs 10.0 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(10_000) });
 
 // Real-process wiring rows spawn git, createDaemon, ps/proc scans, and (in rows 1-2) a live node child
 // whose waitBound(3_000) stretches up to 4x under load. Scale the Vitest row ceiling by MAX_LOAD_SCALE

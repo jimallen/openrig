@@ -10,10 +10,14 @@
 // receiver of any name is counted. workspaces-yn3o.2 moved the SQL behind the RigRepositoryRecords port and the handle with it:
 // the class now holds no handle, so a read is also a compile error; the census stays as the named pin, and a row below pins that
 // the class declares no `db` member while its SQLite adapter does.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 42.2 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(42_200) });
 
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");

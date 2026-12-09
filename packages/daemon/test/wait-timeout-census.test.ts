@@ -26,7 +26,10 @@ import { readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// workspaces-8or4: many tests, so not 10 x the file CPU (101.2 s alone, table.md): its default-timeout tests (the cli/tui/ui scans) took 56 s at worst at load ~83 (census.json, 85f6809fd); the three tests that set 300_000 themselves keep it. Two and a half to three times that wall, no stacking on the explicit ones.
+vi.setConfig({ testTimeout: 150_000 });
 
 const TEST_DIR = fileURLToPath(new URL(".", import.meta.url));
 

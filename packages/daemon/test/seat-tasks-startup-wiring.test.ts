@@ -5,6 +5,10 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.9 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_900) });
+
 it("startup selects the tracker and representation sources from the current setting", async () => {
   vi.stubEnv("OPENRIG_SEAT_TASKS_COMMAND", "");
   const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });

@@ -6,7 +6,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 //
 // "Once" here is the stub's own log: one `agent` line per id, whatever crossed the pty. Boundary: no real agent ran, so this proves the
 // wiring and the pump, not a runtime; a P1 is the program ignoring its first Enter, not a raced core kill (s0 M8 measured the race).
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,6 +32,9 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+
+// workspaces-8or4: many tests, so not 10 x the file CPU (89.0 s alone, table.md): its slowest test took 22.6 s at load ~83 (census.json, 85f6809fd). Two and a half to three times that wall, no stacking on the explicit ones.
+vi.setConfig({ testTimeout: 60_000 });
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-census-daemon.ts");
 

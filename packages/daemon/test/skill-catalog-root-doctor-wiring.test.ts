@@ -9,6 +9,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.7 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_700) });
+
 const made: string[] = [];
 afterEach(() => {
   vi.unstubAllEnvs();

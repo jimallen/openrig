@@ -5,10 +5,14 @@
 // delegating to transition) are listed as session-registry.ts rows. U12c-6b-4 moved the last production callers of markDetached and markSuperseded (reconciler,
 // rig-lifecycle-service, rig-teardown, seat-lifecycle-service, session-reconciler) onto the port and counts both here at zero.
 // Instrument: TYPE-BASED (receiver type SessionRegistry over the daemon's own tsconfig program), the style of session-tenures-registry-census.test.ts.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.4 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_400) });
 
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");

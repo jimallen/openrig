@@ -10,10 +10,14 @@
 // U12c-6b-4 DELETED seven of the eleven (getLatestLiveSessions, getOlderLiveSessions, getSupersededLiveSessions, getClaimedLiveSessionNames, hasSessionHistory, launchedCodeModeOf,
 // launchedClaudeHomeOf: no production caller and no test but the parity rows, which went with them) and pins that below; the four that remain are fixture calls of other tests, left for U12c-6c's codemod.
 // The program is the daemon's own tsconfig, so it sees every file under packages/daemon/src (cli and tui do not hold a registry).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 7.3 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(7_300) });
 
 const DAEMON = fileURLToPath(new URL("..", import.meta.url));
 const SRC = nodePath.join(DAEMON, "src");

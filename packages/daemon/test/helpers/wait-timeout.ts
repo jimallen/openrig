@@ -194,3 +194,16 @@ export function waitTimedOut(
     + `1-minute load ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores at the start, ${end.load1.toFixed(2)} at the end)${progress}`;
   return new Error(`${lead} ${evidence}${last === undefined ? "" : `; last: ${last}`}`);
 }
+
+/**
+ * workspaces-8or4: the vitest timeout of a census that scans the tree. A census file's cost is its measured CPU run alone (not wall: wall follows the load of the day).
+ * Measured at 85f6809fd (2026-12-09, 20 cores): in a 41-file run at load 30-43 the same tests took 4-7x their lone wall time, and the first factor tried (MAX_LOAD_SCALE, 4)
+ * left four files timing out, so the factor is CENSUS_LOAD_FACTOR, 10 (exec-cos, 2026-12-09), rounded up to 5 s and never under the 20 s default. The file declares it at the
+ * top with vi.setConfig({ testTimeout: censusTimeout(<measured CPU ms>) }), records the measurement beside it, and a test that sets its own timeout keeps it. Cost per
+ * file, measured alone: .workspaces/build-impl/evidence/8or4/table.md. A measurement, not a pin: when a census grows, re-measure and change the number in that file.
+ * A hang in such a file now costs up to its timeout per hung test (the largest is 555 s).
+ */
+export const CENSUS_LOAD_FACTOR = 10;
+export function censusTimeout(cleanCpuMs: number): number {
+  return Math.max(20_000, Math.ceil((cleanCpuMs * CENSUS_LOAD_FACTOR) / 5_000) * 5_000);
+}

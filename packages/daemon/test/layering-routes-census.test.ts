@@ -5,9 +5,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IDENTITY_PROVENANCES, isIdentityProvenance } from "../src/domain/identity-provenance.js";
 import { ALLOWED_UNRESOLVED_ADAPTER_IMPORTS, classifyEdge, scanAdapterRouteImports, scanDomain, unprovenAdapterImports, violationKey } from "./helpers/fork-hexagonal-boundary.js";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 6.2 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(6_200) });
 
 const probe = (files: Record<string, string>, run: (root: string) => void): void => {
   const root = mkdtempSync(path.join(tmpdir(), "pocg16-"));

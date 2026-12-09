@@ -1,6 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
 import { SqliteDaemonLifecycle } from "../src/adapters/sqlite-daemon-lifecycle.js";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 8.3 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(8_300) });
 
 // review50-r1 follow-on: the store data-layer is unit-tested, but the boot WIRING
 // (startup calls recordBoot) was proven only by the live kill-9 e2e — a future

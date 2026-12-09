@@ -24,8 +24,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { HC_CORE_AUTOSTART, startsHcCore } from "../../cli/src/tmux-health.js";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 6.7 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(6_700) });
 
 const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
 const TEST_ROOTS = ["daemon/test", "cli/test", "tui/test", "ui/test"];

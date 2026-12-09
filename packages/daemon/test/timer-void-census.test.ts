@@ -4,10 +4,14 @@
 // is not seen (a fixture states it), and is filed rather than claimed (workspaces-zqai holds the known three-deep TerminalSessionBroker site).
 // A float is allowed only where the promise's own function cannot reject (audited below, with the reason); everything else goes through runTimerTask
 // (src/domain/timer-edge.ts) or catches on its own. The count of timer sites is the positive control: a census that saw none would pass anything.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+
+import { censusTimeout } from "./helpers/wait-timeout.js";
+// workspaces-8or4: this census costs 6.2 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
+vi.setConfig({ testTimeout: censusTimeout(6_200) });
 
 const TIMERS = new Set(["setInterval", "setTimeout", "setImmediate"]);
 /** `file|statement` of floats whose function cannot reject, each with the reason it was read as safe. */
