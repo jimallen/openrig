@@ -3,7 +3,18 @@
 `rig seat unrepresented` lists live seats that no open task names. With no tracker configured, OpenRig can read only its own queue
 rows, so a seat with none reads **UNKNOWN** ("tracker not configured: queue rows only"), never unrepresented. Set
 `seat_tasks.command` to a tracker command and the same seat reads represented or unrepresented from the tracker's answer.
-[`scripts/seat-tasks-bd`](../../scripts/seat-tasks-bd) is that command for beads (`bd`).
+[`seat-tasks-bd`](../../packages/cli/scripts/seat-tasks-bd) is that command for beads (`bd`). It ships in the `@openrig/cli` package, so an installed OpenRig already has it.
+
+## Where it is when installed
+
+The script is `scripts/seat-tasks-bd` inside the installed `@openrig/cli` package, executable and run by `node` through its shebang:
+
+```sh
+SEAT_TASKS_BD="$(npm root -g)/@openrig/cli/scripts/seat-tasks-bd"   # the global install the `rig` on PATH came from
+test -x "$SEAT_TASKS_BD" && echo "$SEAT_TASKS_BD"
+```
+
+If `rig` was installed with a different prefix, the package folder is two levels above the real path of the `rig` entry file: `dirname "$(dirname "$(readlink -f "$(command -v rig)")")"` is the package root, and the script is `scripts/seat-tasks-bd` under it. The path changes when the package is reinstalled elsewhere, so set `seat_tasks.command` again after moving an install. From a source checkout it is `packages/cli/scripts/seat-tasks-bd`.
 
 ## What the daemon runs
 
@@ -13,7 +24,7 @@ task ids. A non-zero exit, a timeout, output that is not a JSON array of task id
 An empty array `[]` means the tracker answered and the seat holds no task, so it is the one answer that lets a seat read unrepresented.
 
 ```sh
-rig config set seat_tasks.command '["/absolute/path/to/scripts/seat-tasks-bd"]'
+rig config set seat_tasks.command "[\"$SEAT_TASKS_BD\"]"
 ```
 
 ## What `seat-tasks-bd` reports
@@ -38,4 +49,4 @@ Path: `$OPENRIG_SEAT_TASKS_PROJECTS` if set, otherwise `$OPENRIG_HOME/seat-tasks
 `~/.openrig`). Each folder is absolute and holds `.beads`; it need not be a git root (openrig's is `<repo>/.workspaces`, since `bd`
 refuses the repo root). It is never a linked worktree.
 
-Tests: [`scripts/seat-tasks-bd.test.mjs`](../../scripts/seat-tasks-bd.test.mjs), with a fake `bd` on `PATH`.
+Tests: [`scripts/seat-tasks-bd.test.mjs`](../../scripts/seat-tasks-bd.test.mjs), with a fake `bd` on `PATH`; the packed file list is pinned in [`scripts/check-packing.test.mjs`](../../scripts/check-packing.test.mjs).

@@ -1,4 +1,4 @@
-// workspaces-enor: scripts/seat-tasks-bd, the `seat_tasks.command` that reads beads. Driven with a fake `bd` on PATH, never the real tracker.
+// workspaces-enor: packages/cli/scripts/seat-tasks-bd (shipped in the CLI package, workspaces-nh1e), the `seat_tasks.command` that reads beads. Driven with a fake `bd` on PATH, never the real tracker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
-const script = path.join(import.meta.dirname, "seat-tasks-bd");
+const script = path.join(import.meta.dirname, "..", "packages", "cli", "scripts", "seat-tasks-bd");
 
 // The fake bd answers `bd list ... --assignee <a>` from $FAKE_BD_ROWS ({assignee: rows}) and records its cwd and argv in $FAKE_BD_LOG.
 const FAKE_BD = `#!${process.execPath}

@@ -159,3 +159,19 @@ test("staged conventions doc is byte-identical to the repo source (skipped when 
     `${staged} is not byte-identical to docs/reference/sdlc-conventions.md (repo ${repoDoc.length}B vs staged ${stagedDoc.length}B). Re-run scripts/build-package.sh; a drifted staged copy teaches installed agents stale conventions.`
   );
 });
+
+test("npm pack of @openrig/cli ships scripts/seat-tasks-bd, executable, with its node shebang (workspaces-nh1e)", () => {
+  const output = execSync("npm pack --dry-run --json 2>/dev/null", {
+    cwd: "packages/cli",
+    encoding: "utf-8",
+  });
+  const files = JSON.parse(output)[0]?.files ?? [];
+  const entry = files.find((f) => f.path === "scripts/seat-tasks-bd");
+
+  assert.ok(
+    entry,
+    `scripts/seat-tasks-bd missing from npm pack output: seat_tasks.command has no installed path.\nFiles under scripts/: ${files.filter((f) => f.path.startsWith("scripts/")).map((f) => f.path).join(", ")}`,
+  );
+  assert.equal(entry.mode & 0o111, 0o111, `scripts/seat-tasks-bd must be packed executable by owner, group and other; mode is ${entry.mode.toString(8)}`);
+  assert.match(readFileSync("packages/cli/scripts/seat-tasks-bd", "utf-8"), /^#!\/usr\/bin\/env node\n/, "the packed script must start with the node shebang");
+});
