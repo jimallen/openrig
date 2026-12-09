@@ -138,6 +138,8 @@ export type RecordedCodexRelay = { state: "path"; path: string } | { state: "abs
  */
 // Refuse a readiness decision below this floor; a wider screen still must pass the probe.
 const MIN_CODEX_READY_COLUMNS = 20;
+/** workspaces-izd8: the foreground name of the shell a Codex launch runs under (`exec /bin/sh <script>`) where /bin/sh is named sh. */
+const CODEX_LAUNCH_SHELL = "sh";
 
 export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly runtime = "codex";
@@ -868,6 +870,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     });
 
     if (probe.status === "resumed") return { ready: true };
+    // workspaces-izd8: Codex runs under its launch shell (`exec /bin/sh <script>`, the script does not exec codex), so the pane's
+    // foreground is that `sh` for the whole run where /bin/sh is named sh (macOS). There, a screen the probe does not recognise is
+    // not a shell fallback; keep waiting, as the resume path does. An interactive shell (zsh, bash, ...) still reads as one.
+    if (probe.code === "returned_to_shell" && paneCommand?.trim() === CODEX_LAUNCH_SHELL) {
+      return { ready: false, code: "awaiting_runtime", reason: "Codex has not reached an interactive conversation yet; the pane's foreground is still its launch shell." };
+    }
     return { ready: false, reason: probe.detail, code: probe.code };
   }
 

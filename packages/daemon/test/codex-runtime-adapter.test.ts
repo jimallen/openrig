@@ -289,6 +289,44 @@ describe("Codex runtime adapter", () => {
     });
   });
 
+  // workspaces-izd8: a Codex seat is launched as `exec /bin/sh <script>` and the script runs codex without exec, so the pane's
+  // foreground stays that `sh` for the whole run (named "sh" on macOS). A screen the classifier does not recognise must not read
+  // as "returned to a shell" then: readiness keeps waiting, as the resume path does (verifyResumeLaunch's downgrade).
+  describe("workspaces-izd8: under the launch shell `sh`, an unrecognised Codex screen is still awaiting the runtime", () => {
+    const fixture = (name: string) => fs.readFileSync(new URL(`./fixtures/codex-0.172-${name}-sj73.txt`, import.meta.url), "utf8");
+    const readyUnder = async (command: string, paneContent: string) => new CodexRuntimeAdapter({
+      tmux: mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve(command)), capturePaneContent: vi.fn(() => Promise.resolve(paneContent)) }),
+      fsOps: mockFs(),
+    }).checkReady(makeBinding());
+
+    it("the captured 0.172 loading screen without its header (its last 40 lines) waits instead of failing", async () => {
+      const headerless = fixture("loading").split("\n").slice(-40).join("\n");
+      expect(headerless).not.toContain("OpenAI Codex");
+      expect(await readyUnder("sh", headerless)).toEqual({
+        ready: false,
+        code: "awaiting_runtime",
+        reason: "Codex has not reached an interactive conversation yet; the pane's foreground is still its launch shell.",
+      });
+    });
+
+    it("any other unrecognised screen under `sh` waits too", async () => {
+      expect((await readyUnder("sh", "Random unknown state, no interactive screen")).code).toBe("awaiting_runtime");
+    });
+
+    it("pins: the full loading screen still waits and the captured ready screen is still ready under `sh`", async () => {
+      const loading = await readyUnder("sh", fixture("loading"));
+      expect(loading.ready).toBe(false);
+      expect(loading.code).toBe("awaiting_runtime");
+      expect(await readyUnder("sh", fixture("ready"))).toEqual({ ready: true });
+    });
+
+    it("pin: an interactive shell's prompt (zsh, bash) still reads as returned to a shell", async () => {
+      for (const shell of ["zsh", "bash"]) {
+        expect((await readyUnder(shell, "user@example.test rigged %")).code, shell).toBe("returned_to_shell");
+      }
+    });
+  });
+
   it("checkReady returns false when Codex is blocked on the workspace trust prompt", async () => {
     const tmux = mockTmux({
       getPaneCommand: vi.fn(() => Promise.resolve("codex")),
