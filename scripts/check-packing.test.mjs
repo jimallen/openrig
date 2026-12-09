@@ -164,6 +164,8 @@ test("npm pack of @openrig/cli ships scripts/seat-tasks-bd, executable, with its
   const output = execSync("npm pack --dry-run --json 2>/dev/null", {
     cwd: "packages/cli",
     encoding: "utf-8",
+    // An assembled package lists thousands of files (over 1 MiB of JSON), past execSync's default 1 MiB buffer (ENOBUFS at the merge gate, b197BG).
+    maxBuffer: 32 * 1024 * 1024,
   });
   const files = JSON.parse(output)[0]?.files ?? [];
   const entry = files.find((f) => f.path === "scripts/seat-tasks-bd");
