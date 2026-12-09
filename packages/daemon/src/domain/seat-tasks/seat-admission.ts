@@ -6,7 +6,7 @@
 //   - the TRACKER is the configured command source (`seat_tasks.command`); OpenRig's own queue is not a tracker for admission, since a task an
 //     operator names when adding a seat is a tracker task (a bead), not a queue row;
 //   - a seat is ADMITTED for a task when the task reference is well formed and, with a tracker configured, the tracker reports it open for the
-//     new seat; with no tracker, the reference's shape is the whole check (there is nothing to ask);
+//     new seat; with no tracker, or one that answers the rig is untracked (workspaces-ru5d), the reference's shape is the whole check (there is nothing to ask);
 //   - a seat is REFUSED with one of three reasons:
 //       task_required: no task, or text that is not a task reference;
 //       task_not_open: the tracker answered and does not report this task open for the new seat;
@@ -45,6 +45,8 @@ export async function admitSeat(seat: TaskSeat, task: unknown, admission: SeatAd
   } catch (err) {
     reading = { kind: "unknown", reason: err instanceof Error ? err.message : String(err) };
   }
+  // The tracker answered that this rig has none (workspaces-ru5d): the same as no tracker configured, so the ref's shape is the whole check.
+  if (reading.kind === "untracked") return { admitted: true, task: ref, checkedBy: null };
   if (reading.kind === "unknown") {
     return {
       admitted: false,

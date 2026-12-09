@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
+import { admitSeat } from "../src/domain/seat-tasks/seat-admission.js";
 import {
   NO_TASK_SOURCE,
   TASK_REF_MAX_LENGTH,
@@ -23,6 +24,7 @@ const source = (name: string, answer: SeatTasksReading | Error): SeatTasks => ({
 });
 const known = (...refs: string[]): SeatTasksReading => ({ kind: "known", tasks: refs.map((r) => taskRef(r)!) });
 const unknown = (reason: string): SeatTasksReading => ({ kind: "unknown", reason });
+const untracked = (reason: string): SeatTasksReading => ({ kind: "untracked", reason });
 
 describe("representationOf (workspaces-gy8r)", () => {
   it("is represented when one source reports an open task, with the task and its source", async () => {
@@ -67,6 +69,59 @@ describe("representationOf (workspaces-gy8r)", () => {
 
   it("is unrepresented only when every source answered and none reports a task", async () => {
     expect(await representationOf(seat("impl"), [source("queue", known()), source("command", known())])).toEqual({ state: "unrepresented" });
+  });
+});
+
+// workspaces-ru5d: a tracker that says "this rig has no tracker" is not a tracker for it, and says nothing about absence.
+describe("an untracked reading (workspaces-ru5d)", () => {
+  it("leaves a seat UNKNOWN, never unrepresented, when the queue is empty and the command says the rig has no tracker", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => [] });
+    const r = await representationOf(seat("impl", "dobby-backend"), [queue, source("command", untracked("dobby-backend has no beads tracker"))]);
+    expect(r.state).toBe("unknown");
+    expect(r.state === "unknown" && r.reasons.join("|")).toMatch(/^tracker not configured: queue rows only/);
+  });
+
+  it("is still represented by a queue row", async () => {
+    const queue = queueSeatTasks({ openIdsFor: () => ["qitem-1"] });
+    expect(await representationOf(seat("impl"), [queue, source("command", untracked("no tracker"))]))
+      .toEqual({ state: "represented", tasks: [{ source: "queue", ref: "qitem-1" }] });
+  });
+
+  it("is UNKNOWN when the untracked command is the only source (no row can prove absence)", async () => {
+    const r = await representationOf(seat("impl"), [source("command", untracked("no tracker"))]);
+    expect(r.state).toBe("unknown");
+  });
+
+  it("does not hide a second tracker: another exhaustive source that answers clean still makes a seat unrepresented", async () => {
+    expect(await representationOf(seat("impl"), [source("command", untracked("no tracker")), source("other", known())])).toEqual({ state: "unrepresented" });
+  });
+
+  it("does not turn a failing second source into unrepresented", async () => {
+    const r = await representationOf(seat("impl"), [source("command", untracked("no tracker")), source("other", unknown("exit 1"))]);
+    expect(r.state).toBe("unknown");
+  });
+});
+
+describe("admitSeat with an untracked tracker (workspaces-ru5d)", () => {
+  const seatFor = seat("new", "dobby-backend");
+  const admission = (reading: SeatTasksReading) => ({ tracker: () => source("command", reading) });
+
+  it("admits a well-formed task on the shape alone, recorded as checked by no tracker", async () => {
+    expect(await admitSeat(seatFor, "handoff-file-1", admission(untracked("no tracker"))))
+      .toEqual({ admitted: true, task: "handoff-file-1", checkedBy: null });
+  });
+
+  it("still refuses a malformed task as task_required", async () => {
+    const v = await admitSeat(seatFor, "has space", admission(untracked("no tracker")));
+    expect(v.admitted).toBe(false);
+    expect(!v.admitted && v.code).toBe("task_required");
+  });
+
+  it("still refuses task_unknown when the tracker cannot answer, and task_not_open when it answers without the task (unchanged)", async () => {
+    const unk = await admitSeat(seatFor, "t-1", admission(unknown("exit 1")));
+    expect(!unk.admitted && unk.code).toBe("task_unknown");
+    const none = await admitSeat(seatFor, "t-1", admission(known("other-1")));
+    expect(!none.admitted && none.code).toBe("task_not_open");
   });
 });
 

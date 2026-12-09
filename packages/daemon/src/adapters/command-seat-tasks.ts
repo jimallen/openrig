@@ -5,7 +5,8 @@
 //   - the setting is a JSON array of strings, an argv; its first element is an absolute path. It is run WITHOUT a shell (no interpretation of
 //     the setting or of the seat's names), stdin closed, in its own process group, with the daemon's environment;
 //   - three arguments are appended: the seat's canonical session name, its rig's name, its logical id;
-//   - it answers on stdout with a JSON array of task references (strings; `[]` when the seat has none) and exits 0.
+//   - it answers on stdout with a JSON array of task references (strings; `[]` when the seat has none) and exits 0, or, for a rig the operator has
+//     marked as having no tracker, with exactly the object {"untracked": "<non-empty reason>"} and exits 0 (workspaces-ru5d).
 // Anything else is UNKNOWN, never "no tasks" (threat line, gy8r PR-A): a non-zero exit, a signal, a failure to start, no answer within the bound
 // (the whole group is then ended), more output than the cap (ended the same way), output that is not that JSON, or one element that is not a
 // task reference. A seat is only ever reported unrepresented on a clean, well-formed `[]`.
@@ -47,6 +48,8 @@ export function commandSeatTasks(options: CommandSeatTasksOptions): SeatTasks {
 export function readAnswer(stdout: string): SeatTasksReading {
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { return { kind: "unknown", reason: "the command's answer is not JSON" }; }
+  const untracked = untrackedReason(parsed);
+  if (untracked !== null) return { kind: "untracked", reason: untracked };
   if (!Array.isArray(parsed)) return { kind: "unknown", reason: "the command's answer is not a JSON array" };
   const tasks: TaskRef[] = [];
   for (const element of parsed) {
@@ -55,6 +58,15 @@ export function readAnswer(stdout: string): SeatTasksReading {
     tasks.push(ref);
   }
   return { kind: "known", tasks };
+}
+
+/** The reason in exactly `{"untracked": <non-empty string>}`; null for anything else (a second key, a non-string or empty reason, an array). */
+function untrackedReason(parsed: unknown): string | null {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  const keys = Object.keys(parsed);
+  if (keys.length !== 1 || keys[0] !== "untracked") return null;
+  const reason = (parsed as { untracked: unknown }).untracked;
+  return typeof reason === "string" && reason.length > 0 ? reason : null;
 }
 
 type RunResult = { ok: true; stdout: string } | { ok: false; reason: string };

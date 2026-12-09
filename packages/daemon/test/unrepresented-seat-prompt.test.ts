@@ -171,4 +171,17 @@ describe("the unrepresented spell (workspaces-gy8r PR-C)", () => {
     expect([...f.ended]).toEqual([f.filed[0]!.promptId]); // the end landed on the old prompt, not the new one
     expect(f.filed.map((p) => p.since)).toEqual([at(0).toISOString(), at(50).toISOString()]);
   });
+
+  it("never prompts for a seat of a rig the command says has no tracker, however long it stays so (workspaces-ru5d)", async () => {
+    const f = fakes();
+    const untrackedCommand: SeatTasks = { source: "command", tasksRepresenting: () => Promise.resolve({ kind: "untracked", reason: "dobby-backend has no beads tracker" }) };
+    const queueEmpty: SeatTasks = { source: "queue", exhaustive: false, tasksRepresenting: () => Promise.resolve({ kind: "known", tasks: [] }) };
+    f.ports.sources = () => [queueEmpty, untrackedCommand];
+    const sweep = new UnrepresentedSeatSweep();
+    f.setSeats([f.seat("node-a")]);
+    await sweep.sweep(f.ports, { minutes: 30 }, at(0));
+    await sweep.sweep(f.ports, { minutes: 30 }, at(31));
+    await sweep.sweep(f.ports, { minutes: 30 }, at(600));
+    expect(f.filed).toEqual([]);
+  });
 });

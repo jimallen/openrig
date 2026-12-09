@@ -8,6 +8,9 @@
 //   - a TRACKER is a source that knows every open task of the host (the configured command); OpenRig's own queue holds only the rows addressed to a
 //     seat, so an empty queue proves no absence (workspaces-pr1x: `rig seat unrepresented` listed seats UNREPRESENTED that held open beads);
 //   - a seat is UNREPRESENTED when every source answered, none reports one, and at least one source is a tracker;
+//   - a tracker may answer UNTRACKED for a rig: it knows the rig has no tracker (workspaces-ru5d). That is not an answer about absence, so the seat is
+//     read as if that tracker were not configured: queue rows only, hence UNKNOWN, never UNREPRESENTED. "Untracked" is only ever an explicit answer,
+//     never inferred from an error or an absence;
 //   - a seat's representation is UNKNOWN when no source reports a task and at least one could not answer (failed, timed out, answered garbage), or
 //     when there is no source at all. Invariant (fail closed, never destructive): UNKNOWN is never read as unrepresented. A tracker that is down must
 //     not turn into "these seats have no task", since the CoS is prompted to remove an unrepresented seat (Jim's answer, 2026-11-30).
@@ -36,10 +39,11 @@ export interface TaskSeat {
   readonly nodeId?: NodeId;
 }
 
-/** One source's answer: the open tasks it knows for the seat (possibly none), or that it could not tell, with the reason. */
+/** One source's answer: the open tasks it knows for the seat (possibly none), that it could not tell, or that it has no tracker for the seat's rig (untracked), with the reason. */
 export type SeatTasksReading =
   | { readonly kind: "known"; readonly tasks: readonly TaskRef[] }
-  | { readonly kind: "unknown"; readonly reason: string };
+  | { readonly kind: "unknown"; readonly reason: string }
+  | { readonly kind: "untracked"; readonly reason: string };
 
 /** Outbound port: one source of open tasks. An adapter answers `unknown` rather than throwing, but a throw is read as `unknown` too. */
 export interface SeatTasks {
@@ -70,6 +74,7 @@ export async function representationOf(seat: TaskSeat, sources: readonly SeatTas
   if (sources.length === 0) return { state: "unknown", reasons: [NO_TASK_SOURCE] };
   const tasks: Array<{ source: string; ref: TaskRef }> = [];
   const reasons: string[] = [];
+  const untracked = new Set<SeatTasks>();
   for (const source of sources) {
     let reading: SeatTasksReading;
     try {
@@ -78,12 +83,18 @@ export async function representationOf(seat: TaskSeat, sources: readonly SeatTas
       reading = { kind: "unknown", reason: err instanceof Error ? err.message : String(err) };
     }
     if (reading.kind === "unknown") reasons.push(`${source.source}: ${reading.reason}`);
+    else if (reading.kind === "untracked") untracked.add(source);
     else for (const ref of reading.tasks) tasks.push({ source: source.source, ref });
   }
   if (tasks.length > 0) return { state: "represented", tasks };
   if (reasons.length > 0) return { state: "unknown", reasons };
   // Nothing found and every source answered: absence is proved only by a source that sees every task. Queue rows alone never prove it.
-  if (!sources.some((s) => s.exhaustive !== false)) return { state: "unknown", reasons: [`${NO_TRACKER_PREFIX}: ${sources.map((s) => s.source).join(", ")} rows only`] };
+  // A source that answered untracked is no tracker for this seat (workspaces-ru5d): it proves nothing, as if it were not configured.
+  if (!sources.some((s) => s.exhaustive !== false && !untracked.has(s))) {
+    const rows = sources.filter((s) => !untracked.has(s)).map((s) => s.source);
+    const said = [...untracked].map((s) => s.source).join(", ");
+    return { state: "unknown", reasons: [`${NO_TRACKER_PREFIX}: ${rows.length > 0 ? `${rows.join(", ")} rows only` : "no source holds this rig's tasks"}${said === "" ? "" : ` (${said}: untracked)`}`] };
+  }
   return { state: "unrepresented" };
 }
 

@@ -95,4 +95,28 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
     const invalid = await commandSeatTasks({ setting: () => parseSeatTasksCommand("bd list") }).tasksRepresenting(SEAT);
     expect(invalid.kind).toBe("unknown");
   });
+
+  // workspaces-ru5d: the second answer the contract allows, the object {"untracked": <non-empty string>}.
+  it("reads exactly {\"untracked\": <reason>} as untracked, from a real process too", async () => {
+    expect(readAnswer('{"untracked":"dobby-backend has no beads tracker (/m.json)"}')).toEqual({ kind: "untracked", reason: "dobby-backend has no beads tracker (/m.json)" });
+    const p = script("untracked.js", `process.stdout.write(JSON.stringify({ untracked: "no tracker" }) + "\\n");`);
+    expect(await source([p]).tasksRepresenting(SEAT)).toEqual({ kind: "untracked", reason: "no tracker" });
+  });
+
+  it.each([
+    ["an empty reason", '{"untracked":""}'],
+    ["a non-string reason", '{"untracked":1}'],
+    ["a null reason", '{"untracked":null}'],
+    ["a second key", '{"untracked":"x","y":1}'],
+    ["the map's own shape", '{"tracker":"none"}'],
+    ["an untracked object inside an array", '[{"untracked":"x"}]'],
+    ["an empty object", "{}"],
+  ])("reads %s as unknown, never untracked", (_label, stdout) => {
+    expect(readAnswer(stdout).kind).toBe("unknown");
+  });
+
+  it("is UNKNOWN, not untracked, when the command prints the untracked object and then exits non-zero", async () => {
+    const p = script("untracked-fail.js", `process.stdout.write(JSON.stringify({ untracked: "x" })); process.exit(1);`);
+    expect(await source([p]).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command exited 1" });
+  });
 });

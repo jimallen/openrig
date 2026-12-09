@@ -14,6 +14,10 @@
 // The rig's beads live in a project folder OpenRig does not know, so the operator owns a map file:
 //   $OPENRIG_SEAT_TASKS_PROJECTS, else $OPENRIG_HOME/seat-tasks-projects.json (OPENRIG_HOME defaults to ~/.openrig)
 //   {"<rig>": "<absolute path of the project's beads folder>"}
+// A rig that has no beads tracker is named in the map as exactly {"<rig>": {"tracker": "none"}} (workspaces-ru5d). For it this program prints
+// exactly {"untracked": "<rig> has no beads tracker (<map path>)"} and exits 0, without running bd: the daemon reads "untracked" as no tracker for
+// that rig (a seat may be added on the shape of its task alone, and is never reported unrepresented). Only that explicit entry says so: a rig missing
+// from the map, an unreadable map, any other object, a missing .beads or a bd failure still exits non-zero (UNKNOWN).
 // The folder is the one `bd` runs from: it holds `.beads` (for openrig that is <repo>/.workspaces, since bd refuses the repo root),
 // and is never a linked git worktree (its `.git` a file). A rig missing from the map, an unreadable map, a folder without
 // `.beads` or a worktree exits non-zero.
@@ -38,7 +42,7 @@ function usage() {
 Prints a JSON array of the open bead ids whose assignee is <session> (<pod>-<member>@<rig>) or its bare <pod>-<member>.
 Set it as seat_tasks.command: ["/absolute/path/to/seat-tasks-bd"].
 Needs a map from rig to beads project folder (the folder bd runs from): $OPENRIG_SEAT_TASKS_PROJECTS, else $OPENRIG_HOME/seat-tasks-projects.json
-(OPENRIG_HOME defaults to ~/.openrig), as {"<rig>": "/absolute/project/dir"}.
+(OPENRIG_HOME defaults to ~/.openrig), as {"<rig>": "/absolute/project/dir"}; a rig without beads is {"<rig>": {"tracker": "none"}}.
 Exit 0 only after bd answered cleanly; any failure exits non-zero (the daemon reads that as UNKNOWN).
 `);
 }
@@ -61,6 +65,14 @@ function main() {
   if (map === null || typeof map !== "object" || Array.isArray(map)) fail(`${mapPath} must be a JSON object of rig -> project dir`);
   if (!Object.prototype.hasOwnProperty.call(map, rig)) fail(`rig ${JSON.stringify(rig)} is not in ${mapPath}`);
   const dir = map[rig];
+  if (dir !== null && typeof dir === "object" && !Array.isArray(dir)) {
+    const keys = Object.keys(dir);
+    if (keys.length === 1 && keys[0] === "tracker" && dir.tracker === "none") {
+      process.stdout.write(`${JSON.stringify({ untracked: `${rig} has no beads tracker (${mapPath})` })}\n`);
+      return;
+    }
+    fail(`${mapPath}: the entry for ${JSON.stringify(rig)} must be an absolute folder or exactly {"tracker":"none"}`);
+  }
   if (typeof dir !== "string" || !path.isAbsolute(dir)) fail(`${mapPath}: the folder for ${JSON.stringify(rig)} must be an absolute path`);
   let beadsStat;
   try { beadsStat = fs.statSync(path.join(dir, ".beads")); } catch { fail(`${dir} has no .beads folder: it is not a beads project folder`); }

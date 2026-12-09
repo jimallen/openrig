@@ -115,6 +115,20 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members: seat admission (gy8r
     expect(asked).toEqual([{ rigName: "test-rig", logicalId: "infra.server2", sessionName: "infra-server2@test-rig" }]);
   });
 
+  // workspaces-ru5d: a tracker that answers the rig has none (an explicit {"tracker":"none"} map entry) admits on the ref's shape, like no tracker.
+  it("with a tracker that answers the rig is untracked, an add is admitted on the shape alone and the ref is recorded; a malformed ref is still refused task_required", async () => {
+    const rig = await seedRigWithPod();
+    trackerAnswer = () => Promise.resolve({ kind: "untracked", reason: "test-rig has no beads tracker" });
+    const res = await addMember(rig.id, { member: terminalMember("server2"), task: "handoff-file-7" });
+    expect(res.status).toBe(201);
+    expect(taskRefOf(rig.id, "infra.server2")).toBe("handoff-file-7");
+    const before = nodeCount();
+    const bad = await addMember(rig.id, { member: terminalMember("server3"), task: "has space" });
+    expect(bad.status).toBe(400);
+    expect((await bad.json() as { code: string }).code).toBe("task_required");
+    expect(nodeCount()).toBe(before);
+  });
+
   it.each([
     ["reports other tasks", known("other-1")],
     ["reports no task", known()],

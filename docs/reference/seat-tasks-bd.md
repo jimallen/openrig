@@ -23,6 +23,11 @@ three arguments: `<session> <rig> <logicalId>` (for example `build-impl@openrig 
 task ids. A non-zero exit, a timeout, output that is not a JSON array of task ids, or output over the size cap makes the seat UNKNOWN.
 An empty array `[]` means the tracker answered and the seat holds no task, so it is the one answer that lets a seat read unrepresented.
 
+The one other answer is exactly the object `{"untracked": "<non-empty reason>"}` with exit 0: this rig has no tracker. The daemon then treats the
+command as not configured **for that rig**: `rig add` admits a seat on the shape of its `--task` alone, and the seat reads UNKNOWN ("tracker not
+configured: queue rows only"), never unrepresented, so the chief of staff is never prompted to remove it. Any other object, a second key, an empty or
+non-string reason, or the object together with a non-zero exit is UNKNOWN as before.
+
 ```sh
 rig config set seat_tasks.command "[\"$SEAT_TASKS_BD\"]"
 ```
@@ -36,6 +41,19 @@ script itself (assignee and status), not taken on the filter's word. It runs onl
 It prints `[]` only after `bd` answered cleanly. Any failure exits non-zero with the reason on stderr and nothing on stdout: bad
 arguments, a rig missing from the map, an unreadable map, a folder that is missing, has no `.beads`, or is a linked git worktree,
 `bd` not found, failing, timing out or answering something that is not a JSON array, or an id that is not a task reference.
+
+## A rig with no beads tracker
+
+`seat_tasks.command` is one setting for the whole host, so a rig that does not use beads (its tasks live in handoff files, say) is named in the map as exactly `{"tracker": "none"}`:
+
+```json
+{ "openrig": "/home/me/Work/openrig/.workspaces", "dobby-backend": { "tracker": "none" } }
+```
+
+For that rig `seat-tasks-bd` prints `{"untracked":"<rig> has no beads tracker (<map path>)"}`, exits 0 and does not run `bd`. Only this entry says so. A rig that is
+missing from the map, an unreadable map, any other object (`{"tracker":"nonE"}`, an extra key), a folder without `.beads` and a `bd` failure still exit non-zero, so
+the daemon refuses the add (`task_unknown`) rather than guess that a rig is untracked. Before setting `seat_tasks.command` on a host, list every rig on it and make sure each
+one is either mapped to a beads folder or marked `{"tracker":"none"}`.
 
 ## The map file
 

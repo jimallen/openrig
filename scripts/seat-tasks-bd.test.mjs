@@ -195,3 +195,62 @@ test("the script is executable, since the daemon runs it directly with no shell"
   assert.ok((fs.statSync(script).mode & 0o111) !== 0);
   assert.equal(fs.readFileSync(script, "utf8").split("\n")[0], "#!/usr/bin/env node");
 });
+
+// workspaces-ru5d (shape A): a rig with no beads tracker is named in the map as exactly {"tracker":"none"}; the script then answers
+// {"untracked": "<reason>"} and exits 0 without running bd. Absence, an error or any other shape is never "untracked".
+const withMap = (f, value) => fs.writeFileSync(f.map, JSON.stringify({ openrig: value }));
+
+test("ru5d: a rig marked {\"tracker\":\"none\"} answers exactly the untracked object, exit 0, and runs no bd", (t) => {
+  const f = fixture(t);
+  withMap(f, { tracker: "none" });
+  const r = f.run(SEAT);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `${JSON.stringify({ untracked: `openrig has no beads tracker (${f.map})` })}\n`);
+  assert.deepEqual(f.calls(), []);
+});
+
+test("ru5d: a rig absent from the map is still refused (the standing RED): non-zero, nothing on stdout", (t) => {
+  const f = fixture(t, { mapped: false });
+  const r = f.run(SEAT);
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /openrig.*not in/);
+});
+
+for (const [label, value] of [
+  ["a typo'd tracker", { tracker: "nonE" }],
+  ["a tracker with another key", { tracker: "none", project: "/x" }],
+  ["an empty object", {}],
+  ["a non-string tracker", { tracker: null }],
+  ["an array", ["none"]],
+  ["null", null],
+  ["the bare word", "none"],
+]) {
+  test(`ru5d: a map entry that is ${label} is an error, never untracked`, (t) => {
+    const f = fixture(t);
+    withMap(f, value);
+    const r = f.run(SEAT);
+    assert.notEqual(r.status, 0);
+    assert.equal(r.stdout, "");
+    assert.deepEqual(f.calls(), []);
+  });
+}
+
+test("ru5d: a mapped rig whose bd fails, or whose .beads is missing, is still refused", (t) => {
+  const f = fixture(t);
+  const failing = f.run(SEAT, { FAKE_BD_EXIT: "2" });
+  assert.notEqual(failing.status, 0);
+  assert.equal(failing.stdout, "");
+  fs.renameSync(path.join(f.project, ".beads"), path.join(f.project, ".beads-away")); // no .beads folder now (a rename, not a delete: the scoped-delete census)
+  const noBeads = f.run(SEAT);
+  assert.notEqual(noBeads.status, 0);
+  assert.equal(noBeads.stdout, "");
+});
+
+test("ru5d: an unreadable map is not untracked", (t) => {
+  const f = fixture(t);
+  fs.writeFileSync(f.map, "{not json");
+  const r = f.run(SEAT);
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout, "");
+});
