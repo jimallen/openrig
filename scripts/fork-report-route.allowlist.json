@@ -86,11 +86,6 @@
  },
  {
   "file": "docs/reference/help.md",
-  "sentence": "- Codex asks about hook trust at first launch: [#17](https://github.com/mvschwarz/openrig/issues/17), not reproduced by the team.",
-  "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
- },
- {
-  "file": "docs/reference/help.md",
   "sentence": "- A Codex seat on the default `workspace-write` sandbox starts without network access, so it can't reach the local daemon, when its Codex configuration sets network access off, a managed requirement could restrict it, or Codex doesn't answer OpenRig's configuration read in time: [#275](https://github.com/mvschwarz/openrig/issues/275).",
   "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
  },
@@ -587,11 +582,6 @@
  {
   "file": "packages/daemon/context-packs-src/help/help.md",
   "sentence": "- Codex prompt variants not recognised as idle: [#79](https://github.com/mvschwarz/openrig/issues/79).",
-  "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
- },
- {
-  "file": "packages/daemon/context-packs-src/help/help.md",
-  "sentence": "- Codex asks about hook trust at first launch: [#17](https://github.com/mvschwarz/openrig/issues/17), not reproduced by the team.",
   "reason": "A read-only link to a known upstream issue, or to the upstream issue list: read for an explanation; nothing is posted there."
  },
  {

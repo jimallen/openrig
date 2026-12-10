@@ -146,8 +146,22 @@ issue's current status; a similar symptom alone is not a diagnosis.
   [#273](https://github.com/mvschwarz/openrig/issues/273).
 - Claude usage limits may not be detected: [#99](https://github.com/mvschwarz/openrig/issues/99).
 - Codex prompt variants not recognised as idle: [#79](https://github.com/mvschwarz/openrig/issues/79).
-- Codex asks about hook trust at first launch: [#17](https://github.com/mvschwarz/openrig/issues/17), not reproduced
-  by the team.
+- A first Codex launch can stop at **Hooks need review**, with `startupStatus: attention_required` and
+  `hook_trust_gate`, when the repository supplies hooks. OpenRig pre-trusts its own activity hooks but does not grant new trust
+  to hooks it does not own; it can carry forward an existing matching trust. The owner should read the listed hooks
+  and choose whether to trust them in the seat's pane. After the owner answers, run `rig seat continue <seat>` to
+  deliver the pending startup context in the same conversation.
+
+  If the owner's chosen option is already highlighted, an operator can instead send a bare Enter from Bash or zsh
+  using the command below. Replace `"$seat"` with the quoted canonical session name; use the command only after the
+  owner has reviewed the hooks and selected that option. The override is audit-logged and requires a detected prompt.
+
+  ```sh
+  rig send "$seat" $'\r' --dangerously-interact --reason 'Owner reviewed the hooks and chose the highlighted option'
+  ```
+
+  Check the pane if the outcome is unclear; don't repeat an unknown action blindly. Once the prompt is answered,
+  run `rig seat continue <seat>`.
 - A Codex seat on the default `workspace-write` sandbox starts without network access, so it can't reach the local
   daemon, when its Codex configuration sets network access off, a managed requirement could restrict it, or Codex
   doesn't answer OpenRig's configuration read in time: [#275](https://github.com/mvschwarz/openrig/issues/275).
