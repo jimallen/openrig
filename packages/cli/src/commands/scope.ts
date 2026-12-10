@@ -1803,7 +1803,7 @@ function mintSliceIdClosure(slice: SliceInfo, missionsRoot: string): () => strin
   };
 }
 
-function conformLines(scope: string, r: FrontmatterConformResult): string[] {
+function conformLines(r: FrontmatterConformResult): string[] {
   if (!r.changed) return [`  frontmatter: conformant (no change)`];
   const parts: string[] = [];
   if (r.idAdded) parts.push(`id=${r.idAdded}`);
@@ -1835,7 +1835,7 @@ function buildSliceRepairCommand(): Command {
         emit(out, { ok: true, result, frontmatter }, json, [
           `${result.created ? "Backfilled" : "Skipped"} ${slice.name}: ${result.reason}`,
           ...(result.path ? [`  path: ${result.path}`] : []),
-          ...conformLines("slice", frontmatter),
+          ...conformLines(frontmatter),
         ]);
       } catch (err) {
         fail(err, json, out);

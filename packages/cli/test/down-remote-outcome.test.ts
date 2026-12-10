@@ -28,6 +28,7 @@ describe("remote down operation outcomes", () => {
         findRigsByName: () => [stubOf<ReturnType<ContextVariableMap["rigRepo"]["findRigsByName"]>[number]>({ id: rigId("owned-rig-id") })],
       }));
       await next();
+      return undefined;
     });
     app.get("/api/ps", c => c.json([{ rigId: "owned-rig-id", name: "owned-rig" }]));
     app.get("/api/rigs/owned-rig-id/nodes", c => c.json([
@@ -36,6 +37,7 @@ describe("remote down operation outcomes", () => {
     app.use("/api/down", async (c, next) => {
       if (refuseDown) return c.json({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }, 403);
       await next();
+      return undefined;
     });
     app.route("/api/down", downRoutes);
     server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });

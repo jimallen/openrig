@@ -120,7 +120,7 @@ describe("the registry's deleted resume copies stay deleted (U12c-6b-4)", () => 
 
   it("positive control: the class was read (it still declares methods)", () => {
     const names = declared();
-    expect(names.length, "members read").toBeGreaterThan(30);
+    expect(names.length, "members read").toBe(30);
     expect(names).toContain("latestSessionOf");
   });
 

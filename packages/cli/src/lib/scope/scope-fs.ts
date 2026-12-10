@@ -376,7 +376,7 @@ export function findMission(missionsRoot: string, identifier: string): MissionIn
           action: "Create it as a mission with: rig scope mission create " + identifier + ". Or add a SPEC.md if the folder is intended to be a mission.",
         });
       }
-      return buildMissionInfo(missionsRoot, candidate);
+      return buildMissionInfo(candidate);
     }
   }
   throw new ScopeCliError({
@@ -386,7 +386,7 @@ export function findMission(missionsRoot: string, identifier: string): MissionIn
   });
 }
 
-function buildMissionInfo(missionsRoot: string, absPath: string): MissionInfo {
+function buildMissionInfo(absPath: string): MissionInfo {
   const readmePath = resolveNodeFile(absPath);
   const frontmatter = readmePath ? readFrontmatter(readmePath) : {};
   return {
@@ -514,7 +514,7 @@ export function findSlice(
         firstContextError ??= error;
         continue;
       }
-      const mission = buildMissionInfo(missionsRoot, owningMissionPath);
+      const mission = buildMissionInfo(owningMissionPath);
       const sliceRoot = path.dirname(candidate);
       return buildSliceInfo(mission, sliceRoot, path.basename(candidate));
     }

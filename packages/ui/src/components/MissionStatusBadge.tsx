@@ -7,7 +7,6 @@
 // from PROGRESS.md via a dedicated hook in Phase 3+ or daemon-side
 // later); renders the badge.
 
-import * as React from "react";
 import { cn } from "../lib/utils.js";
 
 // VM-005 (release-0.4.7): "unknown" is deleted — mission status is never

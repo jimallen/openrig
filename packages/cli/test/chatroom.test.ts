@@ -381,7 +381,7 @@ describe("Chatroom CLI", () => {
 
     it("a rig name with shell metacharacters stays one argv element and gets a valid hc name", async () => {
       const odd = "my rig; $(touch x) 'q'";
-      const oddServer = http.createServer((req, res) => {
+      const oddServer = http.createServer((_req, res) => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "rig-odd", name: odd, nodeCount: 1 }]));
       });

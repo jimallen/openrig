@@ -605,7 +605,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const capture = vi.fn();
   const snapshot = Object.assign(stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({}), { capture });
-  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:f.tmux, db: f.db });
+  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:f.tmux, db: f.db });
   const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), storage: new SqliteRigTeardownStorage(f.db), files: nodeRigTeardownFiles,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});
   await expect(teardown.teardown(mintRigId("rig"),{delete:true,force:true})).rejects.toMatchObject({code:"typing_guard_enabled"});
@@ -621,7 +621,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
  it("fresh launch off rebinds the original lease, then protection prevents lifecycle and stale writes",async()=>{
   const f=queueFixture();f.db.exec("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('c','rig','fresh');");
   (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockImplementation(name=>Promise.resolve([pane(name==="r00-test-fresh"?"%3":f.guard.target(name).pane!)]));
-  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:f.tmux, db: f.db });
+  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:f.tmux, db: f.db });
   const launched=await launcher.launchNode(mintRigId("rig"),mintLogicalId("fresh"));expect(launched.ok).toBe(true);
   expect(f.guard.target("c")).toMatchObject({pane:"%3",session:"r00-test-fresh"});
   await f.guard.set(mintNodeId("c"),true,"person","draft");const count=f.writes.length;
@@ -640,7 +640,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const commands:string[]=[];const tmux=new TmuxAdapter(command=>{commands.push(command);return Promise.resolve(command.includes("display-message")?"$44\n":"");});tmux.deliveryGuard=f.guard;
   vi.spyOn(tmux,"listPanes").mockResolvedValue([pane("%3")]);
   f.db.exec("CREATE TRIGGER abort_launch_event BEFORE INSERT ON events WHEN NEW.type = 'node.launched' BEGIN SELECT RAISE(ABORT, 'injected DB failure'); END;");
-  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:tmux, db: f.db });
+  const launcher=composeNodeLauncher(composeRigRepository(f.db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus:f.bus, tmuxAdapter:tmux, db: f.db });
   expect(await launcher.launchNode(mintRigId("rig"),mintLogicalId("fresh"))).toMatchObject({ok:false,code:"db_error"});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$44'");expect(f.guard.target("c").pane).toBeNull();f.db.close();
  });

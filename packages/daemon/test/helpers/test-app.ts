@@ -429,7 +429,7 @@ export function createTestApp(
   const piUsage = () => new SqlitePiUsage(db);
   const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const sessionRecords = new SqliteSessionRecords(db);
-  const launchGenerations = testLaunchGenerations(db, sessionRegistry);
+  const launchGenerations = testLaunchGenerations(db);
   const eventBus = new EventBus(new SqliteRigEventLog(db));
   const queueRepo = composeQueueRepository(db, eventBus);
   const tmux = opts?.tmux ?? mockTmuxAdapter();

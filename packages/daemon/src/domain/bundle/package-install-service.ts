@@ -38,13 +38,11 @@ export interface PackageInstallServiceDeps {
  * Used by both the packages route and the bootstrap orchestrator.
  */
 export class PackageInstallService {
-  private readonly installRepo: InstallRepository;
   private packageRepo: PackageRepository;
   private installEngine: InstallEngine;
   private installVerifier: InstallVerifier;
 
   constructor(deps: PackageInstallServiceDeps) {
-    this.installRepo = deps.installRepo;
     this.packageRepo = deps.packageRepo;
     this.installEngine = deps.installEngine;
     this.installVerifier = deps.installVerifier;

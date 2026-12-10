@@ -32,7 +32,7 @@ export class StartupController {
   }
   private changed() { this.deps.onChange(); }
   private async run(action: () => Promise<void>) {
-    if (this.state.busy) return;
+    if (this.state.busy) return undefined;
     this.state.busy = true;
     this.changed();
     try { await action(); }
@@ -51,6 +51,7 @@ export class StartupController {
       }
       return error;
     } finally { this.state.busy = false; this.changed(); }
+    return undefined;
   }
   async open(origin: "ambient" | "action" = "ambient") {
     this.interacted();

@@ -8,7 +8,7 @@ export const HC_GENERATION = 1;
 /** Nothing reached the core: no socket, refused, or `hello` never answered. The core may be fine or gone; a caller
  *  must read this as "unknown", never as "the terminal is gone". */
 export class HcUnavailableError extends Error {
-  constructor(message: string, readonly cause?: unknown) {
+  constructor(message: string, override readonly cause?: unknown) {
     super(message);
     this.name = "HcUnavailableError";
   }

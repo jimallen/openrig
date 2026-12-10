@@ -141,9 +141,8 @@ describe("SeatHandoverService", () => {
   it("refuses a launch ledger bound to a different database at service composition", () => {
     const other = createFullTestDb();
     try {
-      const otherRegistry = new SessionRegistry(new SqliteSessionRecords(other));
       expect(() => newService(tmux(), boundInvalidator(), () => null, {
-        launchGenerations: testLaunchGenerations(other, otherRegistry),
+        launchGenerations: testLaunchGenerations(other),
       })).toThrow("SeatHandoverService: launchGenerations must share the same db handle");
     } finally {
       other.close();
@@ -169,7 +168,7 @@ describe("SeatHandoverService", () => {
 
   function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = boundInvalidator(), seatCwdFault: (cwd: string) => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...extra,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
@@ -1117,7 +1116,7 @@ describe("SeatHandoverService", () => {
     afterEach(() => { rmSync(claudeHome, { recursive: true, force: true }); });
 
     function claudeService(): SeatHandoverService {
-      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1163,7 +1162,7 @@ describe("SeatHandoverService", () => {
     const home = mkdtempSync(`${tmpdir()}/sh-shim-home-`);
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1279,7 +1278,7 @@ describe("SeatHandoverService", () => {
     sendText.mockImplementation(() => { orderedCalls.push("send_text"); return Promise.resolve({ ok: true }); });
     sendKeys.mockImplementation(() => { orderedCalls.push("submit"); return Promise.resolve({ ok: true }); });
     const sleepSpy = (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`);  return Promise.resolve(); };
-    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),

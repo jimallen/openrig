@@ -31,7 +31,7 @@ describe("handover persistence connection", () => {
       const registry = new SessionRegistry(records);
       const eventBus = new EventBus(new SqliteRigEventLog(db));
       const deps = { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
-        discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment() };
+        discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment() };
       const queueOn = (handle: typeof db) => {
         const bus = new EventBus(new SqliteRigEventLog(handle));
         const queue = composeQueueRepository(handle, bus);
@@ -72,7 +72,7 @@ describe("handover persistence connection", () => {
       const deps = {
         rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
-        launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(),
+        launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(),
       };
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
@@ -81,7 +81,7 @@ describe("handover persistence connection", () => {
         { ...deps, sessionRecords: new SqliteSessionRecords(other) },
         { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) },
         { ...deps, eventBus: new EventBus(new SqliteRigEventLog(other)) },
-        { ...deps, launchGenerations: testLaunchGenerations(other, new SessionRegistry(new SqliteSessionRecords(other))) },
+        { ...deps, launchGenerations: testLaunchGenerations(other) },
       ];
       const names = ["sessionRegistry", "sessionRecords", "discoveryRepo", "eventBus", "launchGenerations"];
       const foreign = composeRigRepository(other);

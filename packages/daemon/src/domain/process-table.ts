@@ -16,7 +16,7 @@ export const PROCESS_TABLE_TIMEOUT_MS = 10_000;
  *  never "no processes": a consumer that judges identity, liveness or delivery from the table records unknown on it. */
 export class ProcessTableUnavailableError extends Error {
   readonly code = "PROCESS_TABLE_UNAVAILABLE";
-  constructor(readonly site: string, readonly cause: unknown) {
+  constructor(readonly site: string, override readonly cause: unknown) {
     super(`${site} could not read the process table: ${cause instanceof Error ? cause.message : String(cause)}`);
     this.name = "ProcessTableUnavailableError";
   }

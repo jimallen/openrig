@@ -22,7 +22,7 @@ afterEach(async () => {
 const json = (body: unknown, chunked = false): http.RequestListener => (_req, res) => {
   const text = JSON.stringify(body);
   res.writeHead(200, { "content-type": "application/json", ...(chunked ? {} : { "content-length": Buffer.byteLength(text) }) });
-  if (!chunked) return res.end(text);
+  if (!chunked) { res.end(text); return; }
   // No content-length: the bound must hold while streaming.
   for (let i = 0; i < text.length; i += 1024) res.write(text.slice(i, i + 1024));
   res.end();

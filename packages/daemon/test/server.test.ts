@@ -164,7 +164,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
     const db = createFullTestDb(); const other = createFullTestDb();
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const foreign = testLaunchGenerations(other, new SessionRegistry(new SqliteSessionRecords(other)));
+      const foreign = testLaunchGenerations(other);
       const app = createAppWithUiDist(db, NO_UI_BUNDLE, { launchGenerations: foreign });
       const before = (db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -331,7 +331,7 @@ describe("Hono server (production app)", () => {
     const cs2 = new SqliteCheckpointStore(db2);
     const cap2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), composedRigRepo: composedR2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux2 = mockTmuxAdapter();
-    const nl2 = composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, tmuxAdapter: tmux2, db: db2 });
+    const nl2 = composeNodeLauncher(composeRigRepository(db2), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, tmuxAdapter: tmux2, db: db2 });
     const otherComposedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
       db: db2, composedRigRepo: composedR2, sessionRecords: s2.sessionRecords, eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,

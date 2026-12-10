@@ -188,7 +188,7 @@ function on(db: DB) {
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
     queueRepo: composeQueueRepository(db, eventBus),
-    launchGenerations: testLaunchGenerations(db, sessionRegistry),
+    launchGenerations: testLaunchGenerations(db),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
     launchObservations: new SqliteAppliedLaunchObservations(db),
     storage: new SqliteSessionReconcilerStorage(db),

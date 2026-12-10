@@ -83,7 +83,7 @@ async function fixture() {
   await guard.lifecycle([nodes.worker!.id], async () => {
     clearSeatBinding(sessionRegistry, nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
-    expect(await composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, db }).launchNode(rig.id, mintLogicalId("worker"), {
+    expect(await composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, db }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });

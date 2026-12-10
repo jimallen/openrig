@@ -190,7 +190,6 @@ export class WhoamiService {
   private readonly sessionNames: SessionNameLookup;
   private rigRepo: RigRepository;
   private readonly podRepo: PodRepository;
-  private sessionRegistry: SessionRegistry;
   private transcriptStore: TranscriptStore;
   private seatReader: SeatReader;
   private contextUsageStore: import("./context-usage-store.js").ContextUsageStore | null;
@@ -202,7 +201,6 @@ export class WhoamiService {
     this.records = deps.records;
     this.rigRepo = deps.rigRepo;
     this.podRepo = deps.podRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.transcriptStore = deps.transcriptStore;
     this.seatReader = deps.seatReader;
     this.contextUsageStore = deps.contextUsageStore ?? null;

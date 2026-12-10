@@ -1170,7 +1170,7 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+    const handoverService = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,

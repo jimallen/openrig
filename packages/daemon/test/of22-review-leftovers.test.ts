@@ -221,7 +221,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
       listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
       hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
-    launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
+    launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
     // The classifier seat is up and holds the lease.
     const first = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");

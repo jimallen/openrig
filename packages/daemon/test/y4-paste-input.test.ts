@@ -616,7 +616,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
   ] as const;
 
-  describe.each(SEATS)("%s seat", (runtime, seat, write) => {
+  describe.each(SEATS)("%s seat", (_runtime, seat, write) => {
     it("a default send is refused: named code, the leftover reason, 'Ctrl-C clears the line' per runtime, 0 bytes", async () => {
       write({ pasteLeftover: true });
       const { transport, sendText, sendKeys } = setup();

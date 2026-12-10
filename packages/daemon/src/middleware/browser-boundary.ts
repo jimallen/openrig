@@ -330,5 +330,6 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
 
     options.onDecision?.({ outcome: "allow" });
     await next();
+    return undefined;
   };
 }

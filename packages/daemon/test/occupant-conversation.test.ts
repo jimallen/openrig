@@ -141,7 +141,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     let hop: StubHop;
     let pump: MessagePump;
     let now: number;
-    const launcher = () => composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), db });
+    const launcher = () => composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), db });
     const bodies = () => hop.calls.map((c) => c.body);
     /** A relaunch: the seat's prior occupant is superseded and binding released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {

@@ -147,7 +147,6 @@ export class NodeLauncher {
   private sessionEnv: Record<string, string>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
   private claudeHomeRead: ClaudeHomeReader | undefined;
-  private defaultSilenceWindowSeconds: number;
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
   private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
@@ -174,7 +173,6 @@ export class NodeLauncher {
     this.runtimeSessionEnv = deps.runtimeSessionEnv ?? {};
     this.claudeHomeRead = deps.claudeHomeRead;
     this.shimFiles = deps.shimFiles;
-    this.defaultSilenceWindowSeconds = deps.defaultSilenceWindowSeconds ?? 3;
     this.tmuxOptionDefaults = deps.tmuxOptionDefaults ?? null;
     this.codexConfigWritePolicy = deps.codexConfigWritePolicy ?? null;
     this.credentialFiles = deps.credentialFiles;

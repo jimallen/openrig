@@ -126,7 +126,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
       cwdFs: nodeCwdFs,
       projectRigFiles: nodeProjectRigFiles,
       seatWriter: new SqliteSeatWriter(db, sessionRegistry),
-      launchGenerations: testLaunchGenerations(db, sessionRegistry),
+      launchGenerations: testLaunchGenerations(db),
       host: launchHostOf(),
       credentialFiles: TMP_CREDENTIAL_FILES,
       codexSeatHomeFs: nodeCodexSeatHomeFs,

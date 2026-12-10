@@ -1212,25 +1212,6 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return nodePath.join(root, "config.toml");
   }
 
-  private readJsonObject(path: string): Record<string, unknown> {
-    try {
-      if (!this.fs.exists(path)) return {};
-      const parsed: unknown = JSON.parse(this.fs.readFile(path));
-      return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-        ? parsed as Record<string, unknown>
-        : {};
-    } catch {
-      return {};
-    }
-  }
-
-  private readJsonObjectField(source: Record<string, unknown>, key: string): Record<string, unknown> {
-    const value = source[key];
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-      ? value as Record<string, unknown>
-      : {};
-  }
-
   private workspaceTrustKeys(cwd: string): string[] {
     const keys = new Set<string>([nodePath.resolve(cwd)]);
     try {

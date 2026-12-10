@@ -176,8 +176,8 @@ export function startQueueRetentionScheduler(db: import("better-sqlite3").Databa
  *  on that surface and the log, never a silent skip. Boot sweep + interval, retention
  *  pattern. Returns the interval handle (cleared on shutdown), or null when the queue
  *  repository is absent (direct-construction harnesses).
- *  `db` is the daemon's connection, handed in by the composition root (workspaces-yn3o.1; it was read off the rig repository). */
-export function startStuckSweepScheduler(db: import("better-sqlite3").Database, deps: {
+ */
+export function startStuckSweepScheduler(deps: {
   queueRepo?: import("./domain/queue-repository.js").QueueRepository;
   stuckSweepStatus?: import("./domain/queue/queue-stuck-sweep.js").StuckSweepStatus;
 }): ReturnType<typeof setInterval> | null {
@@ -481,7 +481,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         // yields between batches; a sweep failure is logged, never fatal).
         retentionTimer = startQueueRetentionScheduler(db, deps);
         // S02 — the standing stuck sweep: nobody has to remember to run the verbs.
-        stuckSweepTimer = startStuckSweepScheduler(db, deps);
+        stuckSweepTimer = startStuckSweepScheduler(deps);
         // OF-208 — the simulator size-cap sweep (boot sweep, then every 10 minutes; never started off darwin).
         simulatorSweepTimer = deps.simulatorLifecycle?.startSweepTimer() ?? null;
         // S01 — wake-or-escalate on batons: a failed baton wake retries on schedule,

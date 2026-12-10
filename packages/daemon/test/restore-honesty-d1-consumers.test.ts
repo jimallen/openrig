@@ -69,7 +69,7 @@ type RelationMode =
   | { mode: "explicit-id"; id: string }
   | { mode: "dangling-id"; id: string };
 
-function snapshotData(rigId: string, nodeId: string, rows: FixtureRow[], relation: RelationMode, rig: { rig: unknown; nodes: unknown[]; edges: unknown[] }): SnapshotData {
+function snapshotData(nodeId: string, rows: FixtureRow[], relation: RelationMode, rig: { rig: unknown; nodes: unknown[]; edges: unknown[] }): SnapshotData {
   const data: SnapshotData = {
     rig: rig.rig as SnapshotData["rig"],
     nodes: rig.nodes as SnapshotData["nodes"],
@@ -138,7 +138,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-A: the explicit relation selects the older ACTIVE row over a newer superseded tokenless row — action AND token state (incident order: newer row first)", () => {
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_NEW, status: "superseded", token: null },      // newer, first in array
       { id: ULID_OLD, status: "running", token: "tok-active" }, // the occupant
     ], { mode: "explicit-id", id: ULID_OLD }, rigW);
@@ -156,7 +156,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   ])("R-B (%s): a broken authoritative relation renders awaiting-decision, freshRequired=false, reason names the relation — and --fresh cannot override it", (_label, relation) => {
     void _label;
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_OLD, status: "running", token: "tok-live" },
     ], relation, rigW);
     for (const fresh of [undefined, ["seat"]]) {
@@ -175,7 +175,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-C: lifecycle recoverability follows the explicitly related ACTIVE row even when it is not first in the session array", () => {
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_NEW, status: "superseded", token: null }, // first row, no token
       { id: ULID_OLD, status: "running", token: "tok-active" },
     ], { mode: "explicit-id", id: ULID_OLD }, rigW);
@@ -193,7 +193,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-D: present-null with a historical token is NOT usable and NOT recoverable", () => {
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_OLD, status: "exited", token: "tok-historical" },
     ], { mode: "explicit-null" }, rigW);
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
@@ -271,7 +271,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-F1 floor: whole-field-absent legacy snapshot with a SINGLE row previews from that row (legacy inference intact)", () => {
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_OLD, status: "running", token: "tok-active" },
     ], { mode: "field-absent" }, rigW);
     const node = previewNode(rigW, makeSnapshot(rigId, data));
@@ -283,7 +283,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     // Honest RED note: at base this leg fails — the preview reduce is the very
     // divergence under repair. It is titled alignment, not floor.
     const { rigId, nodeId, rigW } = seedRig();
-    const data = snapshotData(rigId, nodeId, [
+    const data = snapshotData(nodeId, [
       { id: ULID_NEW, status: "superseded", token: null },
       { id: ULID_OLD, status: "running", token: "tok-active" },
     ], { mode: "field-absent" }, rigW);

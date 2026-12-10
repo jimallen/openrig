@@ -161,7 +161,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
       sessionRecords: registry.sessionRecords,
       discoveryRepo,
       eventBus: new EventBus(new SqliteRigEventLog(db)),
-      launchGenerations: testLaunchGenerations(db, registry),
+      launchGenerations: testLaunchGenerations(db),
     });
     const handoverSeat = new SqliteSeatHandoverFacts(db).seat(rig.id, logical)!;
 
@@ -237,7 +237,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
       sessionRecords: registry.sessionRecords,
       discoveryRepo,
       eventBus: new EventBus(new SqliteRigEventLog(db)),
-      launchGenerations: testLaunchGenerations(db, registry),
+      launchGenerations: testLaunchGenerations(db),
     });
     const handoverSeat = new SqliteSeatHandoverFacts(db).seat(rig.id, logical)!;
 

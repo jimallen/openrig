@@ -41,7 +41,7 @@ function mockLifecycle(port: number): LifecycleDeps {
   };
 }
 
-async function runWalk(port: number, argv: string[], failTransportAt?: number, profileResponse: object = PROFILE_RESPONSE): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined; transportPayloads: string[]; profileRequestUrls: string[] }> {
+async function runWalk(argv: string[], failTransportAt?: number, profileResponse: object = PROFILE_RESPONSE): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined; transportPayloads: string[]; profileRequestUrls: string[] }> {
   const transportPayloads: string[] = [];
   const profileRequestUrls: string[] = [];
   let sends = 0;
@@ -101,7 +101,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   const ARGS = ["seat@rig", "--through-profile", "packs/world", "--situation", "handover", "--runtime", "claude", "--rig", "r1", "--seat-grant", "s1", "--pace", "0s", "--json"];
 
   it("IDENTITY EQUALITY: the delivered report equals the profile's piece identity list, in order, never hand-authored", async () => {
-    const { logs, exitCode, transportPayloads } = await runWalk(0, ARGS);
+    const { logs, exitCode, transportPayloads } = await runWalk(ARGS);
     expect(exitCode ?? 0).toBe(0);
     const report = JSON.parse(logs[logs.length - 1]!) as { delivered: Array<{ atomId: string; address: string }> };
     expect(report.delivered).toEqual([
@@ -114,19 +114,19 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   it("a profile warning (post-compaction with no seat recap) reaches stderr; the walk delivers what composed", async () => {
     const warning = "no seat recap for s1@r1; read your newest restore map";
     const response = { ...PROFILE_RESPONSE, situation: "post-compaction", pieces: [PROFILE_RESPONSE.pieces[0]], warnings: [warning] };
-    const { errLogs, logs, transportPayloads } = await runWalk(0, ARGS, undefined, response);
+    const { errLogs, logs, transportPayloads } = await runWalk(ARGS, undefined, response);
     expect(errLogs).toContain(`WARNING ${warning}`);
     expect(logs.join("\n")).not.toContain(warning);
     expect(transportPayloads).toEqual(["## Welcome\nhello world"]);
   });
 
   it("NO-COPY: the bytes sent to the seat are exactly the bytes the profile served", async () => {
-    const { transportPayloads } = await runWalk(0, ARGS);
+    const { transportPayloads } = await runWalk(ARGS);
     expect(transportPayloads).toEqual(["## Welcome\nhello world", "## Recent Decisions\nwe chose X"]);
   });
 
   it("accepts and forwards the exact slice grant alongside its mission", async () => {
-    const { exitCode, profileRequestUrls } = await runWalk(0, [
+    const { exitCode, profileRequestUrls } = await runWalk([
       ...ARGS,
       "--mission", "release-0.5.7",
       "--slice", "10-work-install",
@@ -138,7 +138,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   });
 
   it("forwards the named install profile that owns the ordered phases", async () => {
-    const { exitCode, profileRequestUrls } = await runWalk(0, [
+    const { exitCode, profileRequestUrls } = await runWalk([
       ...ARGS,
       "--profile", "codex-coverage",
     ]);
@@ -148,7 +148,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   });
 
   it("MISMATCH VISIBLE: a mid-walk failure reports the delivered PREFIX vs the expected set, by identity", async () => {
-    const { errLogs, logs, exitCode } = await runWalk(0, ARGS, 2);
+    const { errLogs, logs, exitCode } = await runWalk(ARGS, 2);
     expect(exitCode).toBe(1);
     const err = errLogs.join("\n");
     expect(err).toContain("recap"); // the aborted piece named by identity
@@ -158,7 +158,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   });
 
   it("mixing --through and --through-profile is rejected loud before any send", async () => {
-    const { errLogs, exitCode, transportPayloads } = await runWalk(0, ["seat@rig", "--through", "a.md", "--through-profile", "packs/world", "--situation", "fresh"]);
+    const { errLogs, exitCode, transportPayloads } = await runWalk(["seat@rig", "--through", "a.md", "--through-profile", "packs/world", "--situation", "fresh"]);
     expect(exitCode).toBe(1);
     expect(errLogs.join("\n")).toMatch(/either .*--through|not both|mix/i);
     expect(transportPayloads).toHaveLength(0);

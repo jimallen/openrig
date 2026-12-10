@@ -1242,7 +1242,7 @@ describe("git-worktree-shim", () => {
     const rig = rigRepo.createRig("shim-path");
     rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "coordinator", runtime: "claude-code" });
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH }, shimFiles: nodeShimFiles, db });
+    const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH }, shimFiles: nodeShimFiles, db });
 
     const r1 = await launcher.launchNode(rig.id, mintLogicalId("exec-cos"));
     expect(r1.ok).toBe(true);

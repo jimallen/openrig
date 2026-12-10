@@ -827,7 +827,7 @@ describe("StartupOrchestrator", () => {
 
     const t = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn((target: string, text: string) => {
+      sendText: vi.fn((_target: string, text: string) => {
         callOrder.push(`action:${text}`);
         return Promise.resolve({ ok: true as const });
       }),

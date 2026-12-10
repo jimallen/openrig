@@ -129,7 +129,7 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
   const sessionRecords = new SqliteSessionRecords(db);
   const sessionRegistry = new SessionRegistry(sessionRecords);
   const eventBus = new EventBus(new SqliteRigEventLog(db));
-  const launchGenerations = testLaunchGenerations(db, sessionRegistry);
+  const launchGenerations = testLaunchGenerations(db);
 
   const alive = new Set<string>();
   const panes = new Map<string, string>();

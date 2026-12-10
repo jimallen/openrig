@@ -73,7 +73,6 @@ export class RigInstantiator {
   private inventory: SeatInventory;
   private runningNameFacts: RunningNameFacts;
   private rigRepo: RigRepository;
-  private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
@@ -86,7 +85,6 @@ export class RigInstantiator {
     this.inventory = deps.inventory;
     this.runningNameFacts = deps.runningNameFacts;
     this.rigRepo = deps.rigRepo;
-    this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.nodeLauncher = deps.nodeLauncher;
@@ -1333,6 +1331,7 @@ export class PodRigInstantiator {
           return !last || typeof last.error !== "string" || !/^Projection (failed for |error: )/.test(last.error);
         })) return "Retained events do not prove projection failed before native launch for every session.";
       } catch { return "Retained startup failure evidence is unreadable."; }
+      return undefined;
     };
     const initialRefusal = eligible();
     if (initialRefusal) return refuse(initialRefusal);

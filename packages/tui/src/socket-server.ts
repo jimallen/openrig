@@ -158,6 +158,7 @@ function abandonedRecoveryReservation(reservation: string): fs.Stats | undefined
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== "ENOENT" && code !== "EACCES" && code !== "EPERM") throw error;
   }
+  return undefined;
 }
 
 function recoveryReservationError(reservation: string): Error {

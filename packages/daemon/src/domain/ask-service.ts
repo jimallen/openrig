@@ -179,7 +179,7 @@ export class AskService {
       };
     }
 
-    const structured = this.answerStructuredQuestion(rigs[0]!.id, rigName, question, context);
+    const structured = this.answerStructuredQuestion(rigs[0]!.id, question, context);
     if (structured) {
       return {
         question,
@@ -249,7 +249,6 @@ export class AskService {
 
   private answerStructuredQuestion(
     rigId: RigId,
-    rigName: string,
     question: string,
     context?: { nodeId?: NodeId; sessionName?: SessionName },
   ): StructuredAnswer | null {

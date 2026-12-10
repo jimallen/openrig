@@ -97,7 +97,7 @@ function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "non
   return { inbox, outbox };
 }
 
-async function registered(d: Database.Database, inbox: ClaudeNativeInbox) {
+async function registered(inbox: ClaudeNativeInbox) {
   await inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: null, socketPath: "/tmp/cc-socks/4242.sock",
     transcriptPath: "/t.jsonl", claudePid: 4242, execPath: "/bin/claude" });
 }
@@ -195,7 +195,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     const d = db();
     let content = "";
     const { inbox, outbox } = inboxFor(d, { onWrite: (c) => { content = c; } });
-    await registered(d, inbox);
+    await registered(inbox);
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
@@ -210,7 +210,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     const d = db();
     let content = "";
     const { inbox } = inboxFor(d, { onWrite: (c) => { content = c; } });
-    await registered(d, inbox);
+    await registered(inbox);
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
@@ -257,7 +257,7 @@ describe("transport: the native branch", () => {
   }
 
   it("an eligible agent message goes native: nothing is typed into the pane", async () => {
-    const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
+    const d = db(); const { inbox } = inboxFor(d); await registered(inbox);
     const { t, typed } = transport(d, inbox);
     const r = await t.send(SEAT, "hello", { actorSession: SENDER });
     expect(r).toMatchObject({ ok: true, path: "native", outcome: "rendered-unconfirmed", verified: false });
@@ -267,7 +267,7 @@ describe("transport: the native branch", () => {
   it("does not replay a row admitted for a removed node to the native socket", async () => {
     const d = db(); let written = "";
     const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
-    await registered(d, inbox);
+    await registered(inbox);
     outbox.record({ outboxId: "old-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("removed")));
     const { t, typed } = transport(d, inbox);
     const result = await t.send(SEAT, "old text", { actorSession: SENDER, deliveryId: "old-native" });
@@ -279,7 +279,7 @@ describe("transport: the native branch", () => {
   it("does not replay a recorded row to the native socket when its seat name is ambiguous", async () => {
     const d = db(); let written = "";
     const { inbox, outbox } = inboxFor(d, { onWrite: (text) => { written = text; } });
-    await registered(d, inbox);
+    await registered(inbox);
     outbox.record({ outboxId: "ambiguous-native", senderSession: SENDER, destinationSession: SEAT, body: "old text" }, targetNode.node(mintNodeId("recorded")));
     const { t, typed } = transport(d, inbox);
     vi.spyOn(t["outboxPorts"].seatDirectory, "fate").mockReturnValue({ kind: "ambiguous" });
@@ -290,14 +290,14 @@ describe("transport: the native branch", () => {
   });
 
   it("forceTmux (the sweeper's fallback) never takes the native branch", async () => {
-    const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
+    const d = db(); const { inbox } = inboxFor(d); await registered(inbox);
     const { t } = transport(d, inbox);
     const r = await t.send(SEAT, "hello", { actorSession: SENDER, forceTmux: true });
     expect(r.path).toBeUndefined();
   });
 
   it("a person's rig send takes the socket (Jim's decision 5): nothing is typed over a draft", async () => {
-    const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
+    const d = db(); const { inbox } = inboxFor(d); await registered(inbox);
     const { t, typed } = transport(d, inbox);
     const r = await t.send(SEAT, "hello", { actorSession: "human@kernel" });
     expect(r.path).toBe("native");
@@ -305,7 +305,7 @@ describe("transport: the native branch", () => {
   });
 
   it("an unsigned send takes the socket too, and its row records a non-seat shell attribution with origin-unknown provenance", async () => {
-    const d = db(); const { inbox, outbox } = inboxFor(d); await registered(d, inbox);
+    const d = db(); const { inbox, outbox } = inboxFor(d); await registered(inbox);
     const { t } = transport(d, inbox);
     const r = await t.send(SEAT, "hello");
     expect(r.path).toBe("native");
@@ -315,7 +315,7 @@ describe("transport: the native branch", () => {
 
   it.each(["/compact", "  /clear", "/compact focus on the tests"])("a slash command is never sent by socket, where it would be plain text (M10): %s", async (text) => {
     for (const actorSession of ["human@kernel", SENDER]) {
-      const d = db(); let written = 0; const { inbox } = inboxFor(d, { onWrite: () => { written += 1; } }); await registered(d, inbox);
+      const d = db(); let written = 0; const { inbox } = inboxFor(d, { onWrite: () => { written += 1; } }); await registered(inbox);
       const { t } = transport(d, inbox);
       const r = await t.send(SEAT, text, { actorSession });
       expect(r.path).toBeUndefined();
@@ -324,7 +324,7 @@ describe("transport: the native branch", () => {
   });
 
   it("nothing written falls through to tmux in the same send", async () => {
-    const d = db(); const { inbox } = inboxFor(d, { write: "none" }); await registered(d, inbox);
+    const d = db(); const { inbox } = inboxFor(d, { write: "none" }); await registered(inbox);
     const { t } = transport(d, inbox);
     const r = await t.send(SEAT, "hello", { actorSession: SENDER });
     expect(r.path).toBeUndefined();
@@ -333,7 +333,7 @@ describe("transport: the native branch", () => {
 
 describe("send route: a native send keeps its one row", () => {
   it("the route does not record a second outbox row for a native send (the native row was claimed before the write)", async () => {
-    const d = db(); const { inbox } = inboxFor(d); await registered(d, inbox);
+    const d = db(); const { inbox } = inboxFor(d); await registered(inbox);
     const exec = (): Promise<string> => Promise.resolve("");
     const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: new TmuxAdapter(exec), nativeInbox: inbox });
     const app = new Hono();
@@ -365,7 +365,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
       isAgentSeat: (sender) => sender === SENDER,
     });
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; }, onSettled, deadlineMs: 0 });
-    await registered(d, inbox);
+    await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
     const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
@@ -400,7 +400,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let attempts = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
-    await registered(d, inbox);
+    await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
     const result = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
@@ -427,7 +427,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const item = await repo.create({ nudge: false, sourceSession: SENDER, destinationSession: SEAT, body: "wake" });
     let writes = 0; let fallbackSends = 0;
     const { inbox, outbox } = inboxFor(d, { onWrite: () => { writes += 1; } });
-    await registered(d, inbox);
+    await registered(inbox);
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
     const result = await inbox.deliver({ sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
@@ -611,7 +611,7 @@ describe("review F2 through SessionTransport: a repeated delivery id while pendi
     const d = db();
     let writes = 0;
     const { inbox } = inboxFor(d, { onWrite: () => { writes++; } });
-    await registered(d, inbox);
+    await registered(inbox);
     const commands: string[] = [];
     const tmux = new TmuxAdapter((cmd: string) => { commands.push(cmd); return Promise.resolve(""); });
     const t = new SessionTransport({ seatHistory: testSeatHistory(d), seatInventoryFacts: testSeatInventoryFacts(d),  seatWriter: new SqliteSeatWriter(d, new SessionRegistry(new SqliteSessionRecords(d))), outboxPorts: testOutboxPorts(d), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(d)), sessionRecords: new SqliteSessionRecords(d), tmuxAdapter: tmux, nativeInbox: inbox });
@@ -756,7 +756,7 @@ describe("ncomms-3b G1: a late native copy after a tmux fallback that may have l
   async function failedOver() {
     const d = db();
     const { inbox, outbox } = inboxFor(d);
-    await registered(d, inbox);
+    await registered(inbox);
     const e = await inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
     const id = sent.outboxIds[0]!;

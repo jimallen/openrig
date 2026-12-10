@@ -66,7 +66,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     // fetch stub honors AbortSignal exactly as real fetch does: never
     // resolves on its own, rejects with AbortError when the signal fires.
     let sawSignal = false;
-    const neverSettling = ((url: string | URL | Request, init?: RequestInit) =>
+    const neverSettling = ((_url: string | URL | Request, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         sawSignal = init?.signal instanceof AbortSignal;
         init?.signal?.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));

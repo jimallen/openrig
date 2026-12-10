@@ -318,7 +318,7 @@ function wrapDetailValue(label: string, value: string, width: number): ContentLi
   return (chunks.length ? chunks : [""]).map((chunk, index) => ({ text: `${index === 0 ? prefix : continuation}${chunk}` }));
 }
 
-function rowsForAgent(snap: FleetSnapshot, session: string, sources: Array<FleetSnapshot["attention"]>): FleetSnapshot["attention"] {
+function rowsForAgent(session: string, sources: Array<FleetSnapshot["attention"]>): FleetSnapshot["attention"] {
   const rows: FleetSnapshot["attention"] = [];
   const seen = new Set<string>();
   for (const source of sources) for (const row of source) {
@@ -364,9 +364,9 @@ function agentDetailLines(
       : `${tool.name} · started ${toolStart}${toolAgeText ? `, ${toolAgeText} ago` : ""} · no end recorded${tool.more ? ` · +${tool.more} more` : ""}`
     : null;
   const specInLibrary = !!agent.spec && !!findSpec(snap, agent.spec, "agent");
-  const currentRows = session ? rowsForAgent(snap, session, [snap.attention, snap.blocked, snap.inProgress]) : [];
-  const pendingRows = session ? rowsForAgent(snap, session, [snap.pending]) : [];
-  const recentRows = session ? rowsForAgent(snap, session, [snap.recentlyFinished]) : [];
+  const currentRows = session ? rowsForAgent(session, [snap.attention, snap.blocked, snap.inProgress]) : [];
+  const pendingRows = session ? rowsForAgent(session, [snap.pending]) : [];
+  const recentRows = session ? rowsForAgent(session, [snap.recentlyFinished]) : [];
   const needs = session ? snap.needs.filter((item) => item.target === session) : [];
   const visibleAssigned = new Set([...currentRows, ...pendingRows].map(row => row.qitemId)).size;
   const assigned = agent.assignedWorkCount ?? visibleAssigned;

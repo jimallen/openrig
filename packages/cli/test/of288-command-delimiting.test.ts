@@ -114,18 +114,18 @@ describe("rig down: refusals and the restore hint (OF-288)", () => {
   });
 
   it("no rig's project folder holds the folder: 'rig down' is set off both times", async () => {
-    const lines = await run(downCommand(deps((m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined)), () => "/nowhere"), ["down"]);
+    const lines = await run(downCommand(deps((_m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined)), () => "/nowhere"), ["down"]);
     expect(commandsOn(lines, "Run 'rig down' from inside")).toEqual([["down"], ["down", "<rig>"]]);
   });
 
   it("an ambiguous name: each per-id command is set off", async () => {
     const rigs = [{ id: "r-1", name: "dup" }, { id: "r-2", name: "dup" }];
-    const lines = await run(downCommand(deps((m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: rigs } : undefined))), ["down", "dup"]);
+    const lines = await run(downCommand(deps((_m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: rigs } : undefined))), ["down", "dup"]);
     expect(commandsOn(lines, "Re-run with the specific id")).toEqual([["down", "r-1"], ["down", "r-2"]]);
   });
 
   it("an unknown rig and a failed teardown: 'rig ps' is set off", async () => {
-    const none = await run(downCommand(deps((m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined))), ["down", "ghost"]);
+    const none = await run(downCommand(deps((_m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined))), ["down", "ghost"]);
     expect(commandsOn(none, "List rigs with")).toEqual([["ps"]]);
     const failed = await run(downCommand(deps((m, p) => {
       if (p.startsWith("/api/rigs/summary")) return { status: 200, data: [{ id: "r-1", name: "w" }] };
@@ -168,7 +168,7 @@ describe("rig archive: the not-found and success hints (OF-288)", () => {
 });
 
 describe("rig up <name>: the archived-name refusal and the library-spec ambiguity (OF-288)", () => {
-  const archivedRoute = (name: string, ids: string[]): Route => (m, p) => {
+  const archivedRoute = (name: string, ids: string[]): Route => (_m, p) => {
     if (p === "/api/rigs/summary") return { status: 200, data: [] };
     if (p === "/api/rigs/summary?archived=only") return { status: 200, data: ids.map((id) => ({ id, name })) };
     return undefined;
@@ -191,7 +191,7 @@ describe("rig up <name>: the archived-name refusal and the library-spec ambiguit
 
   it.each(UP_NAMES)("a name %j that is both a stopped rig and a library spec: both ways forward are set off", async (name) => {
     const specPath = `/lib/${name}/rig.yaml`;
-    const lines = await run(upCommand(deps((m, p) => {
+    const lines = await run(upCommand(deps((_m, p) => {
       if (p === "/api/rigs/summary") return { status: 200, data: [{ id: "r-1", name }] };
       if (p === "/api/rigs/summary?archived=only") return { status: 200, data: [] };
       if (p.startsWith("/api/specs/library")) return { status: 200, data: [{ id: "spec-1", kind: "rig", name, version: "1", sourceType: "user", sourcePath: specPath, relativePath: "rig.yaml", updatedAt: "" }] };
@@ -202,7 +202,7 @@ describe("rig up <name>: the archived-name refusal and the library-spec ambiguit
   });
 
   it("a name shared by two stopped rigs and a library spec: the by-id command is set off before its list", async () => {
-    const lines = await run(upCommand(deps((m, p) => {
+    const lines = await run(upCommand(deps((_m, p) => {
       if (p === "/api/rigs/summary") return { status: 200, data: [{ id: "r-1", name: "w" }, { id: "r-2", name: "w" }] };
       if (p === "/api/rigs/summary?archived=only") return { status: 200, data: [] };
       if (p.startsWith("/api/specs/library")) return { status: 200, data: [{ id: "spec-1", kind: "rig", name: "w", version: "1", sourceType: "user", sourcePath: "/lib/w.yaml", relativePath: "w.yaml", updatedAt: "" }] };
@@ -236,12 +236,12 @@ describe("rig snapshot and rig restore: follow-up commands (OF-288)", () => {
 
 describe("rig spec-source show: the not-found and record hints (OF-288)", () => {
   it("an unknown rig: 'rig ps' is set off", async () => {
-    const lines = await run(specSourceCommand(deps((m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined))), ["spec-source", "show", "ghost"]);
+    const lines = await run(specSourceCommand(deps((_m, p) => (p.startsWith("/api/rigs/summary") ? { status: 200, data: [] } : undefined))), ["spec-source", "show", "ghost"]);
     expect(commandsOn(lines, "List rigs with")).toEqual([["ps"]]);
   });
 
   it.each(NAMES)("a rig named %j with no spec source: the record command pastes with the name as one word", async (name) => {
-    const lines = await run(specSourceCommand(deps((m, p) => {
+    const lines = await run(specSourceCommand(deps((_m, p) => {
       if (p.startsWith("/api/rigs/summary")) return { status: 200, data: [{ id: "r-1", name: "w" }] };
       if (p === "/api/rigs/r-1/spec-source") return { status: 200, data: { rigName: name, specSource: null } };
       return undefined;

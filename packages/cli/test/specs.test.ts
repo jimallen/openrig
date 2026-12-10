@@ -123,7 +123,7 @@ describe("Specs CLI", () => {
 
   it("specs show with ambiguous name errors with candidates", async () => {
     // Create a server with duplicate names
-    const dupServer = http.createServer((req, res) => {
+    const dupServer = http.createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify([
         { ...LIBRARY_ENTRIES[0], id: "aaa" },

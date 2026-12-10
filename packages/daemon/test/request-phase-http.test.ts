@@ -123,7 +123,7 @@ it("observes an abort during the body separately from headers and keeps the orig
 it("isolates observer exceptions from gate, handler and query outcomes", async () => {
   const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } });
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
-  app.use("*", async (c, next) => { if (c.req.query("deny")) return c.json({ denied: true }, 403); await next(); });
+  app.use("*", async (c, next) => { if (c.req.query("deny")) return c.json({ denied: true }, 403); await next(); return undefined; });
   app.get("/api/rigs", observeInventoryHandler, () => { throw Error("handler failure"); });
   app.onError((_e, c) => c.json({ failed: true }, 503));
   const url = await listen(app, observer);

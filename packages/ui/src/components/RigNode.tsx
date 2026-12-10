@@ -87,6 +87,7 @@ export function RigNode({ data }: { data: RigNodeData }) {
       return () => clearTimeout(timer);
     }
     prevStatusRef.current = data.startupStatus;
+    return undefined;
   }, [data.startupStatus]);
 
   const runtimeTitle = data.runtime || data.model ? formatRuntimeModel(data.runtime, data.model) : null;

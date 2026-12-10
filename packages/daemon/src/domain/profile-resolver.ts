@@ -235,7 +235,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     : []);
 
   // 3. Resolve profile uses against the augmented pool
-  const selectedResult = resolveProfileUses(profile, pool, spec.name, errors, skippedTopology);
+  const selectedResult = resolveProfileUses(profile, pool, errors, skippedTopology);
   if (errors.length > 0) {
     // Augment "skills: \"<id>\" not found in resource pool" errors
     // with the structural-rejection reason when the basename matches
@@ -562,7 +562,6 @@ function buildResourcePool(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[]
 function resolveProfileUses(
   profile: ProfileSpec,
   pool: ResourcePool,
-  baseSpecName: string,
   errors: string[],
   /** Skill references the managed catalog skipped for uncommitted content: reported there, never missing here. */
   skippedSkills: ReadonlySet<string> = new Set(),

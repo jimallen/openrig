@@ -10,7 +10,7 @@ export function healthDiagnosisRoutes(): Hono {
   app.onError((error, c) => c.json({ error: "health_diagnosis_refused", message: error.message }, 400));
   app.use("*", async (c, next) => {
     if (!c.get("healthDiagnosis")) return c.json({ error: "health_diagnosis_unavailable" }, 503);
-    try { await next(); } catch (error) { return c.json({ error: "health_diagnosis_refused", message: error instanceof Error ? error.message : String(error) }, 400); }
+    try { await next(); return undefined; } catch (error) { return c.json({ error: "health_diagnosis_refused", message: error instanceof Error ? error.message : String(error) }, 400); }
   });
   app.get("/policy", (c) => c.json({ ...(c.get("healthPolicy") as HealthPolicyStore).read(), engine: (c.get("healthDiagnosis") as HealthDiagnosisService).status() }));
   app.get("/checkpoints", (c) => c.json({ checkpoints: (c.get("healthCheckpoints") as HealthCheckpointSource).entries(), coverage: "Authored outcome-boundary censuses; absence is not evidence of health." }));

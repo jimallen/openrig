@@ -42,8 +42,6 @@ export class ModelErrorLoopTracker {
   private turnAnswers = 0;
   /** The latest assistant message of the run ended in an error (nothing answered since). */
   private lastWasError = false;
-  /** The failure of the assistant message in hand is already counted: OMP repeats it on turn_end, which must not count twice. */
-  private counted = false;
   /** Turns in a row that ended on a model error, the failed requests since the first of them, and the latest failure. */
   private failedTurns = 0;
   private runFailures = 0;
@@ -59,11 +57,10 @@ export class ModelErrorLoopTracker {
     const type = event.type;
     const message = event.message as Record<string, unknown> | undefined;
     if (type === "agent_start" || type === "turn_start") {
-      this.counted = false;
       this.openTurn();
       return false;
     }
-    if (type === "message_start" && message?.role === "assistant") { this.counted = false; return false; }
+    if (type === "message_start" && message?.role === "assistant") { return false; }
     if (message?.role === "assistant" && type === "message_end") {
       const candidateError = message.stopReason === "error" ? errorText([message.errorMessage, message.error, event.error]) : "";
       const outcome = classifyPiAssistantMessage({
@@ -73,12 +70,10 @@ export class ModelErrorLoopTracker {
       });
       if (outcome !== "error" && outcome !== "refusal") {
         this.lastWasError = false;
-        this.counted = false;
         this.openTurn();
         if (outcome === "answer") this.turnAnswers++;
         return false;
       }
-      this.counted = true;
       return this.fail(candidateError);
     }
     if (isFinalAgentEnd(event, this.runtime)) return this.endTurn(true);
@@ -119,7 +114,6 @@ export class ModelErrorLoopTracker {
     const gaveUp = final && this.lastWasError;
     const hadErrors = this.turnErrors > 0;
     this.turnOpen = false;
-    this.counted = false;
     if (gaveUp && hadErrors) this.failedTurns++;
     else if (!this.lastWasError && this.turnAnswers > 0) this.resetRun(); // the turn ended on an answer
     // The turn ended on the provider refusing the request (a non-retryable 4xx): the next prompt sends the same history and fails the same way.

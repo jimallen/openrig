@@ -81,6 +81,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
     }
     setArmed(true);
     load("tail");
+    return undefined;
   }, [sessionName]);
 
   if (!armed) {

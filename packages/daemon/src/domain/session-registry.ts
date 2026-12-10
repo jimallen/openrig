@@ -240,13 +240,6 @@ export class SessionRegistry {
     return this.sessionRecords.restoreStatus(sessionId, status);
   }
 
-  /** A refused status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
-  private refuseStatusWrite(sessionId: string, reason: string): { ok: false; reason: string } {
-    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
-    console.warn(`session-registry: refused a session status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
-    return { ok: false, reason };
-  }
-
   /** A supported stop is distinct from an observed exit. Any later status write
    * clears the intent, including a resume of this same session row. */
   markIntentionallyStopped(sessionId: string): StatusTransitionResult {
@@ -271,13 +264,6 @@ export class SessionRegistry {
    *  row's own status (the node's newer startup, say) stays in the caller. */
   transitionStartup(sessionId: string, to: string, opts?: { completedAt?: Instant; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
     return this.sessionRecords.transitionStartup(sessionId, to, opts);
-  }
-
-  /** A refused startup status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
-  private refuseStartupWrite(sessionId: string, reason: string): { ok: false; reason: string } {
-    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
-    console.warn(`session-registry: refused a startup status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
-    return { ok: false, reason };
   }
 
   /** updateResumeToken, saying why a write did not happen (workspaces-dnec, verify-qa2 F1-F5): a caller that reports or records the
@@ -318,15 +304,6 @@ export class SessionRegistry {
    *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
   resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
     return this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, type, token);
-  }
-
-  /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
-  private resumeTokenHeldElsewhere(sessionId: string, type: string, token: string): boolean {
-    try {
-      return this.sessionRecords.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
-    } catch {
-      return true;
-    }
   }
 
   /** Preserve a resume target that was attempted but not verified.

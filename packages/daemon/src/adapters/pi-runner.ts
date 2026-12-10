@@ -378,16 +378,12 @@ export class RunnerCore {
   /** OF-153: the editor line holds a recovered lost paste; written to the sidecar only while true. */
   private pasteLeftover = false;
   private assistantErrorShown = false;
-  private started = false;
   /** Runner attention (runtime_error | permission_prompt) that must survive the
    *  end of the turn; cleared by the next agent_start. */
   private attention: "runtime_error" | "permission_prompt" | null = null;
   /** Whether the last activity posted is that attention. Later activity in
    *  the same turn (a tool call after a denied approval) replaces it. */
   private attentionIsLatest = false;
-  /** Set once the daemon confirms it persisted the resume token. */
-  private identityPersisted = false;
-  private identityInFlight = false;
   /** OPR.0.7.0.2: the session header boundary; null until it has been read (read again until it can be). */
   private usageBoundary: PiSessionBoundary | null = null;
   /** OPR.0.7.0.2 K4: the last credential observation, and each entry's provenance judged when first observed. */

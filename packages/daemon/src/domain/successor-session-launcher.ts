@@ -1,7 +1,6 @@
 import { timeTextOf } from "./time-values.js";
 import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
-import { ulid } from "ulid";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { seatBeadsActor } from "./seat/seat-beads-actor.js";
 import { seatGitEditorEnv } from "./seat/seat-git-editor.js";
@@ -125,12 +124,10 @@ export class SuccessorSessionLauncher {
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
-  private newId: () => string;
   private runtimeAdapters: Record<string, RuntimeAdapter>;
   private readinessTimeoutMs: number | undefined;
   private readinessSettings: SettingsReader;
   private sleep: (ms: number) => Promise<void>;
-  private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
   private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
@@ -188,12 +185,10 @@ export class SuccessorSessionLauncher {
     this.discoveryRepo = discoveryRepo;
     this.sessionEnv = opts.sessionEnv ?? {};
     this.runtimeSessionEnv = opts.runtimeSessionEnv ?? {};
-    this.newId = opts.newId ?? ulid;
     this.runtimeAdapters = opts.runtimeAdapters ?? {};
     this.readinessTimeoutMs = opts.readinessTimeoutMs;
     this.readinessSettings = opts.readinessSettings ?? DEFAULT_SETTINGS;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.tmuxOptionDefaults = opts.tmuxOptionDefaults ?? null;
     this.codexConfigWritePolicy = opts.codexConfigWritePolicy ?? null;
     this.credentialFiles = opts.credentialFiles;
     this.codexSeatHomeFs = opts.codexSeatHomeFs;

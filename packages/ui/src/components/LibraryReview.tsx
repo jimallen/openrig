@@ -200,7 +200,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
           testIdPrefix="lib"
           yamlTestId="lib-rig-yaml"
           showEnvironmentTab={!!review.services}
-          onMemberClick={(podId, member) => {
+          onMemberClick={(_podId, member) => {
             const agentEntry = resolveMemberAgent(member.agentRef);
             if (agentEntry) {
               void navigate({ to: "/specs/library/$entryId", params: { entryId: agentEntry.id } });

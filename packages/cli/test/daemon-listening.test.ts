@@ -67,9 +67,9 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url!, "http://localhost");
     res.writeHead(200, { "Content-Type": "application/json" });
-    if (url.pathname === "/api/rigs/summary") return res.end("[]");
-    if (url.pathname === "/api/kernel/status") return res.end(JSON.stringify({ kernel_state: "ready" }));
-    if (url.pathname === "/healthz") return res.end(JSON.stringify(healthBody));
+    if (url.pathname === "/api/rigs/summary") { res.end("[]"); return; }
+    if (url.pathname === "/api/kernel/status") { res.end(JSON.stringify({ kernel_state: "ready" })); return; }
+    if (url.pathname === "/healthz") { res.end(JSON.stringify(healthBody)); return; }
     res.end("{}");
   });
   beforeAll(() => new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => {

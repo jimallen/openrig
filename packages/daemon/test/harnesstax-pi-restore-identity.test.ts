@@ -96,7 +96,7 @@ function buildPiRestoreOrchestrator(opts: {
     sendText: () => Promise.resolve({ ok: true as const }),
   });
 
-  const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, sessionRegistry, sessionRecords, seatWriter, launchGenerations: testLaunchGenerations(db, sessionRegistry), host, credentialFiles: TMP_CREDENTIAL_FILES, eventBus, tmuxAdapter, db });
+  const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, sessionRegistry, sessionRecords, seatWriter, launchGenerations: testLaunchGenerations(db), host, credentialFiles: TMP_CREDENTIAL_FILES, eventBus, tmuxAdapter, db });
 
   const piResume: Pick<PiResumeAdapter, "canResume" | "resume"> = {
     canResume: (resumeType, resumeToken) => resumeType === "pi_session_file" && Boolean(resumeToken),

@@ -397,7 +397,7 @@ describe("workspaces-pocg.9.57 (S14): SqliteNodeLauncherStorage real-SQLite cont
     const composedRigRepo = composeRigRepository(db);
     const sessionRecords = new SqliteSessionRecords(db);
     const sessionRegistry = new SessionRegistry(sessionRecords);
-    const launchGenerations = testLaunchGenerations(db, sessionRegistry);
+    const launchGenerations = testLaunchGenerations(db);
     const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
     const personaLaunchWriter = new SqlitePersonaLaunchWriter(db);
     const rig = composedRigRepo.repository.createRig("s14-sql-rig");
@@ -513,7 +513,7 @@ describe("workspaces-pocg.9.57 (S14): composeNodeLauncher 5-guard refusal order"
     const eventBus = new EventBus(new SqliteRigEventLog(db));
     const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
     const personaLaunchWriter = new SqlitePersonaLaunchWriter(db);
-    const launchGenerations = testLaunchGenerations(db, sessionRegistry);
+    const launchGenerations = testLaunchGenerations(db);
     return {
       db,
       composedRigRepo,

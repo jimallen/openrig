@@ -24,19 +24,19 @@ interface ErrorBoundaryState {
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  override state: ErrorBoundaryState = { error: null };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { error };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo): void {
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
     // Keep the throw visible for diagnostics without crashing the page.
     console.error(`[ErrorBoundary${this.props.label ? `: ${this.props.label}` : ""}]`, error, info.componentStack);
     this.props.onError?.(error, info);
   }
 
-  render(): ReactNode {
+  override render(): ReactNode {
     if (this.state.error) {
       if (this.props.fallback !== undefined) return this.props.fallback;
       return (
