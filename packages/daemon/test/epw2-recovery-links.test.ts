@@ -152,7 +152,8 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     const fresh = createDb();
     try {
       const before = ALL_MIGRATIONS.filter((m) => m.name < "150_");
-      expect(before.length).toBe(ALL_MIGRATIONS.length - 1);
+      expect(before.length).toBeLessThan(ALL_MIGRATIONS.length);
+      expect(ALL_MIGRATIONS.some((m) => m.name.startsWith("150_"))).toBe(true);
       migrate(fresh, before);
       const insert = fresh.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,body)
         VALUES (?, ?, ?, 'sender@r', 'worker@r', ?, ?, 'body')`);
@@ -160,7 +161,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
       insert.run("b", at, at, "pending", JSON.stringify({ k: recoveryTag(mintQitemId("x")) }));
       insert.run("c", at, at, "pending", `["${recoveryTag(mintQitemId("x"))}",`);
       insert.run("d", at, at, "pending", null);
-      expect(migrate(fresh, ALL_MIGRATIONS)).toEqual([ALL_MIGRATIONS.at(-1)!.name]);
+      expect(migrate(fresh, ALL_MIGRATIONS)).toEqual(ALL_MIGRATIONS.filter((m) => m.name >= "150_").map((m) => m.name));
       expect(fresh.prepare(`SELECT tag, holder_qitem_id AS holder FROM ${LINKS} ORDER BY 1, 2`).all()).toEqual(fresh.prepare(REBUILD).all());
       expect(fresh.prepare(`SELECT count(*) AS n FROM ${LINKS}`).get()).toEqual({ n: 3 });
     } finally {

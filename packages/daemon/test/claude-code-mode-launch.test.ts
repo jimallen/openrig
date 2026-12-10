@@ -48,7 +48,7 @@ function mockTmux() {
     listWindows: vi.fn(() => Promise.resolve([])),
     listPanes: vi.fn(() => Promise.resolve([])),
     getPanePid: vi.fn(() => Promise.resolve(null)),
-    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn<(session: string, keys: string[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const })),
   }));
 }
 type MockTmux = ReturnType<typeof mockTmux>;
@@ -101,6 +101,24 @@ const sent = (tmux: MockTmux): string => {
 };
 
 describe("Chrome opt-in on each launch", () => {
+  it("resume with auto-drive holds the introduction without sending an extra Enter", async () => {
+    const tmux = mockTmux();
+    tmux.capturePaneContent.mockResolvedValue("Claude in Chrome\nClaude can use Chrome through its extension\nenter to continue · esc to close");
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: memFs().ops, sleep: () => Promise.resolve(), autoDriveProviderPrompts: true });
+    const result = await adapter.launchHarness(binding({ chrome: true }), { name: SEAT, resumeToken: "tok-1", readinessTimeoutMs: 200 });
+    expect(result).toMatchObject({ ok: false, recovery: "attention_required" });
+    expect(tmux.sendKeys.mock.calls).toHaveLength(1);
+    expect(tmux.sendKeys.mock.calls[0]![1]).toEqual(["Enter"]); // launch command only
+  });
+  it("control: auto-drive does answer a workspace trust gate before the Chrome introduction", async () => {
+    const tmux = mockTmux();
+    tmux.capturePaneContent.mockResolvedValueOnce("Accessing workspace:\nYes, I trust this folder")
+      .mockResolvedValue("Claude in Chrome\nClaude can use Chrome through its extension\nenter to continue · esc to close");
+    const adapter = new ClaudeCodeAdapter({ tmux, fsOps: memFs().ops, sleep: () => Promise.resolve(), autoDriveProviderPrompts: true });
+    const result = await adapter.launchHarness(binding({ chrome: true }), { name: SEAT, resumeToken: "tok-1", readinessTimeoutMs: 400 });
+    expect(result).toMatchObject({ ok: false, recovery: "attention_required" });
+    expect(tmux.sendKeys.mock.calls.map((call) => call[1])).toEqual([["Enter"], ["Enter"]]); // launch, then trust only
+  });
   it("reports the introduction and names the exact seat recovery command", async () => {
     const tmux = mockTmux();
     tmux.capturePaneContent.mockResolvedValue("Claude in Chrome\nClaude can use Chrome through its extension\nenter to continue · esc to close");

@@ -160,7 +160,7 @@ describe("workspaces-etsv: rig seat apply-spec realigns agy seat identity fields
       ],
     });
     expect(String(dry.json["effect"])).toContain("the seat's agent_ref and profile");
-    expect(String(dry.json["effect"])).not.toContain("these three fields");
+    expect(String(dry.json["effect"])).not.toContain("these four fields");
     expect(readNodeRow(node.id)).toEqual(beforeRow);
     expect(readAppliedEvents()).toEqual([]);
 

@@ -779,7 +779,7 @@ export class SeatLifecycleService {
     const node = this.seats.launchDeclaration(seatId(seat.rigId, seat.logicalId));
     if (!node) return { ok: false, code: "seat_not_found", message: `Seat "${input.seatRef}" has no node row.` };
     if (!isApplySpecIdentityRuntime(node.runtime)) {
-      return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal and code_mode to claude-code seats; identity fields are supported for pi, claude-code, codex and agy seats.` };
+      return { ok: false, code: "apply_spec_unsupported_runtime", message: `Seat "${input.seatRef}" runs ${node.runtime ?? "unknown"}; env_passthrough, model_overrides and pi.link_operator_models apply to pi seats, remote_control, ask_in_modal, code_mode and chrome to claude-code seats; identity fields are supported for pi, claude-code, codex and agy seats.` };
     }
     const claude = node.runtime === "claude-code";
     const identityOnly = !hasRetainedSpecFields(node.runtime);
@@ -787,7 +787,7 @@ export class SeatLifecycleService {
     // kernel seat's Claude Code fields (3b88b97fa). Its agent_ref and profile are realigned like any seat's (workspaces-o9o.12), as
     // its Pi siblings' already were, so a kernel spec whose refs change (o9o.20: path: to shipped:) can be adopted.
     const kernelClaude = claude && seat.rigName === "kernel";
-    const kernelNote = kernelClaude ? " A kernel seat's remote_control, ask_in_modal and code_mode are not applied by this step." : "";
+    const kernelNote = kernelClaude ? " A kernel seat's remote_control, ask_in_modal, code_mode and chrome are not applied by this step." : "";
 
     const mcpTrust = this.mcpTrust;
     if (!mcpTrust) return { ok: false, code: "apply_spec_source_untrusted", message: "This daemon has no path trust configured, so no spec source can be trusted; nothing was changed." };
@@ -876,7 +876,7 @@ export class SeatLifecycleService {
         ? `${fieldsChanged ? "env_passthrough" : ""}${fieldsChanged && identityChanged ? " and " : ""}${identityChanged ? "the seat's agent_ref and profile" : ""} (from ${surgeOf}, the member this surge seat copies)`
         : surgeOf ? `the seat's agent_ref and profile (from ${surgeOf}, the member this surge seat copies)`
         : kernelClaude || identityOnly ? "the seat's agent_ref and profile"
-        : `these three fields${identityChanged ? " and the seat's agent_ref and profile" : ""}`;
+        : `these four fields${identityChanged ? " and the seat's agent_ref and profile" : ""}`;
       return { ok: true, ...base, dryRun: true, written: false, effect: (changed
         ? `Dry run: nothing was written. Pass --yes to write ${what}; they then take effect at the seat's next launch.`
         : "Dry run: the seat already retains what the spec says. Nothing to write.") + kernelNote };

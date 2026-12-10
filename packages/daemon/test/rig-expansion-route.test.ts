@@ -846,7 +846,7 @@ describe("POST /api/rigs/:rigId/expand - both spellings: an invalid snake_case v
   // here as either single-spelling or dual-spelling. A newly added key fails this test until it is
   // classified (and, if dual, given a shadow row and a camel-only row).
   // relaunch_checks (workspaces-o9o.64) is read from the recorded spec source at launch and never stored on the node: one spelling.
-  const SINGLE_SPELLING = ["cwd", "effort", "id", "label", "mcp_servers", "mechanic", "model", "pi", "profile", "relaunch_checks", "role", "runtime", "startup"];
+  const SINGLE_SPELLING = ["chrome", "cwd", "effort", "id", "label", "mcp_servers", "mechanic", "model", "pi", "profile", "relaunch_checks", "role", "runtime", "startup"];
   it("census: every MEMBER_KEYS entry is classified, and each dual-spelling field has a shadow row", () => {
     const dual = [...new Set(rows.map((r) => r[0]))].sort();
     expect([...SINGLE_SPELLING, ...dual].sort()).toEqual([...MEMBER_KEYS].sort());

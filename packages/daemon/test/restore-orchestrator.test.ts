@@ -3386,6 +3386,18 @@ describe("RestoreOrchestrator", () => {
     expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![15]).toBe(liveChrome ? true : undefined);
   });
 
+  it.each([true, false])("a pod-aware fresh restore passes the live seat's Chrome setting to startup (%s)", async (chrome) => {
+    const { snap } = snapshotThenRegrow("regrown-fresh-chrome", { podId: "pod-chrome", live: { chrome } });
+    const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
+    const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({ ok: true, startupStatus: "ready", continuityOutcome: "fresh" });
+    try {
+      const result = await createOrchestrator().restore(snap.id, { adapters: { "claude-code": stubAdapter }, freshLogicalIds: [mintLogicalId("dev.impl")] });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      expect(start).toHaveBeenCalledOnce();
+      expect(start.mock.calls[0]![0].binding.chrome).toBe(chrome ? true : undefined);
+    } finally { start.mockRestore(); }
+  });
+
   // OF-128 F4 + L7 (review-u14 F4; Jim, 2026-10-27, "when a seat has no live cwd at restore it falls back to the snapshot's").
   // The rows above read the cwd only at the legacy resume call. One overlay feeds every reader, so a future split of the paths
   // would let one of them go back to the snapshot's copy unnoticed. Production consequence: a seat started in the wrong

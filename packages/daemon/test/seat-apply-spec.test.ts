@@ -416,7 +416,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
   describe("a Claude Code seat: remote_control and ask_in_modal", () => {
     const rcLine = "        remote_control: true\n";
     const askLine = "        ask_in_modal: true\n";
-    function claudeSeat(rigName: string, retained: { rc?: boolean; ask?: boolean; cm?: boolean; home?: string } = {}) {
+    function claudeSeat(rigName: string, retained: { rc?: boolean; ask?: boolean; cm?: boolean; chrome?: boolean; home?: string } = {}) {
       const rig = rigRepo.createRig(rigName);
       rigRepo.setRigSpecSource(rig.id, specPath);
       const cwd = join(root, `ws-${rigName}`);
@@ -424,7 +424,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "claude-code", cwd, agentRef: "local:agents/ops", profile: "default",
         // workspaces-o9o.123 round 2: a code_mode seat needs its own claude_config_dir — set one when the test turns code_mode on.
         ...(retained.home ? { claudeConfigDir: retained.home } : {}),
-        ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}) });
+        ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}), ...(retained.chrome ? { chrome: true } : {}) });
       new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
       return { rig, node, ref: `verify-ops@${rigName}` };
     }
@@ -432,8 +432,22 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     /** What every launch other than `rig up` reads: the node as the repository hands it to seat launch and restore. */
     const launchView = (rigId: string, nodeId: string) => {
       const n = rigRepo.getRig(mintRigId(rigId))!.nodes.find((x) => x.id === nodeId)!;
-      return { remoteControl: n.remoteControl === true, askInModal: n.askInModal === true, codeMode: n.codeMode === true };
+      return { remoteControl: n.remoteControl === true, askInModal: n.askInModal === true, codeMode: n.codeMode === true, chrome: n.chrome === true };
     };
+
+    it("shows Chrome in dry run, writes it on --yes, and audits the change", async () => {
+      writeSpec("        chrome: true\n", "claude-code");
+      const s = claudeSeat("eztrack");
+      const before = changes();
+      const dry = await apply(s.ref);
+      expect(dry.ok && dry.fields).toContainEqual({ field: "chrome", retained: [], spec: ["true"], changed: true });
+      expect(changes()).toBe(before);
+      expect(claudeOf(s.node.id).chrome).toBe(false);
+      expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: true, written: true });
+      expect(claudeOf(s.node.id).chrome).toBe(true);
+      expect(launchView(s.rig.id, s.node.id).chrome).toBe(true);
+      expect(events()).toMatchObject([{ type: "node.spec_fields_applied", fields: ["chrome"] }]);
+    });
 
     it("the dry run shows retained -> spec for both fields and writes nothing", async () => {
       writeSpec(rcLine + askLine, "claude-code");
@@ -446,10 +460,11 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         { field: "remote_control", retained: ["true"], spec: ["true"], changed: false },
         { field: "ask_in_modal", retained: [], spec: ["true"], changed: true },
         { field: "code_mode", retained: [], spec: [], changed: false },
+        { field: "chrome", retained: [], spec: [], changed: false },
       ]);
-      expect(result.effect).toContain("three fields");
+      expect(result.effect).toContain("four fields");
       expect(changes()).toBe(before);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
       expect(events()).toEqual([]);
       expect(tmuxCalls).toEqual([]);
     });
@@ -461,8 +476,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "jims-team adds ask_in_modal" });
       expect(result).toMatchObject({ ok: true, dryRun: false, written: true, changed: true });
       expect(result.ok && result.effect).toContain("nothing was relaunched");
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: true, codeMode: false });
-      expect(launchView(s.rig.id, s.node.id)).toEqual({ remoteControl: true, askInModal: true, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: true, codeMode: false, chrome: false });
+      expect(launchView(s.rig.id, s.node.id)).toEqual({ remoteControl: true, askInModal: true, codeMode: false, chrome: false });
       expect(events()).toEqual([{ type: "node.spec_fields_applied", rigId: s.rig.id, nodeId: s.node.id, logicalId: "verify.ops", fields: ["ask_in_modal"],
         envAdded: [], envRemoved: [], actor: "jim@host", reason: "jims-team adds ask_in_modal", declaredIn: specPath, specSource: "recorded",
         specSha256: expect.stringMatching(/^[0-9a-f]{64}$/) as string }]);
@@ -478,7 +493,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       expect(dry.ok && dry.fields).toContainEqual({ field: "code_mode", retained: [], spec: ["true"], changed: true });
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "builders run in Code Mode" });
       expect(result).toMatchObject({ ok: true, written: true, changed: true });
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: true });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: true, chrome: false });
       expect(rigRepo.getRig(s.rig.id)!.nodes.find((x) => x.id === s.node.id)!.codeMode).toBe(true);
       expect(events()).toMatchObject([{ type: "node.spec_fields_applied", fields: ["code_mode"] }]);
       expect(tmuxCalls).toEqual([]);
@@ -490,7 +505,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).toMatch(/code_mode: cannot be combined with remote_control/);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false, chrome: false });
     });
 
     it("refuses a spec whose member declares code_mode without its own claude_config_dir, and writes nothing (o9o.123 review)", async () => {
@@ -499,7 +514,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result.ok).toBe(false);
       expect(JSON.stringify(result)).toMatch(/code_mode: requires the member's own claude_config_dir/);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false, chrome: false });
       expect(tmuxCalls).toEqual([]);
     });
 
@@ -513,7 +528,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       expect(result.ok ? "" : result.code).toBe("apply_spec_code_mode_needs_home");
       expect(JSON.stringify(result)).toMatch(/has no per-seat Claude home.*apply-spec does not set claude_config_dir/);
       expect(JSON.stringify(result)).toMatch(/rig seat set-claude-home/);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false, chrome: false });
       expect(tmuxCalls).toEqual([]);
     });
 
@@ -521,16 +536,17 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       writeSpec(rcLine, "claude-code");
       const s = claudeSeat("eztrack");
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: true, written: true });
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
     });
 
     it("a field the spec no longer states is withdrawn (NULL, as on a node created without it)", async () => {
       writeSpec("", "claude-code");
-      const s = claudeSeat("eztrack", { rc: true, ask: true, cm: true });
+      const s = claudeSeat("eztrack", { rc: true, ask: true, cm: true, chrome: true });
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: true, written: true });
       expect(row(s.node.id)["remote_control"]).toBeNull();
       expect(row(s.node.id)["ask_in_modal"]).toBeNull();
       expect(row(s.node.id)["code_mode"]).toBeNull();
+      expect(row(s.node.id)["chrome"]).toBeNull();
     });
 
     it("changes nothing else on the node, and nothing on a sibling seat", async () => {
@@ -556,12 +572,12 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     });
 
     it("is one transaction: if the audit event cannot be stored, neither field is written", async () => {
-      writeSpec(askLine, "claude-code");
+      writeSpec(askLine + "        chrome: true\n", "claude-code");
       const s = claudeSeat("eztrack", { rc: true });
       // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
       db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END;");
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false });
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
     });
 
     // workspaces-o9o.12 (c): the narrowing is for a kernel seat's CLAUDE fields; a kernel Pi seat (Sparky's operator.agent and
@@ -577,14 +593,14 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
 
     // workspaces-o9o.12 (c): the kernel refusal (3b88b97fa) covers a kernel seat's Claude Code fields only, as its reason says.
     it("on a kernel seat, does not apply remote_control or ask_in_modal, says so, and writes nothing", async () => {
-      writeSpec(rcLine, "claude-code");
+      writeSpec(rcLine + "        chrome: true\n", "claude-code");
       const s = claudeSeat("kernel");
       const dry = await apply(s.ref);
       expect(dry, JSON.stringify(dry)).toMatchObject({ ok: true, dryRun: true, changed: false, fields: [] });
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result, JSON.stringify(result)).toMatchObject({ ok: true, written: false, changed: false, fields: [] });
-      expect((result as { effect: string }).effect).toMatch(/kernel seat's remote_control, ask_in_modal and code_mode are not applied/);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false });
+      expect((result as { effect: string }).effect).toMatch(/kernel seat's remote_control, ask_in_modal, code_mode and chrome are not applied/);
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false, chrome: false });
       expect(events()).toEqual([]);
     });
 
@@ -592,7 +608,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       writeSpec("", "pi");
       const s = claudeSeat("eztrack", { rc: true });
       expect(await apply(s.ref, { yes: true, actor: "jim@host" })).toMatchObject({ ok: false, code: "apply_spec_runtime_mismatch" });
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
     });
 
     it("a Pi seat is not offered the Claude fields, nor a Claude seat the Pi ones", async () => {
@@ -603,7 +619,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       writeSpec(rcLine, "claude-code");
       const cc = claudeSeat("beta");
       const ccDry = await apply(cc.ref);
-      expect(ccDry.ok && ccDry.fields.map((f) => f.field)).toEqual(["remote_control", "ask_in_modal", "code_mode"]);
+      expect(ccDry.ok && ccDry.fields.map((f) => f.field)).toEqual(["remote_control", "ask_in_modal", "code_mode", "chrome"]);
     });
 
     it("the route answers a Claude seat's dry run and write", async () => {
@@ -613,10 +629,10 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const post = (body: Record<string, unknown>) => setup.app.request(`/api/seat/apply-spec/${encodeURIComponent(s.ref)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const dry = await post({});
       expect(dry.status).toBe(200);
-      expect(await dry.json()).toMatchObject({ ok: true, dryRun: true, fields: [{ field: "remote_control", changed: false }, { field: "ask_in_modal", retained: [], spec: ["true"], changed: true }, { field: "code_mode", changed: false }] });
+      expect(await dry.json()).toMatchObject({ ok: true, dryRun: true, fields: [{ field: "remote_control", changed: false }, { field: "ask_in_modal", retained: [], spec: ["true"], changed: true }, { field: "code_mode", changed: false }, { field: "chrome", changed: false }] });
       const ok = await post({ yes: true, operator: "jim@host" });
       expect(ok.status).toBe(200);
-      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: true, codeMode: false });
+      expect(claudeOf(s.node.id)).toEqual({ remoteControl: false, askInModal: true, codeMode: false, chrome: false });
     });
   });
 
@@ -712,7 +728,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         { field: "agent_ref", retained: OLD_REF, spec: "local:agents/ops", changed: true },
         { field: "profile", retained: "default", spec: "default", changed: false },
       ]);
-      expect(result.fields.map((f) => f.changed)).toEqual([false, false, false]);
+      expect(result.fields.map((f) => f.changed)).toEqual([false, false, false, false]);
       expect(result.effect).toContain("agent_ref");
       expect(changes()).toBe(before);
       expect(identityOf(s.node.id)).toEqual({ agentRef: OLD_REF, profile: "default" });
@@ -770,9 +786,9 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = readded("kernel", "verify.ops", { profile: "old-profile" });
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "kernel refs to shipped:" });
       expect(result, JSON.stringify(result)).toMatchObject({ ok: true, written: true, changed: true, fields: [] });
-      expect((result as { effect: string }).effect).toMatch(/kernel seat's remote_control, ask_in_modal and code_mode are not applied/);
+      expect((result as { effect: string }).effect).toMatch(/kernel seat's remote_control, ask_in_modal, code_mode and chrome are not applied/);
       expect(identityOf(s.node.id)).toEqual({ agentRef: "local:agents/ops", profile: "default" });
-      expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false });
+      expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: false, askInModal: false, codeMode: false, chrome: false });
       expect(events()).toHaveLength(1);
       expect(events()[0]).toMatchObject({ fields: [], identity: [
         { field: "agent_ref", from: OLD_REF, to: "local:agents/ops" },
@@ -785,7 +801,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = readded("eztrack", "verify.ops", { profile: "old-profile" });
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result, JSON.stringify(result)).toMatchObject({ ok: true, written: true });
-      expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+      expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
     });
 
     describe("a surge seat (<member><N>, added with rig-here's add-seat --as <member>)", () => {
@@ -800,7 +816,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         expect(wrote).toMatchObject({ ok: true, written: true });
         expect(identityOf(s.node.id).agentRef).toBe("local:agents/ops");
         // The surge seat's own remote_control and ask_in_modal are its own: the base member's spec does not rewrite them.
-        expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false });
+        expect(rigRepo.getNodeClaudeRetainedFields(s.node.id)).toEqual({ remoteControl: true, askInModal: false, codeMode: false, chrome: false });
         expect(events()[0]).toMatchObject({ logicalId: "verify.ops2", fields: [], surgeOf: "verify.ops" });
       });
 

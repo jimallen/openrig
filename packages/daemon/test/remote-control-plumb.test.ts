@@ -294,6 +294,19 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     expect(launchedWith("dev.plain").chrome).toBeUndefined();
   });
 
+  it.each([true, false])("spec relaunch stores Chrome only when that member opts in (%s)", async (chrome) => {
+    const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("cos")]), RIG_ROOT);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
+    const spec = RigSpecSchema.normalize(rawSpec([rawMember("cos", { chrome })]));
+    const pod = spec.pods[0]!;
+    const result = await setup.podInstantiator.launchBinding({ rigId: mintRigId(outcome.result.rigId), rigSpec: spec, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
+    expect(result.status).toBe("launched");
+    expect(db.prepare("SELECT chrome FROM nodes WHERE id = ?").get(nodeId)).toEqual({ chrome: chrome ? 1 : null });
+    expect(launchedWith("dev.cos").chrome).toBe(chrome ? true : undefined);
+  });
+
   it("PATH 2b - the HTTP expand ingress (rigs.ts member remap) carries `remote_control: true` through, snake_case on the wire", async () => {
     const rig = setup.rigRepo.createRig("rc-rig");
     const res = await expandViaRoute(rig.id, routeMember({ remote_control: true }));
