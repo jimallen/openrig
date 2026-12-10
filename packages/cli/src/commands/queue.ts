@@ -572,7 +572,7 @@ export interface BodyPreview {
 // length of the FULL body (never the truncated size).
 export function previewBody(
   body: string,
-  maxCodePoints = SHOW_BODY_PREVIEW_MAX_CODEPOINTS
+  maxCodePoints: number = SHOW_BODY_PREVIEW_MAX_CODEPOINTS
 ): BodyPreview {
   const bodyBytes = Buffer.byteLength(body, "utf8");
   const codePoints = Array.from(body);

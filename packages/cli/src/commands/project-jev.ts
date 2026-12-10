@@ -78,7 +78,7 @@ export class JevRun {
     this.key = env.OPENROUTER_API_KEY?.trim() ?? "";
     if (!this.key) throw Error("OPENROUTER_API_KEY is unavailable; no request or attempt started");
   }
-  stop = () => { this.halt = "canceled"; this.controller.abort(); };
+  stop = (): void => { this.halt = "canceled"; this.controller.abort(); };
   stopped = (): boolean => {
     if (this.halt || this.controller.signal.aborted) return true;
     try {

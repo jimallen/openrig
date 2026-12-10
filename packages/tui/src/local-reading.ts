@@ -24,7 +24,7 @@ export class LocalReadingController {
     this.read = read;
     this.changed = changed;
   }
-  async load(request = this.state.request) {
+  async load(request: LocalRequest = this.state.request): Promise<void> {
     const generation = ++this.generation;
     Object.assign(this.state, { request, busy: true, result: {} }); this.changed();
     let result: LocalResult;
@@ -34,7 +34,7 @@ export class LocalReadingController {
     if (result.entries) this.state.selected = Math.max(0, Math.min(this.state.selected, result.entries.length - 1));
     Object.assign(this.state, { busy: false, result }); this.changed();
   }
-  close() { this.generation++; }
+  close(): void { this.generation++; }
   async key(key: string): Promise<boolean> {
     const s = this.state;
     if (key === "escape") {

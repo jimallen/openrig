@@ -842,7 +842,7 @@ export function executionContentLines(
   pending = false,
   sliceDetailRead?: SliceDetailSnap | null,
   scopeOpts: { collapseReqs: boolean; narrative: boolean } = { collapseReqs: false, narrative: false },
-  timeZone = hostTimeZone(),
+  timeZone: string = hostTimeZone(),
 ): ContentLine[] {
   if (!execution) {
     const failure = readErrors.find((entry) => entry.startsWith("execution:"));

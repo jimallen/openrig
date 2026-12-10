@@ -75,7 +75,7 @@ export type HostResolution =
 // source of truth) join the reserved host ids: a host registered `external` would make
 // the `<local>@external` virtual-domain classification ambiguous (X@Y@external). The
 // rig-name mint gate reserves the SAME tokens for the rig namespace (rigspec-preflight).
-export const RESERVED_HOST_IDS = new Set(["kernel", "host", "local", ...VIRTUAL_DOMAIN_TOKENS]);
+export const RESERVED_HOST_IDS: Set<string> = new Set(["kernel", "host", "local", ...VIRTUAL_DOMAIN_TOKENS]);
 
 const KNOWN_TRANSPORTS = new Set(["ssh", "http"]);
 

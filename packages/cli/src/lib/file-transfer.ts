@@ -56,7 +56,7 @@ export type FileArgParse = { ok: true; arg: ParsedFileArg } | { ok: false; error
 const HOST_ID_SHAPE = /^[A-Za-z0-9_-]+$/;
 const DOTTED_HOST_ID_SHAPE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SSH_USER_SHAPE = /^[A-Za-z0-9._-]+$/;
-export const REMOTE_PATH_CHARSET = /^[A-Za-z0-9._/-]+$/;
+export const REMOTE_PATH_CHARSET: RegExp = /^[A-Za-z0-9._/-]+$/;
 
 /** The FR-4 short closed named deny list (dot-directory segments). */
 export const DENIED_SEGMENTS = [".openrig", ".ssh", ".codex", ".claude"] as const;

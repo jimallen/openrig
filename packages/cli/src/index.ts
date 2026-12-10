@@ -271,7 +271,7 @@ export function createProgram(depsOverride?: ProgramDeps): Command {
   return program;
 }
 
-export function isDirectRun(argv1 = process.argv[1], moduleUrl = import.meta.url): boolean {
+export function isDirectRun(argv1: string | undefined = process.argv[1], moduleUrl = import.meta.url): boolean {
   if (!argv1) return false;
 
   try {

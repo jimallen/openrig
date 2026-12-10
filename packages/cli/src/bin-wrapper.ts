@@ -7,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REEXEC_GUARD_ENV = "OPENRIG_BIN_REEXEC";
 
-export function resolveBinEntry(invokedPath = process.argv[1], moduleUrl = import.meta.url): string {
+export function resolveBinEntry(invokedPath: string | undefined = process.argv[1], moduleUrl = import.meta.url): string {
   const wrapperPath = invokedPath ? realpathSync(invokedPath) : realpathSync(fileURLToPath(moduleUrl));
   const packageRoot = path.resolve(path.dirname(wrapperPath), "..");
   return path.join(packageRoot, "dist", "index.js");
 }
 
-export function isDirectRun(argv1 = process.argv[1], moduleUrl = import.meta.url): boolean {
+export function isDirectRun(argv1: string | undefined = process.argv[1], moduleUrl = import.meta.url): boolean {
   if (!argv1) return false;
   try {
     return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
@@ -23,8 +23,8 @@ export function isDirectRun(argv1 = process.argv[1], moduleUrl = import.meta.url
 }
 
 export function resolveNodeReexecBinary(
-  currentExecPath = process.execPath,
-  invokedPath = process.argv[1],
+  currentExecPath: string = process.execPath,
+  invokedPath: string | undefined = process.argv[1],
   env: NodeJS.ProcessEnv = process.env,
   exists: (candidate: string) => boolean = existsSync,
   realpath: (candidate: string) => string = realpathSync,
@@ -79,7 +79,7 @@ export function canLoadInstalledNative(node: string, wrapper: string): boolean {
   return probe.status === 0;
 }
 
-export async function run(argv = process.argv): Promise<void> {
+export async function run(argv: string[] = process.argv): Promise<void> {
   const normalizedArgv = [...argv];
   if (normalizedArgv[1]) {
     normalizedArgv[1] = realpathSync(normalizedArgv[1]);

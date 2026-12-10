@@ -28,6 +28,7 @@ import { GRAPH_STYLE_NAMES } from "./topology/render-graph.js";
 import { rowStatusGlyph } from "./topology/glyphs.js";
 import { rigStateWord, seatsOf } from "./words.js";
 import { agentMatches, agentsNamedBy, qualifiedAgentForms } from "./seat-names.js";
+import type { SpecEntry } from "./types.js";
 
 export function defaultSections(): SectionDef[] {
   return SECTION_REGISTRY.map((section) => ({ ...section }));
@@ -487,7 +488,7 @@ export function findAgent(snap: FleetSnapshot, name: string, target?: { host: st
   return matches.length === 1 ? matches[0]! : null;
 }
 
-export function findSpec(snap: FleetSnapshot, name: string, kind?: SpecKind) {
+export function findSpec(snap: FleetSnapshot, name: string, kind?: SpecKind): SpecEntry | null {
   // A bare spec command opens teams first; explicit library links keep their kind.
   return snap.specs.find((s) => s.name === name && s.kind === (kind ?? "rig"))
     ?? (kind ? null : snap.specs.find((s) => s.name === name) ?? null);

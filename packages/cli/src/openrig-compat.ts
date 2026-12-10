@@ -47,8 +47,8 @@ export function getLegacyRiggedHome(): string {
   return join(homedir(), ".rigged");
 }
 
-export const OPENRIG_HOME = getOpenRigHome();
-export const LEGACY_RIGGED_HOME = getLegacyRiggedHome();
+export const OPENRIG_HOME: string = getOpenRigHome();
+export const LEGACY_RIGGED_HOME: string = getLegacyRiggedHome();
 
 function warnOnce(key: string, message: string): void {
   if (warnedKeys.has(key)) return;

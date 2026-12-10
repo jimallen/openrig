@@ -55,13 +55,13 @@ export class StartupController {
     } finally { this.state.busy = false; this.changed(); }
     return undefined;
   }
-  async open(origin: "ambient" | "action" = "ambient") {
+  async open(origin: "ambient" | "action" = "ambient"): Promise<void> {
     this.interacted();
     this.local?.close(); this.local = undefined; this.state.local = undefined;
     this.state.open = true; this.state.consent = undefined;
     this.changed(); await this.refresh(origin);
   }
-  async refresh(origin: "ambient" | "action" = "ambient") {
+  async refresh(origin: "ambient" | "action" = "ambient"): Promise<unknown> {
     if (this.state.recoveryRefused) return;
     return await this.run(async () => {
       this.state.consent = undefined;
@@ -126,7 +126,7 @@ export class StartupController {
   }
   /** The first read of the rig list is in flight: the page has nothing to choose yet. */
   private firstRead(): boolean { return this.state.busy && this.state.page === "probe"; }
-  async key(key: string) {
+  async key(key: string): Promise<void> {
     if (this.state.recoveryRefused) return;
     // workspaces-xjvh: a key Startup has nothing to do with, taken during the first read, must not turn the automatic entry off
     // (the person would be left on Startup with the command lost). Help and Local reading are acted on, so they own navigation.

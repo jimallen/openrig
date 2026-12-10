@@ -7,7 +7,7 @@ export const LAUNCHD_THROTTLE_SECONDS = 30;
 /** Headroom on top of startOwnedDaemon's STARTUP_CEILING_MS for launchd spawn, CLI boot, and SystemPreflight under load. */
 export const LAUNCHD_SUPERVISOR_OVERHEAD_MS = 30_000;
 /** Total monotonic wait ceiling while the launchd supervisor stays alive (workspaces-3ctl). */
-export const LAUNCHD_STARTUP_CEILING_MS = STARTUP_CEILING_MS + LAUNCHD_SUPERVISOR_OVERHEAD_MS;
+export const LAUNCHD_STARTUP_CEILING_MS: number = STARTUP_CEILING_MS + LAUNCHD_SUPERVISOR_OVERHEAD_MS;
 export const LAUNCHD_POLL_DELAY_MS = 250;
 /** POSIX EX_TEMPFAIL: `rig daemon start` exit code when the launchd supervisor is still alive past the 210s ceiling (workspaces-cmdh). */
 export const DAEMON_START_PENDING_EXIT_CODE = 75;

@@ -22,7 +22,7 @@ export const FLASH_WINDOW_MS = 600;
 export const QUIET_REFRESH_MS = 30_000;
 /** workspaces-di2: a read is shown as current for at most one quiet window plus this margin; past that, unconfirmed, it is
  *  stale (was a fixed 60 s, two windows, so one missed confirmation read as fresh for a whole minute). */
-export const STALE_AFTER_MS = QUIET_REFRESH_MS + 5_000;
+export const STALE_AFTER_MS: number = QUIET_REFRESH_MS + 5_000;
 /** workspaces-di2: change signals within this window coalesce into one re-read (one daemon transaction emits several). */
 export const SIGNAL_COALESCE_MS = 150;
 /** workspaces-di2 + w90 (the CoS's choice A): activity signals come with every hook a working seat posts (each tool's start and

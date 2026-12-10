@@ -339,9 +339,9 @@ export class DaemonClient {
     return data;
   }
 
-  humanUpdates() { return this.get("/api/queue/human-updates?limit=20"); }
-  connections() { return this.get("/api/gateway/connections"); }
-  slackManifest() { return this.get("/api/gateway/slack/manifest"); }
+  humanUpdates(): Promise<unknown> { return this.get("/api/queue/human-updates?limit=20"); }
+  connections(): Promise<unknown> { return this.get("/api/gateway/connections"); }
+  slackManifest(): Promise<unknown> { return this.get("/api/gateway/slack/manifest"); }
 
   fileRoots() { return this.get("/api/files/roots") as Promise<{ roots: import("./reading.js").FileRoot[]; hint?: string }>; }
 
@@ -374,7 +374,7 @@ export class DaemonClient {
     } catch (error) { if (error instanceof DaemonRefusalError) throw error; return { error: "read_unavailable", message: noAnswerText("GET", "/api/files/read", error) }; }
   }
 
-  health() {
+  health(): Promise<unknown> {
     return this.get("/healthz");
   }
 
@@ -444,7 +444,7 @@ export class DaemonClient {
   }
 
   /** Bounded canonical findings; the TUI filters this one record set by scope. */
-  healthFindings(limit = 200) {
+  healthFindings(limit = 200): Promise<unknown> {
     return this.get(`/api/health?limit=${limit}`);
   }
 
@@ -468,80 +468,80 @@ export class DaemonClient {
   }
 
   // --- Topology (§4.A rows 1–3) ---
-  rigGraph(rigId: string) {
+  rigGraph(rigId: string): Promise<unknown> {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/graph`);
   }
-  ps() {
+  ps(): Promise<unknown> {
     return this.get(`/api/ps`);
   }
-  rigsSummary(options: { required?: boolean } = {}) {
+  rigsSummary(options: { required?: boolean } = {}): Promise<unknown> {
     return this.get(`/api/rigs/summary`, this.fetchImpl, options.required === true,
       options.required ? value => Array.isArray(value) && value.every((r: unknown) => !!r && typeof r === "object" && "id" in r && typeof r.id === "string" && "name" in r && typeof r.name === "string") : undefined);
   }
-  rigNodes(rigId: string) {
+  rigNodes(rigId: string): Promise<unknown> {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/nodes`);
   }
-  reviewAgents(scope: "rig" | "fleet" = "rig") {
+  reviewAgents(scope: "rig" | "fleet" = "rig"): Promise<unknown> {
     return this.get(`/api/review/agents?scope=${scope}`);
   }
 
   // --- Specs (§4.A row 4) ---
-  specsLibrary(kind?: string) {
+  specsLibrary(kind?: string): Promise<unknown> {
     return this.get(`/api/specs/library${kind ? `?kind=${encodeURIComponent(kind)}` : ""}`);
   }
-  rigSpec(rigId: string) {
+  rigSpec(rigId: string): Promise<unknown> {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/spec.json`);
   }
   /** structured spec detail (spec-library.ts /:id/review — the live route;
    * the spec's §4.A cite `GET /api/specs/review` 404s at tip, QA-found) */
-  specLibraryReview(id: string) {
+  specLibraryReview(id: string): Promise<unknown> {
     return this.get(`/api/specs/library/${encodeURIComponent(id)}/review`);
   }
 
   // --- Needs-You (§4.A rows 5–6): composeNeedsYou legs + host/rig-down beside ---
   /** SCOPES view (d64d2f5c): the store-direct one-read hydrate. */
-  projects() { return this.get("/api/scopes/projects"); }
+  projects(): Promise<unknown> { return this.get("/api/scopes/projects"); }
   private projectQuery(project?: ProjectSelection | null): string {
     return project ? `&project=${encodeURIComponent(project.id)}&projectRoot=${encodeURIComponent(project.root)}` : "";
   }
-  scopesDetailed(project?: ProjectSelection | null) {
+  scopesDetailed(project?: ProjectSelection | null): Promise<unknown> {
     return this.get(`/api/scopes?detail=1${this.projectQuery(project)}`);
   }
 
   /** EXECUTION view via the shipped generic view route; no new endpoint. */
-  execution(mission?: string, project?: ProjectSelection | null) {
+  execution(mission?: string, project?: ProjectSelection | null): Promise<unknown> {
     const query = `${mission ? `&mission=${encodeURIComponent(mission)}` : ""}${this.projectQuery(project)}`;
     return this.get(`/api/views/execution${query ? "?" + query.slice(1) : ""}`);
   }
   /** Existing six-tab slice payload; read only for the opened slice. */
-  sliceDetail(directory: string, mission?: string | null, project?: ProjectSelection | null) {
+  sliceDetail(directory: string, mission?: string | null, project?: ProjectSelection | null): Promise<unknown> {
     const query = `${mission ? `&mission=${encodeURIComponent(mission)}` : ""}${this.projectQuery(project)}`;
     return this.get(`/api/slices/${encodeURIComponent(directory)}${query ? "?" + query.slice(1) : ""}`);
   }
 
   /** One bounded typed queue chronology for the current topology scope. */
-  queueRecentTransitions(scope: { kind: "instance" } | { kind: "rig"; rig: string }, limit = 20) {
+  queueRecentTransitions(scope: { kind: "instance" } | { kind: "rig"; rig: string }, limit = 20): Promise<unknown> {
     const query = scope.kind === "instance"
       ? "scope=instance"
       : `scope=rig&rig=${encodeURIComponent(scope.rig)}`;
     return this.get(`/api/queue/recent-transitions?${query}&limit=${limit}`);
   }
 
-  queueAttention() {
+  queueAttention(): Promise<unknown> {
     return this.get(`/api/queue/list?attention=1`);
   }
   /** ALL blocked qitems via the SAME shipped /list route with ?state=blocked
    * (queue.ts reads c.req.query("state") and filters). Mirror of queueAttention
    * — a client-method addition on an existing route, NOT a new endpoint.
    * The PULSE render filters these to NON-human blockedOn. */
-  queueBlocked() {
+  queueBlocked(): Promise<unknown> {
     return this.get(`/api/queue/list?state=blocked`);
   }
   /** ALL in-progress qitems via the SAME shipped /list route with ?state=in-progress
    * (queue.ts reads c.req.query("state") and filters). Mirror of queueBlocked — a
    * client-method addition on an existing route, NOT a new endpoint. The PULSE
    * PARKED join keeps only idle, un-handed-off owners. */
-  queueInProgress() {
+  queueInProgress(): Promise<unknown> {
     return this.get(`/api/queue/list?state=in-progress`);
   }
   /** ALL unclaimed pending qitems via the SAME shipped /list route with
@@ -549,7 +549,7 @@ export class DaemonClient {
    * client-method addition on an existing route, NOT a new endpoint. The daemon
    * serves ts_created DESC; the PULSE render keeps only unclaimed + caps display.
    * Bounded so a huge backlog can't unbound the frame. */
-  queuePending(limit = 50) {
+  queuePending(limit = 50): Promise<unknown> {
     return this.get(`/api/queue/list?state=pending&limit=${limit}`);
   }
   /** Recent terminal transitions (JUST FINISHED) via the SAME shipped /list
@@ -557,43 +557,43 @@ export class DaemonClient {
    * stateRaw on ","). No fleet-wide finish-time transitions endpoint exists, so
    * this is a bounded RECENT WINDOW fetched in ts_created order; the PULSE render
    * re-sorts by tsUpdated DESC (finish time) for newest-first. NOT a new endpoint. */
-  queueRecentlyFinished(limit = 20) {
+  queueRecentlyFinished(limit = 20): Promise<unknown> {
     return this.get(`/api/queue/list?state=done,handed-off&limit=${limit}`);
   }
   /** A single qitem by id via the shipped GET /api/queue/:qitemId (queue.ts:864,
    * returns the QueueItem or 404). Used for the BLOCKED ON AGENTS bounded per-row
    * lookup: blockedOn is a qitem POINTER, so the blocking agent is that qitem's
    * owner (destinationSession). NOT a new endpoint. */
-  humanAttention(item?: string | null) {
+  humanAttention(item?: string | null): Promise<unknown> {
     return this.get(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`);
   }
-  queueItem(qitemId: string, options: { optional?: boolean } = {}) {
+  queueItem(qitemId: string, options: { optional?: boolean } = {}): Promise<unknown> {
     return this.get(`/api/queue/${encodeURIComponent(qitemId)}`, options.optional ? this.optionalFetchImpl : this.fetchImpl);
   }
-  reviewRig() {
+  reviewRig(): Promise<unknown> {
     return this.get(`/api/review/rig`);
   }
-  reviewFleet() {
+  reviewFleet(): Promise<unknown> {
     return this.get(`/api/review/fleet`);
   }
-  attentionAggregate() {
+  attentionAggregate(): Promise<unknown> {
     return this.get(`/api/queue/attention-aggregate`);
   }
   /** The daemon's parked diagnosis for one rig (workspaces-egy6.7): a verdict per running seat, rig-scoped by name. */
-  parkedDiagnosis(rigName: string) {
+  parkedDiagnosis(rigName: string): Promise<unknown> {
     return this.get(`/api/activity/parked?rig=${encodeURIComponent(rigName)}`);
   }
-  rigStatus(rigId: string) {
+  rigStatus(rigId: string): Promise<unknown> {
     return this.get(`/api/rigs/${encodeURIComponent(rigId)}/status`);
   }
 
   // --- rig-stream footer (§4.A row 7: the rig stream read surface) ---
   /** legacy chronological page contract, retained for additive API compatibility */
-  streamList(limit = 100, afterSortKey?: string) {
+  streamList(limit = 100, afterSortKey?: string): Promise<unknown> {
     return this.get(`/api/stream/list?limit=${limit}${afterSortKey ? `&afterSortKey=${encodeURIComponent(afterSortKey)}` : ""}`);
   }
   /** newest bounded page of the maintained active stream, returned oldest→newest */
-  streamLatest(limit = 5) {
+  streamLatest(limit = 5): Promise<unknown> {
     return this.get(`/api/stream/list?limit=${limit}&direction=latest`);
   }
 

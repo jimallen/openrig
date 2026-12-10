@@ -323,12 +323,12 @@ export interface LifecycleDeps {
   listDir?: (path: string) => string[];
 }
 
-export const OPENRIG_DIR = OPENRIG_HOME;
-export const RIGGED_DIR = OPENRIG_DIR;
-export const STATE_FILE = path.join(OPENRIG_DIR, "daemon.json");
-export const LOG_FILE = path.join(OPENRIG_DIR, "daemon.log");
-export const LEGACY_STATE_FILE = path.join(LEGACY_RIGGED_HOME, "daemon.json");
-export const LEGACY_LOG_FILE = path.join(LEGACY_RIGGED_HOME, "daemon.log");
+export const OPENRIG_DIR: string = OPENRIG_HOME;
+export const RIGGED_DIR: string = OPENRIG_DIR;
+export const STATE_FILE: string = path.join(OPENRIG_DIR, "daemon.json");
+export const LOG_FILE: string = path.join(OPENRIG_DIR, "daemon.log");
+export const LEGACY_STATE_FILE: string = path.join(LEGACY_RIGGED_HOME, "daemon.json");
+export const LEGACY_LOG_FILE: string = path.join(LEGACY_RIGGED_HOME, "daemon.log");
 
 // The host of a daemon.json that names none. Every start has recorded its host since 2026-05-11 (f84161289), so only a state file
 // written before then lacks one, and the daemon that wrote it listened on loopback. workspaces-06u5: a daemon started since never
