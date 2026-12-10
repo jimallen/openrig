@@ -47,7 +47,8 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
   it("config-store.ts takes the registry from the daemon surface and holds no key list of its own", () => {
     const src = readFileSync(fileURLToPath(new URL("../src/config-store.ts", import.meta.url)), "utf8");
     expect(src).toContain('from "@openrig/daemon/settings-keys"');
-    expect(src).toMatch(/export const VALID_KEYS = SETTINGS_VALID_KEYS;/);
+    // The annotation names the daemon's own type (oi4t.11.2: isolatedDeclarations needs one); a written-out key tuple would be a second list.
+    expect(src).toMatch(/export const VALID_KEYS: typeof SETTINGS_VALID_KEYS = SETTINGS_VALID_KEYS;/);
     // Everywhere in the file, a key as a bare string-literal element on its own line would be a second list (the subset table that once held a few is gone: defaults
     // are the daemon's, workspaces-un1t).
     expect(src.split("\n").filter((l) => /^\s+"[a-z_]+(\.[a-z_]+)+",\s*(\/\/.*)?$/.test(l))).toEqual([]);
