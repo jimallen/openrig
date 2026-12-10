@@ -9,9 +9,9 @@ ignore = [
   "Q",    # Jim, 2026-12-10: Ruff format owns quotes.
   "COM",  # Jim, 2026-12-10: Ruff format owns commas.
   "CPY",  # Jim, 2026-12-10: copyright-header rules are off.
-  "D203", # Jim, 2026-12-10: choose D211.
-  "D213", # Jim, 2026-12-10: choose D212.
-  "S603", # Jim, 2026-12-10: subprocess-without-shell check is off.
-  "S606", # Jim, 2026-12-10: retain exec in rig-here.
-  "S404", # Jim, 2026-12-10: subprocess import check is off.
+  "incorrect-blank-line-before-class", # Jim, 2026-12-10: choose D211.
+  "multi-line-summary-second-line", # Jim, 2026-12-10: choose D212.
+  "subprocess-without-shell-equals-true", # Jim, 2026-12-10: subprocess-without-shell check is off.
+  "start-process-with-no-shell", # Jim, 2026-12-10: retain exec in rig-here.
+  "suspicious-subprocess-import", # Jim, 2026-12-10: subprocess import check is off.
 ]

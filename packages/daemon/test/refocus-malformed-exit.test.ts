@@ -1,0 +1,61 @@
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const trace = fileURLToPath(new URL("../assets/plugins/openrig-core/skills/refocusing/scripts/trace-to-root.py", import.meta.url));
+const python = process.env["OPENRIG_TEST_PYTHON"] ?? "/usr/bin/python3";
+
+function runTrace(args: string[], input: string, whoami: string) {
+  const root = mkdtempSync(join(tmpdir(), "openrig-trace-test-"));
+  try {
+    writeFileSync(join(root, "python3"), '#!/bin/sh\nexec "$OPENRIG_TEST_CHILD_PYTHON" "$@"\n', { mode: 0o700 });
+    const rig = join(root, "rig");
+    writeFileSync(rig, `#!/bin/sh\nprintf '%s\\n' '${whoami}'\n`);
+    chmodSync(rig, 0o755);
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+      !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("PYTHON")));
+    return spawnSync("python3", [trace, ...args], {
+      cwd: root,
+      env: { ...env, PATH: root, HOME: root, OPENRIG_TEST_CHILD_PYTHON: python, OPENRIG_WORKSPACE_ROOT: root, OPENRIG_TOPOLOGY_ROOT: root },
+      input,
+      encoding: "utf8",
+      timeout: 10_000,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("refocus trace malformed input", () => {
+  it("reports non-object queue evidence as a nonfatal gap", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], "3", "{}");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("work candidates have an invalid shape");
+  });
+
+  it("keeps a null optional collection nonfatal", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], '{"unknown":null}', "{}");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("WORK — name it");
+  });
+
+  it("fails when queue evidence has an invalid held value", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], '{"held":1.5}', "{}");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("work candidates have an invalid shape");
+  });
+
+  it("retains the base exit status for a numeric whoami identity", () => {
+    const result = runTrace(["--trees", "topology", "--check"], "", '{"identity":{"rigName":5,"sessionName":6}}');
+    expect(result.status).toBe(0);
+  });
+
+  it("fails when whoami has an invalid identity object", () => {
+    const result = runTrace(["--trees", "topology"], "", '{"identity":null}');
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("identity");
+  });
+});

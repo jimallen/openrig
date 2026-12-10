@@ -741,21 +741,158 @@ def render_candidates(evidence: WorkEvidence, root: Path, depth: str, failures: 
     return "\n".join(output)
 
 
-def read_candidates(source: str) -> tuple[WorkEvidence | None, str | None]:
+def _rows_would_fail(value: object, *, missions: bool = False) -> bool:
+    if not value:
+        return False
+    if not _is_list(value):
+        return True
+    for item in value:
+        row = _object_map(item)
+        if row is None:
+            return True
+        if missions:
+            names: object = row.get("missions") or []
+            if isinstance(names, str):
+                continue
+            if _is_dict(names):
+                if not all(isinstance(key, str) for key in names):
+                    return True
+            elif not _string_list(names):
+                return True
+    return False
+
+
+def _candidate_rows_would_fail(candidates: list[object], unknown: object) -> bool:
+    for item in candidates:
+        row = _object_map(item)
+        if row is None:
+            return True
+        name = row.get("mission") or "?"
+        if row.get("slice") and not isinstance(name, str):
+            return True
+    if len(candidates) != 1 or unknown:
+        return False
+    row = _object_map(candidates[0])
+    if row is None:
+        return True
+    path = row.get("workNodePath")
+    return bool(
+        row.get("kind") == "tag"
+        and path
+        and not row.get("unresolved")
+        and not isinstance(path, str)
+    )
+
+
+def _legacy_evidence_would_fail(data: dict[str, object], *, candidates_used: bool) -> bool:
+    if _rows_would_fail(data.get("held")) or _rows_would_fail(data.get("next"), missions=True):
+        return True
+    if not candidates_used:
+        return False
+    candidates: object = data.get("candidates") or []
+    unknown: object = data.get("unknown") or []
+    if _rows_would_fail(unknown) or not _is_list(candidates):
+        return True
+    if _candidate_rows_would_fail(candidates, unknown):
+        return True
+    names: object = data.get("missionsOnHost") or []
+    return bool(
+        not candidates
+        and not isinstance(names, str)
+        and not _string_list(names)
+        and not _is_dict(names)
+    )
+
+
+def _normalise_legacy_rows(value: object, fields: tuple[str, ...]) -> list[dict[str, object]]:
+    if not _is_list(value):
+        return []
+    rows: list[dict[str, object]] = []
+    for item in value:
+        row = _object_map(item) or {}
+        for field in fields:
+            entry = row.get(field)
+            if entry is not None and not isinstance(entry, str):
+                row[field] = str(entry) if entry else None
+        if "missions" in row:
+            missions: object = row["missions"] or []
+            if isinstance(missions, str):
+                row["missions"] = list(missions)
+            elif _is_dict(missions):
+                row["missions"] = [key for key in missions if isinstance(key, str)]
+            elif not _string_list(missions):
+                row["missions"] = []
+        rows.append(row)
+    return rows
+
+
+def _normalise_legacy_evidence(data: dict[str, object]) -> WorkEvidence | None:
+    result = dict(data)
+    candidate_fields = (
+        "mission",
+        "slice",
+        "intent",
+        "source",
+        "unresolved",
+        "kind",
+        "workNodePath",
+    )
+    row_fields = ("qitemId", "summary", "blockedOn", "continuation", "reason")
+    for key in ("candidates", "unknown", "held", "next"):
+        if key in data:
+            result[key] = _normalise_legacy_rows(
+                data[key], candidate_fields if key == "candidates" else row_fields
+            )
+    for key in (
+        "heldTruncated",
+        "nextTruncated",
+        "heldAndNextTruncated",
+        "missionsOnHostTruncated",
+    ):
+        if key in data:
+            result[key] = bool(data[key])
+    if "missionsRoot" in data:
+        result["missionsRoot"] = str(data["missionsRoot"]) if data["missionsRoot"] else None
+    if "missionsOnHost" in data:
+        names = data["missionsOnHost"]
+        if isinstance(names, str):
+            result["missionsOnHost"] = list(names)
+        elif _is_dict(names):
+            result["missionsOnHost"] = [key for key in names if isinstance(key, str)]
+        elif not _string_list(names):
+            result["missionsOnHost"] = []
+    return result if _work_evidence(result) else None
+
+
+def read_candidates(
+    source: str, *, candidates_used: bool
+) -> tuple[WorkEvidence | None, str | None, bool]:
     """Read queue evidence from a file or stdin.
 
     Returns:
         The validated evidence and any read error.
+
+    Raises:
+        ValueError: Evidence contains invalid nested values.
 
     """
     try:
         raw = sys.stdin.read() if source == "-" else Path(source).read_text(encoding="utf8")
         evidence = json.loads(raw)
     except (OSError, json.JSONDecodeError) as error:
-        return None, f"work candidates unreadable: {error}"
+        return None, f"work candidates unreadable: {error}", True
+    data = _object_map(evidence)
+    if data is None or not _is_list(data.get("candidates", [])):
+        return None, "work candidates have an invalid shape", True
     if not _work_evidence(evidence):
-        return None, "work candidates have an invalid shape"
-    return evidence, None
+        if _legacy_evidence_would_fail(data, candidates_used=candidates_used):
+            message = "work candidates have an invalid shape"
+            raise ValueError(message)
+        normalised = _normalise_legacy_evidence(data)
+        if normalised is None:
+            return None, "work candidates have an invalid shape", False
+        return normalised, None, False
+    return evidence, None, False
 
 
 def canonical_seat(session: str | None) -> tuple[str, str] | None:
@@ -806,20 +943,19 @@ def _identity_topology_start(root: Path, raw: str) -> Path | None:
         payload = _object_map(json.loads(raw))
     except json.JSONDecodeError:
         return None
-    identity = _object_map(payload.get("identity")) if payload is not None else None
+    if payload is None:
+        message = "whoami response must be an object"
+        raise ValueError(message)
+    identity = _object_map(payload.get("identity", {}))
     if identity is None:
-        return None
+        message = "whoami identity must be an object"
+        raise ValueError(message)
     identity_rig = identity.get("rigName")
     identity_session = identity.get("sessionName")
-    if not isinstance(identity_rig, str) or not isinstance(identity_session, str):
+    if not identity_rig or not identity_session:
         return None
-    parsed_seat = canonical_seat(identity_session)
-    if parsed_seat is None or not SESSION_CHARS.fullmatch(identity_rig):
-        return None
-    member_name, session_rig = parsed_seat
-    if session_rig != identity_rig:
-        return None
-    return root / "rigs" / identity_rig / "seats" / member_name
+    member_name = str(identity_session).split("@", 1)[0]
+    return root / "rigs" / str(identity_rig) / "seats" / member_name
 
 
 def derive_work_start(root: Path) -> Path | None:
@@ -953,9 +1089,13 @@ def _work_sections(args: argparse.Namespace, failures: list[str]) -> list[str]:
     sections: list[str] = []
     evidence: WorkEvidence | None = None
     if args.work_candidates:
-        evidence, error = read_candidates(args.work_candidates)
+        explicit = args.work_start or os.environ.get("OPENRIG_REFOCUS_WORK_NODE")
+        evidence, error, counts_as_gap = read_candidates(
+            args.work_candidates, candidates_used=not bool(explicit)
+        )
         if error:
-            sections.append(_gap(f"## WORK TRACE\nTRACE GAP — {error}", failures))
+            text = f"## WORK TRACE\nTRACE GAP — {error}"
+            sections.append(_gap(text, failures) if counts_as_gap else text)
     work = _selected_work(args, root, evidence, failures)
     if work is not None:
         sections.append(work)

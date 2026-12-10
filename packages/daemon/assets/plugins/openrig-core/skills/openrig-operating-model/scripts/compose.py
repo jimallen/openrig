@@ -46,16 +46,12 @@ if TYPE_CHECKING:
     from typing_extensions import TypeAlias, TypeGuard
 
 _yaml_loader: Callable[[str], object] | None
-_yaml_error: type[Exception]
 try:
-    from yaml import YAMLError as _YamlError
     from yaml import safe_load as _load_yaml
 except ImportError:
     _yaml_loader = None
-    _yaml_error = ImportError
 else:
     _yaml_loader = _load_yaml
-    _yaml_error = _YamlError
 
 # A SHELF holds instances of an altitude; it is not a position and carries no chain file.
 # Both trees have them: missions/ slices/ (work) and rigs/ pods/ seats/ (topology). Without
@@ -133,7 +129,18 @@ def _is_list(value: object) -> TypeGuard[list[object]]:
     return isinstance(value, list)
 
 
-def frontmatter(payload: str) -> tuple[dict[str, object] | None, str | None]:
+class FrontmatterLoadError(Exception):
+    """Preserve the parser exception name at the frontmatter boundary."""
+
+
+def _load_frontmatter(loader: Callable[[str], object], text: str) -> object:
+    try:
+        return loader(text)
+    except Exception as error:
+        raise FrontmatterLoadError(error.__class__.__name__) from error
+
+
+def frontmatter(payload: str) -> tuple[object | None, str | None]:
     """Parse frontmatter, returning either its fields or an explanation of the gap.
 
     Returns:
@@ -148,14 +155,21 @@ def frontmatter(payload: str) -> tuple[dict[str, object] | None, str | None]:
     if _yaml_loader is None:
         return None, "frontmatter did not parse (ModuleNotFoundError)"
     try:
-        parsed: object = _yaml_loader(match.group(1))
+        parsed: object = _load_frontmatter(_yaml_loader, match.group(1))
         if not parsed:
             parsed = {}
-    except _yaml_error as error:
-        return None, f"frontmatter did not parse ({error.__class__.__name__})"
-    if not _is_mapping(parsed) or not all(isinstance(key, str) for key in parsed):
-        return None, "frontmatter did not parse (invalid mapping)"
+    except FrontmatterLoadError as error:
+        return None, f"frontmatter did not parse ({error})"
+    if not _is_mapping(parsed):
+        return parsed, None
     return {key: value for key, value in parsed.items() if isinstance(key, str)}, None
+
+
+def _frontmatter_mapping(value: object) -> dict[str, object]:
+    if _is_mapping(value):
+        return {key: item for key, item in value.items() if isinstance(key, str)}
+    message = "frontmatter must be a mapping"
+    raise AttributeError(message)
 
 
 def field_of(payload: str, field: str) -> tuple[str | None, str | None]:
@@ -168,10 +182,18 @@ def field_of(payload: str, field: str) -> tuple[str | None, str | None]:
     Returns:
         The extracted value and an optional diagnostic.
 
+    Raises:
+        TypeError: A non-mapping frontmatter value cannot provide the requested field.
+
     """
     fm, note = frontmatter(payload)
     if fm is None:
         return None, note
+    if not _is_mapping(fm):
+        if (isinstance(fm, str) or _is_list(fm)) and field not in fm:
+            return None, f"no `{field}:` field"
+        message = "frontmatter must be a mapping"
+        raise TypeError(message)
     if field not in fm:
         return None, f"no `{field}:` field"
     v = fm[field]
@@ -261,7 +283,8 @@ def _dependency_lines(deps: object, lvl: str, names: list[str]) -> list[str]:
             cand = str(pathlib.Path(dep_dir) / n)
             if pathlib.Path(cand).is_file():
                 st, body = read_state(cand)
-                dfm = frontmatter(body)[0] if st != "unseeded" else None
+                raw_fm = frontmatter(body)[0] if st != "unseeded" else None
+                dfm = _frontmatter_mapping(raw_fm) if raw_fm else None
                 state = _short((dfm or {}).get("status") or st)
                 break
         lines.extend(
@@ -298,6 +321,7 @@ def blocking_state(payload: str, lvl: str, names: list[str]) -> str | None:
     fm, _ = frontmatter(payload)
     if not fm:
         return None
+    fm = _frontmatter_mapping(fm)
     parts: list[str] = []
     if fm.get("status") is not None:
         parts.append(f"status: {_short(fm['status'], 88)}")
@@ -321,6 +345,7 @@ def operates_on(payload: str) -> list[str] | None:
     fm, _ = frontmatter(payload)
     if not fm:
         return None
+    fm = _frontmatter_mapping(fm)
     roots = fm.get("operates_on")
     if not roots:
         return None
