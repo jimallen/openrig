@@ -460,12 +460,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  *    (covers agy onboarding's default `{"plugins":{"swarm":{"enabled":true}}}` without allowing nested rules)
  *  - named benign UI keys (`theme`, `colorScheme`, `vimInsertFirst`, `pickerGrouping`, `queuedMessages`,
  *    `onboardingComplete`, `notifications`, `appearance`) with strictly typed scalar/UI shapes
+ *  - `useG1Credits`: boolean only when `allowCreditPreference` is true (for `antigravity-cli/settings.json`)
  *  - `trustedWorkspaces`: string[] only when `allowTrustedWorkspaces` is true (for `antigravity-cli/settings.json`,
  *    where agy writes operator workspace trust and OpenRig overrides `trustedWorkspaces` via `--settings`).
  *  Every other key (top-level or nested) is refused and named in the returned list. */
 function findDisallowedAmbientConfigKeys(
   obj: Record<string, unknown>,
-  opts?: { allowTrustedWorkspaces?: boolean },
+  opts?: { allowTrustedWorkspaces?: boolean; allowCreditPreference?: boolean },
 ): string[] {
   const disallowed: string[] = [];
   for (const [key, value] of Object.entries(obj)) {
@@ -488,6 +489,9 @@ function findDisallowedAmbientConfigKeys(
         break;
       case "queuedMessages":
         if (typeof value !== "string" && typeof value !== "boolean") disallowed.push(key);
+        break;
+      case "useG1Credits":
+        if (!opts?.allowCreditPreference || typeof value !== "boolean") disallowed.push(key);
         break;
       case "trustedWorkspaces":
         if (
@@ -551,7 +555,7 @@ function findDisallowedAmbientConfigKeys(
 function checkAmbientAgyJsonAllowlist(
   rawJson: string | null,
   filePath: string,
-  opts?: { allowTrustedWorkspaces?: boolean },
+  opts?: { allowTrustedWorkspaces?: boolean; allowCreditPreference?: boolean },
 ): AgyAmbientFenceCheck {
   const cleaned = rawJson === null ? "" : stripUtf8Bom(rawJson);
   if (cleaned.trim().length === 0) {
@@ -574,7 +578,6 @@ function checkAmbientAgyJsonAllowlist(
     const reasons = disallowed.flatMap((key) => {
       switch (key) {
         case "statusLine": return ["statusLine runs a command"];
-        case "useG1Credits": return ["useG1Credits can spend G1 credits"];
         case "permissions": return ["permissions can widen authority"];
         default: return [];
       }
@@ -599,13 +602,16 @@ export function checkAmbientAgyGlobalConfig(
 }
 
 /** Fail closed via strict allowlist when `~/.gemini/antigravity-cli/settings.json` is malformed or
- *  contains `permissions` or any key outside benign UI preferences and `trustedWorkspaces: string[]`
+ *  contains `permissions` or any key outside benign UI preferences, boolean `useG1Credits`, and
+ *  `trustedWorkspaces: string[]`
  *  (which OpenRig explicitly overrides via `--settings`). Strips a leading UTF-8 BOM. */
 export function checkAmbientAgyCliSettings(
   ambientSettingsJson: string | null,
   filePath = "~/.gemini/antigravity-cli/settings.json",
 ): AgyAmbientFenceCheck {
-  return checkAmbientAgyJsonAllowlist(ambientSettingsJson, filePath, { allowTrustedWorkspaces: true });
+  return checkAmbientAgyJsonAllowlist(ambientSettingsJson, filePath, {
+    allowTrustedWorkspaces: true, allowCreditPreference: true,
+  });
 }
 
 export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {

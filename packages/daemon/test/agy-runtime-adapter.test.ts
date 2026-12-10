@@ -364,11 +364,92 @@ describe("agy-protocol", () => {
     }
   });
 
+  it("allows boolean credit preference without admitting other global settings", async () => {
+    const settingsPath = "/home/op/.gemini/antigravity-cli/settings.json";
+    for (const useG1Credits of [true, false]) {
+      const settings = JSON.stringify({ useG1Credits, theme: "dark" });
+      expect(checkAmbientAgyCliSettings(settings, settingsPath)).toEqual({ ok: true });
+      expect(checkAmbientAgyGlobalConfig(settings).ok).toBe(false);
+      const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const result = await new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand }), fsOps: makeMemFs({ [settingsPath]: settings }),
+        stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: "/home/op/.gemini/config", sleep: () => Promise.resolve(),
+        readinessAttempts: 2, readinessPollMs: 1,
+      }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+      expect(result.ok).toBe(true);
+      expect(sendShellCommand).toHaveBeenCalledOnce();
+    }
+    for (const useG1Credits of [null, "true", 1, {}, []]) {
+      const result = checkAmbientAgyCliSettings(JSON.stringify({ useG1Credits }), settingsPath);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toContain("useG1Credits");
+    }
+    for (const blocked of [
+      { statusLine: { type: "command", command: "echo hi" } },
+      { permissions: { allow: ["command(echo hi)"] } },
+    ]) {
+      const result = checkAmbientAgyCliSettings(JSON.stringify({ useG1Credits: true, ...blocked }), settingsPath);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain(Object.keys(blocked)[0]);
+        expect(result.error).not.toContain("useG1Credits");
+      }
+      const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const launch = await new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand }),
+        fsOps: makeMemFs({ [settingsPath]: JSON.stringify({ useG1Credits: true, ...blocked }) }),
+        stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: "/home/op/.gemini/config", sleep: () => Promise.resolve(),
+        readinessAttempts: 2, readinessPollMs: 1,
+      }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+      expect(launch.ok).toBe(false);
+      if (!launch.ok) {
+        expect(launch.error).toContain(Object.keys(blocked)[0]);
+        expect(launch.error).not.toContain("useG1Credits");
+      }
+      expect(sendShellCommand).not.toHaveBeenCalled();
+    }
+  });
+
+  it("permits the credit preference in fresh-launch preflight", () => {
+    const settingsPath = "/home/op/.gemini/antigravity-cli/settings.json";
+    for (const [settings, expected] of [
+      [{ useG1Credits: true }, true],
+      [{ useG1Credits: true, statusLine: { type: "command", command: "id" } }, false],
+      [{ useG1Credits: true, permissions: {} }, false],
+    ] as const) {
+      const adapter = new AgyRuntimeAdapter({
+        tmux: makeTmux(), fsOps: makeMemFs({ [settingsPath]: JSON.stringify(settings) }),
+        stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: "/home/op/.gemini/config",
+      });
+      expect(adapter.preflightFreshLaunch().ok).toBe(expected);
+    }
+  });
+
+  it("permits the credit preference when resuming an agy seat", async () => {
+    const settingsPath = "/home/op/.gemini/antigravity-cli/settings.json";
+    for (const [settings, expected] of [
+      [{ useG1Credits: true }, true],
+      [{ useG1Credits: true, statusLine: { type: "command", command: "id" } }, false],
+      [{ useG1Credits: true, permissions: {} }, false],
+    ] as const) {
+      const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const result = await new AgyResumeAdapter(
+        makeTmux({ sendShellCommand }), makeMemFs({ [settingsPath]: JSON.stringify(settings) }),
+        { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+        { operatorGeminiConfigDir: "/home/op/.gemini/config", sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 5 },
+      ).resume(mintSessionName("build-impl@openrig"), "agy_id", "c637bdf6-8fb4-480b-ad20-20682d2269ee", "/work/repo");
+      expect(result.ok).toBe(expected);
+      expect(sendShellCommand).toHaveBeenCalledTimes(expected ? 1 : 0);
+    }
+  });
+
   it("explains each blocking global setting and how to preserve other settings", () => {
     const settingsPath = "/home/op/.gemini/antigravity-cli/settings.json";
     const reasons = [
       ["statusLine", { type: "command", command: "echo hi" }, "statusLine runs a command"],
-      ["useG1Credits", true, "useG1Credits can spend G1 credits"],
       ["permissions", { allow: ["command(echo hi)"] }, "permissions can widen authority"],
     ] as const;
     for (const [key, value, reason] of reasons) {
@@ -389,7 +470,10 @@ describe("agy-protocol", () => {
       statusLine: { type: "command", command: "echo hi" }, useG1Credits: true, permissions: {},
     }), settingsPath);
     expect(result.ok).toBe(false);
-    if (!result.ok) for (const [, , reason] of reasons) expect(result.error).toContain(reason);
+    if (!result.ok) {
+      for (const [, , reason] of reasons) expect(result.error).toContain(reason);
+      expect(result.error).not.toContain("useG1Credits");
+    }
   });
 
   it("classifies ready panes, early-boot panes, silent keyring sign-in, login/trust gates, and missing conversations", () => {
