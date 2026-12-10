@@ -48,6 +48,7 @@ import { RigSpecDisplay } from "./RigSpecDisplay.js";
 import { buildSetupPrompt } from "../lib/build-setup-prompt.js";
 import { copyText } from "../lib/copy-text.js";
 import { findShippedAgentEntry } from "../lib/agent-ref.js";
+import type { JSX } from "react";
 
 interface LibraryReviewProps {
   entryId: string;
@@ -212,7 +213,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
   );
 }
 
-export function LibraryReview({ entryId }: LibraryReviewProps) {
+export function LibraryReview({ entryId }: LibraryReviewProps): JSX.Element {
   // PL-014: context_packs live at /api/context-packs/library and have
   // an id prefix of "context-pack:". Dispatch to the pack-specific
   // review page before invoking useLibraryReview (which would 404

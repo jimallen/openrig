@@ -16,6 +16,7 @@ import { QueueItemViewer, type QueueItemViewerData } from "./drawer-viewers/Queu
 import { FileViewer, type FileViewerData } from "./drawer-viewers/FileViewer.js";
 import { SubSpecPreview, type SubSpecPreviewData } from "./drawer-viewers/SubSpecPreview.js";
 import type { ActivityEvent } from "../hooks/useActivityFeed.js";
+import type { JSX } from "react";
 
 // V1 polish slice Phase 5.1 P5.1-1 + DRIFT P5.1-D2: 'seat-detail' kind
 // RETIRED at V1 polish. Graph node click + tree
@@ -50,7 +51,7 @@ export function SharedDetailDrawer({
   selection,
   onClose,
   events,
-}: SharedDetailDrawerProps) {
+}: SharedDetailDrawerProps): JSX.Element | null {
   // SC-6 — default-closed; chrome only mounts when a named trigger has set selection.
   if (!selection) return null;
 

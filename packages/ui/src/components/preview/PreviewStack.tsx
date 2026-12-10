@@ -7,8 +7,9 @@
 
 import { PreviewPane } from "./PreviewPane.js";
 import { usePreviewPins } from "./usePreviewPins.js";
+import type { JSX } from "react";
 
-export function PreviewStack({ testIdPrefix = "preview-stack" }: { testIdPrefix?: string }) {
+export function PreviewStack({ testIdPrefix = "preview-stack" }: { testIdPrefix?: string }): JSX.Element | null {
   const { pins } = usePreviewPins();
 
   if (pins.length === 0) return null;

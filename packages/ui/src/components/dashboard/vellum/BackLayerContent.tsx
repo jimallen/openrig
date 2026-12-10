@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // LAYER 0 — back content (bold black, full bleed).
 //
 // BOLD BLACK at 100% alpha. Full-bleed asymmetric placement. The eye
@@ -12,7 +13,7 @@ interface BackLayerContentProps {
   hostname?: string;
 }
 
-export function BackLayerContent({ hostname = "127.0.0.1" }: BackLayerContentProps = {}) {
+export function BackLayerContent({ hostname = "127.0.0.1" }: BackLayerContentProps = {}): JSX.Element {
   return (
     <div
       data-testid="back-layer"

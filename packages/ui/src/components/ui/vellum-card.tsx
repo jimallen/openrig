@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { RegistrationMarks } from "./registration-marks";
+import type { JSX } from "react";
 
 export type VellumCardElevation = "elevated" | "flat";
 export type VellumCardVariant = "primary" | "ghost";
@@ -42,7 +43,7 @@ export function VellumCard({
   testId,
   onClick,
   ...rest
-}: VellumCardProps) {
+}: VellumCardProps): JSX.Element {
   const isInteractive = Boolean(href || onClick);
   const containerClass = cn(
     variantSurface[variant],

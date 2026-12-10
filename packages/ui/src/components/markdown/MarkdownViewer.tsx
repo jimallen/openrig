@@ -40,7 +40,7 @@ export interface MarkdownViewerProps {
   hideRawToggle?: boolean;
 }
 
-export function MarkdownViewer({ content, assetBasePath, hideFrontmatter = false, hideRawToggle = false }: MarkdownViewerProps) {
+export function MarkdownViewer({ content, assetBasePath, hideFrontmatter = false, hideRawToggle = false }: MarkdownViewerProps): JSX.Element {
   const parsed = useMemo(() => parseMarkdown(content), [content]);
   // Operator Surface Reconciliation v0 item 4: per-instance toggle
   // between rendered (default) and raw (monospace pre-rendered text +
@@ -471,3 +471,4 @@ function resolveAssetUrl(src: string, assetBasePath?: string): string {
 // Minimal Fragment-equivalent without importing react/jsx-runtime
 // directly — react-19 supplies Fragment via the named export.
 import { Fragment } from "react";
+import type { JSX } from "react";

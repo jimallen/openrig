@@ -28,6 +28,7 @@ import { AgentsBandView } from "./AgentsBandView.js";
 import { FleetBand } from "./FleetBand.js";
 import type { EvidenceContext } from "./EvidenceOpener.js";
 import { sessionMemberLabel } from "../../lib/session-name.js";
+import type { JSX } from "react";
 
 const SURFACE_ACTOR = "human@host";
 
@@ -45,7 +46,7 @@ function ageLabel(iso: string): string {
   return mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.floor(mins / 60)}h` : `${Math.floor(mins / 1440)}d`;
 }
 
-export function RigAgentsPage() {
+export function RigAgentsPage(): JSX.Element {
   const { data, isLoading, error } = useRigAgents();
   const anchoredSlice = readSearchParam("slice");
   const initialGroup = readSearchParam("group") === "slice" ? "slice" : "agent";

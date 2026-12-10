@@ -9,6 +9,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSettings } from "./useSettings.js";
 import { OUTSIDE_TAILNET, OUTSIDE_TAILNET_REASON } from "../components/mission-control/outsideTailnet.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface NodePreviewResponse {
   content: string;
@@ -61,7 +62,7 @@ export interface UseNodePreviewOpts {
   paused?: boolean;
 }
 
-export function useNodePreview(opts: UseNodePreviewOpts) {
+export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
   const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
   const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;
@@ -111,7 +112,7 @@ export function useSessionPreview(opts: {
   sessionName: string | null;
   lines?: number;
   paused?: boolean;
-}) {
+}): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
   const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
   const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;

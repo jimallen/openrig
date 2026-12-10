@@ -2,6 +2,7 @@
 
 import { Link } from "@tanstack/react-router";
 import { SectionHeader } from "../ui/section-header.js";
+import type { JSX } from "react";
 
 export interface SubSpecPreviewData {
   specKind: string;
@@ -19,7 +20,7 @@ export function SubSpecPreview({
   source,
   manifestExcerpt,
   entryId,
-}: SubSpecPreviewData) {
+}: SubSpecPreviewData): JSX.Element {
   return (
     <div data-testid="sub-spec-preview" className="flex flex-col h-full">
       <header className="px-4 py-3 border-b border-outline-variant">

@@ -5,6 +5,7 @@
 // `unavailable` sentinel so the UI can render a setup hint.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type CheckboxStatus = "active" | "done" | "blocked" | "unknown";
 
@@ -48,7 +49,7 @@ async function fetchProgressTree(): Promise<ProgressTreeResult | ProgressUnavail
   return (await res.json()) as ProgressTreeResult;
 }
 
-export function useProgressTree() {
+export function useProgressTree(): UseQueryResult<ProgressTreeResult | ProgressUnavailable, Error> {
   return useQuery({
     queryKey: ["progress", "tree"],
     queryFn: fetchProgressTree,

@@ -15,6 +15,7 @@ import { FileReferenceTrigger } from "../drawer-triggers/FileReferenceTrigger.js
 import { ArtifactsNavigator } from "../project/ArtifactsNavigator.js";
 import { Lightbox } from "../project/Lightbox.js";
 import { fileAssetUrl } from "../../hooks/useFiles.js";
+import type { JSX } from "react";
 
 const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"];
 const VIDEO_EXTS = [".mp4", ".webm", ".mov"];
@@ -55,7 +56,7 @@ function assetUrlFor(ctx: EvidenceContext, ref: string): string | null {
   return fileAssetUrl(ctx.root, rel);
 }
 
-export function EvidenceOpener({ evidenceRef, ctx, testId }: { evidenceRef: string; ctx: EvidenceContext; testId?: string }) {
+export function EvidenceOpener({ evidenceRef, ctx, testId }: { evidenceRef: string; ctx: EvidenceContext; testId?: string }): JSX.Element {
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [folderOpen, setFolderOpen] = useState(false);
   const tid = testId ?? "evidence-opener";

@@ -17,6 +17,7 @@ import { VellumCard } from "../../ui/vellum-card.js";
 import { SectionHeader } from "../../ui/section-header.js";
 import { StatusPip } from "../../ui/status-pip.js";
 import type { CompactStatusRow } from "../hooks/useMissionControlView.js";
+import type { JSX } from "react";
 
 export interface HumanSeatCardProps {
   /** Canonical session label, e.g., `operator-alex@kernel` (default
@@ -33,7 +34,7 @@ export function HumanSeatCard({
   session,
   rows,
   capabilities = ["approve", "deny", "route", "annotate", "hold", "drop", "handoff"],
-}: HumanSeatCardProps) {
+}: HumanSeatCardProps): JSX.Element {
   const pendingCount = rows.filter(
     (r) => r.state === "idle" || r.state === "attention" || r.state === "blocked",
   ).length;

@@ -3,6 +3,7 @@ import type { AgentSpecReview } from "../hooks/useSpecReview.js";
 import { WorkflowCodePreview } from "./WorkflowScaffold.js";
 import { FileReferenceTrigger } from "./drawer-triggers/FileReferenceTrigger.js";
 import { ToolMark } from "./graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 interface AgentSpecDisplayProps {
   review?: AgentSpecReview | null;
@@ -52,7 +53,7 @@ function FileChip({
   );
 }
 
-export function AgentSpecDisplay({ review, yaml, testIdPrefix = "agent", sourcePath }: AgentSpecDisplayProps) {
+export function AgentSpecDisplay({ review, yaml, testIdPrefix = "agent", sourcePath }: AgentSpecDisplayProps): JSX.Element {
   const profiles = review?.profiles ?? [];
   const resources = review?.resources ?? { skills: [], guidance: [], plugins: [], subagents: [] };
   const startup = review?.startup ?? { files: [], actions: [] };

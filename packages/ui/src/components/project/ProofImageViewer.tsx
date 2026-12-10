@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { proofAssetUrl } from "../../hooks/useSlices.js";
+import type { JSX } from "react";
 
 export function ProofImageViewer({
   sliceName,
@@ -15,7 +16,7 @@ export function ProofImageViewer({
   testId?: string;
   imageTestId?: string;
   closeTestId?: string;
-}) {
+}): JSX.Element | null {
   if (!relPath) return null;
   return (
     <div

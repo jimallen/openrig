@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // OPR.0.4.1.14 — fidelity launcher glyphs for the refreshed Dashboard route.
 //
 // Geometry is byte-faithful to the founder-LOCKED twin
@@ -18,7 +19,7 @@
 // whole glyph; the for-you centre dot carries `df-amf` to stay amber at rest.
 
 // ── 01 TOPOLOGY — six-node tree (existing TreeGraphic geometry) ───────────────
-export function TopologyGlyph() {
+export function TopologyGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <rect x="22" y="6" width="16" height="8" />
@@ -39,7 +40,7 @@ export function TopologyGlyph() {
 
 // ── 02 PROJECT — stratigraphic "river" (existing geometry, [01] label dropped
 //    per the icon-round note so it does not clash with the card's own index) ──
-export function ProjectGlyph() {
+export function ProjectGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <path d="M2 26 Q 18 18 30 22 T 58 18" />
@@ -53,7 +54,7 @@ export function ProjectGlyph() {
 
 // ── 03 FOR YOU — radar target (existing PulseGraphic geometry; single amber
 //    centre dot stays amber at rest via df-amf) ────────────────────────────────
-export function ForYouGlyph() {
+export function ForYouGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="30" cy="30" r="12" />
@@ -67,7 +68,7 @@ export function ForYouGlyph() {
 }
 
 // ── 04 LIBRARY — gyroscope globe (existing SphereGraphic geometry) ────────────
-export function LibraryGlyph() {
+export function LibraryGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="30" cy="30" r="26" />
@@ -82,7 +83,7 @@ export function LibraryGlyph() {
 
 // ── 05 SEARCH & AUDIT — magnifier RE-CENTERED in a perfect square with four
 //    corner focus-brackets (icon-round fix for the off-centre/forced-square) ──
-export function SearchGlyph() {
+export function SearchGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <path d="M10 18 V10 H18" />
@@ -100,7 +101,7 @@ export function SearchGlyph() {
 // ── 06 SETTINGS — ship's HELM / navigation wheel: outer ring + hub + 8 spokes
 //    with handle stubs. Ink-only and distinct in BOTH shape and colour from
 //    for-you's amber target (icon-round fix for "too similar + both orange") ──
-export function SettingsGlyph() {
+export function SettingsGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 60 60" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="30" cy="30" r="18" />
@@ -119,7 +120,7 @@ export function SettingsGlyph() {
 }
 
 // ── Field Environment globe — 72-unit gyroscope readout glyph ────────────────
-export function FieldGlobeGlyph() {
+export function FieldGlobeGlyph(): JSX.Element {
   return (
     <svg viewBox="0 0 72 72" fill="none" stroke="currentColor" aria-hidden="true">
       <circle cx="36" cy="36" r="26" />
@@ -137,7 +138,7 @@ export function FieldGlobeGlyph() {
 // ── Caption mini-glyphs (9px) — paired one per card per the twin ─────────────
 export type CaptionGlyphKind = "cross" | "square" | "circle";
 
-export function CaptionGlyph({ kind }: { kind: CaptionGlyphKind }) {
+export function CaptionGlyph({ kind }: { kind: CaptionGlyphKind }): JSX.Element {
   if (kind === "cross") {
     return (
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" aria-hidden="true">

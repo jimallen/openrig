@@ -10,6 +10,7 @@ import {
 } from "../terminal/terminal-geometry.js";
 import { cn } from "../../lib/utils.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 const TERMINAL_PREVIEW_EVENT = "openrig:topology-terminal-preview";
 const POPOVER_GAP = 8;
@@ -110,7 +111,7 @@ export function TerminalPreviewPopover({
   testIdPrefix,
   renderTrigger = true,
   progressive = false,
-}: TerminalPreviewPopoverProps) {
+}: TerminalPreviewPopoverProps): JSX.Element | null {
   const key = `${rigId ?? "unknown"}:${logicalId}`;
   const rootRef = useRef<HTMLDivElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);

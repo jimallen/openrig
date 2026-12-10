@@ -10,6 +10,7 @@ import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
 import type { SliceListEntry } from "./useSlices.js";
 import type { SpecGraphPayload } from "./useSlices.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 /** V0.3.1 slice 13 walk-item 7 — mission frontmatter `workflow_spec`
  *  declaration. Parsed by the missions route from
@@ -67,7 +68,7 @@ async function fetchMission(missionId: string, hostId: string): Promise<MissionD
   return (await res.json()) as MissionDataResponse;
 }
 
-export function useMission(missionId: string | null) {
+export function useMission(missionId: string | null): UseQueryResult<MissionDataResponse | MissionUnavailable, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["mission", "detail", missionId, hostId],

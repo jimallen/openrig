@@ -14,6 +14,7 @@ import {
   useWorkflowInstances,
   type WorkflowInstanceWithDeadline,
 } from "../../hooks/useWorkflow.js";
+import type { JSX } from "react";
 
 /** Attention-first ordering: exceptions outrank the healthy, live outranks the
  *  finished — the NEEDS-YOU-first reading order at every altitude. */
@@ -59,7 +60,7 @@ function positionLabel(i: WorkflowInstanceWithDeadline): string {
   return "—";
 }
 
-export function WorkflowInstanceRow({ instance }: { instance: WorkflowInstanceWithDeadline }) {
+export function WorkflowInstanceRow({ instance }: { instance: WorkflowInstanceWithDeadline }): JSX.Element {
   const chip = statusChip(instance);
   const damaged = damagedColumns(instance);
   return (
@@ -139,7 +140,7 @@ export function WorkflowInstancesBand({
   /** Option A: absent instances render nothing (zero-regression). The
    *  /workflows altitude passes false and owns its own empty state. */
   quietWhenEmpty?: boolean;
-}) {
+}): JSX.Element | null {
   const { data, isLoading } = useWorkflowInstances();
   const rows = selectSpecInstances(data ?? [], workflowName, workflowVersion);
 

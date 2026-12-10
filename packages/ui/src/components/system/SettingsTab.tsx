@@ -17,6 +17,7 @@ import {
   type SettingsKey,
   type ResolvedSetting,
 } from "../../hooks/useSettings.js";
+import type { JSX } from "react";
 
 interface SettingsRowProps {
   label: string;
@@ -149,7 +150,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function SettingsTab() {
+export function SettingsTab(): JSX.Element {
   const { data, isLoading, error } = useSettings();
   const initWorkspace = useInitWorkspace();
   const [initResult, setInitResult] = useState<string | null>(null);

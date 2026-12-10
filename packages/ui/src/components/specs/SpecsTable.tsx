@@ -13,6 +13,7 @@ import {
 } from "@tanstack/react-table";
 import { useSpecLibrary, type SpecLibraryEntry } from "../../hooks/useSpecLibrary.js";
 import { VellumInput } from "../ui/vellum-input.js";
+import type { JSX } from "react";
 
 const COLUMNS: ColumnDef<SpecLibraryEntry>[] = [
   {
@@ -68,7 +69,7 @@ const COLUMNS: ColumnDef<SpecLibraryEntry>[] = [
   },
 ];
 
-export function SpecsTable() {
+export function SpecsTable(): JSX.Element {
   const { data: library, isLoading } = useSpecLibrary();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [search, setSearch] = useState("");

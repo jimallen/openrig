@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 interface GraphData {
   nodes: unknown[];
@@ -15,7 +16,7 @@ async function fetchGraph(rigId: string, hostId: string): Promise<GraphData> {
   return (await res.json()) as GraphData;
 }
 
-export function useRigGraph(rigId: string) {
+export function useRigGraph(rigId: string): UseQueryResult<GraphData, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "graph", hostId],

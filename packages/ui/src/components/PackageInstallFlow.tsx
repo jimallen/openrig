@@ -13,6 +13,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { RuntimeBadge } from "./graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 type Step = "enter" | "validating" | "validated" | "configure" | "planning" | "planned" | "applying" | "done" | "error";
 
@@ -134,7 +135,7 @@ function policyStatusBg(status: string): string {
   }
 }
 
-export function PackageInstallFlow() {
+export function PackageInstallFlow(): JSX.Element {
   const navigate = useNavigate();
   const [sourcePath, setSourcePath] = useState("");
   const [step, setStep] = useState<Step>("enter");

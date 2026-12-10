@@ -9,8 +9,9 @@ import {
   WorkflowSummaryGrid,
 } from "./WorkflowScaffold.js";
 import { RigSpecDisplay } from "./RigSpecDisplay.js";
+import type { JSX } from "react";
 
-export function RigSpecReview() {
+export function RigSpecReview(): JSX.Element {
   const navigate = useNavigate();
   const { selectedRigDraft, currentRigDraft } = useSpecsWorkspace();
   const draft = selectedRigDraft ?? currentRigDraft;

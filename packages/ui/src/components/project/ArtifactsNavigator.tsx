@@ -20,6 +20,7 @@ import { useFilesRoots, useFilesList } from "../../hooks/useFiles.js";
 import { resolveScopePathToAllowlist } from "../../hooks/useScopeMarkdown.js";
 import { FileLink } from "../ui/FileLink.js";
 import { EmptyState } from "../ui/empty-state.js";
+import type { JSX } from "react";
 
 function isUnavailable(data: unknown): data is { unavailable: true; error: string; hint?: string } {
   return Boolean(data && typeof data === "object" && "unavailable" in (data as Record<string, unknown>));
@@ -243,7 +244,7 @@ function FolderFileList({ root, path }: { root: string; path: string }) {
  *   (root, relPath) via the same resolver useScopeMarkdown uses.
  * @param scopeLabel the tree-root label (e.g. the mission or slice name).
  */
-export function ArtifactsNavigator({ scopePath, scopeLabel, remoteGated }: { scopePath: string | null; scopeLabel: string; remoteGated?: boolean }) {
+export function ArtifactsNavigator({ scopePath, scopeLabel, remoteGated }: { scopePath: string | null; scopeLabel: string; remoteGated?: boolean }): JSX.Element {
   // OPR.0.4.6.MH2 guard-B1 — under a remote host selection the scope path
   // belongs to the REMOTE filesystem and must never resolve against LOCAL
   // allowlist roots: remoteGated issues ZERO file requests and renders the

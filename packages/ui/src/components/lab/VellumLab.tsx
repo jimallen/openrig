@@ -15,6 +15,7 @@ import {
   TopLayerContent,
   DestinationsLayer,
 } from "../dashboard/vellum/index.js";
+import type { JSX } from "react";
 
 interface VellumLabProps {
   /** Optional back-content override — only renders if provided.
@@ -31,7 +32,7 @@ interface VellumLabProps {
 export function VellumLab({
   backLayerOverride,
   vellumSheetOverride,
-}: VellumLabProps = {}) {
+}: VellumLabProps = {}): JSX.Element {
   return (
     <div
       data-testid="vellum-lab"

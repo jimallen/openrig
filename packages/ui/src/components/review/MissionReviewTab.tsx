@@ -32,6 +32,7 @@ import { EmptyState } from "../ui/empty-state.js";
 import { MarkdownViewer } from "../markdown/MarkdownViewer.js";
 import { cn } from "../../lib/utils.js";
 import { VELLUM_CARD } from "./vellum.js";
+import type { JSX } from "react";
 
 const LANES = ["INTENT", "PLAN", "BUILD", "REVIEW", "LOCKED"] as const;
 const COLLAPSE_THRESHOLD = 12;
@@ -290,7 +291,7 @@ function Ledger({ review }: { review: ComposedMissionReview }) {
   );
 }
 
-export function MissionReviewTab({ missionId }: { missionId: string }) {
+export function MissionReviewTab({ missionId }: { missionId: string }): JSX.Element {
   const review = useMissionReview(missionId);
 
   if (review.isLoading) {

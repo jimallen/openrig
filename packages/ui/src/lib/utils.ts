@@ -21,6 +21,6 @@ export const CUSTOM_FONT_SIZES = [
 
 const twMerge = extendTailwindMerge({ extend: { theme: { text: [...CUSTOM_FONT_SIZES] } } });
 
-export function cn(...inputs: ClassValue[]) {
+export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }

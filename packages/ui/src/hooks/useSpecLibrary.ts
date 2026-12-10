@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
 import type { RigSpecReview, AgentSpecReview } from "./useSpecReview.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type SpecLibraryKind = "rig" | "agent" | "workflow";
 
@@ -105,7 +106,7 @@ async function fetchLibraryReview(id: string, hostId: string): Promise<LibraryRi
   return (await res.json()) as LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview;
 }
 
-export function useSpecLibrary(kind?: SpecLibraryKind) {
+export function useSpecLibrary(kind?: SpecLibraryKind): UseQueryResult<SpecLibraryEntry[], Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["spec-library", kind ?? "all", hostId],
@@ -114,7 +115,7 @@ export function useSpecLibrary(kind?: SpecLibraryKind) {
   });
 }
 
-export function useLibraryReview(id: string | null) {
+export function useLibraryReview(id: string | null): UseQueryResult<LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["spec-library", "review", id, hostId],
@@ -142,7 +143,7 @@ async function fetchActiveLens(): Promise<ActiveLensPayload | null> {
   return body.activeLens ?? null;
 }
 
-export function useActiveLens() {
+export function useActiveLens(): UseQueryResult<ActiveLensPayload | null, Error> {
   return useQuery({
     queryKey: ["spec-library", "active-lens"],
     queryFn: fetchActiveLens,

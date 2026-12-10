@@ -14,6 +14,7 @@ import {
 } from "../../hooks/useFiles.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 import { toolBrand } from "../../lib/tool-brand.js";
+import type { JSX } from "react";
 
 export type FileKind = "markdown" | "text" | "yaml" | "json" | "image" | "binary";
 
@@ -240,7 +241,7 @@ function FileViewerWithFetch(data: FileViewerData) {
   );
 }
 
-export function FileViewer(data: FileViewerData) {
+export function FileViewer(data: FileViewerData): JSX.Element {
   if (!data.root && !data.absolutePath) {
     // OPR.0.4.4.20 retro-demo fixback: a caller that provides neither inline
     // content NOR any readable target (root/readPath or absolutePath) can

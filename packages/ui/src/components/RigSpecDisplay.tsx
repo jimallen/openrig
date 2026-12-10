@@ -11,6 +11,7 @@ import { SubSpecTrigger } from "./drawer-triggers/SubSpecTrigger.js";
 // agentRef shape examples: "local:agents/impl", "shipped:agents/development/implementer", "fork:agents/qa@0.2.0",
 // "builtin:agents/driver" (lib/agent-ref.ts).
 import { parseAgentRef } from "../lib/agent-ref.js";
+import type { JSX } from "react";
 
 type Tab = "topology" | "configuration" | "environment" | "yaml";
 
@@ -30,7 +31,7 @@ interface RigSpecDisplayProps {
   onMemberClick?: (podId: string, member: MemberInfo) => void;
 }
 
-export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, showEnvironmentTab, onMemberClick }: RigSpecDisplayProps) {
+export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, showEnvironmentTab, onMemberClick }: RigSpecDisplayProps): JSX.Element {
   const showEnv = showEnvironmentTab && !!review?.services;
   const tabs: Tab[] = showEnv
     ? ["topology", "configuration", "environment", "yaml"]

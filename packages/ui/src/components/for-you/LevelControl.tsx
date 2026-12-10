@@ -14,6 +14,7 @@ import {
   type FeedLevel,
   type DerivedLevel,
 } from "../../lib/feed-levels.js";
+import type { JSX } from "react";
 
 // v5 visual order: broadest -> tightest (left -> right).
 const ORDER: readonly FeedLevel[] = ["all-activity", "highlights", "needs-you"] as const;
@@ -53,7 +54,7 @@ function Readout({ level }: { level: DerivedLevel }) {
   );
 }
 
-export function LevelControl() {
+export function LevelControl(): JSX.Element {
   const { state, setLevel, isMutating, unavailable } = useFeedSubscriptions();
   const current = deriveLevel(state);
   const interactive = !unavailable && !isMutating;

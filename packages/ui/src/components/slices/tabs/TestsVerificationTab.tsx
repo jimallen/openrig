@@ -20,6 +20,7 @@ import { proofAssetUrl } from "../../../hooks/useSlices.js";
 import { ToolMark } from "../../graphics/RuntimeMark.js";
 import { ProofPacketHeader } from "../../project/ProjectMetaPrimitives.js";
 import { ProofImageViewer } from "../../project/ProofImageViewer.js";
+import type { JSX } from "react";
 
 const BADGE_TEST_TONE_CLASSES: Record<ProofPacketRendered["passFailBadge"], string> = {
   pass: "text-emerald-900",
@@ -40,7 +41,7 @@ export function TestsVerificationTab({
   qitemCount?: number;
   docsCount?: number;
   lastActivityAt?: string | null;
-}) {
+}): JSX.Element {
   if (tests.proofPackets.length === 0) {
     return (
       <div

@@ -30,6 +30,7 @@ import {
 import { SavedRowUnreadableError, damagedColumns, damagedExplanation } from "../../lib/damaged-row.js";
 import { WorkflowTopologyGraph } from "./WorkflowTopologyGraph.js";
 import { InstanceTrailTimeline } from "./InstanceTrailTimeline.js";
+import type { JSX } from "react";
 
 function fmtTime(iso: string): string {
   return iso.replace("T", " ").replace(/\.\d+Z$/, "Z");
@@ -77,7 +78,7 @@ export function ExceptionBanner({
   onResume: () => void;
   resuming: boolean;
   resumeError: string | null;
-}) {
+}): JSX.Element | null {
   // OF-136: a damaged instance has no known frontier or deadline. Say so, and offer no Resume (or any other action).
   const damaged = damagedColumns(instance);
   if (damaged.length > 0) {
@@ -155,7 +156,7 @@ export function WorkflowInstancePage({
   instanceId: string;
   /** The FR-3 `?step=` deep-link anchor. */
   anchorStepId?: string | null;
-}) {
+}): JSX.Element {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: trace, isLoading, error } = useWorkflowTrace(instanceId);

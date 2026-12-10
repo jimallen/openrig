@@ -14,6 +14,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { throwIfSavedRowUnreadable } from "../lib/damaged-row.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type WorkflowInstanceStatus = "active" | "waiting" | "completed" | "failed";
 export type WorkflowExitKind = "handoff" | "waiting" | "done" | "failed";
@@ -100,7 +101,7 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 /** GET /api/workflow/list[?status=] — every instance carries the derived WF-1
  *  FR-2 deadline verdict (recomputed per read, never stored). */
-export function useWorkflowInstances(status?: WorkflowInstanceStatus) {
+export function useWorkflowInstances(status?: WorkflowInstanceStatus): UseQueryResult<WorkflowInstanceWithDeadline[], Error> {
   const qs = status ? `?status=${status}` : "";
   return useQuery({
     queryKey: ["workflow", "instances", status ?? "all"],
@@ -110,7 +111,7 @@ export function useWorkflowInstances(status?: WorkflowInstanceStatus) {
 }
 
 /** GET /api/workflow/:id — a single instance (show), deadline-enriched. */
-export function useWorkflowInstance(instanceId: string | null) {
+export function useWorkflowInstance(instanceId: string | null): UseQueryResult<WorkflowInstanceWithDeadline, Error> {
   return useQuery({
     queryKey: ["workflow", "instance", instanceId],
     queryFn: () => fetchJson<WorkflowInstanceWithDeadline>(`/api/workflow/${encodeURIComponent(instanceId!)}`),
@@ -130,7 +131,7 @@ export function useWorkflowSpecs() {
 
 /** GET /api/workflow/:id/trace — instance + full routing trail (the same read
  *  `rig workflow trace` projects; the daemon's read-only continue(), no write). */
-export function useWorkflowTrace(instanceId: string | null) {
+export function useWorkflowTrace(instanceId: string | null): UseQueryResult<WorkflowTrace, Error> {
   return useQuery({
     queryKey: ["workflow", "trace", instanceId],
     queryFn: () => fetchJson<WorkflowTrace>(`/api/workflow/${encodeURIComponent(instanceId!)}/trace`),

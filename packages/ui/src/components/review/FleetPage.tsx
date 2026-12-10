@@ -27,6 +27,7 @@ import { VELLUM_CARD } from "./vellum.js";
 import { useFleet } from "../../hooks/useFleet.js";
 import type { FleetHostRollup, FleetNeedsYouItem } from "../../hooks/useFleet.js";
 import { useSelectHost } from "../../hooks/useHosts.js";
+import type { JSX } from "react";
 
 function readSearchParam(key: string): string | null {
   if (typeof window === "undefined") return null;
@@ -147,7 +148,7 @@ function hostGlyph(h: FleetHostRollup): { char: string; cls: string } {
   return h.status.status === "ok" ? { char: "●", cls: "text-emerald-700" } : { char: "✕", cls: "text-error" };
 }
 
-export function FleetPage() {
+export function FleetPage(): JSX.Element {
   const { data, isLoading, error, refetch } = useFleet();
   const openHost = useOpenHost();
   const openKey = readSearchParam("open");

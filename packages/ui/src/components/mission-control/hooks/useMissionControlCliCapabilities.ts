@@ -1,5 +1,6 @@
 // PL-005 Phase A: hook to fetch fleet CLI capability cache (drift indicator).
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface FleetRollupRow {
   rigName: string;
@@ -27,7 +28,7 @@ async function fetchCliCapabilities(): Promise<FleetRollup> {
   return (await res.json()) as FleetRollup;
 }
 
-export function useMissionControlCliCapabilities() {
+export function useMissionControlCliCapabilities(): UseQueryResult<FleetRollup, Error> {
   return useQuery({
     queryKey: ["mission-control", "cli-capabilities"],
     queryFn: fetchCliCapabilities,

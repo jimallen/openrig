@@ -6,6 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface SavedViewMemberDto {
   seat: string;
@@ -33,7 +34,7 @@ async function fetchTerminalViews(hostId: string): Promise<TerminalViewsResponse
   return (await res.json()) as TerminalViewsResponse;
 }
 
-export function useTerminalViews() {
+export function useTerminalViews(): UseQueryResult<TerminalViewsResponse, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["terminal", "views", hostId],

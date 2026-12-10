@@ -18,6 +18,7 @@ import {
   type InstallSummary,
 } from "../hooks/usePackageDetail.js";
 import { WorkspacePage } from "./WorkspacePage.js";
+import type { JSX } from "react";
 
 function statusBadgeColor(status: string): string {
   switch (status) {
@@ -175,7 +176,7 @@ function InstallRow({
   );
 }
 
-export function PackageDetail() {
+export function PackageDetail(): JSX.Element {
   const params = useParams({ strict: false });
   const packageId = typeof params.packageId === "string" ? params.packageId : "";
   const { data: pkg, isPending: pkgPending, error: pkgError } = usePackageInfo(packageId);

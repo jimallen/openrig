@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router";
 import { SectionHeader } from "../ui/section-header.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 import { usePlugins } from "../../hooks/usePlugins.js";
+import type { JSX } from "react";
 
-export function PluginsIndexPage() {
+export function PluginsIndexPage(): JSX.Element {
   const { data: plugins = [], isLoading } = usePlugins();
   const sorted = [...plugins].sort((a, b) => a.name.localeCompare(b.name));
 

@@ -31,6 +31,7 @@ import { cn } from "../../lib/utils.js";
 import { RuntimeBadge } from "../graphics/RuntimeMark.js";
 import { formatCompactTokenCount, formatTokenTotalTitle, sumTokenCounts } from "../../lib/token-format.js";
 import { contextUsageTextClass } from "../ContextUsageRing.js";
+import type { JSX } from "react";
 
 const SAFE_N = 12;
 
@@ -259,7 +260,7 @@ function HostRigPicker({
   );
 }
 
-export function TopologyTerminalView({ scope, rigId, podName }: TopologyTerminalViewProps) {
+export function TopologyTerminalView({ scope, rigId, podName }: TopologyTerminalViewProps): JSX.Element {
   const [selectedHostRigId, setSelectedHostRigId] = useState<string | null>(null);
   const { data: rigs } = useRigSummary();
   const { data: rigNodes } = useNodeInventory(scope !== "host" ? (rigId ?? null) : null);

@@ -7,6 +7,7 @@ import { SectionHeader } from "../ui/section-header.js";
 import { StatusPip } from "../ui/status-pip.js";
 import { useRigSummary } from "../../hooks/useRigSummary.js";
 import { usePsEntries } from "../../hooks/usePsEntries.js";
+import type { JSX } from "react";
 
 async function fetchHealth(): Promise<boolean> {
   const res = await fetch("/healthz");
@@ -14,7 +15,7 @@ async function fetchHealth(): Promise<boolean> {
   return true;
 }
 
-export function SettingsSystemStatusPanel() {
+export function SettingsSystemStatusPanel(): JSX.Element {
   const healthQuery = useQuery({
     queryKey: ["daemon", "health"],
     queryFn: fetchHealth,

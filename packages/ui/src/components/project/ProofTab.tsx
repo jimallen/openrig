@@ -27,6 +27,7 @@ import { EmptyState } from "../ui/empty-state.js";
 import { FileLink } from "../ui/FileLink.js";
 // OPR.0.4.4.20: Lightbox extracted (verbatim) for reuse by the Review surface.
 import { Lightbox } from "./Lightbox.js";
+import type { JSX } from "react";
 
 type Verdict = "PASS" | "PARTIAL" | "FAIL";
 
@@ -260,7 +261,7 @@ export interface ProofRollupRow {
 
 /** Per-slice PROOF roll (workspace + mission altitude). Mounts only when the PROOF
  *  tab is active, so its file reads never fire on the overview/steering landing. */
-export function ScopeProofRollup({ rows }: { rows: ProofRollupRow[] }) {
+export function ScopeProofRollup({ rows }: { rows: ProofRollupRow[] }): JSX.Element {
   if (rows.length === 0) {
     return (
       <EmptyState
@@ -290,7 +291,7 @@ export function SliceProofTab({
   sliceId: string;
   title: string;
   slicePath: string | null;
-}) {
+}): JSX.Element {
   return (
     <div data-testid="proof-tab" className="space-y-6">
       <SectionHeader>Proof · proof-of-work</SectionHeader>

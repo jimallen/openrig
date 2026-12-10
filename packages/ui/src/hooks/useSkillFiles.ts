@@ -10,6 +10,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { FileEntry } from "./useFiles.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface SkillFilesListResponse {
   skillId: string;
@@ -46,7 +47,7 @@ async function fetchRead(skillId: string, path: string): Promise<SkillFilesReadR
   return (await res.json()) as SkillFilesReadResponse;
 }
 
-export function useSkillFilesList(skillId: string | null, path: string | null) {
+export function useSkillFilesList(skillId: string | null, path: string | null): UseQueryResult<SkillFilesListResponse, Error> {
   return useQuery({
     queryKey: ["skill-files", "list", skillId, path],
     queryFn: () => fetchList(skillId!, path ?? ""),
@@ -55,7 +56,7 @@ export function useSkillFilesList(skillId: string | null, path: string | null) {
   });
 }
 
-export function useSkillFilesRead(skillId: string | null, path: string | null) {
+export function useSkillFilesRead(skillId: string | null, path: string | null): UseQueryResult<SkillFilesReadResponse, Error> {
   return useQuery({
     queryKey: ["skill-files", "read", skillId, path],
     queryFn: () => fetchRead(skillId!, path!),

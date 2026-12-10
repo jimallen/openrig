@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 export type SectionHeaderTone = "default" | "muted" | "strong" | "alert";
 
@@ -26,7 +27,7 @@ export function SectionHeader({
   as = "header",
   className,
   ...rest
-}: SectionHeaderProps) {
+}: SectionHeaderProps): JSX.Element {
   const cls = cn(
     "font-mono text-[10px] uppercase tracking-[0.18em] flex items-baseline justify-between gap-2",
     toneClass[tone],

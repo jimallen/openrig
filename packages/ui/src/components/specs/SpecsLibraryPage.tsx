@@ -10,6 +10,7 @@ import { librarySkillHref } from "../../lib/library-skills-routing.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 // Phase 3a slice 3.3 — plugins library category.
 import { usePlugins, type PluginEntry } from "../../hooks/usePlugins.js";
+import type { JSX } from "react";
 
 const TOOLBAR_ACTIONS = [
   { label: "+ Add spec", to: "/specs/rig", testId: "specs-toolbar-add" },
@@ -278,7 +279,7 @@ function SkillsSection({
   );
 }
 
-export function SpecsLibraryPage() {
+export function SpecsLibraryPage(): JSX.Element {
   const { data: specs = [], isLoading: specsLoading } = useSpecLibrary();
   const { data: contextPacks = [], isLoading: contextPacksLoading } = useContextPackLibrary();
   const { data: agentImages = [], isLoading: agentImagesLoading } = useAgentImageLibrary();

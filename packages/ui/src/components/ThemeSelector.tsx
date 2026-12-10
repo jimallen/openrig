@@ -7,8 +7,9 @@
 
 import { useTheme } from "./ThemeProvider.js";
 import type { ThemeId } from "../lib/theme.js";
+import type { JSX } from "react";
 
-export function ThemeSelector() {
+export function ThemeSelector(): JSX.Element {
   const { theme, themes, setTheme } = useTheme();
   return (
     <label className="flex items-center gap-1.5">

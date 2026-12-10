@@ -45,6 +45,7 @@ import "./topology-table-shimmer.css";
 import { RuntimeBadge } from "../graphics/RuntimeMark.js";
 import { formatCompactTokenCount, formatTokenTotalTitle, sumTokenCounts } from "../../lib/token-format.js";
 import { contextUsageTextClass } from "../ContextUsageRing.js";
+import type { JSX } from "react";
 
 async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeInventoryEntry[]> {
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, hostId));
@@ -272,7 +273,7 @@ function TopologyActionsCell({ row }: { row: AgentRow }) {
   );
 }
 
-export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: string; podNameScope?: string }) {
+export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: string; podNameScope?: string }): JSX.Element {
   // V1 polish slice Phase 5.1 P5.1-7: row click navigates to seat-scope
   // center page (parity with graph node click + Explorer tree click +
   // Topology Tree details-icon-retired contract).

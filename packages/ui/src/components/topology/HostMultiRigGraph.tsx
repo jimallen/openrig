@@ -55,6 +55,7 @@ import {
   buildTopologySessionIndex,
   type TopologyActivityBaseline,
 } from "../../lib/topology-activity.js";
+import type { JSX } from "react";
 
 interface GraphData {
   nodes: unknown[];
@@ -82,7 +83,7 @@ const HOST_GRAPH_MIN_ZOOM = 0.03;
 const HOST_GRAPH_MAX_ZOOM = 2;
 const HOST_GRAPH_FIT_PADDING = 0.08;
 
-export function HostMultiRigGraph() {
+export function HostMultiRigGraph(): JSX.Element {
   const navigate = useNavigate();
   const { data: psEntries } = usePsEntries();
   const hostId = useSelectedHostId();

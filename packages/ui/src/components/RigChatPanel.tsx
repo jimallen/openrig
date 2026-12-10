@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useRigChat } from "../hooks/useRigChat.js";
+import type { JSX } from "react";
 
 interface RigChatPanelProps {
   rigId: string;
 }
 
-export function RigChatPanel({ rigId }: RigChatPanelProps) {
+export function RigChatPanel({ rigId }: RigChatPanelProps): JSX.Element {
   const { messages, isLoading, send, isSending } = useRigChat(rigId);
   const [input, setInput] = useState("");
 

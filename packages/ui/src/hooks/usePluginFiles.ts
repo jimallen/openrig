@@ -12,6 +12,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { FileEntry } from "./useFiles.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface PluginFilesListResponse {
   pluginId: string;
@@ -48,7 +49,7 @@ async function fetchRead(pluginId: string, path: string): Promise<PluginFilesRea
   return (await res.json()) as PluginFilesReadResponse;
 }
 
-export function usePluginFilesList(pluginId: string | null, path: string | null) {
+export function usePluginFilesList(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesListResponse, Error> {
   return useQuery({
     queryKey: ["plugin-files", "list", pluginId, path],
     queryFn: () => fetchList(pluginId!, path ?? ""),
@@ -57,7 +58,7 @@ export function usePluginFilesList(pluginId: string | null, path: string | null)
   });
 }
 
-export function usePluginFilesRead(pluginId: string | null, path: string | null) {
+export function usePluginFilesRead(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesReadResponse, Error> {
   return useQuery({
     queryKey: ["plugin-files", "read", pluginId, path],
     queryFn: () => fetchRead(pluginId!, path!),

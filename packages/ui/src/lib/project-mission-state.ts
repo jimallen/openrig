@@ -30,7 +30,7 @@ export type ProjectMissionGroup = {
   slices: ProjectSliceRow[];
 };
 
-export const PROJECT_CURRENT_ACTIVITY_WINDOW_MS = 36 * 60 * 60 * 1000;
+export const PROJECT_CURRENT_ACTIVITY_WINDOW_MS: number = 36 * 60 * 60 * 1000;
 
 export function projectSliceFromListEntry(slice: SliceListEntry): ProjectSliceRow {
   return {
@@ -49,7 +49,7 @@ export function projectSliceFromListEntry(slice: SliceListEntry): ProjectSliceRo
 
 export function isRecentProjectActivity(
   lastActivityAt: string | null,
-  now = Date.now(),
+  now: number = Date.now(),
 ): boolean {
   if (!lastActivityAt) return false;
   const ts = Date.parse(lastActivityAt);
@@ -122,7 +122,7 @@ function normalizeAuthored(authored: string): { state: MissionStatus; label: str
 export function reconcileMissionStatus(
   authored: string | null,
   slices: ProjectSliceRow[],
-  now = Date.now(),
+  now: number = Date.now(),
   readiness?: ProofReadiness,
 ): ReconciledMissionStatus {
   if (readiness && slices.some(s => s.readiness?.configured)) {
@@ -157,7 +157,7 @@ function deriveMissionStatusFromSlices(slices: ProjectSliceRow[], now: number): 
 
 export function projectMissionBucket(
   mission: ProjectMissionGroup,
-  now = Date.now(),
+  now: number = Date.now(),
 ): ProjectMissionBucket {
   // VM-005 FR-4: an AUTHORED shipped-family status buckets archive regardless
   // of slice recency (normalizeAuthored maps complete/completed/done/shipped
@@ -191,7 +191,7 @@ export function sortProjectMissions(
 
 export function partitionProjectMissions<T extends ProjectMissionGroup>(
   missions: T[],
-  now = Date.now(),
+  now: number = Date.now(),
 ): { current: T[]; archive: T[] } {
   const current: T[] = [];
   const archive: T[] = [];

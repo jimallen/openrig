@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 import { VellumCard } from "../ui/vellum-card.js";
+import type { JSX } from "react";
 
 type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -228,7 +229,7 @@ function QueueTreatment() {
   );
 }
 
-export function ProjectGraphicsPreview() {
+export function ProjectGraphicsPreview(): JSX.Element {
   const headingId = useId();
   return (
     <div className="paper-grid min-h-full p-8">

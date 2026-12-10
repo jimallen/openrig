@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { RigSummary } from "./useRigSummary.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 // OPR.0.3.3.19 - archived-only rig summaries for the explorer's "Archive"
 // section. This is a SEPARATE query from useRigSummary (the default view) so
@@ -17,7 +18,7 @@ async function fetchArchived(): Promise<RigSummary[]> {
  * (e.g. fetch only once the Archive section is expanded) so a collapsed
  * archive costs nothing.
  */
-export function useArchivedRigs(options?: { enabled?: boolean }) {
+export function useArchivedRigs(options?: { enabled?: boolean }): UseQueryResult<RigSummary[], Error> {
   return useQuery({
     queryKey: ["rigs", "summary", "archived"],
     queryFn: fetchArchived,

@@ -6,8 +6,9 @@
 
 import { SettingsPageShell } from "./SettingsPageShell.js";
 import { SettingsSystemStatusPanel } from "./SettingsSystemStatusPanel.js";
+import type { JSX } from "react";
 
-export function StatusPage() {
+export function StatusPage(): JSX.Element {
   return (
     <SettingsPageShell testId="settings-page-status" title="Status">
       <SettingsSystemStatusPanel />

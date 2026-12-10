@@ -10,6 +10,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LOCAL_HOST_ID } from "../lib/host-param.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface HostRow {
   id: string;
@@ -36,7 +37,7 @@ async function fetchHosts(): Promise<HostsResponse> {
   return (await res.json()) as HostsResponse;
 }
 
-export function useHosts() {
+export function useHosts(): UseQueryResult<HostsResponse, Error> {
   return useQuery<HostsResponse>({
     queryKey: ["hosts"],
     queryFn: fetchHosts,
@@ -149,7 +150,7 @@ export interface PairPollResult {
 
 /** Poll the local daemon's pull-through pair leg while a pairing is live.
  *  Pass null to idle the hook (no request). */
-export function usePairPoll(pairId: string | null) {
+export function usePairPoll(pairId: string | null): UseQueryResult<PairPollResult, Error> {
   const qc = useQueryClient();
   return useQuery<PairPollResult>({
     queryKey: ["hosts-pair", pairId],

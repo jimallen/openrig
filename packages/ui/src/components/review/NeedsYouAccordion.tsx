@@ -19,6 +19,7 @@ import { approveSlice, sliceScopePath, type ActionOutcome } from "./review-actio
 import { buildChatPreamble } from "./chat.js";
 import { ProgressiveTerminal } from "../terminal/ProgressiveTerminal.js";
 import { useInvalidateReview } from "../../hooks/useReview.js";
+import type { JSX } from "react";
 
 function ageLabel(iso: string | null): string {
   if (!iso) return "—";
@@ -156,7 +157,7 @@ export function NeedsYouAccordion({
    *  it (zoom into the slice to approve — zoom, don't inline). Extension in
    *  this one home; P2 pages keep the default true. */
   showApprove?: boolean;
-}) {
+}): JSX.Element {
   const [expanded, setExpanded] = useState<string | null>(anchorIdentity ?? null);
 
   return (

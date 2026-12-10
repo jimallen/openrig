@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils.js";
 import type { ActivityRingState, ActivityFlash } from "../../lib/topology-activity.js";
+import type { JSX } from "react";
 
 interface ActivityRingProps {
   as?: "div" | "span";
@@ -34,7 +35,7 @@ export function ActivityRing({
   className,
   ringClassName,
   testId,
-}: ActivityRingProps) {
+}: ActivityRingProps): JSX.Element {
   const Component = as;
   return (
     <Component className={cn("relative", as === "span" ? "inline-flex" : "block", className)}>

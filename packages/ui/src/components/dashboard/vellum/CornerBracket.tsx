@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // L-shaped 90° corner bracket. Used at each of the 4 corners of a
 // destination card to register the card's bounding box (print/CAD
 // register marks). The "L" leg lengths are ~10px at a 10×10 viewBox;
@@ -8,7 +9,7 @@ interface CornerBracketProps {
   position: "tl" | "tr" | "bl" | "br";
 }
 
-export function CornerBracket({ position }: CornerBracketProps) {
+export function CornerBracket({ position }: CornerBracketProps): JSX.Element {
   const positionClass = {
     tl: "top-1.5 left-1.5",
     tr: "top-1.5 right-1.5",

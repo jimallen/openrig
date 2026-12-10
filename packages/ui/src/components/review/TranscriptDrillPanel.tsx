@@ -9,6 +9,7 @@
 // renders the daemon's honest per-seat error, never a silent empty pane.
 
 import { useEffect, useRef, useState } from "react";
+import type { JSX } from "react";
 
 type DrillMode = "tail" | "grep" | "full";
 
@@ -42,7 +43,7 @@ async function fetchDrill(session: string, mode: DrillMode, pattern: string): Pr
   }
 }
 
-export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = false }: { sessionName: string; deferUntilDetailsOpen?: boolean }) {
+export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = false }: { sessionName: string; deferUntilDetailsOpen?: boolean }): JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [pattern, setPattern] = useState("");
   const [armed, setArmed] = useState(!deferUntilDetailsOpen);

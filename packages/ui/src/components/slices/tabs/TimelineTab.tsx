@@ -30,6 +30,7 @@ import {
   type ProjectToken,
 } from "../../project/ProjectMetaPrimitives.js";
 import { MarkdownViewer } from "../../markdown/MarkdownViewer.js";
+import type { JSX } from "react";
 
 /** Derive a visual status from an event kind so the dot column reads
  *  at a glance. Conservative mapping: only kinds that clearly signal
@@ -79,7 +80,7 @@ export function TimelineTab({
    *  event feed when present. Parent owns the fetch via
    *  /api/files/read. */
   timelineMarkdown?: string;
-}) {
+}): JSX.Element {
   const [page, setPage] = useState(0);
   const phaseMeta = useMemo(() => {
     const map = new Map<string, { label: string; colorClass: string; token: ProjectToken }>();

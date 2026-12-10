@@ -9,8 +9,9 @@ import {
   WorkflowSummaryGrid,
 } from "./WorkflowScaffold.js";
 import { AgentSpecDisplay } from "./AgentSpecDisplay.js";
+import type { JSX } from "react";
 
-export function AgentSpecReview() {
+export function AgentSpecReview(): JSX.Element {
   const navigate = useNavigate();
   const { selectedAgentDraft, currentAgentDraft } = useSpecsWorkspace();
   const draft = selectedAgentDraft ?? currentAgentDraft;

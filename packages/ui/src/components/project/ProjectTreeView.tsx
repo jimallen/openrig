@@ -34,6 +34,7 @@ import {
   type ProjectSliceRow,
   type MissionStatusSource,
 } from "../../lib/project-mission-state.js";
+import type { JSX } from "react";
 
 function ProjectTreeRefreshHeader({ remoteReadonly }: { remoteReadonly: boolean }) {
   const refresh = useRefreshSlices();
@@ -95,7 +96,7 @@ function MissionChipBadge({ mission }: { mission: GroupedMission }) {
   );
 }
 
-export function ProjectTreeView() {
+export function ProjectTreeView(): JSX.Element {
   const { data: slicesResp } = useSlices("all");
   const workspace = useWorkspaceName();
   // OPR.0.4.6.MH2 FR-4 — the selected host + registry drive the project

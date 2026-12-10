@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // Scattered floating text marks used in the mid + top layers.
 //
 // FloatingTopMarks: tiny floating top-layer annotations — sparse, fine,
@@ -6,7 +7,7 @@
 // ScatteredMarks: mid-tier scattered marks, slightly larger; sit on
 // layer 2 (between the back vellum sheet and the destination cards).
 
-export function FloatingTopMarks() {
+export function FloatingTopMarks(): JSX.Element {
   // top-[28%] left-[28%] [?] removed iter 32 — was covering the
   // TOPOLOGY card's tree diagram. Remaining marks keep the scattered
   // glitch-artifact feel.
@@ -37,7 +38,7 @@ interface ScatteredMarksProps {
   tier?: "mid" | "back";
 }
 
-export function ScatteredMarks({ tier = "mid" }: ScatteredMarksProps) {
+export function ScatteredMarks({ tier = "mid" }: ScatteredMarksProps): JSX.Element {
   const sizeBase = tier === "mid" ? "text-base" : "text-2xl";
   const marks: Array<{ pos: string; text: string }> = [
     { pos: "top-[22%] left-[58%]", text: "■ 03°" },

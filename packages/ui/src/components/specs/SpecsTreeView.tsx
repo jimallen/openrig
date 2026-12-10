@@ -11,6 +11,7 @@ import {
   librarySkillToken,
 } from "../../lib/library-skills-routing.js";
 import { RuntimeBadge, ToolMark } from "../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 interface TreeEntry {
   id: string;
@@ -164,7 +165,7 @@ function Section({
   );
 }
 
-export function SpecsTreeView() {
+export function SpecsTreeView(): JSX.Element {
   const routerState = useRouterState();
   const { data: library = [], isLoading: specsLoading } = useSpecLibrary();
   const { data: contextPacks = [], isLoading: contextPacksLoading } = useContextPackLibrary();

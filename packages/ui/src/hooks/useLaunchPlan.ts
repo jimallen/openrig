@@ -6,6 +6,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import type { SeatTokenState, SeatIntendedAction } from "./useRigStatus.js";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export interface LaunchPlanNode {
   logicalId: string;
@@ -58,7 +59,7 @@ async function fetchLaunchPlan(rigId: string, freshLogicalIds?: string[]): Promi
 /** Fetch the read-only launch plan on demand (e.g. when the modal opens or the
  *  operator toggles the policy). Mutation shape so it's imperative, not a
  *  background poll — but it NEVER mutates the rig (the daemon route is read-only). */
-export function useLaunchPlan(rigId: string) {
+export function useLaunchPlan(rigId: string): UseMutationResult<LaunchPlan, Error, string[] | undefined, unknown> {
   return useMutation({
     mutationFn: (freshLogicalIds?: string[]) => fetchLaunchPlan(rigId, freshLogicalIds),
   });

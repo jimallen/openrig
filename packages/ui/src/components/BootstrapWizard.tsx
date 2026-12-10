@@ -7,6 +7,7 @@ import { WorkspacePage } from "./WorkspacePage.js";
 import { useBootstrapPlan, useBootstrapApply, type BootstrapApplyResult } from "../hooks/useBootstrap.js";
 import { useSpecsWorkspace } from "./SpecsWorkspace.js";
 import { WorkflowHeader, WorkflowSection, WorkflowStepIndicator } from "./WorkflowScaffold.js";
+import type { JSX } from "react";
 
 type Step = "enter" | "planning" | "planned" | "applying" | "done" | "error";
 
@@ -24,7 +25,7 @@ function currentStepNumber(step: Step): number {
   }
 }
 
-export function BootstrapWizard() {
+export function BootstrapWizard(): JSX.Element {
   const navigate = useNavigate();
   const { bootstrapSourceRef, setBootstrapSourceRef } = useSpecsWorkspace();
   const [step, setStep] = useState<Step>("enter");

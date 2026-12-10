@@ -11,6 +11,7 @@
 import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
 import { LiveTerminalRegistry, MAX_LIVE_TERMINALS } from "./live-terminal-registry.js";
 import { useSettings } from "../../hooks/useSettings.js";
+import type { JSX } from "react";
 
 /** OPR.0.4.0.1 — read the configured global cap
  *  (ui.terminal.max_live_terminals), falling back to MAX_LIVE_TERMINALS when
@@ -47,7 +48,7 @@ interface LiveTerminalProviderProps {
   children: ReactNode;
 }
 
-export function LiveTerminalProvider({ cap = MAX_LIVE_TERMINALS, children }: LiveTerminalProviderProps) {
+export function LiveTerminalProvider({ cap = MAX_LIVE_TERMINALS, children }: LiveTerminalProviderProps): JSX.Element {
   // One registry per provider instance; rebuilt only when the cap changes
   // (config edit). The live set resets on a cap change — acceptable + rare.
   const value = useMemo(() => toValue(new LiveTerminalRegistry(cap)), [cap]);

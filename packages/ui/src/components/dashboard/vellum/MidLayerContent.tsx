@@ -8,12 +8,13 @@
 // keeps 127.0.0.1.
 
 import { ScatteredMarks } from "./marks.js";
+import type { JSX } from "react";
 
 interface MidLayerContentProps {
   hostname?: string;
 }
 
-export function MidLayerContent({ hostname = "127.0.0.1" }: MidLayerContentProps = {}) {
+export function MidLayerContent({ hostname = "127.0.0.1" }: MidLayerContentProps = {}): JSX.Element {
   return (
     <div
       data-testid="mid-layer"

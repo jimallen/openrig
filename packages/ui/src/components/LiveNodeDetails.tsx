@@ -49,6 +49,7 @@ import {
 import { getRestoreStatusColorClass } from "../lib/restore-status-colors.js";
 import { RuntimeBadge, ToolMark } from "./graphics/RuntimeMark.js";
 import { parseAgentRef, findShippedAgentEntry, shippedAgentManifestPath } from "../lib/agent-ref.js";
+import type { JSX } from "react";
 
 type Tab = "overview" | "details";
 
@@ -685,7 +686,7 @@ function TabNav({
   );
 }
 
-export function LiveNodeDetails({ rigId, logicalId }: LiveNodeDetailsProps) {
+export function LiveNodeDetails({ rigId, logicalId }: LiveNodeDetailsProps): JSX.Element {
   const { data, isLoading, error } = useNodeDetail(rigId, logicalId);
   const sessionIndex = useMemo(() => buildTopologySessionIndex(data ? [{
     nodeId: `${data.rigId}::${data.logicalId}`,

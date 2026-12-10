@@ -11,8 +11,9 @@
 
 import { SettingsPageShell } from "./SettingsPageShell.js";
 import { SettingsTab } from "./SettingsTab.js";
+import type { JSX } from "react";
 
-export function SettingsCenter() {
+export function SettingsCenter(): JSX.Element {
   return (
     <SettingsPageShell testId="settings-center" title="Settings">
       <SettingsTab />

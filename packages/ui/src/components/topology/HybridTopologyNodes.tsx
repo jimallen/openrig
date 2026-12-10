@@ -20,6 +20,7 @@ import { formatRuntimeModel } from "../../lib/runtime-brand.js";
 import { RuntimeBadge } from "../graphics/RuntimeMark.js";
 import { useSelectedHostId } from "../../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../../lib/host-param.js";
+import type { JSX } from "react";
 
 interface HybridPodGroupNodeData {
   podDisplayName?: string | null;
@@ -70,7 +71,7 @@ function contextClass(percent: number | null | undefined, fresh: boolean | undef
   return fresh === false ? `${tone} opacity-50` : tone;
 }
 
-function HybridPodGroupNodeInner({ data }: { data: HybridPodGroupNodeData }) {
+function HybridPodGroupNodeInner({ data }: { data: HybridPodGroupNodeData }): JSX.Element {
   const label = data.podDisplayName
     ?? data.podNamespace
     ?? inferPodName(data.logicalId ?? null)
@@ -113,7 +114,7 @@ export const HybridPodGroupNode = memo(
 );
 HybridPodGroupNode.displayName = "HybridPodGroupNode";
 
-function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }) {
+function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }): JSX.Element {
   // OPR.0.4.6.MH2 rev1-r2 B1 — terminal preview is a LOCAL
   // affordance (local session reads); gated off when a
   // remote host's data is on the canvas (FR-7 read-only remote views).

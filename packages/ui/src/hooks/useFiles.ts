@@ -11,6 +11,7 @@
 // allowlist is configured.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 export interface FilesUnavailable {
   unavailable: true;
@@ -38,7 +39,7 @@ async function fetchRoots(): Promise<FilesRootsResponse | FilesUnavailable> {
   return (await res.json()) as FilesRootsResponse;
 }
 
-export function useFilesRoots(opts?: { enabled?: boolean }) {
+export function useFilesRoots(opts?: { enabled?: boolean }): UseQueryResult<FilesRootsResponse | FilesUnavailable, Error> {
   return useQuery({
     queryKey: ["files", "roots"],
     queryFn: fetchRoots,
@@ -72,7 +73,7 @@ async function fetchList(root: string, path: string): Promise<FilesListResponse>
   return (await res.json()) as FilesListResponse;
 }
 
-export function useFilesList(root: string | null, path: string | null) {
+export function useFilesList(root: string | null, path: string | null): UseQueryResult<FilesListResponse, Error> {
   return useQuery({
     queryKey: ["files", "list", root, path],
     queryFn: () => fetchList(root!, path ?? ""),
@@ -142,7 +143,7 @@ async function fetchRead(root: string, path: string): Promise<FilesReadResponse>
   return (await res.json()) as FilesReadResponse;
 }
 
-export function useFilesRead(root: string | null, path: string | null) {
+export function useFilesRead(root: string | null, path: string | null): UseQueryResult<FilesReadResponse, Error> {
   return useQuery({
     queryKey: ["files", "read", root, path],
     queryFn: () => fetchRead(root!, path!),
@@ -202,7 +203,7 @@ async function postWrite(req: FileWriteRequest): Promise<FileWriteResult> {
   return (await res.json()) as FileWriteSuccess;
 }
 
-export function useFilesWrite() {
+export function useFilesWrite(): UseMutationResult<FileWriteResult, Error, FileWriteRequest, unknown> {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: postWrite,

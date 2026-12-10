@@ -6,6 +6,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 // --- Contract mirror (subset of packages/daemon/src/domain/review/types.ts) ---
 
@@ -258,7 +259,7 @@ export function useMissionReview(name: string | null) {
   return { ...query, updatesUnavailable: query.data?.sourceObservation?.state === "unavailable", basisInvalidated: client.getQueryState(["review", "mission", name])?.isInvalidated === true };
 }
 
-export function useReviewAgents(scope: AgentsScope | null) {
+export function useReviewAgents(scope: AgentsScope | null): UseQueryResult<AgentsBand, Error> {
   return useQuery({
     queryKey: ["review", "agents", scope],
     queryFn: () => fetchJson<AgentsBand>(`/api/review/agents?scope=${encodeURIComponent(scope!)}`),
@@ -270,7 +271,7 @@ export function useReviewAgents(scope: AgentsScope | null) {
 /** OPR.0.4.4.22 — the composed rig-agents root (FR-1..FR-4). Standing cost
  *  is queue+ps only; transcript drill-in fetches ride separate on-demand
  *  requests, never this query. */
-export function useRigAgents() {
+export function useRigAgents(): UseQueryResult<ComposedRigAgents, Error> {
   return useQuery({
     queryKey: ["review", "rig-agents"],
     queryFn: () => fetchJson<ComposedRigAgents>("/api/review/rig"),

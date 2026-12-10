@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { usePsEntries } from "@/hooks/usePsEntries";
 import { useNodeInventory } from "@/hooks/useNodeInventory";
 import type { AgentImageEntry } from "@/hooks/useAgentImageLibrary";
+import type { JSX } from "react";
 
 interface AddMemberResponse {
   ok: boolean;
@@ -28,7 +29,7 @@ interface ForkNowResult {
   logicalId?: string;
 }
 
-export function ForkNowAction({ entry }: { entry: AgentImageEntry }) {
+export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [selectedRigId, setSelectedRigId] = useState<string | null>(null);
   const [selectedPod, setSelectedPod] = useState<string | null>(null);

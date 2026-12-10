@@ -6,6 +6,7 @@
 // The per-seat truths are preserved (the LOCK: no global-fresh flip).
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type RigAggStatus = "up" | "partial" | "down" | "blocked" | "unknown";
 export type SeatTokenState = "present" | "missing" | "stale" | "unverified";
@@ -46,7 +47,7 @@ async function fetchRigStatus(rigId: string): Promise<RigStatusObject> {
   return (await res.json()) as RigStatusObject;
 }
 
-export function useRigStatus(rigId: string | undefined) {
+export function useRigStatus(rigId: string | undefined): UseQueryResult<RigStatusObject, Error> {
   return useQuery({
     queryKey: ["rig", rigId, "status"],
     queryFn: () => fetchRigStatus(rigId!),

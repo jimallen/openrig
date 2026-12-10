@@ -17,6 +17,7 @@ import { Handle, Position } from "@xyflow/react";
 import { RegistrationMarks } from "../ui/registration-marks.js";
 import { StatusPip } from "../ui/status-pip.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 export interface RigGroupNodeData {
   rigId: string;
@@ -48,7 +49,7 @@ function statusToPip(s: RigGroupNodeData["status"]): React.ComponentProps<typeof
   return "warning"; // partial
 }
 
-function RigGroupNodeInner({ data }: { data: RigGroupNodeData }) {
+function RigGroupNodeInner({ data }: { data: RigGroupNodeData }): JSX.Element {
   const { rigId, rigName, collapsed, status, nodeCount, runningCount, activeCount, podCount, recentActivity, onToggle } = data;
   // Slice 15 — display the terminal-active count when available; fall
   // back to runningCount for daemons predating the slice. Labelled

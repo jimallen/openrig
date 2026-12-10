@@ -9,6 +9,7 @@
 import type { VerifyLineage } from "../../hooks/useReview.js";
 import { cn } from "../../lib/utils.js";
 import { VELLUM_CARD } from "./vellum.js";
+import type { JSX } from "react";
 
 const TONE_CLASS: Record<string, string> = {
   pass: "bg-emerald-100 text-emerald-900 border-emerald-300",
@@ -18,7 +19,7 @@ const TONE_CLASS: Record<string, string> = {
 
 // CORRECTIVE §11 — the separate green readout is REMOVED; recorded-verdict
 // rigor now feeds per-deliverable `verified` in DELIVERED.
-export function VerifyLineageCard({ lineage }: { lineage: VerifyLineage }) {
+export function VerifyLineageCard({ lineage }: { lineage: VerifyLineage }): JSX.Element {
   return (
     <section data-testid="verify-lineage-card" className={cn(VELLUM_CARD, "p-3 space-y-2")}>
       <h2 className="font-mono text-[10px] uppercase tracking-wide text-on-surface-variant">Verify lineage</h2>

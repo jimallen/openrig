@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface ScopeAuditFinding {
   kind: string;
@@ -27,7 +28,7 @@ export interface ScopeAuditResponse {
   totalFindings: number;
 }
 
-export function useScopeAudit(missionId: string | null) {
+export function useScopeAudit(missionId: string | null): UseQueryResult<ScopeAuditResponse, Error> {
   return useQuery<ScopeAuditResponse>({
     queryKey: ["scope-audit", missionId],
     queryFn: async () => {

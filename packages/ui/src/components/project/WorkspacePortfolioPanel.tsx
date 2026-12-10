@@ -39,6 +39,7 @@ import { MarkdownViewer } from "../markdown/MarkdownViewer.js";
 import { SectionHeader } from "../ui/section-header.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 function formatActivity(ts: number): string {
   if (!ts || ts <= 0) return "no recent activity";
@@ -183,7 +184,7 @@ function MissionRow({ mission, expanded, onToggle }: { mission: ProjectMissionGr
   );
 }
 
-export function WorkspacePortfolioPanel() {
+export function WorkspacePortfolioPanel(): JSX.Element {
   const { data, isLoading } = useSlices("all");
 
   const missions = useMemo<ProjectMissionGroup[]>(() => {

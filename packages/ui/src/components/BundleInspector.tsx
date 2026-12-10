@@ -3,8 +3,9 @@ import { Button } from "@/components/ui/button";
 import { useBundleInspect } from "../hooks/useBundles.js";
 import { cn } from "@/lib/utils";
 import { WorkspacePage } from "./WorkspacePage.js";
+import type { JSX } from "react";
 
-export function BundleInspector() {
+export function BundleInspector(): JSX.Element {
   const [bundlePath, setBundlePath] = useState("");
   const inspectMutation = useBundleInspect();
 

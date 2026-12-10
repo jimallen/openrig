@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface PackageSummary {
   id: string;
@@ -19,7 +20,7 @@ async function fetchPackageSummaries(): Promise<PackageSummary[]> {
   return (await res.json()) as PackageSummary[];
 }
 
-export function usePackages() {
+export function usePackages(): UseQueryResult<PackageSummary[], Error> {
   return useQuery({
     queryKey: ["packages"],
     queryFn: fetchPackageSummaries,

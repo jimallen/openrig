@@ -8,8 +8,9 @@
 
 import { useMemo, useState } from "react";
 import type { DecisionRow } from "../../../hooks/useSlices.js";
+import type { JSX } from "react";
 
-export function DecisionsTab({ rows }: { rows: DecisionRow[] }) {
+export function DecisionsTab({ rows }: { rows: DecisionRow[] }): JSX.Element {
   const [verbFilter, setVerbFilter] = useState<string>("all");
   const [actorFilter, setActorFilter] = useState<string>("all");
   const [search, setSearch] = useState<string>("");

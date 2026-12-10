@@ -11,6 +11,7 @@
 // daemon install path; workspace skills via the daemon's filesAllowlist.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type LibrarySkillSource = "workspace" | "openrig-managed";
 
@@ -46,7 +47,7 @@ async function fetchLibrarySkills(): Promise<LibrarySkillEntry[]> {
   return (await res.json()) as LibrarySkillEntry[];
 }
 
-export function useLibrarySkills() {
+export function useLibrarySkills(): UseQueryResult<LibrarySkillEntry[], Error> {
   return useQuery({
     queryKey: ["skills", "library"],
     queryFn: fetchLibrarySkills,

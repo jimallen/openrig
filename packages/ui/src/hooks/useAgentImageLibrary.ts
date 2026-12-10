@@ -3,6 +3,7 @@
 // useContextPackLibrary (PL-014) shape.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface AgentImageEntry {
   id: string;
@@ -70,7 +71,7 @@ async function fetchAgentImages(): Promise<AgentImageEntry[]> {
   return Array.isArray(body) ? (body as AgentImageEntry[]) : [];
 }
 
-export function useAgentImageLibrary() {
+export function useAgentImageLibrary(): UseQueryResult<AgentImageEntry[], Error> {
   return useQuery({
     queryKey: ["agent-images", "library"],
     queryFn: fetchAgentImages,
@@ -84,7 +85,7 @@ async function fetchAgentImagePreview(id: string): Promise<AgentImagePreview> {
   return (await res.json()) as AgentImagePreview;
 }
 
-export function useAgentImagePreview(id: string | null) {
+export function useAgentImagePreview(id: string | null): UseQueryResult<AgentImagePreview, Error> {
   return useQuery({
     queryKey: ["agent-images", "preview", id],
     queryFn: () => fetchAgentImagePreview(id!),

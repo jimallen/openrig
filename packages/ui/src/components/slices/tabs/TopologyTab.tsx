@@ -25,8 +25,9 @@ import { ProgressiveTerminal } from "../../terminal/ProgressiveTerminal.js";
 import { SliceWorkflowGraph } from "./SliceWorkflowGraph.js";
 import { useSelectedHostId } from "../../../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../../../lib/host-param.js";
+import type { JSX } from "react";
 
-export function TopologyTab({ topology }: { topology: SliceDetail["topology"] }) {
+export function TopologyTab({ topology }: { topology: SliceDetail["topology"] }): JSX.Element {
   const { affectedRigs, totalSeats, specGraph } = topology;
   const runtimeGraph = specGraph ?? deriveRuntimeGraph(affectedRigs);
   const hasAnything = affectedRigs.length > 0 || specGraph !== null;

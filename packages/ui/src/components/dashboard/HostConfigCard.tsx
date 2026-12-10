@@ -23,6 +23,7 @@
 import { useState } from "react";
 import { useSettings, useSetSetting, type SettingsKey } from "../../hooks/useSettings.js";
 import { useHosts, usePairHost, usePairPoll, type HostRow } from "../../hooks/useHosts.js";
+import type { JSX } from "react";
 
 function settingValue(settings: ReturnType<typeof useSettings>["data"], key: SettingsKey): string {
   const raw = settings?.settings?.[key];
@@ -33,7 +34,7 @@ function hostAddress(h: HostRow): string {
   return h.transport === "ssh" ? (h.target ?? "—") : (h.url ?? "—");
 }
 
-export function HostConfigCard() {
+export function HostConfigCard(): JSX.Element {
   const { data: settings } = useSettings();
   const { data: hosts, error: hostsError } = useHosts();
   const setSetting = useSetSetting();

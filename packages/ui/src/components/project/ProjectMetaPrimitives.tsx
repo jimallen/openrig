@@ -22,6 +22,7 @@ import { cn } from "../../lib/utils.js";
 import { parseSessionName } from "../../lib/session-name.js";
 import { proofAssetUrl } from "../../hooks/useSlices.js";
 import { ActorMark, ToolMark } from "../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 export type ProjectMetaTone = "neutral" | "info" | "success" | "warning" | "danger";
 
@@ -206,7 +207,7 @@ export function ProjectPill({
   compact?: boolean;
   testId?: string;
   className?: string;
-}) {
+}): JSX.Element {
   const Icon = token.icon;
   return (
     <span
@@ -224,11 +225,11 @@ export function ProjectPill({
   );
 }
 
-export function EventBadge({ kind, compact, testId }: { kind: string; compact?: boolean; testId?: string }) {
+export function EventBadge({ kind, compact, testId }: { kind: string; compact?: boolean; testId?: string }): JSX.Element {
   return <ProjectPill token={eventToken(kind)} compact={compact} testId={testId} />;
 }
 
-export function QueueStateBadge({ state, compact, testId }: { state: string | undefined | null; compact?: boolean; testId?: string }) {
+export function QueueStateBadge({ state, compact, testId }: { state: string | undefined | null; compact?: boolean; testId?: string }): JSX.Element {
   return <ProjectPill token={queueStateToken(state)} compact={compact} testId={testId} />;
 }
 
@@ -238,7 +239,7 @@ export function QueueCountIcon({
 }: {
   count: number;
   testId?: string;
-}) {
+}): JSX.Element {
   const label = `${count} qitem${count === 1 ? "" : "s"}`;
   return (
     <span
@@ -262,7 +263,7 @@ export function StatusDot({
   tone: ProjectMetaTone;
   label: string;
   testId?: string;
-}) {
+}): JSX.Element {
   return (
     <span
       data-testid={testId}
@@ -275,7 +276,7 @@ export function StatusDot({
   );
 }
 
-export function TagPill({ tag, compact = true }: { tag: string; compact?: boolean }) {
+export function TagPill({ tag, compact = true }: { tag: string; compact?: boolean }): JSX.Element {
   const tone: ProjectMetaTone =
     /urgent|blocked|human/i.test(tag) ? "danger" :
     /proof|pass|done|ship/i.test(tag) ? "success" :
@@ -290,7 +291,7 @@ export function ActorChip({
 }: {
   session: string | undefined | null;
   muted?: boolean;
-}) {
+}): JSX.Element {
   return (
     <span
       className={cn(
@@ -304,7 +305,7 @@ export function ActorChip({
   );
 }
 
-export function DateChip({ value }: { value: string | undefined | null }) {
+export function DateChip({ value }: { value: string | undefined | null }): JSX.Element {
   return (
     <time
       dateTime={value ?? undefined}
@@ -324,7 +325,7 @@ export function FlowChips({
   source?: string | null;
   destination?: string | null;
   muted?: boolean;
-}) {
+}): JSX.Element | null {
   if (!source && !destination) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -347,7 +348,7 @@ export function ProofThumbnailGrid({
   onSelect?: (relPath: string) => void;
   max?: number;
   testIdPrefix?: string;
-}) {
+}): JSX.Element | null {
   if (screenshots.length === 0) return null;
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -387,7 +388,7 @@ export function ProofPacketHeader({
 }: {
   title: string;
   badge: string;
-}) {
+}): JSX.Element {
   return (
     <div className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant">
       <span className="truncate inline-flex items-center gap-1">

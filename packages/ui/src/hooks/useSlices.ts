@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import { keepPreviousData, useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
 export type SliceFilter = "all" | "active" | "done" | "blocked";
@@ -94,7 +95,7 @@ async function fetchSlicesList(
   return (await res.json()) as SliceListResponse;
 }
 
-export function useSlices(filter: SliceFilter, boundToWorkflow: BoundToWorkflowFilter | null = null) {
+export function useSlices(filter: SliceFilter, boundToWorkflow: BoundToWorkflowFilter | null = null): UseQueryResult<SliceListResponse | SlicesUnavailable, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: [
@@ -306,7 +307,7 @@ async function fetchSliceDetail(name: string, hostId: string): Promise<SliceDeta
   return (await res.json()) as SliceDetail;
 }
 
-export function useSliceDetail(name: string | null) {
+export function useSliceDetail(name: string | null): UseQueryResult<SliceDetail, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "detail", name, hostId],
@@ -372,7 +373,7 @@ async function fetchSliceDoc(name: string, relPath: string, hostId: string): Pro
   return (await res.json()) as SliceDocResponse;
 }
 
-export function useSliceDoc(name: string | null, relPath: string | null) {
+export function useSliceDoc(name: string | null, relPath: string | null): UseQueryResult<SliceDocResponse, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["slices", "doc", name, relPath, hostId],

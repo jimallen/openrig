@@ -22,6 +22,7 @@
 // distinguishable" — not pixel-perfect editor parity.
 
 import { useMemo } from "react";
+import type { JSX } from "react";
 
 export type HighlightLanguage =
   | "bash" | "sh" | "ts" | "tsx" | "js" | "jsx"
@@ -38,7 +39,7 @@ export function SyntaxHighlight({
 }: {
   code: string;
   language: string | null | undefined;
-}) {
+}): JSX.Element {
   const lang = normalizeLanguage(language);
   const tokens = useMemo(() => tokenize(code, lang), [code, lang]);
   return (

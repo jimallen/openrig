@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getActivityStateWithSource } from "../lib/activity-visuals.js";
 import type { NodeInventoryEntry } from "./useNodeInventory.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface NeedsInputSeatEntry {
   logicalId: string;
@@ -11,7 +12,7 @@ export interface NeedsInputSeatEntry {
   rigId?: string;
 }
 
-export function useNeedsInputSeats() {
+export function useNeedsInputSeats(): UseQueryResult<NeedsInputSeatEntry[], Error> {
   return useQuery<NeedsInputSeatEntry[]>({
     queryKey: ["needs-input-seats"],
     queryFn: async () => {

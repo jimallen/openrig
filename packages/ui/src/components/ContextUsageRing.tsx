@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // Token / Context Usage Surface v0 (PL-012) — small ring indicator for
 // per-node context-usage tier on the topology graph header.
 //
@@ -56,7 +57,7 @@ export function contextUsageTextClass(
   return `${TIER_TEXT_CLASS[tier]}${tier !== "unknown" && fresh === false ? " opacity-50" : ""}`;
 }
 
-export function ContextUsageRing({ percent, fresh, availability, testIdSuffix }: ContextUsageRingProps) {
+export function ContextUsageRing({ percent, fresh, availability, testIdSuffix }: ContextUsageRingProps): JSX.Element {
   const tier = deriveContextTier(percent, availability);
   const titleParts: string[] = [];
   if (tier === "unknown") {

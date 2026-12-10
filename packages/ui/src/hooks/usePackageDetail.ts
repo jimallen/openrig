@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
 
 export interface PackageInfo {
   id: string;
@@ -37,7 +38,7 @@ export interface JournalEntry {
   createdAt: string;
 }
 
-export function usePackageInfo(packageId: string) {
+export function usePackageInfo(packageId: string): UseQueryResult<PackageInfo, Error> {
   return useQuery<PackageInfo>({
     queryKey: ["packages", packageId],
     queryFn: async () => {
@@ -49,7 +50,7 @@ export function usePackageInfo(packageId: string) {
   });
 }
 
-export function useInstallHistory(packageId: string) {
+export function useInstallHistory(packageId: string): UseQueryResult<InstallSummary[], Error> {
   return useQuery<InstallSummary[]>({
     queryKey: ["packages", packageId, "installs"],
     queryFn: async () => {
@@ -61,7 +62,7 @@ export function useInstallHistory(packageId: string) {
   });
 }
 
-export function useJournalEntries(installId: string | null) {
+export function useJournalEntries(installId: string | null): UseQueryResult<JournalEntry[], Error> {
   return useQuery<JournalEntry[]>({
     queryKey: ["installs", installId, "journal"],
     queryFn: async () => {
@@ -73,7 +74,7 @@ export function useJournalEntries(installId: string | null) {
   });
 }
 
-export function useRollbackInstall(packageId: string) {
+export function useRollbackInstall(packageId: string): UseMutationResult<unknown, Error, string, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (installId: string) => {

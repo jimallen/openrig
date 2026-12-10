@@ -75,6 +75,7 @@ import { ArtifactsNavigator } from "./ArtifactsNavigator.js";
 import { SliceReviewTab } from "../review/SliceReviewTab.js";
 import { MissionReviewTab } from "../review/MissionReviewTab.js";
 import { WorkspacePortfolioPanel } from "./WorkspacePortfolioPanel.js";
+import type { JSX } from "react";
 
 type SharedTab = "overview" | "story" | "progress" | "artifacts" | "proof" | "queue" | "topology" | "steering" | "review";
 type SliceTab = SharedTab | "story" | "proof";
@@ -530,7 +531,7 @@ function ScopeTopologyRollup({ detailsByName }: { detailsByName: Map<string, Sli
   );
 }
 
-export function WorkspaceScopePage() {
+export function WorkspaceScopePage(): JSX.Element {
   const [active, setActive] = useState<SharedTab>("overview");
   const workspace = useWorkspaceName();
   const rollup = useProjectScopeRollup(null, active !== "overview");
@@ -628,7 +629,7 @@ export function WorkspaceScopePage() {
   );
 }
 
-export function MissionScopePage() {
+export function MissionScopePage(): JSX.Element {
   const { missionId } = useParams({ from: "/project/mission/$missionId" });
   // OPR.0.4.1.17 — Steering is the mission LANDING tab.
   const [active, setActive] = useState<SharedTab>("steering");
@@ -1063,7 +1064,7 @@ function SliceOverviewTab({ detail, remoteGated }: { detail: SliceDetail; remote
   );
 }
 
-export function SliceScopePage() {
+export function SliceScopePage(): JSX.Element {
   const { sliceId } = useParams({ from: "/project/slice/$sliceId" });
   // OPR.0.4.4.20 FR-4: default tab is Review (the phase-aware compare +
   // NEEDS YOU). One reversible line — flip back to "overview" to restore

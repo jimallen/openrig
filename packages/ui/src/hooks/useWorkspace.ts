@@ -19,6 +19,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceKindLabel } from "../components/WorkspaceKindBadge.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface WhoamiWorkspaceUI {
   workspaceRoot: string;
@@ -55,7 +56,7 @@ async function fetchWorkspace(): Promise<WhoamiWorkspaceUI | null> {
   return ws;
 }
 
-export function useWorkspace() {
+export function useWorkspace(): UseQueryResult<WhoamiWorkspaceUI | null, Error> {
   return useQuery({
     queryKey: ["workspace", "whoami"],
     queryFn: fetchWorkspace,

@@ -3,6 +3,7 @@ import { SectionHeader } from "../ui/section-header.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 import { useLibrarySkills, type LibrarySkillEntry } from "../../hooks/useLibrarySkills.js";
 import { librarySkillToken } from "../../lib/library-skills-routing.js";
+import type { JSX } from "react";
 
 function formatSkillSource(source: LibrarySkillEntry["source"]): string {
   if (source === "workspace") return "Workspace";
@@ -10,7 +11,7 @@ function formatSkillSource(source: LibrarySkillEntry["source"]): string {
   return source;
 }
 
-export function SkillsIndexPage() {
+export function SkillsIndexPage(): JSX.Element {
   const { data: skills = [], isLoading } = useLibrarySkills();
   const sorted = [...skills].sort((a, b) => a.name.localeCompare(b.name));
 

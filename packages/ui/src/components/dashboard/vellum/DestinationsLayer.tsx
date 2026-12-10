@@ -20,12 +20,13 @@ import {
   MagnifierGraphic,
   GearGraphic,
 } from "./graphics.js";
+import type { JSX } from "react";
 
 interface DestinationsLayerProps {
   librarySize?: number;
 }
 
-export function DestinationsLayer({ librarySize }: DestinationsLayerProps = {}) {
+export function DestinationsLayer({ librarySize }: DestinationsLayerProps = {}): JSX.Element {
   const libraryBody =
     librarySize && librarySize > 0
       ? `Specs · Plugins · Skills · Context packs. Field catalog 0.3.1 — ${librarySize} active artifacts.`

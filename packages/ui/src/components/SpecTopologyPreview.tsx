@@ -9,6 +9,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { SpecGraphData } from "../hooks/useSpecReview.js";
 import { RuntimeBadge } from "./graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 interface SpecTopologyPreviewProps {
   graph?: SpecGraphData | null;
@@ -62,7 +63,7 @@ function layoutNodes(graphNodes: SpecGraphData["nodes"]): Array<{ id: string; x:
   return positions;
 }
 
-export function SpecTopologyPreview({ graph, testId }: SpecTopologyPreviewProps) {
+export function SpecTopologyPreview({ graph, testId }: SpecTopologyPreviewProps): JSX.Element {
   const safeGraph = graph ?? { nodes: [], edges: [] };
   const { nodes, edges } = useMemo(() => {
     const positions = layoutNodes(safeGraph.nodes);

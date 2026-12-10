@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 export interface RequirementResult {
   name: string;
@@ -28,7 +29,7 @@ function statusLabel(status: string): string {
   }
 }
 
-export function RequirementsPanel({ results }: { results: RequirementResult[] }) {
+export function RequirementsPanel({ results }: { results: RequirementResult[] }): JSX.Element {
   if (results.length === 0) {
     return (
       <div className="text-body-sm text-foreground-muted" data-testid="no-requirements">

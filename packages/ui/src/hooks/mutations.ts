@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export class ImportError extends Error {
   errors: string[];
@@ -25,7 +26,7 @@ export class RestoreError extends Error {
   }
 }
 
-export function useCreateSnapshot(rigId: string) {
+export function useCreateSnapshot(rigId: string): UseMutationResult<unknown, Error, void, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -44,7 +45,7 @@ export function useCreateSnapshot(rigId: string) {
   });
 }
 
-export function useRestoreSnapshot(rigId: string) {
+export function useRestoreSnapshot(rigId: string): UseMutationResult<unknown, Error, string, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({

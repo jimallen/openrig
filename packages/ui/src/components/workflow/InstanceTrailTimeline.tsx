@@ -13,6 +13,7 @@ import type {
   WorkflowInstanceWithDeadline,
   WorkflowStepTrailEntry,
 } from "../../hooks/useWorkflow.js";
+import type { JSX } from "react";
 
 const EXIT_GLYPH: Record<string, { glyph: string; cls: string }> = {
   handoff: { glyph: "→", cls: "text-emerald-800" },
@@ -98,7 +99,7 @@ export function InstanceTrailTimeline({
   instance: WorkflowInstanceWithDeadline;
   /** `?step=<id>` deep-link target: auto-expand the matching closed row. */
   anchorStepId?: string | null;
-}) {
+}): JSX.Element {
   const [expanded, setExpanded] = useState<string | null>(() => {
     if (!anchorStepId) return null;
     const hit = trail.find((t) => t.stepId === anchorStepId);

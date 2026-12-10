@@ -29,6 +29,7 @@ import { useSlices } from "../../hooks/useSlices.js";
 import { useTerminalViews } from "../../hooks/useTerminalViews.js";
 import { useReviewAgents } from "../../hooks/useReviewAgents.js";
 import { OUTSIDE_TAILNET, OUTSIDE_TAILNET_REASON } from "../mission-control/outsideTailnet.js";
+import type { JSX } from "react";
 
 type ProviderId = "herdr";
 
@@ -222,7 +223,7 @@ interface TerminalLauncherProps {
   rigName?: string | null;
 }
 
-export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps) {
+export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX.Element {
   const boot = readParams();
   const [open, setOpen] = useState(boot.open);
   const [provider, setProvider] = useState<ProviderId>(boot.provider);

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 export type StatusPipStatus =
   | "active"
@@ -49,7 +50,7 @@ export function StatusPip({
   className,
   labelClassName,
   testId,
-}: StatusPipProps) {
+}: StatusPipProps): JSX.Element {
   const labelText = label ?? status;
   if (variant === "pill") {
     return (

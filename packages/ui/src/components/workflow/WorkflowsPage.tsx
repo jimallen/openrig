@@ -22,6 +22,7 @@ import {
 } from "../../hooks/useWorkflow.js";
 import { WorkflowInstanceRow, instanceAttentionRank } from "./WorkflowInstancesBand.js";
 import { damagedColumns, damagedExplanation } from "../../lib/damaged-row.js";
+import type { JSX } from "react";
 
 function groupByWorkflow(
   rows: WorkflowInstanceWithDeadline[],
@@ -43,7 +44,7 @@ function groupByWorkflow(
   return groups;
 }
 
-export function WorkflowsPage() {
+export function WorkflowsPage(): JSX.Element {
   const navigate = useNavigate();
   const { data: instances, isLoading } = useWorkflowInstances();
   const { data: specsData } = useWorkflowSpecs();

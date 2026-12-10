@@ -10,6 +10,7 @@ import { EmptyState } from "../ui/empty-state.js";
 import { ActorChip, DateChip, FlowChips, QueueStateBadge, TagPill } from "../project/ProjectMetaPrimitives.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 import { damagedColumns, damagedExplanation } from "../../lib/damaged-row.js";
+import type { JSX } from "react";
 
 export interface QueueItemViewerData {
   qitemId: string;
@@ -76,7 +77,7 @@ export function QueueItemViewer({
   chain,
   fullDetail = false,
   unreadable,
-}: QueueItemViewerData) {
+}: QueueItemViewerData): JSX.Element {
   const damaged = damagedColumns({ unreadable });
   const [showFull, setShowFull] = useState(false);
   const bodyLines = body ? body.split("\n") : [];

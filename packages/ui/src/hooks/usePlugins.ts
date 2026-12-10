@@ -9,6 +9,7 @@
 // Kept in lockstep at v0; if the daemon shapes evolve, update both sides.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type PluginRuntime = "claude" | "codex";
 export type PluginSourceKind = "vendored" | "claude-cache" | "codex-cache";
@@ -104,7 +105,7 @@ async function fetchPluginUsedBy(id: string): Promise<PluginAgentReference[]> {
   return res.json() as Promise<PluginAgentReference[]>;
 }
 
-export function usePlugins(opts: UsePluginsOpts = {}) {
+export function usePlugins(opts: UsePluginsOpts = {}): UseQueryResult<PluginEntry[], Error> {
   return useQuery<PluginEntry[]>({
     queryKey: ["plugins", "list", opts.runtime ?? "all", opts.source ?? "all"],
     queryFn: () => fetchPlugins(opts),
@@ -112,7 +113,7 @@ export function usePlugins(opts: UsePluginsOpts = {}) {
   });
 }
 
-export function usePlugin(id: string | null) {
+export function usePlugin(id: string | null): UseQueryResult<PluginDetail, Error> {
   return useQuery<PluginDetail>({
     queryKey: ["plugins", "detail", id],
     queryFn: () => fetchPlugin(id!),
@@ -121,7 +122,7 @@ export function usePlugin(id: string | null) {
   });
 }
 
-export function usePluginUsedBy(id: string | null) {
+export function usePluginUsedBy(id: string | null): UseQueryResult<PluginAgentReference[], Error> {
   return useQuery<PluginAgentReference[]>({
     queryKey: ["plugins", "used-by", id],
     queryFn: () => fetchPluginUsedBy(id!),

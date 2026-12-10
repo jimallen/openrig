@@ -1,7 +1,8 @@
+import type { JSX } from "react";
 // Per-destination wireframe graphics. Small technical line drawings,
 // one per card. Each ~60×60 viewBox, sharp 1px stroke, fill-none.
 
-export function StratigraphicGraphic() {
+export function StratigraphicGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1">
       <path d="M2 26 Q 18 18 30 22 T 58 18" />
@@ -14,7 +15,7 @@ export function StratigraphicGraphic() {
   );
 }
 
-export function TreeGraphic() {
+export function TreeGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1">
       <rect x="22" y="6" width="16" height="8" />
@@ -33,7 +34,7 @@ export function TreeGraphic() {
   );
 }
 
-export function PulseGraphic() {
+export function PulseGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1">
       <circle cx="30" cy="30" r="4" fill="currentColor" />
@@ -49,7 +50,7 @@ export function PulseGraphic() {
 // Gyroscope-style globe: outer circle + crossed ellipses (equator +
 // meridian) + crosshair dashed lines extending across the full canvas +
 // filled center dot.
-export function SphereGraphic() {
+export function SphereGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1">
       <circle cx="30" cy="30" r="26" />
@@ -62,7 +63,7 @@ export function SphereGraphic() {
   );
 }
 
-export function MagnifierGraphic() {
+export function MagnifierGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1.2">
       <circle cx="24" cy="24" r="14" />
@@ -75,7 +76,7 @@ export function MagnifierGraphic() {
   );
 }
 
-export function GearGraphic() {
+export function GearGraphic(): JSX.Element {
   return (
     <svg className="w-full h-full text-on-surface" viewBox="0 0 60 60" fill="none" stroke="currentColor" strokeWidth="1">
       <circle cx="30" cy="30" r="20" />

@@ -20,6 +20,7 @@
 
 import { Alert, AlertDescription, AlertTitle } from "./ui/alert.js";
 import type { NodeDetailData } from "../hooks/useNodeDetail.js";
+import type { JSX } from "react";
 
 interface SeatNotificationBannerProps {
   data: NodeDetailData;
@@ -38,7 +39,7 @@ function variantFor(data: NodeDetailData): "default" | "destructive" {
   return "default";
 }
 
-export function SeatNotificationBanner({ data }: SeatNotificationBannerProps) {
+export function SeatNotificationBanner({ data }: SeatNotificationBannerProps): JSX.Element | null {
   const headline = headlineFor(data);
 
   // V0.3.1 slice 25 follow-on-2 — banner renders ONLY for real alert

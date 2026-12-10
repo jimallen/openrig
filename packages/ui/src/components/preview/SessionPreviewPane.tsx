@@ -19,6 +19,7 @@ import {
   LIVE_TERMINAL_FONT_SIZE,
   LIVE_TERMINAL_LINE_HEIGHT,
 } from "../terminal/terminal-geometry.js";
+import type { JSX } from "react";
 
 // OPR.0.4.0.39: the compact static terminal mirrors the LIVE xterm geometry exactly
 // (same font + 90-col width) so static and live are the SAME shape under the shared
@@ -50,7 +51,7 @@ export function SessionPreviewPane({
   paused,
   testIdPrefix = "session-preview",
   variant = "default",
-}: SessionPreviewPaneProps) {
+}: SessionPreviewPaneProps): JSX.Element {
   const preview = useSessionPreview({ sessionName, lines, paused });
   const contentRef = useRef<HTMLPreElement | null>(null);
   const shouldFollowTailRef = useRef(true);

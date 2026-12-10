@@ -9,6 +9,7 @@ import { TopologyTreeView } from "./topology/TopologyTreeView.js";
 import { SubscriptionToggleList } from "./for-you/SubscriptionToggleList.js";
 
 import type { DrawerSelection } from "./SharedDetailDrawer.js";
+import type { JSX } from "react";
 
 export type ExplorerDesktopMode = "full" | "hidden";
 
@@ -110,7 +111,7 @@ export function Explorer({
   surface = "topology",
   onDesktopToggle = () => {},
   overlayMode = "opaque",
-}: ExplorerProps) {
+}: ExplorerProps): JSX.Element | null {
   useRigSummary();
   usePsEntries();
 

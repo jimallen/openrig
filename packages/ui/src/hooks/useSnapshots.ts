@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface Snapshot {
   id: string;
@@ -15,7 +16,7 @@ async function fetchSnapshots(rigId: string): Promise<Snapshot[]> {
   return (await res.json()) as Snapshot[];
 }
 
-export function useSnapshots(rigId: string) {
+export function useSnapshots(rigId: string): UseQueryResult<Snapshot[], Error> {
   return useQuery({
     queryKey: ["rig", rigId, "snapshots"],
     queryFn: () => fetchSnapshots(rigId),

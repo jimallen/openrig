@@ -18,6 +18,7 @@
 import { useState, type MouseEvent } from "react";
 import type { CompactStatusRow as CompactStatusRowData } from "../hooks/useMissionControlView.js";
 import { damagedColumns, damagedExplanation } from "../../../lib/damaged-row.js";
+import type { JSX } from "react";
 
 export interface CompactStatusRowProps {
   row: CompactStatusRowData;
@@ -39,7 +40,7 @@ export function CompactStatusRow({
   density = "expanded",
   onAction,
   highlighted = false,
-}: CompactStatusRowProps) {
+}: CompactStatusRowProps): JSX.Element {
   const badge = STATE_BADGES[row.state];
   // OF-146: a damaged qitem's blank tags are unknown, not empty, and the daemon refuses every action on it.
   const damaged = damagedColumns(row);

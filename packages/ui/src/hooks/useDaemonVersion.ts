@@ -7,6 +7,7 @@
 // renders an honest fallback while loading or if the fetch fails.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface DaemonVersionPayload {
   version: string;
@@ -18,7 +19,7 @@ async function fetchDaemonVersion(): Promise<DaemonVersionPayload> {
   return (await res.json()) as DaemonVersionPayload;
 }
 
-export function useDaemonVersion() {
+export function useDaemonVersion(): UseQueryResult<DaemonVersionPayload, Error> {
   return useQuery({
     queryKey: ["health-summary", "version"],
     queryFn: fetchDaemonVersion,

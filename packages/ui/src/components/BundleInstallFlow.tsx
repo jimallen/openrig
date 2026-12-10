@@ -3,10 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { useBundleInstall, type BundleInstallResult } from "../hooks/useBundles.js";
 import { WorkspacePage } from "./WorkspacePage.js";
+import type { JSX } from "react";
 
 type Step = "enter" | "planning" | "planned" | "applying" | "done" | "error";
 
-export function BundleInstallFlow() {
+export function BundleInstallFlow(): JSX.Element {
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>("enter");
   // Read bundlePath from URL query param if present (handoff from inspector)

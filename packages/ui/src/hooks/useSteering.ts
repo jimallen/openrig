@@ -6,6 +6,7 @@
 // of crashing on an undefined payload.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface PriorityStackPayload {
   content: string;
@@ -68,7 +69,7 @@ async function fetchSteering(): Promise<SteeringPayload | SteeringUnavailable> {
   return (await res.json()) as SteeringPayload;
 }
 
-export function useSteering() {
+export function useSteering(): UseQueryResult<SteeringPayload | SteeringUnavailable, Error> {
   return useQuery({
     queryKey: ["steering"],
     queryFn: fetchSteering,
@@ -106,7 +107,7 @@ async function fetchContextHealth(): Promise<ContextHealthSummary> {
   return (await res.json()) as ContextHealthSummary;
 }
 
-export function useNodeHealth() {
+export function useNodeHealth(): UseQueryResult<NodeHealthSummary, Error> {
   return useQuery({
     queryKey: ["health-summary", "nodes"],
     queryFn: fetchNodeHealth,
@@ -114,7 +115,7 @@ export function useNodeHealth() {
   });
 }
 
-export function useContextHealth() {
+export function useContextHealth(): UseQueryResult<ContextHealthSummary, Error> {
   return useQuery({
     queryKey: ["health-summary", "context"],
     queryFn: fetchContextHealth,
@@ -154,7 +155,7 @@ async function fetchSpecReview(kind: "rig" | "agent", yaml: string): Promise<Spe
   return (await res.json()) as SpecReviewResponse;
 }
 
-export function useSpecReview(kind: "rig" | "agent" | null, yaml: string | null) {
+export function useSpecReview(kind: "rig" | "agent" | null, yaml: string | null): UseQueryResult<SpecReviewResponse, Error> {
   return useQuery({
     queryKey: ["spec-review", kind, yaml ? yaml.length : 0, yaml ? yaml.slice(0, 64) : ""],
     queryFn: () => fetchSpecReview(kind!, yaml!),

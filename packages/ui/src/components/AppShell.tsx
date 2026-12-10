@@ -56,6 +56,7 @@ import { useGlobalEvents } from "../hooks/useGlobalEvents.js";
 import { cn } from "../lib/utils.js";
 import { parseSessionName } from "../lib/session-name.js";
 import { HostIndicator } from "./HostIndicator.js";
+import type { Context, JSX } from "react";
 
 // =====================================================================
 // Contexts (preserved per DRIFT P2-B + active consumers in Dashboard, RigGraph)
@@ -66,12 +67,12 @@ interface DrawerSelectionContextValue {
   setSelection: (sel: DrawerSelection) => void;
 }
 
-export const DrawerSelectionContext = createContext<DrawerSelectionContextValue>({
+export const DrawerSelectionContext: Context<DrawerSelectionContextValue> = createContext<DrawerSelectionContextValue>({
   selection: null,
   setSelection: () => {},
 });
 
-export function useDrawerSelection() {
+export function useDrawerSelection(): DrawerSelectionContextValue {
   return useContext(DrawerSelectionContext);
 }
 
@@ -85,7 +86,7 @@ export function useDrawerSelection() {
 // NodeSelectionContext alias retained as a no-op export for any test
 // file still importing the symbol (negative-assertion guard); functions
 // retired entirely.
-export const NodeSelectionContext = DrawerSelectionContext;
+export const NodeSelectionContext: Context<DrawerSelectionContextValue> = DrawerSelectionContext;
 
 // =====================================================================
 // Rail icon roster — universal-shell.md L37–L58 + agent-chat-surface.md V1 placeholder
@@ -337,7 +338,7 @@ interface AppShellProps {
 
 const WIDE_LAYOUT_BREAKPOINT = 1024;
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children }: AppShellProps): JSX.Element {
   return (
     <SpecsWorkspaceProvider>
       <TopologyOverlayProvider>

@@ -9,6 +9,7 @@ import {
   librarySkillFilePathFromToken,
   librarySkillIdFromToken,
 } from "../../lib/library-skills-routing.js";
+import type { JSX } from "react";
 
 const TEXT_LIKE_EXTENSIONS = new Set([
   ".md", ".mdx", ".txt", ".log",
@@ -39,7 +40,7 @@ export function SkillDetailPage({
 }: {
   skillToken: string;
   fileToken?: string | null;
-}) {
+}): JSX.Element {
   const { data: skills = [], isLoading } = useLibrarySkills();
   const skillId = librarySkillIdFromToken(skillToken);
   const skill = skillId ? skills.find((entry) => entry.id === skillId) ?? null : null;

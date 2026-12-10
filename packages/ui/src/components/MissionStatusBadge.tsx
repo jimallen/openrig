@@ -8,6 +8,7 @@
 // later); renders the badge.
 
 import { cn } from "../lib/utils.js";
+import type { JSX } from "react";
 
 // VM-005 (release-0.4.7): "unknown" is deleted — mission status is never
 // genuinely unknowable (every derivation input is known), so every state
@@ -56,7 +57,7 @@ export function MissionStatusBadge({
   label,
   className,
   testId,
-}: MissionStatusBadgeProps) {
+}: MissionStatusBadgeProps): JSX.Element {
   return (
     <span
       data-testid={testId ?? `mission-status-${status}`}

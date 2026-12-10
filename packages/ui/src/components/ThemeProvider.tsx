@@ -23,6 +23,7 @@ import {
   type ThemeId,
   type ThemeOption,
 } from "../lib/theme.js";
+import type { JSX } from "react";
 
 interface ThemeContextValue {
   /** The persisted choice (light / dark / system). */
@@ -64,7 +65,7 @@ export function ThemeProvider({
    * before — fully backward-compatible.
    */
   initialTheme?: ThemeId;
-}) {
+}): JSX.Element {
   const [theme, setThemeState] = useState<ThemeId>(() => initialTheme ?? readStoredTheme());
   const [resolved, setResolved] = useState<ResolvedTheme>(() => resolveTheme(theme));
 

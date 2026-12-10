@@ -1,11 +1,12 @@
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 export interface RegistrationMarksProps {
   testIdPrefix?: string;
   className?: string;
 }
 
-export function RegistrationMarks({ testIdPrefix, className }: RegistrationMarksProps) {
+export function RegistrationMarks({ testIdPrefix, className }: RegistrationMarksProps): JSX.Element {
   const tid = (corner: "tl" | "tr" | "bl" | "br") =>
     testIdPrefix ? `${testIdPrefix}-reg-${corner}` : undefined;
   return (

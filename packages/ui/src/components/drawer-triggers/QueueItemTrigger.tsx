@@ -7,6 +7,7 @@
 import { type ReactNode, type CSSProperties } from "react";
 import { useDrawerSelection } from "../AppShell.js";
 import type { QueueItemViewerData } from "../drawer-viewers/QueueItemViewer.js";
+import type { JSX } from "react";
 
 interface QueueItemTriggerProps {
   data: QueueItemViewerData;
@@ -16,7 +17,7 @@ interface QueueItemTriggerProps {
   testId?: string;
 }
 
-export function QueueItemTrigger({ data, children, className, style, testId }: QueueItemTriggerProps) {
+export function QueueItemTrigger({ data, children, className, style, testId }: QueueItemTriggerProps): JSX.Element {
   const { setSelection } = useDrawerSelection();
   return (
     <button

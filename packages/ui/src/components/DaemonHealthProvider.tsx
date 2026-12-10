@@ -5,8 +5,9 @@
 
 import type { ReactNode } from "react";
 import { DaemonHealthContext, useDaemonHealth } from "../hooks/useDaemonHealth.js";
+import type { JSX } from "react";
 
-export function DaemonHealthProvider({ children }: { children: ReactNode }) {
+export function DaemonHealthProvider({ children }: { children: ReactNode }): JSX.Element {
   const { signal } = useDaemonHealth();
   return <DaemonHealthContext.Provider value={signal}>{children}</DaemonHealthContext.Provider>;
 }

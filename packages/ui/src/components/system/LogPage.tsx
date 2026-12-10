@@ -7,8 +7,9 @@ import { SettingsPageShell } from "./SettingsPageShell.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { useActivityFeed } from "../../hooks/useActivityFeed.js";
 import { formatEventPayload } from "../../lib/format-event-payload.js";
+import type { JSX } from "react";
 
-export function LogPage() {
+export function LogPage(): JSX.Element {
   const { events } = useActivityFeed();
   return (
     <SettingsPageShell testId="settings-page-log" title="Log">

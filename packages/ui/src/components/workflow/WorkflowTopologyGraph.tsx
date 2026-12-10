@@ -39,6 +39,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { LibraryWorkflowReview } from "../../hooks/useSpecLibrary.js";
 import { ToolMark } from "../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 export const WF_NODE_WIDTH = 180;
 export const WF_NODE_HEIGHT = 56;
@@ -196,7 +197,7 @@ export function WorkflowTopologyGraph({
   visitedStepIds,
   takenEdgeKeys,
   heightClass,
-}: WorkflowTopologyGraphProps) {
+}: WorkflowTopologyGraphProps): JSX.Element {
   const { nodes, edges } = useMemo(() => {
     const depth = computeStepDepths(topology);
 

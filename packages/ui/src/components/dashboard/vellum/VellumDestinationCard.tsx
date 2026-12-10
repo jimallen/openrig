@@ -14,6 +14,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { CornerBracket } from "./CornerBracket.js";
+import type { JSX } from "react";
 
 export type VellumCardLayout = "numeral" | "headline" | "stat" | "coordinate" | "schematic";
 export type VellumCardTint = "white" | "cream" | "stone" | "rose" | "slate" | "sepia" | "mint";
@@ -42,7 +43,7 @@ export interface VellumDestinationCardProps {
   shadow?: VellumCardShadow;
 }
 
-export function VellumDestinationCard(props: VellumDestinationCardProps) {
+export function VellumDestinationCard(props: VellumDestinationCardProps): JSX.Element {
   const {
     to, num, big, label, icon, body, graphic, positionClass,
     accent, washed,

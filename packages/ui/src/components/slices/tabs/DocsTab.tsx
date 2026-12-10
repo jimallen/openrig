@@ -19,8 +19,9 @@ import type { DocsTreeEntry } from "../../../hooks/useSlices.js";
 import { useSliceDoc } from "../../../hooks/useSlices.js";
 import { MarkdownViewer } from "../../markdown/MarkdownViewer.js";
 import { ToolMark } from "../../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
-export function DocsTab({ sliceName, tree }: { sliceName: string; tree: DocsTreeEntry[] }) {
+export function DocsTab({ sliceName, tree }: { sliceName: string; tree: DocsTreeEntry[] }): JSX.Element {
   const initial = tree.find((e) => e.type === "file" && e.name === "README.md")?.relPath
     ?? tree.find((e) => e.type === "file" && e.name === "IMPLEMENTATION-PRD.md")?.relPath
     ?? tree.find((e) => e.type === "file")?.relPath

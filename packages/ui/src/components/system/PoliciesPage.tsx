@@ -3,8 +3,9 @@
 
 import { SettingsPageShell } from "./SettingsPageShell.js";
 import { ClaudeCompactionPolicyForm } from "./ClaudeCompactionPolicyForm.js";
+import type { JSX } from "react";
 
-export function PoliciesPage() {
+export function PoliciesPage(): JSX.Element {
   return (
     <SettingsPageShell testId="settings-page-policies" title="Policies">
       <p className="mb-6 text-sm text-on-surface-variant max-w-prose">

@@ -11,6 +11,7 @@ import {
   LIVE_TERMINAL_FONT_FAMILY,
 } from "./terminal-geometry.js";
 import "@xterm/xterm/css/xterm.css";
+import type { JSX } from "react";
 
 // OPR.0.4.0.39 (selection fix): when the live terminal must fit a container, it
 // scales by FONT SIZE, not a CSS transform. xterm's mouse hit-test (text selection,
@@ -185,7 +186,7 @@ interface FocusedTerminalProps {
   initialText?: string;
 }
 
-export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", initialText }: FocusedTerminalProps) {
+export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", initialText }: FocusedTerminalProps): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null);
   // OPR.0.4.0.39: the fit wrapper fills the available container; the inner
   // containerRef holds the natural-sized xterm. We measure the wrapper (available)

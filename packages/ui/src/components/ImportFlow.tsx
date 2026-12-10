@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { useSpecsWorkspace } from "./SpecsWorkspace.js";
 import { WorkflowHeader, WorkflowSection, WorkflowStepIndicator } from "./WorkflowScaffold.js";
+import type { JSX } from "react";
 
 type Step = "input" | "validating" | "valid" | "preflight" | "preflight_done" | "instantiating" | "done" | "error";
 
@@ -56,7 +57,7 @@ function getStepNumber(step: Step): number {
   }
 }
 
-export function ImportFlow({ onBack }: ImportFlowProps = {}) {
+export function ImportFlow({ onBack }: ImportFlowProps = {}): JSX.Element {
   const importRig = useImportRig();
   const {
     currentRigDraft,

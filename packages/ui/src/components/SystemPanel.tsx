@@ -6,6 +6,7 @@ import type { ActivityEvent } from "../hooks/useActivityFeed.js";
 // OPR.0.4.3.21 — the ONE daemon-health source (shared with the live terminal's
 // control-plane-unhealthy disambiguation) instead of a panel-local /healthz poll.
 import { useDaemonHealth } from "../hooks/useDaemonHealth.js";
+import type { JSX } from "react";
 
 type SystemTab = "log" | "status" | "settings";
 
@@ -40,7 +41,7 @@ function daemonStateLabel(state: DaemonUiState): string {
   }
 }
 
-export function SystemPanel({ onClose, events, initialTab = "log" }: SystemPanelProps) {
+export function SystemPanel({ onClose, events, initialTab = "log" }: SystemPanelProps): JSX.Element {
   const [activeTab, setActiveTab] = useState<SystemTab>(initialTab);
 
   useEffect(() => {

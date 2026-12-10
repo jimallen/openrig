@@ -14,6 +14,7 @@ import { StatusPip, type StatusPipStatus } from "./ui/status-pip.js";
 import { Button } from "./ui/button.js";
 import { cn } from "../lib/utils.js";
 import type { RigAggStatus } from "../hooks/useRigStatus.js";
+import type { JSX } from "react";
 
 // Shared status vocabulary — also consumed by the compact topology
 // RigStatusControl (OPR.0.4.7.1) so both surfaces render one verdict language.
@@ -73,7 +74,7 @@ export function RigStatusCard({
   onPrimary,
   primaryDisabled,
   testId,
-}: RigStatusCardProps) {
+}: RigStatusCardProps): JSX.Element {
   const pip = statusToPip[status];
   const disabled = primaryDisabled ?? status === "up";
 

@@ -16,6 +16,7 @@
 
 import type { ReactNode } from "react";
 import type { NodeDetailData } from "../hooks/useNodeDetail.js";
+import type { JSX } from "react";
 
 interface SeatOverviewSecondaryProps {
   data: NodeDetailData;
@@ -27,7 +28,7 @@ function placeholderOrValue(value: ReactNode | null | undefined): ReactNode {
   return value;
 }
 
-export function SeatOverviewSecondary({ data }: SeatOverviewSecondaryProps) {
+export function SeatOverviewSecondary({ data }: SeatOverviewSecondaryProps): JSX.Element {
   const currentQitem = data.currentQitems?.[0] ?? null;
   const currentWorkValue: ReactNode | null = currentQitem ? (
     <span className="flex min-w-0 items-baseline gap-2">

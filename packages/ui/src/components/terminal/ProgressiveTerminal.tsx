@@ -12,6 +12,7 @@ import { FocusedTerminal } from "./FocusedTerminal.js";
 import { StaticTerminalPlate } from "./StaticTerminalPlate.js";
 import { ScaleToFitTerminal } from "./ScaleToFitTerminal.js";
 import { useLiveTerminal } from "./LiveTerminalProvider.js";
+import type { JSX } from "react";
 
 // OPR.0.4.0.39: the static fetches a deeper history than the visible landscape window
 // so you can SCROLL BACK through it (the compact <pre> caps the visible height with
@@ -52,7 +53,7 @@ export function ProgressiveTerminal({
   onLiveChange,
   fit = "width",
   initialText,
-}: ProgressiveTerminalProps) {
+}: ProgressiveTerminalProps): JSX.Element {
   const [mode, setMode] = useState<"static" | "live">("static");
   const live = useLiveTerminal();
   const modeRef = useRef(mode);

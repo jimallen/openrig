@@ -3,6 +3,7 @@
 import { type ReactNode, type CSSProperties } from "react";
 import { useDrawerSelection } from "../AppShell.js";
 import type { SubSpecPreviewData } from "../drawer-viewers/SubSpecPreview.js";
+import type { JSX } from "react";
 
 interface SubSpecTriggerProps {
   data: SubSpecPreviewData;
@@ -12,7 +13,7 @@ interface SubSpecTriggerProps {
   testId?: string;
 }
 
-export function SubSpecTrigger({ data, children, className, style, testId }: SubSpecTriggerProps) {
+export function SubSpecTrigger({ data, children, className, style, testId }: SubSpecTriggerProps): JSX.Element {
   const { setSelection } = useDrawerSelection();
   return (
     <button

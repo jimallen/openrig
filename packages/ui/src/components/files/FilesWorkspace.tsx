@@ -29,6 +29,7 @@ import { SyntaxHighlight } from "../markdown/SyntaxHighlight.js";
 import { useSpecReview } from "../../hooks/useSteering.js";
 import { useWorkspace } from "../../hooks/useWorkspace.js";
 import { WorkspaceKindBadge, resolveKindForPath } from "../WorkspaceKindBadge.js";
+import type { JSX } from "react";
 
 const TEXT_LIKE_EXTENSIONS = new Set([".md", ".txt", ".log", ".yaml", ".yml", ".json", ".js", ".jsx", ".ts", ".tsx", ".py", ".sh", ".bash", ".sql", ".css", ".html"]);
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"]);
@@ -38,7 +39,7 @@ function isUnavailable(data: unknown): data is { unavailable: true; error: strin
   return Boolean(data && typeof data === "object" && "unavailable" in (data as Record<string, unknown>));
 }
 
-export function FilesWorkspace() {
+export function FilesWorkspace(): JSX.Element {
   const roots = useFilesRoots();
   const workspace = useWorkspace();
   const [selectedRoot, setSelectedRoot] = useState<string | null>(null);

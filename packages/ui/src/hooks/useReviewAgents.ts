@@ -7,6 +7,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface ReviewAgentRow {
   sessionName: string;
@@ -29,7 +30,7 @@ async function fetchReviewAgents(scope: string, hostId: string): Promise<ReviewA
 }
 
 /** Fetch the roster for a mission:/slice: scope. Pass null to stay idle (disabled). */
-export function useReviewAgents(scope: string | null) {
+export function useReviewAgents(scope: string | null): UseQueryResult<ReviewAgentsBand, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["review", "agents", scope, hostId],

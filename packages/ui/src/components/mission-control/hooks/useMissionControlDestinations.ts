@@ -1,5 +1,6 @@
 // PL-005 Phase B: phone-friendly destination candidates for route/handoff.
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface MissionControlDestination {
   sessionName: string;
@@ -21,7 +22,7 @@ async function fetchDestinations(): Promise<MissionControlDestinationsResult> {
   return (await res.json()) as MissionControlDestinationsResult;
 }
 
-export function useMissionControlDestinations(enabled: boolean) {
+export function useMissionControlDestinations(enabled: boolean): UseQueryResult<MissionControlDestinationsResult, Error> {
   return useQuery({
     queryKey: ["mission-control", "destinations"],
     queryFn: fetchDestinations,

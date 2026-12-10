@@ -20,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { NeedsYouItem } from "./useReview.js";
 import type { AttentionHostStatus } from "./useAttentionItems.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 /** The shipped NeedsYouItem + the fleet host dimension + the Q4 one-count
  *  key + the inspectable provenance (FR-3). */
@@ -98,7 +99,7 @@ async function fetchFleet(): Promise<ComposedFleet> {
  *  a single-host operator's /agents page issues ZERO new fleet reads (the
  *  FS-1 amplifier discipline); the /fleet route always reads (explicit
  *  zoom intent). */
-export function useFleet(opts: { enabled?: boolean } = {}) {
+export function useFleet(opts: { enabled?: boolean } = {}): UseQueryResult<ComposedFleet, Error> {
   return useQuery<ComposedFleet>({
     queryKey: FLEET_QUERY_KEY,
     queryFn: fetchFleet,

@@ -5,7 +5,8 @@
 // SHIPPED per SC-17 — NO new daemon event types per SC-29).
 
 import { Feed } from "../for-you/Feed.js";
+import type { JSX } from "react";
 
-export function MissionControlSurface() {
+export function MissionControlSurface(): JSX.Element {
   return <Feed />;
 }

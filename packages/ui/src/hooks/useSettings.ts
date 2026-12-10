@@ -5,6 +5,7 @@
 // and writes settings through the daemon HTTP route directly.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type SettingSource = "env" | "file" | "default";
 
@@ -72,7 +73,7 @@ async function fetchSettings(): Promise<SettingsResponse> {
   return (await res.json()) as SettingsResponse;
 }
 
-export function useSettings() {
+export function useSettings(): UseQueryResult<SettingsResponse, Error> {
   return useQuery({
     queryKey: ["settings", "all"],
     queryFn: fetchSettings,

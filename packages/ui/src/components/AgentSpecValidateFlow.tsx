@@ -5,8 +5,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { WorkspacePage } from "./WorkspacePage.js";
 import { useSpecsWorkspace } from "./SpecsWorkspace.js";
 import { WorkflowHeader, WorkflowSection } from "./WorkflowScaffold.js";
+import type { JSX } from "react";
 
-export function AgentSpecValidateFlow() {
+export function AgentSpecValidateFlow(): JSX.Element {
   const {
     currentAgentDraft,
     selectedAgentDraft,

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { RigEnvData } from "../hooks/useRigEnv.js";
+import type { JSX } from "react";
 
 interface RigEnvPanelProps {
   rigId: string;
   envData: RigEnvData;
 }
 
-export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps) {
+export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps): JSX.Element {
   const [logs, setLogs] = useState<string | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);

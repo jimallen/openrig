@@ -19,6 +19,7 @@ import {
   buildTopologySessionIndex,
   type TopologyActivityBaseline,
 } from "../lib/topology-activity.js";
+import type { JSX } from "react";
 
 function PodGroupNode({
   data,
@@ -85,7 +86,7 @@ export function RigGraph({
    *  rig nodes are filtered out so the graph reads as a single-pod
    *  subset. Used by /topology/pod/$rigId/$podName graph view-mode. */
   podScope?: string;
-}) {
+}): JSX.Element {
   const { data, isPending: loading, error: queryError } = useRigGraph(rigId ?? "");
   const allRawNodes = data?.nodes ?? [];
   const allRawEdges = data?.edges ?? [];

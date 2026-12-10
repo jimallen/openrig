@@ -20,6 +20,7 @@
 //     (letterboxed) instead of a top-left gap with dead space.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { JSX } from "react";
 
 // Upscale ceiling for "contain" mode: filling a big panel is worth a moderate
 // CSS-transform upscale, but past ~2x the xterm text starts to soften, so cap it.
@@ -38,7 +39,7 @@ interface ScaleToFitTerminalProps {
   fit?: "width" | "contain";
 }
 
-export function ScaleToFitTerminal({ children, testId, className, fit = "width" }: ScaleToFitTerminalProps) {
+export function ScaleToFitTerminal({ children, testId, className, fit = "width" }: ScaleToFitTerminalProps): JSX.Element {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);

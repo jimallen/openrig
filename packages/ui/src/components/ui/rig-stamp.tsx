@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 export type RigStampSize = "sm" | "md" | "lg" | "xl";
 
@@ -36,7 +37,7 @@ export function RigStamp({
   size = "md",
   className,
   testId,
-}: RigStampProps) {
+}: RigStampProps): JSX.Element {
   const style: React.CSSProperties = {
     top: toCss(position?.top),
     left: toCss(position?.left),

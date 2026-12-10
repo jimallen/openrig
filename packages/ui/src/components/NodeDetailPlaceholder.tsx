@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 /**
  * Placeholder detail panel — proves selection wiring for NS-T10.
  * NS-T11 replaces this with the full NodeDetailPanel.
@@ -6,7 +7,7 @@ export function NodeDetailPlaceholder({ rigId, logicalId, onClose }: {
   rigId: string;
   logicalId: string;
   onClose: () => void;
-}) {
+}): JSX.Element {
   return (
     <div
       data-testid="node-detail-placeholder"

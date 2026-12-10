@@ -19,8 +19,9 @@ import {
   ShippedCard,
 } from "../feed/cards/storytelling-cards.js";
 import { EmptyState } from "../ui/empty-state.js";
+import type { JSX } from "react";
 
-export function CardPreviewsLab() {
+export function CardPreviewsLab(): JSX.Element {
   return (
     <div className="mx-auto max-w-5xl space-y-10 px-6 py-10" data-testid="card-previews-lab">
       <header className="space-y-2">

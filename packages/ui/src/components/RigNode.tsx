@@ -20,6 +20,7 @@ import type { TopologyActivityVisual } from "../lib/topology-activity.js";
 import { formatCompactTokenCount, formatTokenTotalTitle, sumTokenCounts } from "../lib/token-format.js";
 import { formatRuntimeModel } from "../lib/runtime-brand.js";
 import { RuntimeBadge } from "./graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 interface RigNodeData {
   logicalId: string;
@@ -73,7 +74,7 @@ function isCore(role: string | null): boolean {
   return role === "architect" || role === "lead" || role === "orchestrator";
 }
 
-export function RigNode({ data }: { data: RigNodeData }) {
+export function RigNode({ data }: { data: RigNodeData }): JSX.Element {
   const prevStatusRef = useRef(data.startupStatus);
   const [statusChanged, setStatusChanged] = useState(false);
   const core = isCore(data.role);

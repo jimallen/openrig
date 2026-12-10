@@ -13,6 +13,7 @@
 import { useState, type ReactNode } from "react";
 import { CornerBracket } from "../../dashboard/vellum/index.js";
 import type { FeedCard } from "../../../lib/feed-classifier.js";
+import type { JSX } from "react";
 
 // -----------------------------------------------------------------------------
 // CardShell — shared chrome
@@ -79,7 +80,7 @@ const AMBIENT_SHADOW = {
   ].join(", "),
 };
 
-export function CardShell({ testId, kind, title, oneLiner, expanded, drillInHref, drillInLabel, inlineActions, leadingAccessory }: CardShellProps) {
+export function CardShell({ testId, kind, title, oneLiner, expanded, drillInHref, drillInLabel, inlineActions, leadingAccessory }: CardShellProps): JSX.Element {
   const [open, setOpen] = useState(false);
   return (
     <article
@@ -182,7 +183,7 @@ export interface ShippedCardSource {
   sections?: Array<{ number: number; heading: string; summary: string }>;
 }
 
-export function ShippedCard({ source }: { source: ShippedCardSource }) {
+export function ShippedCard({ source }: { source: ShippedCardSource }): JSX.Element {
   return (
     <CardShell
       testId={`feed-card-shipped-${source.sliceId}`}
@@ -233,7 +234,7 @@ const STATUS_DOT: Record<IncidentCardSource["status"], string> = {
   muted:   "bg-outline-variant",
 };
 
-export function IncidentCard({ source }: { source: IncidentCardSource }) {
+export function IncidentCard({ source }: { source: IncidentCardSource }): JSX.Element {
   return (
     <CardShell
       testId={`feed-card-incident-${source.sliceId}`}
@@ -298,7 +299,7 @@ export function ProgressCard({
    * actual mutation (daemon endpoint + local optimistic state).
    */
   onMarkComplete?: (missionId: string) => void;
-}) {
+}): JSX.Element {
   const pct = Math.max(0, Math.min(100, Math.round(source.percent)));
   const inlineActions = onMarkComplete ? (
     <button
@@ -374,7 +375,7 @@ export interface ApprovalCardSource {
   onDeny?: () => void;
 }
 
-export function ApprovalCard({ source }: { source: ApprovalCardSource }) {
+export function ApprovalCard({ source }: { source: ApprovalCardSource }): JSX.Element {
   return (
     <CardShell
       testId={`feed-card-approval-${source.qitemId}`}
@@ -435,7 +436,7 @@ export interface ConceptCardSource {
   comparePreview?: Array<{ label: string; valueOld: string; valueNew: string }>;
 }
 
-export function ConceptCard({ source }: { source: ConceptCardSource }) {
+export function ConceptCard({ source }: { source: ConceptCardSource }): JSX.Element {
   return (
     <CardShell
       testId={`feed-card-concept-${source.sliceId}`}
@@ -698,7 +699,7 @@ export function StorytellingFeed({
   /** Slice 18 §3.5 — when supplied, threaded through to ProgressCards
    *  so the operator can hide a completed mission from the band. */
   onMarkMissionComplete?: (missionId: string) => void;
-}) {
+}): JSX.Element {
   if (items.length === 0) {
     return (
       <div data-testid="storytelling-feed-empty" className="border border-dashed border-outline-variant bg-surface-lowest/35 p-4 font-body text-[11px] text-on-surface-variant">

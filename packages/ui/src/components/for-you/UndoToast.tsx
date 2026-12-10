@@ -6,6 +6,7 @@
 // onExpire fires once and the toast caller is expected to unmount.
 
 import { useEffect, useRef } from "react";
+import type { JSX } from "react";
 
 export interface UndoToastProps {
   label: string;
@@ -14,7 +15,7 @@ export interface UndoToastProps {
   durationMs: number;
 }
 
-export function UndoToast({ label, onUndo, onExpire, durationMs }: UndoToastProps) {
+export function UndoToast({ label, onUndo, onExpire, durationMs }: UndoToastProps): JSX.Element {
   const consumedRef = useRef(false);
 
   useEffect(() => {

@@ -7,6 +7,7 @@
 
 import { useNodePreview, isNodePreviewUnavailable } from "../../hooks/useNodePreview.js";
 import { usePreviewPins } from "./usePreviewPins.js";
+import type { JSX } from "react";
 
 interface PreviewPaneProps {
   rigId: string;
@@ -32,7 +33,7 @@ export function PreviewPane({
   hidePinButton,
   compact,
   testIdPrefix = "preview",
-}: PreviewPaneProps) {
+}: PreviewPaneProps): JSX.Element {
   const preview = useNodePreview({ rigId, logicalId, lines, paused });
   const { isPinned, pin, unpin } = usePreviewPins();
 

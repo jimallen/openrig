@@ -70,4 +70,4 @@ class PreviewPinStore {
   }
 }
 
-export const previewPinStore = new PreviewPinStore();
+export const previewPinStore: PreviewPinStore = new PreviewPinStore();

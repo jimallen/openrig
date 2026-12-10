@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 interface WorkspacePageProps {
   children: ReactNode;
@@ -7,7 +8,7 @@ interface WorkspacePageProps {
   innerClassName?: string;
 }
 
-export function WorkspacePage({ children, className, innerClassName }: WorkspacePageProps) {
+export function WorkspacePage({ children, className, innerClassName }: WorkspacePageProps): JSX.Element {
   return (
     <div
       data-testid="workspace-page"

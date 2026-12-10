@@ -1,6 +1,7 @@
 import type { ExpandRigResult } from "../hooks/mutations.js";
+import type { JSX } from "react";
 
-export function ExpansionOutcome({ result }: { result: ExpandRigResult }) {
+export function ExpansionOutcome({ result }: { result: ExpandRigResult }): JSX.Element {
   return (
     <div data-testid="expand-result" className="mt-2 font-mono text-[9px]">
       <div className={result.status === "ok" ? "text-green-700" : "text-amber-700"}>

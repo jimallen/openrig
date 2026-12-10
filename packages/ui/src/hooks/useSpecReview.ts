@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface SpecGraphData {
   nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
@@ -111,7 +112,7 @@ function hashYaml(yaml: string): number {
   return hash;
 }
 
-export function useRigSpecReview(yaml: string | null, sourceState = "draft") {
+export function useRigSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<RigSpecReview, Error> {
   return useQuery({
     queryKey: ["spec-review", "rig", yaml ? hashYaml(yaml) : null, sourceState],
     queryFn: () => fetchRigReview(yaml!, sourceState),
@@ -119,7 +120,7 @@ export function useRigSpecReview(yaml: string | null, sourceState = "draft") {
   });
 }
 
-export function useAgentSpecReview(yaml: string | null, sourceState = "draft") {
+export function useAgentSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<AgentSpecReview, Error> {
   return useQuery({
     queryKey: ["spec-review", "agent", yaml ? hashYaml(yaml) : null, sourceState],
     queryFn: () => fetchAgentReview(yaml!, sourceState),

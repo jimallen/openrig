@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { WorkspacePage } from "./WorkspacePage.js";
+import type { JSX } from "react";
 
 function statusColor(status: string | null): string {
   switch (status) {
@@ -64,7 +65,7 @@ function PackageCard({ pkg, onSelect }: { pkg: PackageSummary; onSelect: (id: st
   );
 }
 
-export function PackageList() {
+export function PackageList(): JSX.Element {
   const navigate = useNavigate();
   const { data: packages, isPending, error } = usePackages();
   const sortedPackages = packages

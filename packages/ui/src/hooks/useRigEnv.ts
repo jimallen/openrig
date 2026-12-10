@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface RigEnvData {
   ok: boolean;
@@ -26,7 +27,7 @@ async function fetchRigEnv(rigId: string): Promise<RigEnvData> {
   return (await res.json()) as RigEnvData;
 }
 
-export function useRigEnv(rigId: string) {
+export function useRigEnv(rigId: string): UseQueryResult<RigEnvData, Error> {
   return useQuery({
     queryKey: ["rig-env", rigId],
     queryFn: () => fetchRigEnv(rigId),

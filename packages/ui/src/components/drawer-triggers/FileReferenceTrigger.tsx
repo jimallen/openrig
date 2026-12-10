@@ -3,6 +3,7 @@
 import { type ReactNode, type CSSProperties } from "react";
 import { useDrawerSelection } from "../AppShell.js";
 import type { FileViewerData } from "../drawer-viewers/FileViewer.js";
+import type { JSX } from "react";
 
 interface FileReferenceTriggerProps {
   data: FileViewerData;
@@ -12,7 +13,7 @@ interface FileReferenceTriggerProps {
   testId?: string;
 }
 
-export function FileReferenceTrigger({ data, children, className, style, testId }: FileReferenceTriggerProps) {
+export function FileReferenceTrigger({ data, children, className, style, testId }: FileReferenceTriggerProps): JSX.Element {
   const { setSelection } = useDrawerSelection();
   return (
     <button

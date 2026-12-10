@@ -18,6 +18,7 @@ import { LaunchRecoveryModal } from "./LaunchRecoveryModal.js";
 import { useKernelStatus, isKernelUnavailable, type KernelState } from "../hooks/useKernelStatus.js";
 import { useRigSummary } from "../hooks/useRigSummary.js";
 import type { RigAggStatus } from "../hooks/useRigStatus.js";
+import type { JSX } from "react";
 
 function kernelToAggregate(state: KernelState | undefined): RigAggStatus {
   switch (state) {
@@ -36,7 +37,7 @@ function kernelToAggregate(state: KernelState | undefined): RigAggStatus {
   }
 }
 
-export function KernelStatusCard() {
+export function KernelStatusCard(): JSX.Element {
   const { data: kernel, isLoading } = useKernelStatus();
   const { data: rigs } = useRigSummary();
   const [modalOpen, setModalOpen] = useState(false);

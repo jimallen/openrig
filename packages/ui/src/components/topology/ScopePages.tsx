@@ -60,6 +60,7 @@ import { HostMultiRigGraph } from "./HostMultiRigGraph.js";
 // OPR.0.4.0.1: one global LiveTerminalProvider per scope page bounds the total
 // live terminals across the page's graph + table + terminal tab-surfaces.
 import { LiveTerminalProvider, useTerminalCap } from "../terminal/LiveTerminalProvider.js";
+import type { JSX } from "react";
 
 /** Set the AppShell's Explorer overlay mode based on the scope page's
  *  active view-mode. Graph view-mode → overlay (vellum-translucent
@@ -122,7 +123,7 @@ function ScopeShell({
 // with a real safe-N=12 paginated pinned-card grid + pulsing-ring on active
 // terminals (per topology-terminal-view.md L47/L60-65/L70-80).
 
-export function HostScopePage() {
+export function HostScopePage(): JSX.Element {
   const [active, setActive] = useState<TopologyHostScopeTab>("graph");
   const { data: rigs, error: rigsError, isFetching, isPlaceholderData, refetch } = useRigSummary();
   const { isWideLayout } = useShellViewport();
@@ -232,7 +233,7 @@ export function HostScopePage() {
   );
 }
 
-export function RigScopePage() {
+export function RigScopePage(): JSX.Element {
   // OPR.0.4.6.MH2 guard delta-confirm blocker: lifecycle/action surfaces are
   // TRI-STATE — unknown selection mounts NO local controls and fires NO bare
   // status read (useSelectedHostId defaults local pre-cache, which fails
@@ -411,7 +412,7 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
   );
 }
 
-export function PodScopePage() {
+export function PodScopePage(): JSX.Element {
   // V1 polish slice Phase 5.1 P5.1-5: pod-scope graph wires through
   // RigGraph's new podScope prop (filters nodes + edges + pod groups
   // to the matching pod only). Default tab moved to "graph" so the
@@ -463,7 +464,7 @@ export function PodScopePage() {
   );
 }
 
-export function SeatScopePage() {
+export function SeatScopePage(): JSX.Element {
   // V1 polish slice Phase 5.1 P5.1-1 + DRIFT P5.1-D1: outer scope tabs
   // (detail / transcript / terminal) RETIRED at V1 polish.
   // LiveNodeDetails owns the canonical 5-tab body row inline

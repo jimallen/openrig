@@ -91,7 +91,7 @@ export function useWorkflowSse(): void {
 export const __test_internals = {
   WORKFLOW_SSE_URL,
   INVALIDATE_FLOOR_MS,
-  reset() {
+  reset(): void {
     if (eventSource) eventSource.close();
     eventSource = null;
     refCount = 0;

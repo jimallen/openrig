@@ -11,6 +11,7 @@ import type {
   RiskLevel,
   CompareRow,
 } from "./storytelling-primitives.js";
+import type { JSX } from "react";
 
 // -----------------------------------------------------------------------------
 // Status → token mapping (shared across primitives)
@@ -34,7 +35,7 @@ const RISK_TOKENS: Record<RiskLevel, { ink: string; label: string }> = {
 // TLDRSlate — dark vellum slab; sits at top of a kind layout
 // -----------------------------------------------------------------------------
 
-export function TLDRSlate({ children, testId = "primitive-tldr-slate" }: { children: React.ReactNode; testId?: string }) {
+export function TLDRSlate({ children, testId = "primitive-tldr-slate" }: { children: React.ReactNode; testId?: string }): JSX.Element {
   return (
     <div
       data-testid={testId}
@@ -50,7 +51,7 @@ export function TLDRSlate({ children, testId = "primitive-tldr-slate" }: { child
 // DotTimeline — vertical dot+line track for ordered events
 // -----------------------------------------------------------------------------
 
-export function DotTimeline({ entries, testId = "primitive-dot-timeline" }: { entries: TimelineEntry[]; testId?: string }) {
+export function DotTimeline({ entries, testId = "primitive-dot-timeline" }: { entries: TimelineEntry[]; testId?: string }): JSX.Element | null {
   if (entries.length === 0) return null;
   return (
     <ol data-testid={testId} className="my-4 list-none space-y-0 border-l border-outline-variant pl-0">
@@ -87,7 +88,7 @@ export function DotTimeline({ entries, testId = "primitive-dot-timeline" }: { en
 const TREND_GLYPH = { up: "↑", flat: "—", down: "↓" } as const;
 const TREND_INK = { up: "text-emerald-700", flat: "text-on-surface-variant", down: "text-red-700" } as const;
 
-export function StatCardBand({ entries, testId = "primitive-stat-card-band" }: { entries: StatsEntry[]; testId?: string }) {
+export function StatCardBand({ entries, testId = "primitive-stat-card-band" }: { entries: StatsEntry[]; testId?: string }): JSX.Element | null {
   if (entries.length === 0) return null;
   return (
     <div data-testid={testId} className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
@@ -116,7 +117,7 @@ export function StatCardBand({ entries, testId = "primitive-stat-card-band" }: {
 // RiskTableGrid — risk × probability × impact × mitigation grid
 // -----------------------------------------------------------------------------
 
-export function RiskTableGrid({ entries, testId = "primitive-risk-table-grid" }: { entries: RiskTableEntry[]; testId?: string }) {
+export function RiskTableGrid({ entries, testId = "primitive-risk-table-grid" }: { entries: RiskTableEntry[]; testId?: string }): JSX.Element | null {
   if (entries.length === 0) return null;
   return (
     <div data-testid={testId} className="my-4 overflow-x-auto">
@@ -152,7 +153,7 @@ export function RiskTableGrid({ entries, testId = "primitive-risk-table-grid" }:
 // CompareTable — n-column comparison table
 // -----------------------------------------------------------------------------
 
-export function CompareTable({ columns, rows, testId = "primitive-compare-table" }: { columns: string[]; rows: CompareRow[]; testId?: string }) {
+export function CompareTable({ columns, rows, testId = "primitive-compare-table" }: { columns: string[]; rows: CompareRow[]; testId?: string }): JSX.Element | null {
   if (columns.length === 0) return null;
   return (
     <div data-testid={testId} className="my-4 overflow-x-auto">
@@ -184,7 +185,7 @@ export function CompareTable({ columns, rows, testId = "primitive-compare-table"
 // ActionChecklist — list of [done?] tasks
 // -----------------------------------------------------------------------------
 
-export function ActionChecklist({ items, testId = "primitive-action-checklist" }: { items: Array<{ done: boolean; text: string }>; testId?: string }) {
+export function ActionChecklist({ items, testId = "primitive-action-checklist" }: { items: Array<{ done: boolean; text: string }>; testId?: string }): JSX.Element | null {
   if (items.length === 0) return null;
   return (
     <ul data-testid={testId} className="my-4 list-none space-y-1 pl-0">
@@ -214,7 +215,7 @@ export function SummaryStrip({
   label,
   body,
   testId = "primitive-summary-strip",
-}: { label: string; body: string; testId?: string }) {
+}: { label: string; body: string; testId?: string }): JSX.Element {
   return (
     <div data-testid={testId} className="my-3 border-l-4 border-emerald-600 bg-emerald-50/60 px-3 py-2">
       <div className="font-mono text-[8px] uppercase tracking-[0.18em] text-emerald-800">{label}</div>

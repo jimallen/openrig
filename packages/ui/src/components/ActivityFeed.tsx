@@ -8,6 +8,7 @@ import {
   eventSummary,
   eventRoute,
 } from "../hooks/useActivityFeed.js";
+import type { JSX } from "react";
 
 interface ActivityFeedProps {
   events: ActivityEvent[];
@@ -15,7 +16,7 @@ interface ActivityFeedProps {
   onClose: () => void;
 }
 
-export function LogFeedList({ events }: { events: ActivityEvent[] }) {
+export function LogFeedList({ events }: { events: ActivityEvent[] }): JSX.Element {
   const navigate = useNavigate();
   const isCapped = events.length >= MAX_ACTIVITY_EVENTS;
 
@@ -88,7 +89,7 @@ export function LogFeedList({ events }: { events: ActivityEvent[] }) {
   );
 }
 
-export function ActivityFeed({ events, open, onClose }: ActivityFeedProps) {
+export function ActivityFeed({ events, open, onClose }: ActivityFeedProps): JSX.Element | null {
   if (!open) return null;
 
   return (

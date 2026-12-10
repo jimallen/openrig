@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { RegistrationMarks } from "./registration-marks";
+import type { JSX } from "react";
 
 export type VellumSheetEdge = "left" | "right";
 export type VellumSheetWidth = "wide" | "narrow";
@@ -38,7 +39,7 @@ export function VellumSheet({
   className,
   testId,
   ...rest
-}: VellumSheetProps) {
+}: VellumSheetProps): JSX.Element {
   return (
     <div
       className={cn(

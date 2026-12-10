@@ -17,8 +17,9 @@
 //   /lab/vellum-bg/c-allover  — RESERVED — same as a-large for now
 
 import { VellumLab } from "./VellumLab.js";
+import type { JSX } from "react";
 
-export function VellumBgLarge() {
+export function VellumBgLarge(): JSX.Element {
   return (
     <VellumLab
       backLayerOverride={<TopoLinesBackground />}
@@ -26,7 +27,7 @@ export function VellumBgLarge() {
     />
   );
 }
-export function VellumBgSmall() {
+export function VellumBgSmall(): JSX.Element {
   return (
     <VellumLab
       backLayerOverride={<IsometricShapesBackground />}
@@ -34,7 +35,7 @@ export function VellumBgSmall() {
     />
   );
 }
-export function VellumBgAllover() {
+export function VellumBgAllover(): JSX.Element {
   // Iter 25 — switched back to topo lines per founder dispatch, but
   // now with a SEAMLESS HORIZONTAL SCROLL animation. Pattern is 2×
   // viewport wide with a wave whose period = viewport width, so

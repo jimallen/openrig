@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface PsEntry {
   rigId: string;
@@ -40,7 +41,7 @@ async function fetchPsEntries(hostId: string, signal?: AbortSignal): Promise<PsE
   return (await res.json()) as PsEntry[];
 }
 
-export function usePsEntries() {
+export function usePsEntries(): UseQueryResult<PsEntry[], Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["ps", hostId],

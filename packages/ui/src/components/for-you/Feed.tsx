@@ -55,6 +55,7 @@ import {
   type AuditEntry,
 } from "../mission-control/hooks/useMissionControlAudit.js";
 import type { MissionControlVerb } from "../mission-control/hooks/useMissionControlAction.js";
+import type { JSX } from "react";
 
 const LENS_CHIPS: Array<{ id: FeedCardKind | "all"; label: string }> = [
   { id: "all", label: "All" },
@@ -217,7 +218,7 @@ function proofPreviewForSlice(detail: SliceDetail | undefined): FeedProofPreview
   };
 }
 
-export function Feed() {
+export function Feed(): JSX.Element {
   const { events } = useActivityFeed();
   const [lens, setLens] = useState<FeedCardKind | "all">("all");
   const subs = useFeedSubscriptions();

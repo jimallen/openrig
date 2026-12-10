@@ -8,6 +8,7 @@
 
 import type { ReactNode } from "react";
 import { SectionHeader } from "../ui/section-header.js";
+import type { JSX } from "react";
 
 interface SettingsPageShellProps {
   /** Stable testid for the entire page wrapper (e.g., "settings-page-policies"). */
@@ -17,7 +18,7 @@ interface SettingsPageShellProps {
   children: ReactNode;
 }
 
-export function SettingsPageShell({ testId, title, children }: SettingsPageShellProps) {
+export function SettingsPageShell({ testId, title, children }: SettingsPageShellProps): JSX.Element {
   return (
     <div
       data-testid={testId}

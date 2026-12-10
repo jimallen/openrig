@@ -17,6 +17,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { SectionHeader } from "../ui/section-header.js";
 import { useSettings, useSetSetting } from "../../hooks/useSettings.js";
+import type { JSX } from "react";
 
 type FormState = {
   enabled: boolean;
@@ -58,7 +59,7 @@ function coerceString(value: unknown): string {
   return "";
 }
 
-export function ClaudeCompactionPolicyForm() {
+export function ClaudeCompactionPolicyForm(): JSX.Element {
   const { data, isLoading, error } = useSettings();
   const setSetting = useSetSetting();
 

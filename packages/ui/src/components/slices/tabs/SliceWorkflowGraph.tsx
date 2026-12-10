@@ -17,6 +17,7 @@ import "@xyflow/react/dist/style.css";
 import type { SpecGraphPayload, SpecGraphNode } from "../../../hooks/useSlices.js";
 import { ToolMark } from "../../graphics/RuntimeMark.js";
 import { RegistrationMarks } from "../../ui/registration-marks.js";
+import type { JSX } from "react";
 
 // OPR.0.4.1.20 — Workspace Workflow tab visualizer.
 //
@@ -54,7 +55,7 @@ const nodeTypes: NodeTypes = {
   sliceWorkflowStep: SliceWorkflowStepNode,
 };
 
-export function SliceWorkflowGraph({ specGraph }: { specGraph: SpecGraphPayload }) {
+export function SliceWorkflowGraph({ specGraph }: { specGraph: SpecGraphPayload }): JSX.Element {
   const { nodes, edges } = useMemo(() => buildSliceWorkflowGraph(specGraph), [specGraph]);
   const hasLoopBack = specGraph.edges.some((edge) => edge.isLoopBack);
 

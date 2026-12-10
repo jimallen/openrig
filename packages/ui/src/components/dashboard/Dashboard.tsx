@@ -45,6 +45,7 @@ import {
   CaptionGlyph,
   type CaptionGlyphKind,
 } from "./vellum/fidelity-glyphs.js";
+import type { JSX } from "react";
 
 interface Destination {
   num: string;
@@ -80,7 +81,7 @@ function readSetting(
   return typeof v === "string" ? v : "";
 }
 
-export function Dashboard() {
+export function Dashboard(): JSX.Element {
   const { data: rigs } = useRigSummary();
   const { data: psEntries, isError: psError } = usePsEntries();
   const { data: settings } = useSettings();

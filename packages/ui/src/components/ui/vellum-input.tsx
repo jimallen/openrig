@@ -5,7 +5,7 @@ export interface VellumInputProps extends React.InputHTMLAttributes<HTMLInputEle
   testId?: string;
 }
 
-export const VellumInput = React.forwardRef<HTMLInputElement, VellumInputProps>(
+export const VellumInput: React.ForwardRefExoticComponent<VellumInputProps & React.RefAttributes<HTMLInputElement>> = React.forwardRef<HTMLInputElement, VellumInputProps>(
   ({ className, testId, ...props }, ref) => {
     return (
       <input

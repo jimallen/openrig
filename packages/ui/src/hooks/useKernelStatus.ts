@@ -6,6 +6,7 @@
 // UI renders that as `unknown`, never green.
 
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type KernelState =
   | "skipped"
@@ -51,7 +52,7 @@ async function fetchKernelStatus(): Promise<KernelStatusResult> {
   return (await res.json()) as KernelStatus;
 }
 
-export function useKernelStatus() {
+export function useKernelStatus(): UseQueryResult<KernelStatusResult, Error> {
   return useQuery({
     queryKey: ["kernel", "status"],
     queryFn: fetchKernelStatus,

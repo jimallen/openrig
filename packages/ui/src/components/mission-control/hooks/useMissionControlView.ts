@@ -1,5 +1,6 @@
 // PL-005 Phase A: hook to fetch one Mission Control view from the daemon.
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export const MISSION_CONTROL_VIEWS = [
   "my-queue",
@@ -59,7 +60,7 @@ async function fetchView(
 export function useMissionControlView(
   viewName: MissionControlViewName,
   opts?: { operatorSession?: string; refetchInterval?: number },
-) {
+): UseQueryResult<MissionControlViewResult, Error> {
   return useQuery({
     queryKey: ["mission-control", "view", viewName, opts?.operatorSession ?? null],
     queryFn: () => fetchView(viewName, opts?.operatorSession),

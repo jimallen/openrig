@@ -16,6 +16,7 @@ import { useHostSelection, useLocalFilesAllowed } from "../../hooks/useHosts.js"
 import { MarkdownViewer } from "../markdown/MarkdownViewer.js";
 import { SectionHeader } from "../ui/section-header.js";
 import { EmptyState } from "../ui/empty-state.js";
+import type { JSX } from "react";
 
 function isUnavailable(
   data: SteeringPayload | SteeringUnavailable | undefined,
@@ -249,7 +250,7 @@ function BriefPanel({ missionId }: { missionId: string | null }) {
   );
 }
 
-export function SteeringTab({ missionId }: { missionId: string | null }) {
+export function SteeringTab({ missionId }: { missionId: string | null }): JSX.Element {
   return (
     <div data-testid="steering-tab" className="space-y-6">
       <SteeringPanel />

@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import type { JSX } from "react";
 
 interface RestoreNodeResult {
   nodeId: string;
@@ -38,7 +39,7 @@ function formatAge(timestamp: string): string {
 
 // Uses shared restore-status-colors.ts — single source of truth for restore vocabulary
 
-export function SnapshotPanel({ rigId }: SnapshotPanelProps) {
+export function SnapshotPanel({ rigId }: SnapshotPanelProps): JSX.Element {
   const { data: snapshots = [], isPending: loading, error: fetchError } = useSnapshots(rigId);
   const createSnapshot = useCreateSnapshot(rigId);
   const restoreSnapshot = useRestoreSnapshot(rigId);

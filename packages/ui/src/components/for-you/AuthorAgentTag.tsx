@@ -7,6 +7,7 @@
 import { Link } from "@tanstack/react-router";
 import { ActorMark, isHumanActor } from "../graphics/RuntimeMark.js";
 import { parseSessionName } from "../../lib/session-name.js";
+import type { JSX } from "react";
 
 interface AuthorAgentTagProps {
   authorSession: string;
@@ -23,7 +24,7 @@ function parseSeat(authorSession: string): { logicalId: string; rigId: string | 
   return { logicalId: parsed.member, rigId: parsed.rig };
 }
 
-export function AuthorAgentTag({ authorSession, rigId, className, testId }: AuthorAgentTagProps) {
+export function AuthorAgentTag({ authorSession, rigId, className, testId }: AuthorAgentTagProps): JSX.Element {
   const parsed = parseSeat(authorSession);
   const targetRigId = rigId ?? parsed.rigId;
   const humanActor = isHumanActor(authorSession);

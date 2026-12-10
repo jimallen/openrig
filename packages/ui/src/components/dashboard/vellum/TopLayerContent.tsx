@@ -13,6 +13,7 @@
 // 127.0.0.1 + placeholder counts (01 / 04 / 04 active).
 
 import { FloatingTopMarks } from "./marks.js";
+import type { JSX } from "react";
 
 interface TopLayerContentProps {
   hostname?: string;
@@ -26,7 +27,7 @@ export function TopLayerContent({
   totalRigs = 1,
   totalAgents = 4,
   activeAgents = 4,
-}: TopLayerContentProps = {}) {
+}: TopLayerContentProps = {}): JSX.Element {
   return (
     <div
       data-testid="top-layer"

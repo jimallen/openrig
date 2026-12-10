@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // PL-005 Phase A: cross-CLI-version drift indicator.
 //
 // Keep confirmed outdated versions, unknown capabilities and unavailable
@@ -15,7 +16,7 @@ export function CliDriftIndicator({
   unknownCliCount = 0,
   degradedFields,
   sourceFallback,
-}: CliDriftIndicatorProps) {
+}: CliDriftIndicatorProps): JSX.Element | null {
   if (staleCliCount === 0 && unknownCliCount === 0 && degradedFields.length === 0 && !sourceFallback) {
     return null;
   }
@@ -55,7 +56,7 @@ export interface MissingFieldPlaceholderProps {
   fieldName: string;
 }
 
-export function MissingFieldPlaceholder({ fieldName }: MissingFieldPlaceholderProps) {
+export function MissingFieldPlaceholder({ fieldName }: MissingFieldPlaceholderProps): JSX.Element {
   return (
     <span
       data-testid="mc-missing-field-placeholder"

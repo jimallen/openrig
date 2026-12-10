@@ -6,6 +6,7 @@ import { SyntaxHighlight } from "../markdown/SyntaxHighlight.js";
 import { usePlugin, usePluginUsedBy } from "../../hooks/usePlugins.js";
 import { usePluginFilesList, usePluginFilesRead } from "../../hooks/usePluginFiles.js";
 import type { FileEntry } from "../../hooks/useFiles.js";
+import type { JSX } from "react";
 
 interface PluginDetailPageProps {
   pluginId: string;
@@ -50,7 +51,7 @@ function pickDefaultRootFile(entries: FileEntry[]): string | null {
   return null;
 }
 
-export function PluginDetailPage({ pluginId }: PluginDetailPageProps) {
+export function PluginDetailPage({ pluginId }: PluginDetailPageProps): JSX.Element {
   const { data: detail, isLoading: detailLoading, error: detailError } = usePlugin(pluginId);
   const { data: usedBy = [] } = usePluginUsedBy(pluginId);
   const [currentPath, setCurrentPath] = useState<string>("");

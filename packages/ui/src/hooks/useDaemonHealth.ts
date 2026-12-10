@@ -13,6 +13,7 @@
 
 import { createContext, useContext } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { Context } from "react";
 
 export interface DaemonEventLoopEvidence {
   lagMeanMs: number;
@@ -73,7 +74,7 @@ export function useDaemonHealth(): { query: UseQueryResult<DaemonHealthPayload>;
 
 // Healthy default: no provider mounted → the terminal never overrides. This is
 // what keeps every provider-less FocusedTerminal unit test behaving as before.
-export const DaemonHealthContext = createContext<DaemonHealthSignal>({
+export const DaemonHealthContext: Context<DaemonHealthSignal> = createContext<DaemonHealthSignal>({
   controlPlaneUnhealthy: false,
   evidence: null,
 });

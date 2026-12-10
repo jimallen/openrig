@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import type { JSX } from "react";
 
 export interface SpecsDraft {
   id: string;
@@ -180,7 +181,7 @@ function buildActiveTask(
   return null;
 }
 
-export function SpecsWorkspaceProvider({ children }: { children: ReactNode }) {
+export function SpecsWorkspaceProvider({ children }: { children: ReactNode }): JSX.Element {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [currentRigDraft, setCurrentRigDraft] = useState<SpecsDraft | null>(() =>
     loadStoredValue<SpecsDraft | null>(SPECS_WORKSPACE_STORAGE_KEYS.currentRigDraft, null)
@@ -340,6 +341,6 @@ export function SpecsWorkspaceProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useSpecsWorkspace() {
+export function useSpecsWorkspace(): SpecsWorkspaceValue {
   return useContext(SpecsWorkspaceContext);
 }

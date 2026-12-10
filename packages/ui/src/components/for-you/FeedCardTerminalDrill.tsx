@@ -11,6 +11,7 @@
 // the card, the drill renders DISABLED with an honest title.
 
 import { TerminalPreviewPopover } from "../topology/TerminalPreviewPopover.js";
+import type { JSX } from "react";
 
 const TERMINAL_PREVIEW_EVENT = "openrig:topology-terminal-preview";
 
@@ -19,7 +20,7 @@ interface FeedCardTerminalDrillProps {
   sessionName: string | undefined;
 }
 
-export function FeedCardTerminalDrill({ cardId, sessionName }: FeedCardTerminalDrillProps) {
+export function FeedCardTerminalDrill({ cardId, sessionName }: FeedCardTerminalDrillProps): JSX.Element {
   if (!sessionName) {
     return (
       <button

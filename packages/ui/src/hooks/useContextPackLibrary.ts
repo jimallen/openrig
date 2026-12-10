@@ -2,6 +2,7 @@
 // for the context_packs library + review + send.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface ContextPackEntryFile {
   path: string;
@@ -52,7 +53,7 @@ async function fetchContextPacks(): Promise<ContextPackEntry[]> {
   return Array.isArray(body) ? (body as ContextPackEntry[]) : [];
 }
 
-export function useContextPackLibrary() {
+export function useContextPackLibrary(): UseQueryResult<ContextPackEntry[], Error> {
   return useQuery({
     queryKey: ["context-packs", "library"],
     queryFn: fetchContextPacks,
@@ -67,7 +68,7 @@ async function fetchContextPackPreview(ref: string): Promise<ContextPackPreview>
   return (await res.json()) as ContextPackPreview;
 }
 
-export function useContextPackPreview(ref: string | null) {
+export function useContextPackPreview(ref: string | null): UseQueryResult<ContextPackPreview, Error> {
   return useQuery({
     queryKey: ["context-packs", "preview", ref],
     queryFn: () => fetchContextPackPreview(ref!),

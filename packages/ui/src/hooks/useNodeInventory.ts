@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface AgentActivitySummary {
   state: "running" | "needs_input" | "idle" | "unknown";
@@ -91,7 +92,7 @@ async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeIn
   return (await res.json()) as NodeInventoryEntry[];
 }
 
-export function useNodeInventory(rigId: string | null) {
+export function useNodeInventory(rigId: string | null): UseQueryResult<NodeInventoryEntry[], Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", hostId],

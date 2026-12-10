@@ -1,9 +1,10 @@
+import type { JSX } from "react";
 // The LIVE image lightbox (extracted verbatim from ProofTab for reuse by the
 // Review surface — OPR.0.4.4.20 FR-11 item 2). This is the one image-viewer
 // family; the unmounted ProofImageViewer / TestsVerificationTab viewer /
 // DocsTab remain dead code and are deliberately NOT resurrected.
 
-export function Lightbox({ src, alt, onClose }: { src: string | null; alt: string; onClose: () => void }) {
+export function Lightbox({ src, alt, onClose }: { src: string | null; alt: string; onClose: () => void }): JSX.Element | null {
   if (!src) return null;
   return (
     <div

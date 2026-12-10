@@ -9,6 +9,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 export type TopologyHostScopeTab = "graph" | "table" | "terminal";
 export type TopologyRigPodScopeTab = "graph" | "table" | "terminal" | "overview";
@@ -38,7 +39,7 @@ export function TopologyViewModeTabs<T extends string>({
   onSelect,
   testIdPrefix = "topology-view-mode",
   trailing,
-}: TopologyViewModeTabsProps<T>) {
+}: TopologyViewModeTabsProps<T>): JSX.Element {
   // Slice 24.D repair (velocity-guard secondary concern):
   // keep tablist children scoped to tabs only — outer flex wrapper
   // hosts both the tablist AND the trailing slot as siblings.

@@ -22,12 +22,13 @@
 import { useMemo, useState } from "react";
 import type { AcceptanceItem, CurrentStepPayload, SliceDetail } from "../../../hooks/useSlices.js";
 import { ToolMark } from "../../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 type StatusFilter = "all" | "active" | "done" | "blocked";
 
 const FILTERS: StatusFilter[] = ["all", "active", "done", "blocked"];
 
-export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["acceptance"] }) {
+export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["acceptance"] }): JSX.Element {
   const { totalItems, doneItems, percentage, items, closureCallout, currentStep } = acceptance;
   const [filter, setFilter] = useState<StatusFilter>("all");
   const filtered = useMemo(() => filterItems(items, filter), [items, filter]);

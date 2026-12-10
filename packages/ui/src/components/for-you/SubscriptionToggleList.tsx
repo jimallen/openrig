@@ -19,6 +19,7 @@
 
 import { useFeedSubscriptions } from "../../hooks/useFeedSubscriptions.js";
 import { useHosts } from "../../hooks/useHosts.js";
+import type { JSX } from "react";
 
 interface ToggleRow {
   toggleKey: "approvals" | "shipped" | "progress" | "auditLog" | null;
@@ -62,7 +63,7 @@ const ROWS: ToggleRow[] = [
   },
 ];
 
-export function SubscriptionToggleList() {
+export function SubscriptionToggleList(): JSX.Element {
   const { state, toggle, isMutating, unavailable, hostSubscriptions, setHostSubscription } =
     useFeedSubscriptions();
   const { data: hostsData } = useHosts();

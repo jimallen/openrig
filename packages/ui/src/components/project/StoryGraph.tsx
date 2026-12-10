@@ -16,6 +16,7 @@ import { formatStoryDate, type StoryForest, type StoryNode } from "../../lib/sto
 import { EmptyState } from "../ui/empty-state.js";
 import { sessionMemberLabel } from "../../lib/session-name.js";
 import "./StoryGraph.css";
+import type { JSX } from "react";
 
 const TOPLINE_H = 54;
 const LANE_W = 28;
@@ -116,7 +117,7 @@ function isViewableArtifact(path: string): boolean {
   return path.startsWith("/");
 }
 
-export function StoryGraph({ forest }: { forest: StoryForest }) {
+export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const toggle = (id: string) =>

@@ -20,8 +20,9 @@ import { StatusPip } from "./ui/status-pip.js";
 import { Button } from "./ui/button.js";
 import { cn } from "../lib/utils.js";
 import { useRigStatus } from "../hooks/useRigStatus.js";
+import type { JSX } from "react";
 
-export function RigStatusControl({ rigId, rigName }: { rigId: string; rigName: string }) {
+export function RigStatusControl({ rigId, rigName }: { rigId: string; rigName: string }): JSX.Element {
   const { data: status, isLoading, isError, error, refetch, isFetching } = useRigStatus(rigId);
   const [modalOpen, setModalOpen] = useState(false);
 

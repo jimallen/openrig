@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
 import type { AgentActivitySummary, CurrentQitemSummary } from "./useNodeInventory.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface NodeDetailPeer {
   logicalId: string;
@@ -103,7 +104,7 @@ async function fetchNodeDetail(rigId: string, logicalId: string, hostId: string)
   return (await res.json()) as NodeDetailData;
 }
 
-export function useNodeDetail(rigId: string | null, logicalId: string | null) {
+export function useNodeDetail(rigId: string | null, logicalId: string | null): UseQueryResult<NodeDetailData, Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", logicalId, hostId],

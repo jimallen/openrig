@@ -4,6 +4,7 @@ import {
   type EdgeProps,
 } from "@xyflow/react";
 import type { HotPotatoEdgeData } from "../../lib/topology-activity.js";
+import type { JSX } from "react";
 
 export function HotPotatoEdge({
   id,
@@ -16,7 +17,7 @@ export function HotPotatoEdge({
   style,
   markerEnd,
   data,
-}: EdgeProps) {
+}: EdgeProps): JSX.Element {
   const [edgePath] = getBezierPath({
     sourceX,
     sourceY,

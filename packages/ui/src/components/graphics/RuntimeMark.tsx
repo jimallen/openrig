@@ -3,6 +3,7 @@ import { normalizeRuntimeBrandId, runtimeBrand } from "../../lib/runtime-brand.j
 import type { ToolBrandId } from "../../lib/tool-brand.js";
 import { normalizeToolBrandId, toolBrand } from "../../lib/tool-brand.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 export interface RuntimeMarkProps {
   runtime: string | null | undefined;
@@ -341,7 +342,7 @@ function UnknownGlyph({ className, title, decorative }: { className?: string; ti
   );
 }
 
-export function RuntimeMark({ runtime, size = "sm", className, title, decorative }: RuntimeMarkProps) {
+export function RuntimeMark({ runtime, size = "sm", className, title, decorative }: RuntimeMarkProps): JSX.Element {
   const id = normalizeRuntimeBrandId(runtime);
   const label = title ?? runtimeBrand(runtime).label;
   const cls = cn(sizeClass[size], "shrink-0", className);
@@ -367,7 +368,7 @@ export function RuntimeBadge({
   className?: string;
   compact?: boolean;
   variant?: "badge" | "inline";
-}) {
+}): JSX.Element {
   const id = normalizeRuntimeBrandId(runtime);
   const brand = runtimeBrand(runtime);
   const isInline = variant === "inline";
@@ -400,7 +401,7 @@ export function ToolMark({
   className?: string;
   title?: string;
   decorative?: boolean;
-}) {
+}): JSX.Element {
   const id = normalizeToolBrandId(tool);
   const label = title ?? toolBrand(tool).label;
   const cls = cn(sizeClass[size], "shrink-0", className);
@@ -432,7 +433,7 @@ export function ToolBadge({
   size?: RuntimeMarkProps["size"];
   className?: string;
   compact?: boolean;
-}) {
+}): JSX.Element {
   const id = normalizeToolBrandId(tool);
   const brand = toolBrand(tool);
   return (
@@ -474,7 +475,7 @@ export function ActorMark({
   className?: string;
   title?: string;
   decorative?: boolean;
-}) {
+}): JSX.Element {
   const label = title ?? (actor ? actor : "Operator");
   const cls = cn(sizeClass[size], "shrink-0", className);
   if (isHumanActor(actor)) return <OperatorGlyph className={cls} title={label} decorative={decorative} />;
@@ -494,7 +495,7 @@ export function OperatorMoodMark({
   size?: RuntimeMarkProps["size"];
   className?: string;
   title?: string;
-}) {
+}): JSX.Element {
   const cls = cn(sizeClass[size], "shrink-0", className);
   if (mood === "urgent") return <UrgentOperatorGlyph className={cls} title={title ?? "Urgent operator"} />;
   if (mood === "calm") return <CalmOperatorGlyph className={cls} title={title ?? "Calm operator"} />;

@@ -12,6 +12,7 @@
 
 import { SessionPreviewPane } from "../preview/SessionPreviewPane.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 /** The borderless smoked-glass plate every static-terminal preview carries so it
  *  reads as floating glass on the truly-bare surfaces (topology tab / grid),
@@ -54,7 +55,7 @@ export function StaticTerminalPlate({
   onClick,
   ariaLabel,
   title,
-}: StaticTerminalPlateProps) {
+}: StaticTerminalPlateProps): JSX.Element {
   const preview = (
     <SessionPreviewPane
       sessionName={sessionName}

@@ -24,6 +24,7 @@ import { Link } from "@tanstack/react-router";
 import { ToolMark } from "../graphics/RuntimeMark.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { usePlugins, type PluginEntry } from "../../hooks/usePlugins.js";
+import type { JSX } from "react";
 
 interface AgentPluginsListProps {
   /** Plugin IDs from the agent's resources.plugins[].id (or the resolved
@@ -31,7 +32,7 @@ interface AgentPluginsListProps {
   pluginIds: string[];
 }
 
-export function AgentPluginsList({ pluginIds }: AgentPluginsListProps) {
+export function AgentPluginsList({ pluginIds }: AgentPluginsListProps): JSX.Element {
   const { data: discovered = [] } = usePlugins();
 
   if (pluginIds.length === 0) {

@@ -1,5 +1,6 @@
 import { useCountUp } from "../hooks/useCountUp.js";
 import type { PsEntry } from "../hooks/usePsEntries.js";
+import type { JSX } from "react";
 
 export interface RigSummary {
   id: string;
@@ -33,7 +34,7 @@ function formatAge(timestamp: string | null): string {
   return `${diffDay}d ago`;
 }
 
-export function RigCard({ rig, psEntry, onSelect, onSnapshot, onExport, onDown }: RigCardProps) {
+export function RigCard({ rig, psEntry, onSelect, onSnapshot, onExport, onDown }: RigCardProps): JSX.Element {
   const animatedCount = useCountUp(rig.nodeCount);
   const isRunning = psEntry && psEntry.runningCount > 0;
   const statusLabel = isRunning ? "RUNNING" : "STOPPED";

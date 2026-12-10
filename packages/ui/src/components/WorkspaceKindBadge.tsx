@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // PL-007 Workspace Primitive v0 — shared workspace-kind label component.
 //
 // Renders a tiny badge for one of the 5 typed workspace kinds:
@@ -25,7 +26,7 @@ interface Props {
   className?: string;
 }
 
-export function WorkspaceKindBadge({ kind, compact, className }: Props) {
+export function WorkspaceKindBadge({ kind, compact, className }: Props): JSX.Element | null {
   const meta = KIND_META[kind];
   if (!meta) return null;
   const base = `inline-block border ${meta.border} ${meta.bg} ${meta.fg} font-mono text-[8px] uppercase tracking-[0.14em] leading-none rounded-sm`;

@@ -34,6 +34,7 @@ import { EmptyState } from "../ui/empty-state.js";
 import { MarkdownViewer } from "../markdown/MarkdownViewer.js";
 import { VELLUM_CARD } from "./vellum.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 /** The surface's acting session for actor provenance: the REAL resolving
  *  session (delegation metadata is recorded daemon-side). */
@@ -233,7 +234,7 @@ export function SliceReviewTab({
   slicePath: string | null;
   /** FR-9 deep link target — a NEEDS-YOU identity to open on load. */
   anchorIdentity?: string | null;
-}) {
+}): JSX.Element {
   const review = useSliceReview(sliceName);
   const scopeResolved = useScopeMarkdown(slicePath, "PROOF.md");
 

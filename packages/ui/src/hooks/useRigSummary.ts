@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface RigSummary {
   id: string;
@@ -26,7 +27,7 @@ async function fetchSummary(hostId: string, signal?: AbortSignal): Promise<RigSu
   return (await res.json()) as RigSummary[];
 }
 
-export function useRigSummary() {
+export function useRigSummary(): UseQueryResult<RigSummary[], Error> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rigs", "summary", hostId],

@@ -37,6 +37,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import type { JSX } from "react";
 
 export type ExplorerMode = "overlay" | "opaque";
 
@@ -79,7 +80,7 @@ export function parseActiveRigId(pathname: string): string | null {
   return null;
 }
 
-export function TopologyOverlayProvider({ children }: { children: ReactNode }) {
+export function TopologyOverlayProvider({ children }: { children: ReactNode }): JSX.Element {
   const [mode, setModeState] = useState<ExplorerMode>("opaque");
   const setMode = useCallback((next: ExplorerMode) => {
     setModeState(next);

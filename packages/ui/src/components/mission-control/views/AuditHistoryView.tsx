@@ -10,13 +10,14 @@ import {
   useMissionControlAudit,
 } from "../hooks/useMissionControlAudit.js";
 import { MISSION_CONTROL_VERBS } from "../hooks/useMissionControlAction.js";
+import type { JSX } from "react";
 
 function urlParam(name: string): string {
   if (typeof window === "undefined") return "";
   return new URL(window.location.href).searchParams.get(name) ?? "";
 }
 
-export function AuditHistoryView() {
+export function AuditHistoryView(): JSX.Element {
   const [qitemId, setQitemId] = useState(() => urlParam("qitem_id") || urlParam("qitem"));
   const [actionVerb, setActionVerb] = useState(() => urlParam("action_verb") || urlParam("verb"));
   const [actorSession, setActorSession] = useState(() => urlParam("actor_session") || urlParam("actor"));

@@ -6,7 +6,7 @@ export interface VellumSelectProps extends React.SelectHTMLAttributes<HTMLSelect
   children?: React.ReactNode;
 }
 
-export const VellumSelect = React.forwardRef<HTMLSelectElement, VellumSelectProps>(
+export const VellumSelect: React.ForwardRefExoticComponent<VellumSelectProps & React.RefAttributes<HTMLSelectElement>> = React.forwardRef<HTMLSelectElement, VellumSelectProps>(
   ({ className, testId, children, ...props }, ref) => {
     return (
       <select

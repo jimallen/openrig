@@ -17,6 +17,7 @@
 import type { ReactNode, CSSProperties } from "react";
 import { FileReferenceTrigger } from "../drawer-triggers/FileReferenceTrigger.js";
 import type { FileKind, FileViewerData } from "../drawer-viewers/FileViewer.js";
+import type { JSX } from "react";
 
 export interface FileLinkProps {
   /** Display path. Also the relative read path under `root` when
@@ -53,7 +54,7 @@ export function FileLink({
   className,
   style,
   testId,
-}: FileLinkProps) {
+}: FileLinkProps): JSX.Element {
   const data: FileViewerData = {
     path,
     ...(root !== undefined ? { root } : {}),

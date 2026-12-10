@@ -1,5 +1,6 @@
 // PL-005 Phase B: hook to fetch Mission Control audit history.
 import { useQuery } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export interface AuditEntry {
   actionId: string;
@@ -48,7 +49,7 @@ async function fetchAudit(filters: AuditQueryFilters): Promise<AuditQueryResult>
   return (await res.json()) as AuditQueryResult;
 }
 
-export function useMissionControlAudit(filters: AuditQueryFilters) {
+export function useMissionControlAudit(filters: AuditQueryFilters): UseQueryResult<AuditQueryResult, Error> {
   return useQuery({
     queryKey: ["mission-control", "audit", filters],
     queryFn: () => fetchAudit(filters),

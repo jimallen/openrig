@@ -30,6 +30,7 @@ import type { MissionControlVerb } from "../mission-control/hooks/useMissionCont
 import { ACTION_VERB_META, actionVerbToken } from "../mission-control/action-verb-meta.js";
 import { ActorMark } from "../graphics/RuntimeMark.js";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 /**
  * Vellum-coherent kind indicator. Mono uppercase tag + leading colored
@@ -375,7 +376,7 @@ export function FeedCard({
    * optimistically without waiting for the audit-log re-fetch.
    */
   onOptimisticOutcome?: (qitemId: string, outcome: FeedActionOutcome) => void;
-}) {
+}): JSX.Element {
   const [selectedScreenshot, setSelectedScreenshot] = useState<string | null>(null);
   // CORRECTIVE §7.1 — CHAT quick-action state (the shared terminal, per BR-12).
   const [chatOpen, setChatOpen] = useState(false);

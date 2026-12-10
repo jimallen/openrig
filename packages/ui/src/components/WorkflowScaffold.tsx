@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import type { JSX } from "react";
 
 interface WorkflowHeaderProps {
   eyebrow: string;
@@ -13,7 +14,7 @@ export function WorkflowHeader({
   title,
   description,
   actions,
-}: WorkflowHeaderProps) {
+}: WorkflowHeaderProps): JSX.Element {
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="space-y-3">
@@ -45,7 +46,7 @@ export function WorkflowStepIndicator({
   currentStep,
   errorAtStep = 0,
   "data-testid": testId,
-}: WorkflowStepIndicatorProps) {
+}: WorkflowStepIndicatorProps): JSX.Element {
   const activeNum = errorAtStep || currentStep;
 
   return (
@@ -105,7 +106,7 @@ export function WorkflowSection({
   description,
   children,
   className,
-}: WorkflowSectionProps) {
+}: WorkflowSectionProps): JSX.Element {
   return (
     <section
       className={cn(
@@ -124,7 +125,7 @@ export function WorkflowSection({
   );
 }
 
-export function WorkflowSummaryGrid({ children }: { children: ReactNode }) {
+export function WorkflowSummaryGrid({ children }: { children: ReactNode }): JSX.Element {
   return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>;
 }
 
@@ -138,7 +139,7 @@ export function WorkflowSummaryCard({
   label,
   value,
   testId,
-}: WorkflowSummaryCardProps) {
+}: WorkflowSummaryCardProps): JSX.Element {
   return (
     <div className="border border-outline-variant/35 bg-surface-lowest/10 px-4 py-4">
       <div className="font-mono text-[8px] uppercase tracking-[0.16em] text-on-surface-variant">{label}</div>
@@ -159,7 +160,7 @@ export function WorkflowCodePreview({
   title,
   testId,
   children,
-}: WorkflowCodePreviewProps) {
+}: WorkflowCodePreviewProps): JSX.Element {
   return (
     <WorkflowSection title={title}>
       <pre

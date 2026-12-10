@@ -1,5 +1,6 @@
 // PL-005 Phase A: mutation hook for the 7 Mission Control verbs.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export const MISSION_CONTROL_VERBS = [
   "approve",
@@ -61,7 +62,7 @@ async function postAction(input: MissionControlActionInput): Promise<MissionCont
   return body as MissionControlActionResult;
 }
 
-export function useMissionControlAction() {
+export function useMissionControlAction(): UseMutationResult<MissionControlActionResult, Error, MissionControlActionInput, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: postAction,

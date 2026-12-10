@@ -16,8 +16,9 @@
 import { useIsFetching } from "@tanstack/react-query";
 import { useHosts } from "../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../lib/host-param.js";
+import type { JSX } from "react";
 
-export function HostIndicator() {
+export function HostIndicator(): JSX.Element {
   const { data } = useHosts();
   const selected = data?.selected ?? LOCAL_HOST_ID;
   // Only the retargeted read queries carry the selected hostId in their

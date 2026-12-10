@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 // LAYER 1 — back vellum sheet.
 //
 // Small stagger (12–16px) inset off the page edges so the back layer
@@ -11,7 +12,7 @@
 // gradient appears naturally from the back-content blur showing through
 // unevenly.
 
-export function BackVellumSheet() {
+export function BackVellumSheet(): JSX.Element {
   return (
     <div
       data-testid="back-vellum-sheet"

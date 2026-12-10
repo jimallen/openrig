@@ -26,6 +26,7 @@ import { useHosts, useSelectHost } from "../../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../../lib/host-param.js";
 import { displayPodName, inferPodName } from "../../lib/display-name.js";
 import { RuntimeMark } from "../graphics/RuntimeMark.js";
+import type { JSX } from "react";
 
 /** Parse the active topology pathname for the seat-scope rigId+logicalId
  *  and (when on a rig/pod URL) the active rigId / podName. Used for
@@ -356,7 +357,7 @@ function HostBranch({ hostId, label, chip, isSelected, isLocal, onSelect, rigs, 
   );
 }
 
-export function TopologyTreeView() {
+export function TopologyTreeView(): JSX.Element {
   const { data: rigs, error: rigsQueryError, isFetching: rigsFetching } = useRigSummary();
   const { data: hostsData } = useHosts();
   const selectHost = useSelectHost();

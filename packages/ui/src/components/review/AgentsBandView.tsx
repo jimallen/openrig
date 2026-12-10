@@ -20,6 +20,7 @@ import type { AgentsBand } from "../../hooks/useReview.js";
 import { ProgressiveTerminal } from "../terminal/ProgressiveTerminal.js";
 import { TranscriptDrillPanel } from "./TranscriptDrillPanel.js";
 import { buildChatPreamble } from "./chat.js";
+import type { JSX } from "react";
 
 const GLYPH: Record<string, { char: string; cls: string; label: string }> = {
   active: { char: "●", cls: "text-emerald-700", label: "active" },
@@ -119,7 +120,7 @@ export function AgentsBandView({
   /** Mission altitude keeps ownership visible without letting a large queue
    *  ledger dominate the page. Only the remainder is disclosed. */
   previewLimit?: number;
-}) {
+}): JSX.Element {
   const visibleRows = previewLimit === undefined ? band.rows : band.rows.slice(0, previewLimit);
   const overflowRows = previewLimit === undefined ? [] : band.rows.slice(previewLimit);
   const zoomHref = band.scope.startsWith("slice:")

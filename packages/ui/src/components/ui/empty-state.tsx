@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { VellumCard } from "./vellum-card";
+import type { JSX } from "react";
 
 export type EmptyStateVariant = "minimal" | "card";
 
@@ -50,7 +51,7 @@ export function EmptyState({
   variant = "minimal",
   className,
   testId,
-}: EmptyStateProps) {
+}: EmptyStateProps): JSX.Element {
   const body = (
     <div
       className={cn(

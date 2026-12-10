@@ -46,6 +46,7 @@ import {
 } from "../lib/activity-visuals.js";
 import type { TopologyActivityVisual } from "../lib/topology-activity.js";
 import "./topology/topology-table-shimmer.css";
+import type { JSX } from "react";
 
 interface SeatOverviewTableProps {
   data: NodeDetailData;
@@ -76,7 +77,7 @@ function activityLabelFromVisualState(state: TopologyActivityVisual["state"]): s
   return state;
 }
 
-export function SeatOverviewTable({ data, activityVisual: recentVisual }: SeatOverviewTableProps) {
+export function SeatOverviewTable({ data, activityVisual: recentVisual }: SeatOverviewTableProps): JSX.Element {
   const activityVisual = isCurrentUsageLimit(data.agentActivity)
     && recentVisual?.state !== "needs_input" && recentVisual?.state !== "blocked" ? null : recentVisual;
   const { state: fallbackActivityState, source: fallbackActivitySource } = getActivityStateWithSource(data.agentActivity, data.terminalActive);

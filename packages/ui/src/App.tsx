@@ -1,6 +1,7 @@
 import { RouterProvider } from "@tanstack/react-router";
 import { useState } from "react";
 import { router } from "./routes.js";
+import type { JSX } from "react";
 
 export const UI_MAINTENANCE_NOTICE_STORAGE_KEY = "openrig.uiMaintenanceNoticeDismissed";
 
@@ -15,7 +16,7 @@ function wasMaintenanceNoticeDismissed(): boolean {
   }
 }
 
-export function UiMaintenanceNotice() {
+export function UiMaintenanceNotice(): JSX.Element | null {
   const [dismissed, setDismissed] = useState(wasMaintenanceNoticeDismissed);
 
   if (dismissed) return null;
@@ -48,7 +49,7 @@ export function UiMaintenanceNotice() {
   );
 }
 
-export function App() {
+export function App(): JSX.Element {
   return (
     <>
       <UiMaintenanceNotice />

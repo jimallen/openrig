@@ -22,6 +22,7 @@ import { cn } from "../../lib/utils.js";
 import { VELLUM_CARD } from "./vellum.js";
 import { useFleet } from "../../hooks/useFleet.js";
 import { useHosts } from "../../hooks/useHosts.js";
+import type { JSX } from "react";
 
 function BandHostChip({ hostId }: { hostId: string }) {
   return (
@@ -36,7 +37,7 @@ function BandHostChip({ hostId }: { hostId: string }) {
   );
 }
 
-export function FleetBand() {
+export function FleetBand(): JSX.Element | null {
   // FETCH gate, not just a render gate (the FS-1 amplifier discipline): the
   // fleet read is enabled when a registered host EXISTS — the signal is the
   // app's own ["hosts"] cache (this observer dedupes with the always-mounted

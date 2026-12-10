@@ -14,6 +14,7 @@ import { useMissionControlDestinations } from "../hooks/useMissionControlDestina
 import { ACTION_VERB_META } from "../action-verb-meta.js";
 import { cn } from "../../../lib/utils.js";
 import type { FeedActionOutcome } from "../../for-you/FeedCard.js";
+import type { JSX } from "react";
 
 export interface VerbActionsProps {
   qitemId: string;
@@ -110,7 +111,7 @@ export function VerbActions({
   oneClickVerbs,
   onSettled,
   onOptimisticOutcome,
-}: VerbActionsProps) {
+}: VerbActionsProps): JSX.Element {
   const mutation = useMissionControlAction();
   const [activeVerb, setActiveVerb] = useState<MissionControlVerb | null>(null);
   const [destinationSession, setDestinationSession] = useState("");

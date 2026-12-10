@@ -30,6 +30,7 @@ import { cn } from "../lib/utils.js";
 import { useLaunchPlan, type LaunchPlanNode } from "../hooks/useLaunchPlan.js";
 import { useLaunchRig } from "../hooks/mutations.js";
 import type { SeatIntendedAction, SeatTokenState } from "../hooks/useRigStatus.js";
+import type { JSX } from "react";
 
 type LaunchPolicy = "restore-original" | "fresh";
 
@@ -101,7 +102,7 @@ function PolicyOption({
   );
 }
 
-export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: LaunchRecoveryModalProps) {
+export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: LaunchRecoveryModalProps): JSX.Element {
   const planMut = useLaunchPlan(rigId);
   const launchMut = useLaunchRig(rigId);
   const [policy, setPolicy] = useState<LaunchPolicy>("restore-original");

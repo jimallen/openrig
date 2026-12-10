@@ -32,6 +32,7 @@ import {
 } from "./ProjectMetaPrimitives.js";
 import type { SliceDetail } from "../../hooks/useSlices.js";
 import type { SliceListEntry } from "../../hooks/useSlices.js";
+import type { JSX } from "react";
 
 /** Resolution rule used by both the heat-map cells AND the legend so
  *  the legend swatch class is always EXACTLY the same string the cell
@@ -68,7 +69,7 @@ export function MissionProgressHeatmap({
   rows: SliceListEntry[];
   detailsByName: Map<string, SliceDetail>;
   isLoading?: boolean;
-}) {
+}): JSX.Element {
   const heatmapRows: HeatmapRow[] = rows.map((row) => {
     const detail = detailsByName.get(row.name);
     const acceptance = detail?.acceptance;

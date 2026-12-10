@@ -10,6 +10,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { NodeInventoryEntry } from "./useNodeInventory.js";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 export type ContextTier = "critical" | "warning" | "low" | "unknown";
 
@@ -101,7 +102,7 @@ async function fetchFleet(): Promise<FleetData> {
   };
 }
 
-export function useContextFleet() {
+export function useContextFleet(): UseQueryResult<FleetData, Error> {
   return useQuery({
     queryKey: ["context-fleet"],
     queryFn: fetchFleet,

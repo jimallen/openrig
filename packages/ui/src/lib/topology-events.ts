@@ -130,7 +130,7 @@ export function getTopologyEventStatus(): TopologyEventStatus {
   return topologyEventHub.snapshot();
 }
 
-export const TOPOLOGY_EVENT_HUB_URL = GLOBAL_EVENTS_URL;
+export const TOPOLOGY_EVENT_HUB_URL: "/api/events" = GLOBAL_EVENTS_URL;
 
 export const __test_internals = {
   TOPOLOGY_EVENT_HUB_URL,

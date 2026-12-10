@@ -8,6 +8,7 @@
 
 import { Link, useRouterState } from "@tanstack/react-router";
 import { cn } from "../../lib/utils.js";
+import type { JSX } from "react";
 
 interface SettingsExplorerItem {
   id: "settings" | "policies" | "log" | "status";
@@ -49,7 +50,7 @@ const SETTINGS_ITEMS: SettingsExplorerItem[] = [
   },
 ];
 
-export function SettingsExplorer() {
+export function SettingsExplorer(): JSX.Element {
   const routerState = useRouterState();
   const pathname = routerState.location.pathname;
 
