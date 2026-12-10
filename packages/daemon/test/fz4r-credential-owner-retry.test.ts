@@ -330,13 +330,8 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
           reason: "uid-mismatch",
           inspectDarwin: (peer) => `p200\nu9999\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`,
         },
-        {
-          label: "ambiguous-socket",
-          reason: "ambiguous-socket",
-          inspectDarwin: (peer) =>
-            `p100\nu501\nf20\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n` +
-            `p101\nu501\nf21\nn${peer.address}:${peer.port}->127.0.0.1:${lastClientPort}\n`,
-        },
+        // ambiguous-socket left this list in workspaces-d1og: it retries within the budget and still fails closed
+        // (test/d1og-credential-owner-ambiguous.test.ts, including this same two-process lsof shape).
         {
           label: "inspection-stderr",
           reason: "inspection-stderr",

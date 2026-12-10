@@ -46,7 +46,8 @@ export function requiresCredentialProtection(method: string | undefined, hasCred
 
 /**
  * Bounded wall-clock retry budget for transient socket-ownership inspection misses
- * (`no-matching-socket` and `inspection-timeout`) after TCP `connect` (workspaces-fz4r, workspaces-ng4h).
+ * (`no-matching-socket`, `inspection-timeout` and `ambiguous-socket`) after TCP `connect`
+ * (workspaces-fz4r, workspaces-ng4h, workspaces-d1og).
  * On macOS under heavy load (load 50-100), `lsof` walks PIDs low-to-high and can scan a low-PID daemon
  * before its starved event loop calls `accept()` (`no-matching-socket`) or exceed a single-call timeout
  * (`inspection-timeout`). A 10_000 ms bounded budget with a 5_000 ms per-scan `lsof` cap rides out transient
@@ -60,14 +61,19 @@ export const NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
 export const DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5_000;
 
 /**
- * Only transient scan/accept races (`no-matching-socket` and `inspection-timeout`) may retry within
- * the bounded wall-clock budget (workspaces-ng4h). Every other reason — notably `uid-mismatch`,
- * `ambiguous-socket`, `inspection-stderr`, `inspection-nonzero`, `inspection-spawn-failed`,
- * `inspection-malformed`, `inspection-unavailable`, `uid-unavailable`, and `socket-coordinates-missing`
- * — fails closed immediately on attempt 0 with zero retries.
+ * Only transient scan races may retry within the bounded wall-clock budget: `no-matching-socket` and
+ * `inspection-timeout` (workspaces-ng4h), and `ambiguous-socket` (workspaces-d1og). One read of
+ * /proc/net/tcp is several read() calls, and between them the kernel resumes its walk of the socket
+ * hash by bucket and offset, so a connection opened in that bucket meanwhile can list an established
+ * socket twice in one read; on macOS, lsof lists a socket once per process holding it, which a fork or
+ * exit mid-scan changes. A retry never widens the verdict: only exactly one matching socket held by
+ * this user verifies, and a socket that stays ambiguous fails closed when the budget runs out.
+ * Every other reason — notably `uid-mismatch`, `inspection-stderr`, `inspection-nonzero`,
+ * `inspection-spawn-failed`, `inspection-malformed`, `inspection-unavailable`, `uid-unavailable`, and
+ * `socket-coordinates-missing` — fails closed immediately on attempt 0 with zero retries.
  */
 export function isTransientOwnershipReason(reason: WithheldReason): boolean {
-  return reason === "no-matching-socket" || reason === "inspection-timeout";
+  return reason === "no-matching-socket" || reason === "inspection-timeout" || reason === "ambiguous-socket";
 }
 
 /**

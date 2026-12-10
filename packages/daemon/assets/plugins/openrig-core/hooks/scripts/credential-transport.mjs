@@ -18,7 +18,7 @@ var NO_MATCHING_SOCKET_INITIAL_DELAY_MS = 25;
 var NO_MATCHING_SOCKET_MAX_DELAY_MS = 800;
 var DARWIN_LSOF_DEFAULT_TIMEOUT_MS = 5e3;
 function isTransientOwnershipReason(reason) {
-  return reason === "no-matching-socket" || reason === "inspection-timeout";
+  return reason === "no-matching-socket" || reason === "inspection-timeout" || reason === "ambiguous-socket";
 }
 function normalizeOwnershipRetryBudgetMs(budgetMs) {
   if (budgetMs === void 0 || !Number.isFinite(budgetMs)) return OWNER_VERIFICATION_RETRY_BUDGET_MS;
@@ -256,11 +256,17 @@ function safeCredentialFetch(transport = globalThis.fetch, protection, options) 
     return options?.redirectPolicy ? redirectPolicyFetch(transport, options.redirectPolicy)(input, init) : transport(input, init);
   };
 }
+function withheldNextStep(reason) {
+  if (reason === "ambiguous-socket") {
+    return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process holding the same connection, then repeat the command.";
+  }
+  return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
+}
 var PeerUidUnverifiedError = class extends Error {
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
     const tried = timing ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)` : "";
-    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
+    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} ${withheldNextStep(reason)}`);
     this.reason = reason;
     this.source = source;
     this.name = "PeerUidUnverifiedError";

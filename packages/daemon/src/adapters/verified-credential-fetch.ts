@@ -71,6 +71,16 @@ export interface OwnershipRetryTiming {
   readonly budgetMs: number;
 }
 
+/** What to do next, by why the credential was withheld (workspaces-d1og: an ambiguity that outlasted every retry says so). */
+function withheldNextStep(reason: WithheldReason): string {
+  if (reason === "ambiguous-socket") {
+    return "The connection matched more than one socket on every check, so its owner stayed ambiguous: list the established "
+      + "sockets on the daemon's port (Linux: ss -tnpe; macOS: lsof -nP -iTCP -sTCP:ESTABLISHED), stop any second process "
+      + "holding the same connection, then repeat the command.";
+  }
+  return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
+}
+
 /** A credential-bearing request was withheld before the unverified peer received it. */
 export class PeerUidUnverifiedError extends Error {
   readonly code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
@@ -88,7 +98,7 @@ export class PeerUidUnverifiedError extends Error {
     const tried = timing
       ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)`
       : "";
-    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} Check the daemon's ownership, its seat credential and local socket inspection permissions.`);
+    super(`Could not verify that the daemon at ${origin} runs as this user (${reason}${source ? `; source: ${source}` : ""}${tried}), so the credential and request were not sent on this connection.${afterRedirect ? " An earlier redirect request reached a server; check its outcome before repeating the command." : ""} ${withheldNextStep(reason)}`);
     this.name = "PeerUidUnverifiedError";
     if (timing) {
       this.attempts = timing.attempts;
@@ -338,9 +348,10 @@ function connectedFetch(
       };
       // On macOS under heavy load, `lsof` walks PIDs low-to-high and can scan a low-PID daemon before
       // its starved event loop calls `accept()` (`no-matching-socket`) or exceed one scan timeout
-      // (`inspection-timeout`). Retry only transient scan/accept misses within a bounded wall-clock
-      // backoff budget (workspaces-fz4r, workspaces-ng4h); every other refusal (including `uid-mismatch`)
-      // fails closed immediately on attempt 0.
+      // (`inspection-timeout`); a socket table read while it changes can list one socket twice
+      // (`ambiguous-socket`, workspaces-d1og). Retry only those transient scan misses within a bounded
+      // wall-clock backoff budget (workspaces-fz4r, workspaces-ng4h); every other refusal (including
+      // `uid-mismatch`) fails closed immediately on attempt 0.
       const budgetMs = normalizeOwnershipRetryBudgetMs(retryBudgetMs);
       const startedAt = Date.now();
       let attempts = 0;

@@ -335,10 +335,9 @@ describe("workspaces-ng4h: transient socket-owner scan recovery and bounded fail
     expect(DARWIN_LSOF_DEFAULT_TIMEOUT_MS).toBe(5_000);
     expect(OWNER_VERIFICATION_HTTP_HEADROOM_MS).toBe(5_000);
 
-    const transient: WithheldReason[] = ["no-matching-socket", "inspection-timeout"];
+    const transient: WithheldReason[] = ["no-matching-socket", "inspection-timeout", "ambiguous-socket"]; // ambiguous: workspaces-d1og
     const failImmediately: WithheldReason[] = [
       "uid-mismatch",
-      "ambiguous-socket",
       "uid-unavailable",
       "inspection-stderr",
       "inspection-nonzero",
