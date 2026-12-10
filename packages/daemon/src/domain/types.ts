@@ -4,7 +4,7 @@ import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.
 import type { StartupBlock, StartupProofSelection } from "./startup-block.js";
 import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant, TimeText } from "./time-values.js";
 import type { RigServicesSpec } from "./rig-services-types.js";

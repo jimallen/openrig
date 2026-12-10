@@ -4,7 +4,7 @@ import {
   startTranscriptRotation,
   getTranscriptRotationOptionsFromEnv,
 } from "./transcript-rotation.js";
-import { type PaneObservation } from "./seat-terminal.js";
+import type { PaneObservation } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: PaneObservation (domain/seat-terminal.ts). */
 type SeatTerminal = PaneObservation;

@@ -16,7 +16,7 @@ import type { LogicalId } from "./logical-id.js";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, UNAVAILABLE_NATIVE_LISTER } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import type { RigId } from "./rig-id.js";
-import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
 import { piLiveIdentityMatchesResume, type PiSeatIdentityReader } from "./provider/pi/pi-seat-identity.js";

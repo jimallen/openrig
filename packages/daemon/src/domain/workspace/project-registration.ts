@@ -1,5 +1,5 @@
 import nodePath from "node:path";
-import { Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
+import { type Document, isMap, isScalar, isSeq, parse as parseYaml, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import { decodeUtf8, type FileIo, type FileReader, type FileSnapshot } from "../files/files-ports.js";
 import { projectManifestId } from "../bundle/bundle-carried-project.js";
 

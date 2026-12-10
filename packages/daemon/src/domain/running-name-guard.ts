@@ -2,7 +2,7 @@ import type { SeatInventory } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing } from "./seat/seat-identity-verdict.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
 /** `setOff` lives beside `shellWord` (OF-288), and `shellPath` with them

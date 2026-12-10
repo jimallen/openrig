@@ -1,4 +1,4 @@
-import { EventEmitter } from "node:events";
+import type { EventEmitter } from "node:events";
 
 /** A supervisor observes only its own spawned child and relays stop signals to that child. */
 export function observeDaemonChild(

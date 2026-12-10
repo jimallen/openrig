@@ -35,7 +35,7 @@ import { classifyGateTrip, workflowExceptionTags } from "./workflow-exception.js
 import { newQitemId } from "../queue-repository.js";
 import type { WorkflowExceptionClass } from "./workflow-exception.js";
 import {
-  WorkflowProjector,
+  type WorkflowProjector,
   WorkflowProjectorError,
   type WorkflowProjectorBuilder,
   compileGate,

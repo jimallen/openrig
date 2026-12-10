@@ -1,5 +1,5 @@
 import type { Rig } from "./types.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 
 /**
  * OF-135: a rig named in a command — `rig up <rig> --existing`, the `<rig>` of a `<seat>@<rig>` ref — is a rig id or a rig

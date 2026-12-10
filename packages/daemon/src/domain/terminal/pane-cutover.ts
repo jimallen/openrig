@@ -1,4 +1,4 @@
-import { type SeatTerminalSurface } from "../seat-terminal.js";
+import type { SeatTerminalSurface } from "../seat-terminal.js";
 
 /** The tmux operations an in-place cutover needs: hold the pane, signal its root process, watch it die. */
 export type PaneCutoverTmux = Pick<SeatTerminalSurface, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead">;

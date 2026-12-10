@@ -35,7 +35,7 @@ import { join as joinPath } from "node:path";
 import { isDefaultOpenRigHome } from "./default-home.js";
 import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
-import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */

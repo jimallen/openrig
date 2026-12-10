@@ -57,11 +57,11 @@ import { UNAVAILABLE_PROCESS_TABLE } from "../domain/process-table.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/provider/codex/codex-hook-trust.js";
-import { type RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
+import type { RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
 import { CODEX_HC_TITLE_ARG, CODEX_HC_TITLE_KEY, codexHcTitleCommand } from "./codex-hc-title.js";
 import type { SessionName } from "../domain/session-name.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
-export { type RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
+export type { RunningCodexLaunch } from "../domain/provider/codex/running-codex-launch.js";
 
 export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/provider/codex/codex-hook-trust.js";
 

@@ -13,7 +13,7 @@ import {
   resolvePermissionPolicyRefValue,
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
-import { type NodeOptions, type RigRepository } from "./rig-repository.js";
+import type { NodeOptions, RigRepository } from "./rig-repository.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
@@ -322,7 +322,7 @@ import { resolveNodeConfig, type ResolvedNodeConfig } from "./profile-resolver.j
 import { resolveStartup } from "./startup-resolver.js";
 import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, filterProtectedProjections, type ProjectionPlan } from "./projection-planner.js";
 import type { ProjectionManifest } from "./projection-manifest-store.js";
-import { StartupOrchestrator } from "./startup-orchestrator.js";
+import type { StartupOrchestrator } from "./startup-orchestrator.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { AttentionNode } from "./attention-node.js";
 import type { Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
@@ -346,7 +346,7 @@ import type { NativeRuntime } from "./runtime.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./provider/claude/claude-config-dir.js";
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { AgentImageError, type AgentImageEntry } from "./agent-images/agent-image-types.js";

@@ -24,8 +24,8 @@ import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
-import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
-import { RigId } from "../domain/rig-id.js";
+import { type LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import type { RigId } from "../domain/rig-id.js";
 import { getDefaultOpenRigPath } from "../openrig-compat.js";
 import type { DeclaredConfigurationChoice } from "../domain/declared-configuration.js";
 

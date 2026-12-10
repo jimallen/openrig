@@ -5,7 +5,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { ChatMessage, ChatMessages } from "../domain/chat-repository.js";
 import { requireSenderIdentity } from "./require-sender-identity.js";
 import { queryLimit } from "./query-limit.js";
-import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { timeTextOf } from "../domain/time-values.js";
 
 /** Render control characters (newline, ESC, DEL and the C1 range, whose U+009B

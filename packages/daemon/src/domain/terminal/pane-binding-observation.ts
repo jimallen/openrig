@@ -1,7 +1,7 @@
 import { decodeTime } from "ulid";
 import type { SeatIdentityVerdict } from "../seat/seat-identity-verdict.js";
 import { instantOf, type Instant } from "../time-values.js";
-import { type SeatTerminalSurface } from "../seat-terminal.js";
+import type { SeatTerminalSurface } from "../seat-terminal.js";
 import type { NodeId } from "../node-id.js";
 
 export type PaneBindingObservation =

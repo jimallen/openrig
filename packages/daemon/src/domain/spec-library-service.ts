@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
-import { SpecReviewService } from "./spec-review-service.js";
+import type { SpecReviewService } from "./spec-review-service.js";
 
 export interface SpecLibraryEntry {
   id: string;

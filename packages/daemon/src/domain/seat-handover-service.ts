@@ -22,7 +22,7 @@ import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-ter
 import type { HostEnvironment } from "./host-environment.js";
 import type { SuccessorTerminal } from "./successor-session-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
-import { type SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
+import type { SeatStatusService, SeatStatus, SeatStatusResult } from "./seat-status-service.js";
 import { type SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
 import { resolveRebuildArtifacts } from "./session-source-rebuild-resolver.js";
 import { SuccessorSessionLauncher } from "./successor-session-launcher.js";

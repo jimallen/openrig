@@ -10,7 +10,7 @@ import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-reco
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
-import { LogicalId } from "./logical-id.js";
+import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";

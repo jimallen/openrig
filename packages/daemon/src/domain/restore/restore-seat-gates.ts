@@ -17,7 +17,7 @@ import { readSnapshotStartupCopy, startupFromSnapshotId, type StartupFrom } from
 import type { SnapshotData } from "../snapshot-repository.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "../runtime-adapter.js";
 import { rigAdviceHandle, type StartupRigNames } from "../rig-ref.js";
-import { LogicalId } from "../logical-id.js";
+import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
 

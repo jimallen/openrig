@@ -4,7 +4,7 @@
 // proven TIER-1 fallback. Frame-06 tree is RESERVED (deliberately NOT wired);
 // flow/blocks stay spike-only. Every style renders the ONE served /graph
 // projection over the SAME view-state (R7 + PIN-1).
-import { GraphCanvas } from "./canvas.js";
+import type { GraphCanvas } from "./canvas.js";
 import { layoutGraph } from "./layout.js";
 import { renderHatchet, type StyleContext } from "./styles/hatchet.js";
 import { renderBraille } from "./styles/braille.js";

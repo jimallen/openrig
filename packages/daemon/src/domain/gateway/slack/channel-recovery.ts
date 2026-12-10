@@ -2,7 +2,7 @@
 import path from "node:path";
 import { callWebApi, type SlackTransport } from "./slack-api.js";
 import { ingestDecision, type InboundRouter, type SlackEvent } from "./inbound.js";
-import { ChannelCoverageStore, slackMicros, slackTimestamp, type ChannelCoverage } from "./state-store.js";
+import { type ChannelCoverageStore, slackMicros, slackTimestamp, type ChannelCoverage } from "./state-store.js";
 
 interface RecoveryOptions {
   channel: string | null;

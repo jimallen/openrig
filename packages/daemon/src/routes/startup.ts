@@ -24,7 +24,7 @@ import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
 import { consentRevision, decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
   type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat/seat-start-consent.js";
-import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 
 export const startupRoutes = createRouteApp();
 function dep<K extends keyof import("hono").ContextVariableMap>(c: Context, key: K): import("hono").ContextVariableMap[K] { return c.get(key); }

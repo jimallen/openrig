@@ -7,7 +7,7 @@ import { nativePaneOccupancy, type NativeProcessLister, type NativeRuntime } fro
 import { isShellForeground } from "./shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import { joinedPaneEvidence } from "./terminal/pane-evidence.js";
-import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
 
 /** How long a resumed runtime is given to exit. Unmeasured: a heuristic window, so typing also re-checks. */
 export const RESUME_SETTLE_MS = 2500;

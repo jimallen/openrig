@@ -21,7 +21,7 @@ import { resolveSnapshotRestoreTopology } from "./restore/restore-topology.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { getSeatCwdFault, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
-import { LogicalId } from "./logical-id.js";
+import type { LogicalId } from "./logical-id.js";
 import { isRetiredRuntime } from "./runtime.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";

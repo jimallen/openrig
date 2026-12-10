@@ -19,7 +19,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { findLatestUsableSnapshot } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
+import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";

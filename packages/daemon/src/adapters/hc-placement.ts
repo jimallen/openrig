@@ -1,7 +1,7 @@
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
-import { type AppPort } from "../domain/terminal/herdr-app-port.js";
-export { type AppPort, type AppLayout } from "../domain/terminal/herdr-app-port.js";
+import type { AppPort } from "../domain/terminal/herdr-app-port.js";
+export type { AppPort, AppLayout } from "../domain/terminal/herdr-app-port.js";
 
 
 /**

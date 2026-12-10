@@ -17,7 +17,7 @@ import {
   AgentImageError,
   type AgentImageManifest,
 } from "./agent-image-types.js";
-import { AgentImageLibraryService } from "./agent-image-library-service.js";
+import type { AgentImageLibraryService } from "./agent-image-library-service.js";
 import { discoverResumeToken } from "./resume-token-discovery.js";
 
 export interface CaptureSnapshotOpts {

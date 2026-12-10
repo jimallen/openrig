@@ -9,7 +9,7 @@ import type { QueuePriority, QueueRepository, QueueItem as RepoQueueItem } from 
 import { noHumanRegistry, resolveRegisteredHumanAddress, type HumanFragment } from "../human-registry.js";
 import type { HumanQuestion } from "../../human-questions.js";
 import { ownerNotificationLevelAtLeast, type OwnerNotificationLevel, type QueueTransition } from "../../queue-transition-log.js";
-import { type QitemId } from "../../qitem-id.js";
+import type { QitemId } from "../../qitem-id.js";
 
 /** The narrow projection the slack path consumes (shape-compatible with the retired bridge's
  *  QueueItem so message construction and tests carry over). */

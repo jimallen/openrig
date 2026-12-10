@@ -142,7 +142,7 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   if (typeof p["notes"] === "string") result.notes = p["notes"];
   return Object.keys(result).length > 0 ? result : undefined;
 }
-import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { type RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
 import type { NodeId } from "../domain/node-id.js";
 

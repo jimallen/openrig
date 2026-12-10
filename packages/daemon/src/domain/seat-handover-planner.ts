@@ -2,7 +2,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { NativePermissionStore } from "./native-permission-store.js";
 import type { AppliedLaunchObservationReads } from "./applied-launch-observation-reads.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { type SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
+import type { SeatStatusService, SeatStatus, SeatStatusResult } from "./seat-status-service.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { RigEventLog } from "./rig-event-log.js";

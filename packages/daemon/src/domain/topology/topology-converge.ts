@@ -1,7 +1,7 @@
 import type { PodRigInstantiator, AddMemberOutcome } from "../rigspec-instantiator.js";
 import type { SessionReconciler, ReconcileSessionOutcome } from "../session-reconciler.js";
-import { LogicalId, qualifyLogicalId } from "../logical-id.js";
-import { RigId, rigId as mintRigId } from "../rig-id.js";
+import { type LogicalId, qualifyLogicalId } from "../logical-id.js";
+import { type RigId, rigId as mintRigId } from "../rig-id.js";
 import { admitSeat, noAdmissionWired, type SeatAdmission } from "../seat-tasks/seat-admission.js";
 
 /**

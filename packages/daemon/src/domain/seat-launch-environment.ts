@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
-import { type PaneObservation, type SessionControl } from "./seat-terminal.js";
+import type { PaneObservation, SessionControl } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 
 /** Filesystem port for SeatLaunchEnvironment and executable resolution. */

@@ -5,7 +5,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
-import { DaemonClient } from "../client.js";
+import type { DaemonClient } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError } from "../daemon-lifecycle.js";
 import { asPlainRecord, decodeRefusalPayload, isGuidedRedirect, printHumanHealthRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";

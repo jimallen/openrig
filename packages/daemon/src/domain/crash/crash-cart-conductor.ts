@@ -10,8 +10,8 @@
 // `not_attempted` (Atom A/C wire discovery + the fleet rollup; Atom D the TUI ⏎).
 
 import { setOff, shellWord } from "../active-occupant.js";
-import { LogicalId } from "../logical-id.js";
-import { RigId } from "../rig-id.js";
+import type { LogicalId } from "../logical-id.js";
+import type { RigId } from "../rig-id.js";
 import type { SessionName } from "../session-name.js";
 
 /** The shipped closed per-rig union (never widened at the fleet layer). `not_attempted`

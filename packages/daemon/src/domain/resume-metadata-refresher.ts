@@ -22,7 +22,7 @@ import { withTrueStartTimes } from "./process-start-clock.js";
 import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
 import { observeClaudePaneRuntime, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
-import { type PaneObservation, type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+import type { PaneObservation, SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle (domain/seat-terminal.ts). */

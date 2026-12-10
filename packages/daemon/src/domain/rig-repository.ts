@@ -12,7 +12,7 @@ import type { Snapshot } from "./snapshot-repository.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import { normalizePiSkills, piSkillsErrors, type PiSkillOverride } from "./provider/pi/pi-skills.js";
 import type { LogicalId } from "./logical-id.js";
-import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { type RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import type { ClaudeRetainedFields, PiRetainedFields } from "./seat/seat-writer.js";
 import type { TaskRef } from "./seat-tasks/seat-tasks.js";

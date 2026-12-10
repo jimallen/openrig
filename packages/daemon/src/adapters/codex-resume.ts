@@ -23,7 +23,7 @@ import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "./codex-hc-title.js";
 const CODEX_TYPES = new Set(["codex_id", "codex_last"]);
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
-export { type ResumeResult };
+export type { ResumeResult };
 
 interface CodexResumeOptions {
   prepareTeamWorkspace?: PrepareCodexTeamWorkspace;

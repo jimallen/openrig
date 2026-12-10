@@ -13,7 +13,8 @@
 // (upgradeHostNeedsEarlyDecision) goes through the app's own fetch, with the raw request as `env.incoming`, and its answer is
 // written on the socket; every other upgrade goes to the adapter as before. The adapter stays the only `upgrade` listener, so its
 // own rejections still go out (it writes one only when it is the sole listener).
-import http, { type IncomingMessage } from "node:http";
+import http from "node:http";
+import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { rawHeaderOf, upgradeHostNeedsEarlyDecision } from "../middleware/browser-boundary.js";

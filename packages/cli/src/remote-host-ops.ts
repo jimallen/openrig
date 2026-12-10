@@ -1,4 +1,4 @@
-import { connectionProvablyNotSent, DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient, transportErrorMayHaveArrived } from "./client.js";
+import { connectionProvablyNotSent, type DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient, transportErrorMayHaveArrived } from "./client.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
 import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";

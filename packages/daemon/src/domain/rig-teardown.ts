@@ -13,7 +13,7 @@ import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
-import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 

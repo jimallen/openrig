@@ -1,6 +1,6 @@
 // Frozen pre-R3b query for independent result-parity tests; never used in production.
 import type Database from "better-sqlite3";
-import { RigId } from "../../src/domain/rig-id.js";
+import type { RigId } from "../../src/domain/rig-id.js";
 
 /**
  * Whether a rig ever had this seat, read from that rig's own history (OF-209). `deleteNode` takes the node, its sessions, bindings and tenures with it

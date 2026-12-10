@@ -16,7 +16,7 @@ import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { NodeStartupSnapshot, SnapshotData } from "./snapshot-repository.js";
 import { rigAdviceHandle } from "./rig-ref.js";
-import { LogicalId } from "./logical-id.js";
+import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 

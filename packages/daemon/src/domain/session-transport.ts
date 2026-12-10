@@ -63,7 +63,7 @@ import { hashSentText, type CaptureObserverSink, type CaptureSlot, type Observat
 import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import { sessionName as mintSessionName, type SessionName } from "./session-name.js";
 import { redactSeatCredential } from "./transcript-redaction.js";
 

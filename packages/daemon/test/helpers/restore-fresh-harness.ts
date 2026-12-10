@@ -32,7 +32,7 @@ import { EventBus } from "../../src/domain/event-bus.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
-import { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
+import type { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../../src/adapters/sqlite-snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapters/sqlite-rig-teardown.js";

@@ -32,7 +32,7 @@ import { observePiResourceTrust } from "../domain/permission-drift.js";
 import { joinedPaneEvidence } from "../domain/terminal/pane-evidence.js";
 import type { SessionName } from "../domain/session-name.js";
 
-export { type ResumeResult };
+export type { ResumeResult };
 
 export interface PiResumeFsOps {
   readFile(path: string): string;

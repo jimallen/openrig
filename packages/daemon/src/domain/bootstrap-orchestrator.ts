@@ -100,7 +100,7 @@ export interface BootstrapResult {
 
 import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import { rigAdviceHandle } from "./rig-ref.js";
-import { RigId } from "./rig-id.js";
+import type { RigId } from "./rig-id.js";
 import type { NativeRuntime } from "./runtime.js";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 

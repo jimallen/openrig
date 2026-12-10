@@ -1,6 +1,6 @@
 import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
 import type Database from "better-sqlite3";
-import { type MessageLedger } from "../domain/seat-messaging/message-ledger.js";
+import type { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
 import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
 import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
@@ -10,19 +10,19 @@ import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "../domain/terminal/hc-unsettled-
 import { currentConversationOfSeat } from "./sqlite-seat-occupants.js";
 import { senderMatchesPrior } from "../domain/seat-messaging/non-seat-sender.js";
 import { targetNode, type TargetNode } from "../domain/seat-messaging/target-node.js";
-import { SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
+import { type SeatMessageLane, messageId, type GateRecord, type MessageId, type SeatMessageClass, type SeatMessageUrgency } from "../domain/seat-messaging/ports.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
-import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, OutboxRecordInput, OutboxHandlerError, HeldMessagesPage, OutboxCustody, OutboxUnsettledQuestions, OutboxUnsettledGroup, PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
+import { parseDeliveryState, OUTBOX_DELIVERY_PATHS, OUTBOX_ACK_EVIDENCE, type OutboxOutcomeLabel, SEAT_MESSAGE_CLASSES, SEAT_MESSAGE_STATES, type OutboxEntry, OUTBOX_ORIGIN_MANUAL_RECORD_TAG, type OutboxRecordInput, OutboxHandlerError, type HeldMessagesPage, type OutboxCustody, type OutboxUnsettledQuestions, type OutboxUnsettledGroup, type PumpedNudge, OUTBOX_DELIVERY_STATES, WAKE_INTENT_PREFIX, issueDeliveryCustody, type DeliveryCustody } from "../domain/outbox-handler.js";
 import { randomBytes } from "node:crypto";
 import { storedTimeOf, type Instant } from "../domain/time-values.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { messageOfPart } from "../domain/seat-messaging/long-message.js";
 import { issuePumpCustody, type PumpCustody } from "../domain/seat-messaging/ports.js";
 import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
-import { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
+import type { HeldBinding } from "../domain/seat-messaging/pump-ports.js";
 import { decideSupersession, supersededReason, type RecordedDeparture, type Supersession, type SupersessionCandidate } from "../domain/seat-messaging/supersession.js";
 import type { ReplaceKey } from "../domain/seat-messaging/replace-key.js";
-import { HopPause, MESSAGE_LANES, defaultLane, StoredMessage, MessageAcceptInput, AcceptedMessage, MessageOutcome, OpenSeatSummary, OPEN, RetiringOccupantHandOver, carryIdOf, redeliveryLabel, SeatMessages } from "../domain/seat-messaging/message-store.js";
+import { type HopPause, MESSAGE_LANES, defaultLane, type StoredMessage, type MessageAcceptInput, type AcceptedMessage, type MessageOutcome, type OpenSeatSummary, OPEN, type RetiringOccupantHandOver, carryIdOf, redeliveryLabel, type SeatMessages } from "../domain/seat-messaging/message-store.js";
 import { deriveMessageWaitReason, parseMessagePauseReason, type OpenHeadSnapshot } from "../domain/seat-messaging/message-wait-reason.js";
 
 /** The labels of an hc send nobody has settled: the core may hold it, its reply was lost, or a crash left the claim. */

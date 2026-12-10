@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import type { Context } from "hono";
 import { createRouteApp } from "../middleware/json-body-error.js";
 import { observeInventoryHandler, observeInventoryQuery } from "../middleware/request-phase.js";
-import { type RigRepository } from "../domain/rig-repository.js";
+import type { RigRepository } from "../domain/rig-repository.js";
 import { summarizeSnapshot } from "../domain/snapshot-repository.js";
 import { projectRigToGraph, type InventoryOverlay, type CurrentQitemSummary } from "../domain/graph-projection.js";
 import {
@@ -35,11 +35,11 @@ import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
 import { convergeOp } from "../domain/topology/topology-converge.js";
 import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandle } from "../domain/rig-ref.js";
-import { listRigEdges, RigEdgeService } from "../domain/rig-edge-service.js";
+import { listRigEdges, type RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
-import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
+import { type LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 export const rigsRoutes = createRouteApp();

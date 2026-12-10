@@ -5,7 +5,7 @@ import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { decideSeatLaunchOutcome, type SeatGateInputs } from "./restore-seat-gates.js";
 import { resolveActiveSnapshotSession } from "../active-occupant.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "../builtin-startup-files.js";
-import { LogicalId } from "../logical-id.js";
+import type { LogicalId } from "../logical-id.js";
 import type { NodeId } from "../node-id.js";
 
 /** OF-32/OF-36: what a seat this restore starts fresh replays, when that is not simply the snapshot's copy

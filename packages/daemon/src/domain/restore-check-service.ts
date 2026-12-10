@@ -17,7 +17,7 @@ import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.j
 import type { RigServicesRecord } from "./rig-services-types.js";
 import type { SeatIdentityVerdict } from "./seat/seat-identity-verdict.js";
 import type { Snapshot, NodeStartupSnapshot } from "./snapshot-repository.js";
-import { LogicalId } from "./logical-id.js";
+import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";

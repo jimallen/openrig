@@ -94,7 +94,7 @@ import { rigAdviceHandle } from "./rig-ref.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
-import { LogicalId } from "./logical-id.js";
+import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

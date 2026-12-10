@@ -1,5 +1,5 @@
 import path from "node:path";
-import { getSeatCwdFault } from "../../cwd-resolution.js";
+import type { getSeatCwdFault } from "../../cwd-resolution.js";
 import type { HostEnvVars } from "../../host-environment.js";
 
 /**

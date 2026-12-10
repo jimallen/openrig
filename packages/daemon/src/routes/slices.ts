@@ -24,7 +24,7 @@ import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
-import { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
+import type { SliceDetailProjector } from "../domain/slices/slice-detail-projector.js";
 import { findSliceWorkflowBinding } from "../domain/workflow/slice-workflow-binding.js";
 import { fileIoOf } from "./file-io-of.js";
 

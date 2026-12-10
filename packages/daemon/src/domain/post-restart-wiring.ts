@@ -13,7 +13,7 @@ import {
   type PostRestartDeps,
   type PostRestartOutcome,
 } from "./post-restart-notifier.js";
-import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { type RigId, rigId as mintRigId } from "./rig-id.js";
 
 export interface PostRestartLookup {
   sessionOf: PostRestartDeps["sessionOf"];

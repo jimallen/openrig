@@ -48,9 +48,9 @@ import {
   claudeCommandSessionToken, codexCommandResumeToken, observeClaudePaneRuntime, observeCodexPaneProcess, processArgv, psArgvTokenHasWhitespace,
 } from "./native-process-lineage.js";
 import nodePath from "node:path";
-import {
-  CodexInPlaceRestart, type InPlaceCodexLauncher, type InPlaceRestartIo, type InPlaceRestartRefusal,
-  type InPlaceRestartReport, type InPlaceRestartTarget, type InPlaceVerifyResult,
+import type {
+  CodexInPlaceRestart, InPlaceCodexLauncher, InPlaceRestartIo, InPlaceRestartRefusal,
+  InPlaceRestartReport, InPlaceRestartTarget, InPlaceVerifyResult,
 } from "./seat-restart-in-place.js";
 
 /**
@@ -393,7 +393,7 @@ import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd
 import { registeredPaneOf } from "./binding-pane.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
-import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
+import type { PaneObservation, SeatDelivery, SessionControl, SessionLifecycle, SessionPresence } from "./seat-terminal.js";
 import { isInactiveSessionStatus, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 

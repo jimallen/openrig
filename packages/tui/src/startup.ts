@@ -1,4 +1,4 @@
-import { DaemonClient, StartupRequestError } from "./daemon-client.js";
+import { type DaemonClient, StartupRequestError } from "./daemon-client.js";
 import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
 import { LocalReadingController } from "./local-reading.js";
 import type { LocalRequest, LocalResult } from "./local-reading-lines.js";

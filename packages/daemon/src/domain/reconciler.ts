@@ -1,5 +1,5 @@
 import type { RigId } from "./rig-id.js";
-import { type SessionLifecycle } from "./seat-terminal.js";
+import type { SessionLifecycle } from "./seat-terminal.js";
 import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";

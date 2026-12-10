@@ -1,6 +1,6 @@
 import { setOff } from "../domain/active-occupant.js";
 import { createHash } from "node:crypto";
-import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
+import { type HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
 import type { BlockedPolicy, HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
 import { HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, type HeldSendState } from "./hc-held-sends.js";

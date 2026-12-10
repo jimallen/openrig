@@ -1,8 +1,8 @@
 import { parseSessionName, validateSessionName, type SessionName } from "./session-name.js";
 import type { SettingsStore } from "./user-settings/settings-store.js";
-import {
-  type WatchdogJob,
-  type WatchdogJobsRepository,
+import type {
+  WatchdogJob,
+  WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
 import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";

@@ -30,7 +30,7 @@ import { sameProcessIdentity } from "./process-start-clock.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
-import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
