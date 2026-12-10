@@ -249,6 +249,7 @@ const LISTED_REST: Record<string, { count: number; why: string }> = {
   "scripts/generate-context-packs.test.mjs|test(callback)|b.base": { count: 1, why: "scratch()'s mkdtemp base" },
   "scripts/install.test.mjs|<anonymous>|f.pkg": { count: 1, why: "the fixture package folder inside this test's own mkdtemp root, replaced by a file for the case under test" },
   "scripts/lint-eslint.mjs|prepareCache|join(parent, entry)": { count: 1, why: "stale entries of its own cache folder <git dir>/openrig-lint-eslint-cache, every one but the current key" },
+  "scripts/lint-shell.mjs|<module>|checker": { count: 2, why: "runs the absolute ShellCheck path returned by the hash-verifying provisioner; ShellCheck reads and deletes nothing; its command word is not a literal, so it is listed (CoS ruling 2)" },
   "scripts/mirror-skills.mjs|applyMode|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
   "scripts/mirror-skills.mjs|checkModeAbsolute|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
   "scripts/mirror-skills.mjs|checkMode|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
