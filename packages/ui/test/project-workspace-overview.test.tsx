@@ -112,7 +112,7 @@ function installFetchMock(opts: { psEntries?: PsEntry[] } = {}) {
     if (url === "/api/ps" || url.startsWith("/api/ps?")) {
       return Promise.resolve(new Response(JSON.stringify(psEntries), { status: 200 }));
     }
-    const rigGraphMatch = url.match(/\/api\/rigs\/([^/]+)\/graph/);
+    const rigGraphMatch = /\/api\/rigs\/([^/]+)\/graph/.exec(url);
     if (rigGraphMatch) {
       return Promise.resolve(new Response(JSON.stringify({ nodes: [], edges: [] }), { status: 200 }));
     }

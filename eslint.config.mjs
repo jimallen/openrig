@@ -64,9 +64,20 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
+    name: "openrig/pattern-rules",
+    files: ["**/*.{ts,tsx,mts,cts}"],
+    rules: { "@typescript-eslint/prefer-for-of": "error" },
+  },
+  {
     name: "openrig/type-aware",
     files: TYPED_FILES,
     extends: [tseslint.configs.recommendedTypeCheckedOnly],
+    rules: {
+      "@typescript-eslint/prefer-regexp-exec": "error",
+      "@typescript-eslint/prefer-includes": "error",
+      "@typescript-eslint/prefer-string-starts-ends-with": "error",
+      "@typescript-eslint/prefer-find": "error",
+    },
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
     },

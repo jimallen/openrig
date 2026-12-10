@@ -921,8 +921,8 @@ function replaceGitIgnoreBlock(original: string, begin: string, end: string, pat
   }
   if (beginAt !== -1) {
     if (
-      original.indexOf(begin, beginAt + begin.length) !== -1
-      || original.indexOf(end, endAt + end.length) !== -1
+      original.includes(begin, beginAt + begin.length)
+      || original.includes(end, endAt + end.length)
       || (beginAt > 0 && original[beginAt - 1] !== "\n")
       || endAt < beginAt
       || (original[endAt + end.length] !== undefined && original[endAt + end.length] !== "\n")

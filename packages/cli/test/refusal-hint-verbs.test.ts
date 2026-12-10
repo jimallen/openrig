@@ -897,7 +897,7 @@ function daemonCalls(
     if (ts.isCallExpression(node.expression) && ts.isPropertyAccessExpression(node.expression.expression) &&
         node.expression.expression.name.text === "homeFetch") continue;
     const argument = node.arguments[0];
-    const healthRoute = argument !== undefined && /\/healthz/.test(argument.getText());
+    const healthRoute = argument !== undefined && argument.getText().includes('/healthz');
     if (isClient(node)) {
       if (!healthRoute) {
         recordSite(node, source, "fetch#stored");

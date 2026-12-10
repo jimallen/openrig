@@ -139,7 +139,7 @@ describe("the shipped manifest", () => {
   // answers, keeps AskUserQuestion's group to itself (permission-request-every-tool.test.ts pins that the unscoped group never answers).
   it("question-wait alone on AskUserQuestion, the relay alone in an unscoped group; a PreToolUse never reports the question", () => {
     const groups = manifest.hooks.PermissionRequest;
-    expect(groups.map((g) => [g.matcher ?? null, g.hooks.map((h) => h.command.match(/scripts\/([a-z-]+\.cjs)/)![1])])).toEqual([
+    expect(groups.map((g) => [g.matcher ?? null, g.hooks.map((h) => /scripts\/([a-z-]+\.cjs)/.exec(h.command)![1])])).toEqual([
       ["AskUserQuestion", ["question-wait.cjs"]],
       [null, ["activity-relay.cjs"]],
     ]);

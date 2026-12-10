@@ -104,7 +104,7 @@ function sitesInText(rel: string, text: string, treeNames: Names = new Set()): S
   const usesOperational = (src: string) => /operationalLaunchArgs?\(/.test(src);
   const visit = (n: ts.Node): void => {
     const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
-    if (ts.isCallExpression(n) && /(^|\.)command$/.test(n.expression.getText(sf)) && n.arguments[0] && ts.isArrayLiteralExpression(n.arguments[0]) && /--permission-mode/.test(n.arguments[0].getText(sf))) {
+    if (ts.isCallExpression(n) && /(^|\.)command$/.test(n.expression.getText(sf)) && n.arguments[0] && ts.isArrayLiteralExpression(n.arguments[0]) && n.arguments[0].getText(sf).includes('--permission-mode')) {
       out.push({ file: rel, line, kind: "managed", text: n.arguments[0].getText(sf).slice(0, 80), covered: usesOperational(n.arguments[0].getText(sf)) });
     }
     if (ts.isCallExpression(n) && SPAWNERS.test(n.expression.getText(sf)) && spawnedClaude(n.arguments[0], names)) {
@@ -123,7 +123,7 @@ function sitesInText(rel: string, text: string, treeNames: Names = new Set()): S
     }
     if (ts.isTemplateExpression(n)) {
       const whole = n.getText(sf);
-      if (CLAUDE_START.test(whole.replace(/\$\{[^}]*\}/g, (m) => (m.startsWith("${") && /^\$\{[a-zA-Z]*(permissionMode|posture)[a-zA-Z]*\}$/.test(m) ? m : "")) ) || /claude \$\{permissionMode\}/.test(whole)) {
+      if (CLAUDE_START.test(whole.replace(/\$\{[^}]*\}/g, (m) => (m.startsWith("${") && /^\$\{[a-zA-Z]*(permissionMode|posture)[a-zA-Z]*\}$/.test(m) ? m : "")) ) || whole.includes('claude ${permissionMode}')) {
         // the identifiers interpolated right after `claude `: permissionMode must come from operationalLaunchArg
         const viaVar = /claude \$\{(\w+)\}/.exec(whole);
         const covered = !!viaVar && usesOperational(inits.get(viaVar[1]!) ?? "");
@@ -191,7 +191,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
   it("the instrument sees an uncovered site (negative control)", () => {
     const sf = ts.createSourceFile("x.ts", "const cmd = `claude ${posture} --resume ${t}`; const m = managed.command(['--permission-mode', 'auto', '--resume', t]);", ts.ScriptTarget.Latest, true);
     const found: string[] = [];
-    const v = (n: ts.Node): void => { if (ts.isTemplateExpression(n) && CLAUDE_START.test(n.getText(sf))) found.push("classic"); if (ts.isCallExpression(n) && /command$/.test(n.expression.getText(sf))) found.push("managed"); ts.forEachChild(n, v); };
+    const v = (n: ts.Node): void => { if (ts.isTemplateExpression(n) && CLAUDE_START.test(n.getText(sf))) found.push("classic"); if (ts.isCallExpression(n) && n.expression.getText(sf).endsWith("command")) found.push("managed"); ts.forEachChild(n, v); };
     v(sf);
     expect(found).toEqual(["classic", "managed"]);
   });

@@ -441,7 +441,7 @@ export async function postureCheck(
   const ssOut = ss.ok ? ss.stdout : "";
   const listenAddrs = ssOut
     .split("\n")
-    .map((line) => line.match(/(\S+):7433\b/)?.[1])
+    .map((line) => (/(\S+):7433\b/.exec(line))?.[1])
     .filter((a): a is string => a !== undefined);
   if (listenAddrs.length === 0) {
     rows.push({ step: "daemon-bind-not-public", status: "unknown", detail: "no listener on :7433 observed (daemon may be down)", fix: "start the daemon, then re-check: ss -tln | grep 7433" });
@@ -449,7 +449,7 @@ export async function postureCheck(
     const isLoopbackOrTailnet = (addr: string): boolean => {
       const a = addr.replace(/^\[|\]$/g, "");
       if (a.startsWith("127.") || a === "::1") return true;
-      const m = a.match(/^100\.(\d+)\./);
+      const m = /^100\.(\d+)\./.exec(a);
       return m !== null && Number(m[1]) >= 64 && Number(m[1]) <= 127;
     };
     const offending = listenAddrs.filter((a) => !isLoopbackOrTailnet(a));

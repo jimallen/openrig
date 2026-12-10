@@ -54,7 +54,7 @@ function manifestCompleted(text: string): string {
 
 /** The node document with `status: complete` in its front matter, which it gains when it has none. */
 function nodeDocumentCompleted(body: string): string {
-  const fmMatch = body.match(FRONT_MATTER);
+  const fmMatch = FRONT_MATTER.exec(body);
   if (!fmMatch) return `---\nstatus: ${MISSION_COMPLETE}\n---\n${body}`;
   const fmInner = fmMatch[1] ?? "";
   const newFm = STATUS_LINE.test(fmInner)

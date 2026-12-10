@@ -55,7 +55,7 @@ function defaultBufferTableReads(source: string): number[] {
       const args = [...m[1]!.matchAll(/"([^"]*)"/g)].map((a) => a[1]!);
       const wholeTable = args.some((a) => WHOLE_TABLE.test(a));
       const argColumn = args.some((a) => /\b(args|command|cmd)\b/.test(a));
-      if (wholeTable && argColumn && !/maxBuffer/.test(m[2]!)) lines.push(i + 1);
+      if (wholeTable && argColumn && !(m[2]!).includes('maxBuffer')) lines.push(i + 1);
     }
   });
   return lines;

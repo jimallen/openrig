@@ -26,7 +26,7 @@ describe("contrast fixes (o9o.130 scan, o9o.155)", () => {
     it(`${rel}: every text field and select sets the surface and text colours (no browser-white field in dark: 1.23 and 1.07)`, () => {
       const s = src(rel);
       const controls = [...s.matchAll(/<(input|textarea|select)\b[\s\S]*?className="([^"]*)"/g)]
-        .filter((m) => !/type="checkbox"/.test(m[0]))
+        .filter((m) => !m[0].includes('type="checkbox"'))
         .map((m) => m[2]!.split(/\s+/));
       expect(controls.length).toBe(n);
       for (const c of controls) {

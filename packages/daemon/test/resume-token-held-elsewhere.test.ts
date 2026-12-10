@@ -203,7 +203,7 @@ describe("the writers: each reaches the rule through the primitive", () => {
       for (const name of readdirSync(dir).sort()) {
         const p = path.join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.ts$/.test(name) && !/\.d\.ts$/.test(name)) files.push(p);
+        else if (name.endsWith(".ts") && !name.endsWith(".d.ts")) files.push(p);
       }
     };
     walk(src);

@@ -152,7 +152,7 @@ export function funnelCarries(text: string): boolean {
         const returned = ts.isReturnStatement(st) && st.expression ? unwrap(st.expression) : undefined;
         if (returned && ts.isObjectLiteralExpression(returned) && ts.isReturnStatement(st) && st.expression) {
           const how = carriedBy(returned, { funnel: false, adapterByName: false });
-          if (how && /this\.deps\.catalogGitReads/.test(st.expression.getText(sf))) ok = true;
+          if (how && st.expression.getText(sf).includes('this.deps.catalogGitReads')) ok = true;
         }
       }
     }
@@ -183,7 +183,7 @@ export function portDeclarations(sources: ReadonlyArray<{ name: string; text: st
       if (ts.isPropertySignature(n) && n.name.getText(sf) === "catalogGitReads") {
         found.push({ file: name, line: line(n), kind: "property", in: enclosing(n, sf), optional: n.questionToken !== undefined });
       }
-      if (ts.isParameter(n) && /^(reads|git|catalogGitReads)$/.test(n.name.getText(sf)) && n.type && /CatalogRepositoryReads/.test(n.type.getText(sf))) {
+      if (ts.isParameter(n) && /^(reads|git|catalogGitReads)$/.test(n.name.getText(sf)) && n.type && n.type.getText(sf).includes('CatalogRepositoryReads')) {
         found.push({ file: name, line: line(n), kind: "param", in: enclosing(n, sf), optional: n.questionToken !== undefined || n.initializer !== undefined });
       }
       ts.forEachChild(n, visit);

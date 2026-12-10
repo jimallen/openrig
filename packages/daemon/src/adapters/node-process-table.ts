@@ -81,7 +81,7 @@ async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
     if (!output) return undefined;
     // ps prints unquoted environment values; whitespace can belong to HOME.
     // Stop at the next environment assignment rather than the first space.
-    const match = output.match(/(?:^|\s)HOME=(.*?)(?=\s[A-Za-z_][A-Za-z0-9_]*=|$)/);
+    const match = /(?:^|\s)HOME=(.*?)(?=\s[A-Za-z_][A-Za-z0-9_]*=|$)/.exec(output);
     return match?.[1] || undefined;
   } catch {
     return undefined;

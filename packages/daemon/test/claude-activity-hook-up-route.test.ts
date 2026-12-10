@@ -89,7 +89,7 @@ describe("/api/up — managed activity-hook delivery-gap warning crosses the rou
     expect(body.rigId, JSON.stringify(body)).toBeDefined();
     // The exact nonfatal warning crossed the route.
     const warnings: string[] = body.warnings ?? [];
-    expect(warnings.some((w) => /managed Claude activity hooks cannot be delivered/.test(w)), JSON.stringify(body)).toBe(true);
+    expect(warnings.some((w) => w.includes('managed Claude activity hooks cannot be delivered')), JSON.stringify(body)).toBe(true);
     expect(warnings.some((w) => w.includes("dev.impl"))).toBe(true);
   });
 });

@@ -216,7 +216,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
     }
     if (outcome === "ready") return { child, port, stderr: () => stderr, stdout: () => stdout };
     lastStderr = stderr;
-    if (!/EADDRINUSE/.test(stderr)) throw new Error(`daemon exited before ready: ${stderr}`);
+    if (!stderr.includes('EADDRINUSE')) throw new Error(`daemon exited before ready: ${stderr}`);
     // The port was lost between the reservation and the bind: a different port next attempt. The failed child's database
     // is private to this home and is reopened by the next attempt.
     if (child.exitCode === null && child.signalCode === null) await once(child, "exit");

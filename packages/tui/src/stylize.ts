@@ -36,7 +36,7 @@ function paintExplorer(text: string, s: Style, focused: boolean): string {
   if (/^[ ▶◆≈]*(TOPOLOGY|SPECS|SCOPES|NEEDS-YOU)\s*$/.test(text)) return s.paint("bright", text, { bold: true });
   // Slice-17 re-skin: branch guides paint faint (chrome), the row body keeps
   // its own rules — the tree rails read as structure, never as content.
-  const tree = text.match(/^( *(?:[┃ ] )*(?:┣━|┗━) )(.*)$/);
+  const tree = /^( *(?:[┃ ] )*(?:┣━|┗━) )(.*)$/.exec(text);
   if (tree) return s.paint("chrome", tree[1]!) + paintExplorerBody(tree[2]!, s);
   return paintExplorerBody(text, s);
 }
@@ -44,10 +44,10 @@ function paintExplorer(text: string, s: Style, focused: boolean): string {
 /** row-body treatment (VISUAL-TARGETS: rig teal · pod dim · meta faint ·
  * names default ink); the right-aligned meta column always dims */
 function paintExplorerBody(text: string, s: Style): string {
-  const meta = text.match(/^(.*?\S)( +)((?:\S+ · )?(?:[0-9]+%|—)|[0-9]+)$/);
+  const meta = /^(.*?\S)( +)((?:\S+ · )?(?:[0-9]+%|—)|[0-9]+)$/.exec(text);
   if (meta) return paintExplorerBody(meta[1]!, s) + meta[2]! + s.paint("dim", meta[3]!);
   if (text.includes("⚑")) return s.paint("warn", text);
-  if (/\(unreachable\)/.test(text)) {
+  if (text.includes('(unreachable)')) {
     const at = text.indexOf("(unreachable)");
     return text.slice(0, at) + s.paint("error", "(unreachable)") + text.slice(at + "(unreachable)".length);
   }
@@ -67,7 +67,7 @@ function paintAlertLine(text: string, token: "warn" | "error", s: Style): string
   const openAt = text.indexOf("(open ▸)");
   const body = openAt >= 0 ? text.slice(0, openAt) : text;
   const suffix = openAt >= 0 ? s.paint("accent", "(open ▸)", { bold: true }) + text.slice(openAt + "(open ▸)".length) : "";
-  const cols = body.match(/^(\s*[⚑☐✖] )(\S+\s+)(\[[^\]]*\]\s+)?(\S+\s+)(.*)$/);
+  const cols = /^(\s*[⚑☐✖] )(\S+\s+)(\[[^\]]*\]\s+)?(\S+\s+)(.*)$/.exec(body);
   // ROUND-3 mr7: the needs-you ⚑ carries the SLOW attention-pulse — the ONLY
   // persistent motion in its region; reduced-motion renders it steady
   const pulse = !reducedMotion();
@@ -92,10 +92,10 @@ function paintContent(text: string, s: Style): string {
   if (/\bPOD\b.*\bSEAT\b.*\bSTATE\b/.test(text)) return s.paint("accentBright", text, { bold: true });
   if (/\bNODE\b.*\bLABEL\b.*\bRUNTIME\b/.test(text)) return s.paint("accentBright", text, { bold: true });
   // detail vocabulary: section rule "  ── title ────"
-  const rule = text.match(/^( {2})── (.+?) (─+)$/);
+  const rule = /^( {2})── (.+?) (─+)$/.exec(text);
   if (rule) return `${rule[1]}${s.paint("chrome", "──")} ${s.paint("bright", rule[2]!, { bold: true })} ${s.paint("chrome", rule[3]!)}`;
   // detail vocabulary: field row "  label:      value" → dim label, inline-painted value
-  const field = text.match(/^( {2})([a-z][a-z0-9 -]{0,14}:)( +)(\S.*)$/);
+  const field = /^( {2})([a-z][a-z0-9 -]{0,14}:)( +)(\S.*)$/.exec(text);
   if (field) return `${field[1]}${s.paint("dim", field[2]!)}${field[3]}${paintInline(field[4]!, s)}`;
   if (/^(SPEC LIBRARY|NEEDS-YOU|agent spec |rig spec |agent |seats running spec )/.test(text.trimStart()) && !text.includes("│"))
     return paintTitleLine(text, s);
@@ -103,7 +103,7 @@ function paintContent(text: string, s: Style): string {
   if (/^\s*─+$/.test(text)) return s.paint("chrome", text);
   if (text.includes("⚑")) return paintAlertLine(text, "warn", s);
   if (text.includes("✖")) return paintAlertLine(text, "error", s);
-  if (/hosts\/rigs down:/.test(text)) return s.paint("warn", text, { bold: true });
+  if (text.includes('hosts/rigs down:')) return s.paint("warn", text, { bold: true });
   if (/human-queue:|honest-empty|read pending|proven empty|not in the current snapshot|library read pending/.test(text))
     return s.paint("dim", text);
   if (/^\s*(source|attach):/.test(text)) return s.paint("dim", text);
@@ -113,7 +113,7 @@ function paintContent(text: string, s: Style): string {
 
 function paintTitleLine(text: string, s: Style): string {
   // headings: bright-bold the heading token, leave the rest to inline painting
-  const m = text.match(/^(\s*)(SPEC LIBRARY|NEEDS-YOU|agent spec \S+|rig spec \S+|agent \S+|seats running spec "[^"]*")(.*)$/);
+  const m = /^(\s*)(SPEC LIBRARY|NEEDS-YOU|agent spec \S+|rig spec \S+|agent \S+|seats running spec "[^"]*")(.*)$/.exec(text);
   if (!m) return paintInline(text, s);
   return `${m[1]}${s.paint("bright", m[2]!, { bold: true })}${paintInline(m[3] ?? "", s)}`;
 }
@@ -136,7 +136,7 @@ export function stylizeLines(screen: Screen, s: Style): string[] {
 
   return screen.lines.map((line, index) => {
     if (index === 0) {
-      const m = line.match(/^cmd ▸ (.*)(▊)(.*)$/);
+      const m = /^cmd ▸ (.*)(▊)(.*)$/.exec(line);
       if (m)
         return `${s.paint("accent", "cmd ▸", { bold: true })} ${s.paint("bright", m[1] ?? "")}${m[2] ? s.paint("accent", "▊") : ""}${s.paint("dim", m[3] ?? "")}`;
       if (line.startsWith("cmd ▸ ")) return s.paint("accent", "cmd ▸", { bold: true }) + s.paint("dim", line.slice(5));
@@ -164,7 +164,7 @@ export function stylizeLines(screen: Screen, s: Style): string[] {
       // round-5 (guard): the ambient rig-stream ticker is NOT a pane-output
       // event source — it never flashes; the activity flash lives on the
       // flashed agent's explorer row (flashRows) instead
-      const m = line.match(/^≋ (\S+) (\S+) (.*)$/);
+      const m = /^≋ (\S+) (\S+) (.*)$/.exec(line);
       if (m) return `${s.paint("accent", "≋")} ${s.paint("dim", m[1]!)} ${s.paint("accentBright", m[2]!)} ${s.paint("dim", m[3]!)}`;
       return s.paint("dim", line);
     }

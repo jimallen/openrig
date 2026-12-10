@@ -142,7 +142,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   });
   const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
     .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
-  const seatsOf = () => rows().map((r) => r.body.match(/^Seat: (\S+)/m)![1]);
+  const seatsOf = () => rows().map((r) => /^Seat: (\S+)/m.exec(r.body)![1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
   return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, inventoryReads, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
 }
@@ -208,7 +208,7 @@ describe("the idle-seat alert, end to end", () => {
     expect(w.rows()).toHaveLength(1); // idle only 10 min into its second spell
     await w.tickAt(75);
     expect(w.rows()).toHaveLength(2);
-    expect(w.rows().map((r) => r.body.match(/Idle since: (\S+)/)![1])).toEqual([iso(0), iso(50)]);
+    expect(w.rows().map((r) => /Idle since: (\S+)/.exec(r.body)![1])).toEqual([iso(0), iso(50)]);
   });
 
   it("a builder waiting on its own background job is not alerted although its Stop hook is hours old; another with none is", async () => {

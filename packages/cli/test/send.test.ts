@@ -1643,7 +1643,7 @@ describe("Send CLI", () => {
     const firstPositional = examples.indexOf("rig send dev-impl@my-rig 'Context update");
     expect(firstPositional).toBeGreaterThan(examples.indexOf("<<'EOF'"));
     // No example puts a body in double quotes: that is the form that taught the bad habit.
-    expect(lines.filter((l) => /"/.test(l))).toEqual([]);
+    expect(lines.filter((l) => l.includes('"'))).toEqual([]);
     // The explicit warning line, after the examples.
     expect(helpText).toContain("WARNING: never double-quote a body that contains backticks or $(...).");
     expect(helpText.indexOf("WARNING:")).toBeGreaterThan(helpText.indexOf("Examples:"));

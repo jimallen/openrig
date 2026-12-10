@@ -196,7 +196,7 @@ function capturedAtBound(value: string): string {
   let offsetMinutes = 0;
   const zone = value.slice(match[0].length - (value.endsWith("Z") ? 1 : 6));
   if (zone !== "Z") {
-    const sign = zone[0] === "-" ? -1 : 1;
+    const sign = zone.startsWith("-") ? -1 : 1;
     offsetMinutes = sign * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(4, 6)));
   }
   return new Date(local.getTime() + ms + extra - offsetMinutes * 60_000).toISOString();

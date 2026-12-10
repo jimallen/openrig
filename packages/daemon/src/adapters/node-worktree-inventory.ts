@@ -73,7 +73,7 @@ export function countStatusEntries(text: string): number {
     const f = fields[i]!;
     if (f.length < 3) continue;
     n++;
-    if (f[0] === "R" || f[0] === "C") i++;
+    if (f.startsWith("R") || f.startsWith("C")) i++;
   }
   return n;
 }

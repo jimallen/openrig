@@ -18,7 +18,7 @@ function sourceFiles(): string[] {
       if (name === "node_modules" || name === "dist") continue;
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(ts|tsx|cjs|mjs)$/.test(name) && !/\.d\.ts$/.test(name)) out.push(path);
+      else if (/\.(ts|tsx|cjs|mjs)$/.test(name) && !name.endsWith(".d.ts")) out.push(path);
     }
   };
   for (const pkg of readdirSync(packagesDir)) {
@@ -65,7 +65,7 @@ describe("the StartupStatus rule has one owner and one enforcer", () => {
   });
 
   it("no source file imports the test-only fixture setter", () => {
-    const hits = files.filter((f) => /force-startup-status/.test(f.text)).map((f) => f.rel);
+    const hits = files.filter((f) => f.text.includes('force-startup-status')).map((f) => f.rel);
     expect(hits, `files scanned: ${files.length}`).toEqual([]);
   });
 });

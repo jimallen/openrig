@@ -79,7 +79,7 @@ function startupStatusLabel(status: string | null): string {
 
 function resolveAgentName(agentRef: string | null): string | null {
   if (!agentRef) return null;
-  const match = agentRef.match(/^local:agents\/([^/]+)$/);
+  const match = /^local:agents\/([^/]+)$/.exec(agentRef);
   return match?.[1] ?? null;
 }
 

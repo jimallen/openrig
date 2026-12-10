@@ -765,21 +765,21 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
       "claude-code",
       "member",
     );
-    expect(badServer.some((e) => /server name/.test(e))).toBe(true);
+    expect(badServer.some((e) => e.includes('server name'))).toBe(true);
 
     const badTool = validateMcpServersBlock(
       { lsp: { command: "/usr/bin/true", enabled_tools: ["hover tool"] } },
       "claude-code",
       "member",
     );
-    expect(badTool.some((e) => /enabled_tools\[0\]/.test(e))).toBe(true);
+    expect(badTool.some((e) => e.includes('enabled_tools[0]'))).toBe(true);
 
     const badTabTool = validateMcpServersBlock(
       { lsp: { command: "/usr/bin/true", enabled_tools: ["hover\ttool"] } },
       "claude-code",
       "member",
     );
-    expect(badTabTool.some((e) => /enabled_tools\[0\]/.test(e))).toBe(true);
+    expect(badTabTool.some((e) => e.includes('enabled_tools[0]'))).toBe(true);
   });
 
   it.each([
@@ -1120,9 +1120,9 @@ describe("workspaces-t2u2: Claude ps-argv whitespace invariant (v5o1 U1)", () =>
       },
     });
     expect(badAgent.valid).toBe(false);
-    expect(badAgent.errors.some((e) => /defaults\.model/.test(e))).toBe(true);
-    expect(badAgent.errors.some((e) => /defaults\.effort/.test(e))).toBe(true);
-    expect(badAgent.errors.some((e) => /profiles\.default\.preferences\.model/.test(e))).toBe(true);
-    expect(badAgent.errors.some((e) => /profiles\.default\.preferences\.effort/.test(e))).toBe(true);
+    expect(badAgent.errors.some((e) => e.includes('defaults.model'))).toBe(true);
+    expect(badAgent.errors.some((e) => e.includes('defaults.effort'))).toBe(true);
+    expect(badAgent.errors.some((e) => e.includes('profiles.default.preferences.model'))).toBe(true);
+    expect(badAgent.errors.some((e) => e.includes('profiles.default.preferences.effort'))).toBe(true);
   });
 });

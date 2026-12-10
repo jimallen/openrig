@@ -483,7 +483,7 @@ export async function defaultListProcessesStrict(table: ProcessTable): Promise<A
     .filter(Boolean)
     .map((line) => {
       // lstart is a fixed 5-token block: "Sun Aug 23 18:52:01 2026".
-      const match = line.match(/^(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/);
+      const match = /^(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.*)$/.exec(line);
       if (!match) return null;
       return {
         pid: Number(match[1]),

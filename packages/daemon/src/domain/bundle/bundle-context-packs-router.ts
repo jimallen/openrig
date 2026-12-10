@@ -202,7 +202,7 @@ export function routeContextPacks(
       const detail = (error as Error).message;
       records.push({
         declaredPath: declared,
-        status: /lore-class/.test(detail) ? "lore_refused" : "substance_refused",
+        status: detail.includes('lore-class') ? "lore_refused" : "substance_refused",
         detail,
       });
       continue;

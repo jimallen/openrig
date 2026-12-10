@@ -502,7 +502,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     await input.sendShellCommand("native@rig", standIn);
     const pane = await hcPanePid(core.client, "native@rig");
     expect(pane).not.toBeNull();
-    const table = () => processTable(["-axo", "pid=,ppid=,args="]).split("\n").map((l) => l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/)).filter((m): m is RegExpMatchArray => m !== null)
+    const table = () => processTable(["-axo", "pid=,ppid=,args="]).split("\n").map((l) => /^(\d+)\s+(\d+)\s+(.*)$/.exec(l.trim())).filter((m): m is RegExpExecArray => m !== null)
       .map((m) => ({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! }));
     const child = await until(() => table().find((p) => p.args === standIn && p.pid !== pane), (p) => p !== undefined, "the agent stand-in");
     const byPid = new Map(table().map((p) => [p.pid, p]));

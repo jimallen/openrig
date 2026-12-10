@@ -121,7 +121,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const s = makeStore();
     s.dispatch({ type: "drill", resource: "pod", name: "dev50", target: { host: "vm-host", rig: "openrig-build" } });
     const pane = explorerPane(renderScreen(s.get(), snap, { cols: 120, rows: 32 }).lines);
-    expect(pane.some((l) => /qa/.test(l) && l.trimEnd().endsWith("—"))).toBe(true); // demo: dev50.qa ctx null → honest —
+    expect(pane.some((l) => l.includes('qa') && l.trimEnd().endsWith("—"))).toBe(true); // demo: dev50.qa ctx null → honest —
   });
 
   it("a short name renders untruncated beside the ctx meta (round-3 form)", () => {
@@ -156,7 +156,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     // width-clip indicator, not a layout choice)
     expect(row).toContain("an-extremely-lon"); // every cell the pane physically offers
     expect(row).not.toMatch(/9%/); // the meta yielded — name-first
-    expect(row.indexOf("…") === -1 || row.indexOf("…") === 29, "ellipsis only at the physical pane edge").toBe(true);
+    expect(!row.includes("…") || row.indexOf("…") === 29, "ellipsis only at the physical pane edge").toBe(true);
   });
 
   it("the TERMINAL mark keeps its dark-cell background on TOPOLOGY CARDS (round-3: marks live on cards; the bg-channel discriminator relocates with them)", () => {
@@ -219,7 +219,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const pane = explorerPane(screen.lines);
     const folder = pane.find((l) => l.includes("vault/"))!;
     const child = pane.find((l) => l.includes("vault-specialist"))!;
-    const indentOf = (l: string) => (/^\s*(?:┃ )*/.exec(l)?.[0] ?? "").length + (l.match(/┣━|┗━/)?.index ?? 0);
+    const indentOf = (l: string) => (/^\s*(?:┃ )*/.exec(l)?.[0] ?? "").length + ((/┣━|┗━/.exec(l))?.index ?? 0);
     const branchCol = (l: string) => l.search(/┣━|┗━/);
     expect(branchCol(child)).toBeGreaterThan(branchCol(folder)); // child branch sits deeper
     void indentOf;

@@ -315,11 +315,11 @@ export function probeThenRelease(source: string): number[] {
   lines.forEach((line, i) => {
     if (LISTEN_FIXED.test(line)) { hits.push(i + 1); return; }
     if (!LISTEN0.test(line)) return;
-    if (/\.close\(/.test(line)) { hits.push(i + 1); return; }   // closed in the listen callback itself
+    if (line.includes('.close(')) { hits.push(i + 1); return; }   // closed in the listen callback itself
     let handedOn = false;
     for (let j = i + 1; j < Math.min(lines.length, i + 30); j += 1) {
       const next = lines[j]!;
-      if (/\.close\(/.test(next)) { if (SAME_BLOCK_CLOSE.test(next)) hits.push(i + 1); return; }
+      if (next.includes('.close(')) { if (SAME_BLOCK_CLOSE.test(next)) hits.push(i + 1); return; }
       if (HANDOFF.test(next)) { handedOn = true; continue; }
       if (handedOn) continue;                       // the rest of the child call, up to the close
       if (!PROBE_ONLY.test(next)) return;           // the server is used before it closes: it kept its socket while in use

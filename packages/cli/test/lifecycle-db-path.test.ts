@@ -85,7 +85,7 @@ describe("the CLI holds no SQL over the daemon's database", () => {
     const root = fileURLToPath(new URL("../src", import.meta.url));
     const all = sources(root);
     expect(all.length, "control: the population is the real source tree").toBeGreaterThan(100);
-    expect(all.filter((f) => /\.prepare\(/.test(readFileSync(f, "utf8"))).map((f) => f.slice(root.length))).toEqual([]);
+    expect(all.filter((f) => readFileSync(f, "utf8").includes('.prepare(')).map((f) => f.slice(root.length))).toEqual([]);
   });
 
   it("the two reads come from the daemon surfaces", () => {

@@ -82,7 +82,7 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
 
   function mockHighlightsSettingsCapturingPosts(posted: Record<string, string>) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      const postMatch = url.match(/\/api\/config\/(.+)/);
+      const postMatch = /\/api\/config\/(.+)/.exec(url);
       if (postMatch && init?.method === "POST") {
         posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
         return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
@@ -175,7 +175,7 @@ describe("SubscriptionToggleList P5-3 wiring", () => {
     let postedBody = "";
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       // POST to /api/config/<key> takes precedence over GET /api/config.
-      const postMatch = url.match(/\/api\/config\/(.+)/);
+      const postMatch = /\/api\/config\/(.+)/.exec(url);
       if (postMatch && init?.method === "POST") {
         postedKey = decodeURIComponent(postMatch[1]!);
         postedBody = (init?.body as string) ?? "";

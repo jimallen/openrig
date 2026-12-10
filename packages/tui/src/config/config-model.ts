@@ -178,7 +178,7 @@ export function configSourceLines(read: ConfigRead | null, width: number): Conte
 export function configLines(state: ViewState, snap: FleetSnapshot, width: number): ContentLine[] {
   return configContentLines(state, snap, width).map(line => {
     if (line.segs || line.text.startsWith("  ──")) return line;
-    const field = line.text.match(/^( {2}[^:]+:\s+)(.*)$/);
+    const field = /^( {2}[^:]+:\s+)(.*)$/.exec(line.text);
     // Settings/provenance prose is not an operational status. In particular,
     // "running application unverified" must not paint "running" as healthy.
     return { ...line, segs: field

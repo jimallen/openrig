@@ -79,7 +79,7 @@ export function listRecapChain(shelf: SeatRecapShelf, seatDir: string): RecapCha
   const chainDir = join(seatDir, CHAIN_DIRNAME);
   return shelf.chainFileNames(seatDir, CHAIN_DIRNAME)
     .map((name) => {
-      const m = name.match(/^RECAP-(\d+)(?:-(\d+))?\.md$/);
+      const m = /^RECAP-(\d+)(?:-(\d+))?\.md$/.exec(name);
       return m
         ? { path: join(chainDir, name), supersededAtMs: Number(m[1]), sequence: m[2] ? Number(m[2]) : 1 }
         : null;

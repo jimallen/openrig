@@ -101,7 +101,7 @@ function mockFetch(opts: {
     if (typeof url === "string" && url.includes("/installs")) {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.installs ?? []) });
     }
-    if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+    if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.pkg ?? MOCK_PACKAGE) });
     }
     return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
@@ -296,7 +296,7 @@ describe("PackageDetail", () => {
       if (typeof url === "string" && url.includes("/installs")) {
         return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
       }
-      if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
@@ -320,7 +320,7 @@ describe("PackageDetail", () => {
       if (typeof url === "string" && url.includes("/installs")) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_INSTALLS) });
       }
-      if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
@@ -386,7 +386,7 @@ describe("PackageDetail", () => {
       if (typeof url === "string" && url.includes("/installs")) {
         return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };
       }
-      if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
         return { ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) };
       }
       return { ok: false, status: 404, json: () => Promise.resolve({}) };
@@ -425,7 +425,7 @@ describe("PackageDetail", () => {
       if (typeof url === "string" && url.includes("/installs")) {
         return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };
       }
-      if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
         return { ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) };
       }
       return { ok: false, status: 404, json: () => Promise.resolve({}) };
@@ -513,7 +513,7 @@ describe("PackageDetail", () => {
       if (typeof url === "string" && url.includes("/installs")) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(appliedOnly) });
       }
-      if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
+      if (typeof url === "string" && (/\/api\/packages\/[^/]+$/.exec(url))) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });

@@ -60,7 +60,7 @@ const ignoresCase = (dir: string, boundMs?: number, defaultBoundMs?: number): bo
 function workTreeFiles(dir: string, relativePaths: readonly string[], ignoreCase: boolean, boundMs?: number, defaultBoundMs?: number): WorkTreeFile[] {
   const specs = [...new Set(relativePaths)].map((file) => `:(literal${ignoreCase ? ",icase" : ""})${file.split(path.sep).join("/")}`);
   return git(dir, ["ls-files", "--cached", "--others", "-t", "-z", "--", ...specs], { boundMs, defaultBoundMs })
-    .split("\0").filter(Boolean).map((record) => ({ tracked: record[0] !== "?", name: record.slice(2) }));
+    .split("\0").filter(Boolean).map((record) => ({ tracked: !record.startsWith("?"), name: record.slice(2) }));
 }
 
 const ignoredAmong = (dir: string, files: readonly string[], boundMs?: number, defaultBoundMs?: number): Set<string> =>

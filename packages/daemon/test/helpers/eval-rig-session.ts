@@ -299,7 +299,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
         const up = JSON.parse(await withRetry(() => exec(["up", spec, "--json"]))) as UpNodeDetail;
         spawnedRig = up.rigId ?? undefined; // own it before any validation can throw
         const attach = up.attachCommand ?? "";
-        const m = attach.match(/-t\s+(\S+)/);
+        const m = /-t\s+(\S+)/.exec(attach);
         if (up.status !== "completed" || !m) {
           await cleanupOnFailure(new Error(`rig up did not launch a seat (status=${up.status ?? "?"}, attach=${JSON.stringify(attach)})`));
         }

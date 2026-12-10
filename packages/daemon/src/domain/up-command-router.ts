@@ -46,7 +46,7 @@ export class UpCommandRouter {
     // so a bare `factory.rigtopology` reaches topology routing. A no-slash
     // EXTENSIONLESS source keeps rig_name precedence byte-for-byte (FR-2
     // negative AC; `./file` is the explicit path escape hatch).
-    if (!sourceRef.includes("/") && !sourceRef.match(/\.(ya?ml|rigbundle|rigtopology)$/i)) {
+    if (!sourceRef.includes("/") && !(/\.(ya?ml|rigbundle|rigtopology)$/i.exec(sourceRef))) {
       return { sourceKind: "rig_name", sourceRef };
     }
 

@@ -76,7 +76,7 @@ async function produced(paneCommand: string) {
 }
 
 const pane = (lines: string[]) => lines.map((l) => l.split("┃").at(-1) ?? "");
-const seatRow = (lines: string[]) => pane(lines).find((l) => /\bodd\b/.test(l) && !/agent dev\.odd/.test(l)) ?? "";
+const seatRow = (lines: string[]) => pane(lines).find((l) => /\bodd\b/.test(l) && !l.includes('agent dev.odd')) ?? "";
 const card = (lines: string[]) => lines.find((l) => /[│┃] [●·◐○✕] odd\b/.test(l))?.match(/([●·◐○✕]) odd\b/)?.[1] ?? null;
 
 describe("a running seat whose pane runs another process: producer -> routes -> screen (workspaces-k3qe)", () => {

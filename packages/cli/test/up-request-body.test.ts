@@ -42,7 +42,7 @@ describe("every /api/up request in the CLI source goes through buildUpBody", () 
       const arg = s.after.replace(/\s+/g, " ");
       if (/^ ?, ?buildUpBody\(/.test(arg)) return false;
       // a variable: the same file must make it with the builder
-      return !(/^ ?, ?body\b/.test(arg) && /const body = buildUpBody\(/.test(fs.readFileSync(nodePath.join(SRC, s.file), "utf-8")));
+      return !(/^ ?, ?body\b/.test(arg) && fs.readFileSync(nodePath.join(SRC, s.file), "utf-8").includes('const body = buildUpBody('));
     });
     expect(bad.map((s) => `${s.file}:${s.line}`)).toEqual([]);
   });

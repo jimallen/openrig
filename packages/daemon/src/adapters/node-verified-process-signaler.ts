@@ -67,7 +67,7 @@ export function parseSinglePidPsRow(
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
   if (lines.length === 0) return { ok: false, detail: "empty_ps_output" };
   if (lines.length > 1) return { ok: false, detail: "multiple_rows_for_single_pid" };
-  const match = lines[0]!.match(SINGLE_PID_ROW_RE);
+  const match = SINGLE_PID_ROW_RE.exec((lines[0]!));
   if (!match) return { ok: false, detail: "malformed_single_pid_row" };
   const pid = Number(match[1]);
   const ppid = Number(match[2]);

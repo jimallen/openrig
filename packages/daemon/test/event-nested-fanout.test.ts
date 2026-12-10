@@ -65,7 +65,7 @@ describe("subscriber-generated events", () => {
         while ((boundary = pending.indexOf("\n\n")) >= 0) {
           const frame = pending.slice(0, boundary);
           pending = pending.slice(boundary + 2);
-          const id = frame.match(/^id: (\d+)$/m);
+          const id = /^id: (\d+)$/m.exec(frame);
           if (id) received.push(Number(id[1]));
         }
       }

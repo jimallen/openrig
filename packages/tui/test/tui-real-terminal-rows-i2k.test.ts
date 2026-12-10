@@ -24,7 +24,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     await h.waitForScreen(new RegExp(`▦ ${CROWD.rig}`), SCREEN_MS, "the rig in the Explorer");
     command(h, `rig ${CROWD.rig}`);
     const table = await h.waitForScreen(/· w01\b/, SCREEN_MS, "the rig's seat table");
-    expect(content(table).some((l) => /scroll ↑/.test(l)), `positive control: the list is longer than the pane at ${CROWD.cols}x${CROWD.rows}\n${table}`).toBe(true);
+    expect(content(table).some((l) => l.includes('scroll ↑')), `positive control: the list is longer than the pane at ${CROWD.cols}x${CROWD.rows}\n${table}`).toBe(true);
     h.keys("right");
     let screen = await settled(h, "focus on the content pane");
     for (let n = 1; n <= CROWD.seats + 6; n++) {

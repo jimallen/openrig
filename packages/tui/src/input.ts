@@ -46,7 +46,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         const code = text[i + 2];
         if (code === "<") {
           const afterEsc = text.slice(i + 1);
-          const match = afterEsc.match(/^\[<(\d+);(\d+);(\d+)([Mm])/);
+          const match = /^\[<(\d+);(\d+);(\d+)([Mm])/.exec(afterEsc);
           if (match) {
             const button = Number(match[1]);
             if (match[4] === "M" && (button & 3) !== 3 && button < 32)
@@ -74,7 +74,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         }
         // workspaces-n7b: Home is CSI H, CSI 1~ or CSI 7~; End is CSI F, CSI 4~ or CSI 8~ (xterm, VT220, rxvt).
         // Matched from the "[" (text[i] is the escape), so the pattern holds no control character.
-        const homeEnd = text.slice(i + 1).match(/^\[(?:([HF])|([1478])~)/);
+        const homeEnd = /^\[(?:([HF])|([1478])~)/.exec(text.slice(i + 1));
         if (homeEnd) {
           events.push(homeOrEnd(homeEnd[1] === "F" || homeEnd[2] === "4" || homeEnd[2] === "8"));
           i += 1 + homeEnd[0].length;
@@ -93,7 +93,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         // A complete unsupported terminal key (Delete, modified keys, etc.)
         // is one event, never a bare Escape followed by command text.
         const afterEsc = tail.slice(1);
-        const sequence = afterEsc.match(/^\[[0-?]*[ -/]*[@-~]/);
+        const sequence = /^\[[0-?]*[ -/]*[@-~]/.exec(afterEsc);
         if (sequence) { i += 1 + sequence[0].length; continue; }
         if (!final && /^\[[0-?]*[ -/]*$/.test(afterEsc)) break;
       }

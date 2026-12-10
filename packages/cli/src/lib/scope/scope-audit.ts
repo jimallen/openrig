@@ -525,9 +525,9 @@ export function classifyScopeItem(input: ScopeAuditInput): ScopeAuditResult {
         // token in the proof contract. Generic prose containing the word
         // "mockup" (the scaffold placeholder says "name their planned
         // mockup") is NOT a reference and must not suppress the advisory.
-        const hasMockupRef = /!\[/.test(visualBody ?? "")
+        const hasMockupRef = (visualBody ?? "").includes('![')
           || /plannedRef/i.test(contractBody ?? "")
-          || /!\[/.test(contractBody ?? "");
+          || (contractBody ?? "").includes('![');
         if (isUiSlice && !hasMockupRef) {
           findings.push({
             kind: "ui_slice_missing_mockup",

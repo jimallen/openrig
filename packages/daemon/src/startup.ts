@@ -2283,7 +2283,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     recordNudgeAttempt: (qitemId: QitemId, result: string) => queueRepoInstance.recordNudgeAttempt(qitemId, result),
     recordNativeTargetReplaced: (qitemId: QitemId) => queueRepoInstance.recordNativeTargetReplaced(qitemId),
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
-    isAgentSeat: (sender: string) => !/@system$/.test(sender) && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
+    isAgentSeat: (sender: string) => !sender.endsWith("@system") && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
   assertNativeInboxConnections(db, { sessionNames: sessionRecords.sessionNameLookup, eventLog: eventBus.eventLog, outbox: outboxHandlerInstance });
   const claudeNativeInbox: ClaudeNativeInbox = new ClaudeNativeInbox({

@@ -263,7 +263,7 @@ export class RuntimeVerifier {
 
   /** Parse a semver-like version from output (e.g. "hc 0.1.16" -> "0.1.16"). */
   private parseVersion(output: string): string | undefined {
-    const match = output.match(/(\d+\.\d+(?:\.\d+)?(?:[a-z])?)/);
+    const match = /(\d+\.\d+(?:\.\d+)?(?:[a-z])?)/.exec(output);
     return match?.[1];
   }
 

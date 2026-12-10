@@ -453,7 +453,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
-  return statSync(path).isDirectory() ? walk(path) : /\.ts$/.test(name) ? [path] : [];
+  return statSync(path).isDirectory() ? walk(path) : name.endsWith(".ts") ? [path] : [];
 });
 const SOURCES = walk(SRC).map((path) => ({ path: relative(SRC, path), text: readFileSync(path, "utf8") }));
 const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
@@ -538,7 +538,7 @@ describe("placement and the transitional seam", () => {
   const SEAM_CALLERS: Record<string, string> = {};
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
   it("no file outside the pinned list calls persistWithinTransaction, and every pinned file still does (the list only falls)", () => {
-    const callers = SOURCES.filter((file) => file.path !== join("domain", "event-bus.ts") && /persistWithinTransaction\(/.test(code(file.text))).map((file) => file.path.split("\\").join("/")).sort();
+    const callers = SOURCES.filter((file) => file.path !== join("domain", "event-bus.ts") && code(file.text).includes('persistWithinTransaction(')).map((file) => file.path.split("\\").join("/")).sort();
     const pinned = Object.keys(SEAM_CALLERS);
     expect(callers.filter((path) => !pinned.includes(path)), "a NEW caller of the transitional seam").toEqual([]);
     expect(pinned.filter((path) => !callers.includes(path)), "a pinned file no longer calls it: delete it from the list").toEqual([]);

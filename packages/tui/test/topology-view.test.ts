@@ -211,7 +211,7 @@ describe("fixture gating (the --demo rule)", () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(p);
-        else if (p.endsWith(".ts") && !p.endsWith("fixture.ts") && readFileSync(p, "utf-8").match(/from "\.[./]*\/?(topology\/)?fixture\.js"/))
+        else if (p.endsWith(".ts") && !p.endsWith("fixture.ts") && (/from "\.[./]*\/?(topology\/)?fixture\.js"/.exec(readFileSync(p, "utf-8"))))
           offenders.push(p);
       }
     };
@@ -260,10 +260,10 @@ describe("box opacity is a CLASS invariant, not a draw-order artifact (pm kickba
       const metaRow = plain[nameIdx + 1]!; // box rows: border/name/meta/border
       // the box's OWN borders must be intact │ (a pierced border shows ┼)
       // and the interior between them must carry ONLY the box's content
-      const nameInner = nameRow.match(/│([^│]*● bb\.mid[^│]*)│/);
+      const nameInner = /│([^│]*● bb\.mid[^│]*)│/.exec(nameRow);
       expect(nameInner, `${style}: name-row borders intact — got: ${nameRow}`).not.toBeNull();
       expect(nameInner![1]!, `${style}: name interior clean`).not.toMatch(/[─┼⠁-⣿]/);
-      const metaInner = metaRow.match(/│([^│]*>_ 10%[^│]*)│/); // S19 MR2 mark meta form
+      const metaInner = /│([^│]*>_ 10%[^│]*)│/.exec(metaRow); // S19 MR2 mark meta form
       expect(metaInner, `${style}: meta-row borders intact — got: ${metaRow}`).not.toBeNull();
       expect(metaInner![1]!, `${style}: meta interior clean`).not.toMatch(/[─┼⠁-⣿]/);
     }

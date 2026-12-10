@@ -225,7 +225,7 @@ describe("rig setup", () => {
     expect(codexAuth?.status).toBe("pass");
 
     // tmux is not set up: no step, and no ~/.tmux.conf written.
-    expect(result.steps.some((s) => /tmux/.test(s.id))).toBe(false);
+    expect(result.steps.some((s) => s.id.includes('tmux'))).toBe(false);
     expect(writeSpy.mock.calls.some(([file]) => String(file).includes("tmux"))).toBe(false);
 
     const verify = result.steps.find((s) => s.id === "verify");

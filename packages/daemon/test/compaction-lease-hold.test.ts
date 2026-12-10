@@ -112,8 +112,8 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
           return result;
         }
         // Preparation and /compact go to a recording fake, as in compaction-drain-readiness.test.ts.
-        const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
-        const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
+        const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
+        const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
         if (marker && target) {
           const file = JSON.parse(target[1]!) as string;
           mkdirSync(dirname(file), { recursive: true });

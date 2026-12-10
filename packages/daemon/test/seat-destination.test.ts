@@ -209,7 +209,7 @@ describe("the advisory rule is not in the composition root (workspaces-pocg.8 F4
   const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
   const walk = (dir: string): string[] => readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    return statSync(path).isDirectory() ? walk(path) : /\.ts$/.test(name) ? [path] : [];
+    return statSync(path).isDirectory() ? walk(path) : name.endsWith(".ts") ? [path] : [];
   });
   const SOURCES = walk(SRC).map((path) => ({ path: relative(SRC, path), text: readFileSync(path, "utf8") }));
   const textOf = (path: string) => SOURCES.find((file) => file.path === path)?.text ?? "";

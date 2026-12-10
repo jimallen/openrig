@@ -22,7 +22,7 @@ describe("Design System Compliance", () => {
   // Test 1: No rounded corners — no rounded-* classes except rounded-md (which is 0px)
   it("no non-zero border-radius in any component", () => {
     const config = readFileSync(resolve(__dirname, "../tailwind.config.ts"), "utf-8");
-    const radiusMatch = config.match(/borderRadius:\s*\{([^}]+)\}/);
+    const radiusMatch = /borderRadius:\s*\{([^}]+)\}/.exec(config);
     expect(radiusMatch).not.toBeNull();
 
     // All radius values are 0px (except `full: "9999px"` for stamp circles)

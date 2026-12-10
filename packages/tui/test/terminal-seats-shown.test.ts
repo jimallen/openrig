@@ -67,7 +67,7 @@ describe("a rig's terminal seats are shown on its page, not dropped (workspaces-
     const at = lines.findIndex((l) => /┃\s+shell1\s+exited\s+terminal\s*$/.test(l));
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toMatch(/attach:\s+hc attach -- s-05e363bd4b7f2436f3815d20/);
-    expect(lines.some((l) => /shell1/.test(l) && /working|idle|unknown/.test(l))).toBe(false);
+    expect(lines.some((l) => l.includes('shell1') && /working|idle|unknown/.test(l))).toBe(false);
   });
 
   it("on the pod page too, and every line fits an 80-column screen", async () => {

@@ -133,7 +133,7 @@ function createDraft(kind: "rig" | "agent", yaml: string, label?: string): Specs
 }
 
 function extractSpecLabel(yaml: string, fallback: string): string {
-  const match = yaml.match(/^\s*name:\s*["']?([^"'\n#]+)["']?/m);
+  const match = /^\s*name:\s*["']?([^"'\n#]+)["']?/m.exec(yaml);
   return match?.[1]?.trim() || fallback;
 }
 

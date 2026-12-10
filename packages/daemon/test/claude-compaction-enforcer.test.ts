@@ -32,8 +32,8 @@ class ClaudeCompactionEnforcer extends ActualEnforcer {
     const send = transport.send.bind(transport);
     transport.send = async (session, text, options) => {
       const result = options === undefined ? await send(session, text) : await send(session, text, options);
-      const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
-      const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
+      const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
+      const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
       if (result.ok && marker && target) {
         const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");

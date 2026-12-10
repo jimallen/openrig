@@ -270,7 +270,7 @@ export class SqliteSeatWriter implements SeatWriter {
       try {
         stored = this.db.prepare("SELECT node_id FROM seat_identity_verdicts").all() as Array<{ node_id: string }>;
       } catch (error) {
-        if (error instanceof Error && /no such table: seat_identity_verdicts/.test(error.message)) return;
+        if (error instanceof Error && error.message.includes('no such table: seat_identity_verdicts')) return;
         throw error;
       }
       const drop = this.db.prepare("DELETE FROM seat_identity_verdicts WHERE node_id = ?");

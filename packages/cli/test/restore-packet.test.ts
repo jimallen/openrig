@@ -131,7 +131,7 @@ describe("M2 restore-packet schema-validator", () => {
     summary["source_runtime"] = "bash";
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /source_runtime/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('source_runtime'))).toBe(true);
   });
 
   it("rejects when source_cwd is not absolute", () => {
@@ -139,7 +139,7 @@ describe("M2 restore-packet schema-validator", () => {
     summary["source_cwd"] = "relative/path";
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /source_cwd/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('source_cwd'))).toBe(true);
   });
 
   it("rejects when bounded_latest_transcript.bound is not 120", () => {
@@ -147,7 +147,7 @@ describe("M2 restore-packet schema-validator", () => {
     (summary["bounded_latest_transcript"] as Record<string, unknown>)["bound"] = 100;
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /bound/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('bound'))).toBe(true);
   });
 
   it("rejects when durable_pointers is missing required arrays", () => {
@@ -172,7 +172,7 @@ describe("M2 restore-packet schema-validator", () => {
     summary["redaction_policy_id"] = "custom-policy";
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /redaction_policy_id/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('redaction_policy_id'))).toBe(true);
   });
 
   it("rejects when source_trust_ranking is empty", () => {
@@ -180,7 +180,7 @@ describe("M2 restore-packet schema-validator", () => {
     summary["source_trust_ranking"] = [];
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /source_trust_ranking/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('source_trust_ranking'))).toBe(true);
   });
 
   it("rejects when generated_at is not ISO-8601", () => {
@@ -188,7 +188,7 @@ describe("M2 restore-packet schema-validator", () => {
     summary["generated_at"] = "yesterday";
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /generated_at/.test(e.field))).toBe(true);
+    expect(result.errors.some((e) => e.field.includes('generated_at'))).toBe(true);
   });
 
   it("rejects when an unknown top-level field is present (additionalProperties: false)", () => {

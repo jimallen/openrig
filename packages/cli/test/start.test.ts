@@ -93,7 +93,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
           res.end(JSON.stringify(data));
           return;
         }
-        if (method === "GET" && url.match(/^\/api\/rigs\/[^/]+$/)) {
+        if (method === "GET" && (/^\/api\/rigs\/[^/]+$/.exec(url))) {
           const handler = routes["/api/rigs/:id"];
           const data = handler ? handler(req, body) : { sessions: [] };
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -116,7 +116,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
           return;
         }
         // Id-based plan preview: POST /api/rigs/:id/up (used by rig start candidate discovery)
-        const rigUpMatch = method === "POST" && url.match(/^\/api\/rigs\/([^/]+)\/up$/);
+        const rigUpMatch = method === "POST" && (/^\/api\/rigs\/([^/]+)\/up$/.exec(url));
         if (rigUpMatch) {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch[1] });
           const handler = routes["/api/rigs/:id/up"] ?? routes["/api/up"];
@@ -559,7 +559,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     throwClient.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
       const b = body as Record<string, unknown> | undefined;
       // Apply now uses the id-based route; throw on any non-plan POST to /api/rigs/:id/up.
-      if (path.match(/^\/api\/rigs\/[^/]+\/up$/) && b?.plan !== true) {
+      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && b?.plan !== true) {
         throw new DaemonTimeoutError("deadline exceeded");
       }
       return origPost(path, body, opts);
@@ -628,7 +628,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${port}`);
     const original = client.post.bind(client);
     client.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
-      if (path.match(/^\/api\/rigs\/[^/]+\/up$/) && (body as Record<string, unknown> | undefined)?.plan !== true) {
+      if ((/^\/api\/rigs\/[^/]+\/up$/.exec(path)) && (body as Record<string, unknown> | undefined)?.plan !== true) {
         throw new (await import("../src/peer-uid-unverified.js")).PeerUidUnverifiedError("http://127.0.0.1:1");
       }
       return original(path, body, opts);
@@ -871,8 +871,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
         if (method === "GET" && url === "/healthz") { res.writeHead(200).end(JSON.stringify({ ok: true })); return; }
         if (method === "GET" && url === "/api/kernel/status") { res.writeHead(200).end(JSON.stringify({ kernel_state: "ready" })); return; }
         if (method === "GET" && (url === "/api/rigs/summary" || url === "/api/rigs/summary?includeArchived=true")) { res.writeHead(200).end(JSON.stringify(routes["/api/rigs/summary"]!(req, body))); return; }
-        if (method === "GET" && url.match(/^\/api\/rigs\/[^/]+$/)) { res.writeHead(200).end(JSON.stringify({ sessions: [] })); return; }
-        const rigUpMatch2 = method === "POST" && url.match(/^\/api\/rigs\/([^/]+)\/up$/);
+        if (method === "GET" && (/^\/api\/rigs\/[^/]+$/.exec(url))) { res.writeHead(200).end(JSON.stringify({ sessions: [] })); return; }
+        const rigUpMatch2 = method === "POST" && (/^\/api\/rigs\/([^/]+)\/up$/.exec(url));
         if (rigUpMatch2) {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch2[1] });
           if (body.plan === true) {
@@ -915,9 +915,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
         if (method === "GET" && url === "/healthz") { res.writeHead(200).end(JSON.stringify({ ok: true })); return; }
         if (method === "GET" && url === "/api/kernel/status") { const h = routes["/api/kernel/status"]; res.writeHead(200).end(JSON.stringify(h ? h(req, body) : { kernel_state: "ready" })); return; }
         if (method === "GET" && (url === "/api/rigs/summary" || url === "/api/rigs/summary?includeArchived=true")) { const h = routes["/api/rigs/summary"]; res.writeHead(200).end(JSON.stringify(h ? h(req, body) : [])); return; }
-        if (method === "GET" && url.match(/^\/api\/rigs\/[^/]+$/)) { const h = routes["/api/rigs/:id"]; res.writeHead(200).end(JSON.stringify(h ? h(req, body) : { sessions: [] })); return; }
+        if (method === "GET" && (/^\/api\/rigs\/[^/]+$/.exec(url))) { const h = routes["/api/rigs/:id"]; res.writeHead(200).end(JSON.stringify(h ? h(req, body) : { sessions: [] })); return; }
         if (method === "POST" && url === "/api/up") { upBodies.push(body); const h = routes["/api/up"]; const d = h ? h(req, body) : {}; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(d)); return; }
-        const rigUpRestore = method === "POST" && url.match(/^\/api\/rigs\/([^/]+)\/up$/);
+        const rigUpRestore = method === "POST" && (/^\/api\/rigs\/([^/]+)\/up$/.exec(url));
         if (rigUpRestore) { upBodies.push({ ...body, _rigIdRoute: rigUpRestore[1] }); const h = routes["/api/rigs/:id/up"] ?? routes["/api/up"]; const d = h ? h(req, { ...body, _rigId: rigUpRestore[1] }) : {}; res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(d)); return; }
         res.writeHead(404).end();
       });

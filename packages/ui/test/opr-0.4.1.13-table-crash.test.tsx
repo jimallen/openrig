@@ -124,7 +124,7 @@ describe("OPR.0.4.1.13 — table-view crash repro (malformed row + filter)", () 
           Array.from({ length: 6 }, (_, i) => ({ id: `rig-${i}`, name: i % 2 === 0 ? `rig-${i}` : null })),
         )));
       }
-      const m = url.match(/\/api\/rigs\/rig-(\d+)\/nodes/);
+      const m = /\/api\/rigs\/rig-(\d+)\/nodes/.exec(url);
       if (m) {
         const idx = Number(m[1]);
         return Promise.resolve(new Response(JSON.stringify(

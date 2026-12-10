@@ -110,7 +110,7 @@ function scanHeaders(lines: string[]): HeaderScan {
   let fence: { marker: string; length: number; line: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
     if (fenceMatch) {
       const marker = fenceMatch[1]![0]!;
       const length = fenceMatch[1]!.length;
@@ -127,7 +127,7 @@ function scanHeaders(lines: string[]): HeaderScan {
     }
     if (fence) continue;
     // Empty ATX headings still end spans and change the parent scope.
-    const header = line.match(/^ {0,3}(#{1,6})(?:\s+(.*\S))?\s*$/);
+    const header = /^ {0,3}(#{1,6})(?:\s+(.*\S))?\s*$/.exec(line);
     if (header) hits.push({ level: header[1]!.length, title: header[2] ?? "", line: i });
   }
   return { hits, unterminatedFenceLine: fence?.line ?? null };

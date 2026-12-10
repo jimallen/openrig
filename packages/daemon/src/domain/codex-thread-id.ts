@@ -315,7 +315,7 @@ function readCodexThreadIdFromLogs(
  *  back to the ungated read rather than inventing a gate). */
 export function lstartToMinTs(identity: string | undefined): number | undefined {
   if (!identity) return undefined;
-  const m = identity.match(/^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/);
+  const m = /^\w{3}\s+(\w{3})\s+(\d+)\s+(\d{2}:\d{2}:\d{2})\s+(\d{4})$/.exec(identity);
   if (!m) return undefined;
   const parsed = Date.parse(`${m[1]} ${m[2]}, ${m[4]} ${m[3]}`);
   if (Number.isNaN(parsed)) return undefined;
@@ -328,7 +328,7 @@ export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", fil
 
   try {
     for (const entry of files.listDir(codexDir)) {
-      const match = entry.match(new RegExp(`^${kind}_(\\d+)\\.sqlite$`));
+      const match = new RegExp(`^${kind}_(\\d+)\\.sqlite$`).exec(entry);
       if (!match) continue;
       discovered.push({
         version: Number(match[1]),

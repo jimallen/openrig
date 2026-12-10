@@ -98,7 +98,7 @@ export function defaultInPlaceRestartIo(
       const text = read.content;
       for (const line of text.split("\n")) {
         if (/^\s*\[/.test(line)) break; // top-level keys only
-        const match = line.match(/^\s*cli_auth_credentials_store\s*=\s*["']([^"']*)["']/);
+        const match = /^\s*cli_auth_credentials_store\s*=\s*["']([^"']*)["']/.exec(line);
         if (match) return match[1]!;
       }
       return null;

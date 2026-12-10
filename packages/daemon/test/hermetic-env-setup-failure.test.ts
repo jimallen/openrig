@@ -32,7 +32,7 @@ describe("prepareHermeticEnv: setup that fails half-way", () => {
     } finally {
       failWrapperWrite = false;
     }
-    const roots = made.filter((dir) => /openrig-scenario-/.test(dir));
+    const roots = made.filter((dir) => dir.includes('openrig-scenario-'));
     expect(roots.length, "positive control: the scaffold root was made").toBe(1);
     expect(fsModule.existsSync(roots[0]!), "and removed again").toBe(false);
   });

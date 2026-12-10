@@ -148,7 +148,7 @@ describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => 
     // type-only (import type ...). Today the module imports nothing.
     const runtimeImports = code
       .split("\n")
-      .filter((l) => /^import /.test(l) && !/^import type /.test(l));
+      .filter((l) => l.startsWith("import ") && !l.startsWith("import type "));
     expect(runtimeImports).toEqual([]);
   });
 });

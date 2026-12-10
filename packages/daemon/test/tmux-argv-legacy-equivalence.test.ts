@@ -31,7 +31,7 @@ async function shellWords(cmds: string[]): Promise<string[][]> {
 
 function runSites(): number[] {
   return readFileSync(SOURCE, "utf8").split("\n")
-    .flatMap((line, i) => /this\.run\(/.test(line) ? [i + 1] : []);
+    .flatMap((line, i) => line.includes('this.run(') ? [i + 1] : []);
 }
 
 interface RunCall { site: number; argv: string[]; legacy: string }

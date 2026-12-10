@@ -193,7 +193,7 @@ export class ProgressIndexer {
 
       // Example checkboxes/headings are code, not work. Match the same fence
       // rules as Markdown section addressing, including longer closing runs.
-      const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (fenceMatch) {
         const marker = fenceMatch[1]![0]!;
         const length = fenceMatch[1]!.length;
@@ -209,12 +209,12 @@ export class ProgressIndexer {
 
       // First H1 → title (if frontmatter didn't supply one).
       if (!title) {
-        const h1 = line.match(/^#\s+(.+?)$/);
+        const h1 = /^#\s+(.+?)$/.exec(line);
         if (h1) title = h1[1]!.trim();
       }
 
       // Heading rows (## / ###).
-      const h = line.match(/^(#{2,4})\s+(.+?)$/);
+      const h = /^(#{2,4})\s+(.+?)$/.exec(line);
       if (h) {
         rows.push({
           line: lineNumber,
@@ -228,7 +228,7 @@ export class ProgressIndexer {
 
       // Checkbox rows. Match either bare `[ ]` (no list bullet) or
       // `- [ ]` / `* [ ]`. The bullet's leading indent determines depth.
-      const cb = line.match(/^(\s*)(?:[-*]\s+)?\[([ xX~])\]\s+(.+)$/);
+      const cb = /^(\s*)(?:[-*]\s+)?\[([ xX~])\]\s+(.+)$/.exec(line);
       if (cb) {
         const indentSpaces = cb[1]!.length;
         const indicator = cb[2]!.toLowerCase();

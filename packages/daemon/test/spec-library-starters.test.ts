@@ -685,7 +685,7 @@ describe("Starter specs", () => {
       // Specifically the profiles.<name>.uses.hooks error message
       // from agent-manifest.ts line 240 — anchors the discrimination
       // to the same code path that the runtime invokes.
-      expect(result.errors.some((e) => /uses\.hooks/.test(e))).toBe(true);
+      expect(result.errors.some((e) => e.includes('uses.hooks'))).toBe(true);
     });
 
     it("regression fixture with deprecated KEY path is flagged by the allowlist (T6)", () => {

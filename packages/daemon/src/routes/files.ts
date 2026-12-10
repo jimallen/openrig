@@ -170,7 +170,7 @@ export function filesRoutes(): Hono {
       // is the documented iOS failure mode). Single-range form only.
       const rangeHeader = c.req.header("Range");
       if (rangeHeader) {
-        const m = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
+        const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
         const start = m && m[1] !== "" ? Number(m[1]) : m && m[2] !== "" ? Math.max(0, size - Number(m[2])) : NaN;
         const end = m && m[1] !== "" && m[2] !== "" ? Number(m[2]) : size - 1;
         if (!m || Number.isNaN(start) || start < 0 || start >= size || end < start) {

@@ -211,7 +211,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
         const bound = waitBound(150_000);
         const to = setTimeout(() => reject(waitTimedOut("no READY within 150s; stderr=" + err, bound)), bound.ms);
         child!.stdout!.on("data", () => {
-          const m = out.match(/READY (\d+)/);
+          const m = /READY (\d+)/.exec(out);
           if (m) { clearTimeout(to); resolve(Number(m[1])); }
         });
         child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${code} before READY; stderr=${err}`)); });

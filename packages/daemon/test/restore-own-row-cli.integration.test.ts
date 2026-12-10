@@ -87,8 +87,8 @@ async function adviseAndDown(t: ReturnType<typeof useRig>, downExit: number, col
   const text = `${refused.stderr}\n${refused.stdout}`;
   expect(refused.code).not.toBe(0);
   // OF-123: the advice names the rig by id (`rig down <id>` accepts one; a shared name would halt as ambiguous).
-  const down = text.match(/rig down [A-Za-z0-9_-]+(?=,)/);
-  const up = text.match(/rig up '[^']*' --existing --fresh '[^']*' --startup-from stored/);
+  const down = /rig down [A-Za-z0-9_-]+(?=,)/.exec(text);
+  const up = /rig up '[^']*' --existing --fresh '[^']*' --startup-from stored/.exec(text);
   expect(down && up, text).toBeTruthy();
   const downRan = await t.run(`${down![0]} --json`);
   expect(downRan.code, downRan.stdout + downRan.stderr).toBe(downExit);
@@ -159,7 +159,7 @@ for (const recordSpec of [false, true]) {
       const statuses = await t.seatStatuses();
       expect([statuses["dev.impl"], statuses["dev.qa"]], "nothing was started").not.toContain("running");
 
-      const remedy = pre.remediation.match(/rig up '[^']*' --existing --fresh '[^']*'/);
+      const remedy = /rig up '[^']*' --existing --fresh '[^']*'/.exec(pre.remediation);
       expect(remedy, pre.remediation).toBeTruthy();
       const ran = await t.run(`${remedy![0]} --json`);
       const nodes = (JSON.parse(ran.stdout) as { nodes: Array<{ logicalId: string; status: string; error?: string }> }).nodes;
@@ -226,7 +226,7 @@ describe.runIf(HC).concurrent("OF-36 Q2 the advice's snapshot route: rig seat la
     t.corrupt("startup_actions_json", BAD_ACTION);
     const refused = await t.rig(["seat", "launch", impl, "--fresh", "--stop", "--reason", "probe"]);
     const text = `${refused.stderr}\n${refused.stdout}`;
-    const named = text.match(/rig seat launch '[^']*' --fresh --stop --startup-from snapshot:[A-Za-z0-9_-]+ --reason "<why>"/);
+    const named = /rig seat launch '[^']*' --fresh --stop --startup-from snapshot:[A-Za-z0-9_-]+ --reason "<why>"/.exec(text);
     expect(named, text).toBeTruthy();
 
     const ran = await t.run(named![0].replace("<why>", "of36-q2") + " --json");
@@ -299,7 +299,7 @@ for (const route of ["snapshot", "leave-out"] as const) {
       const check = await t.rig(["restore-check", "--rig", rigName, "--fresh", "dev.impl", "--full", "--json"]);
       const pre = (JSON.parse(check.stdout) as { checks: Array<{ check: string; status: string; remediation: string }> }).checks.find((c) => c.check === `rig.${rigName}.restore-preconditions`)!;
       expect(pre.status, check.stdout).toBe("red");
-      const snapshotRoute = pre.remediation.match(/rig up '[^']*' --existing --fresh '[^']*' --startup-from snapshot:[A-Za-z0-9_-]+/);
+      const snapshotRoute = /rig up '[^']*' --existing --fresh '[^']*' --startup-from snapshot:[A-Za-z0-9_-]+/.exec(pre.remediation);
       expect(snapshotRoute, pre.remediation).toBeTruthy();
       expect(pre.remediation).toContain("leave dev.impl out of --fresh");
 

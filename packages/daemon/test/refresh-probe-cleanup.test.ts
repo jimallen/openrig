@@ -236,7 +236,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     tmux.listPanesFails = true;
     const seat = claudeSeat("%7");
     tmux.onCommand = (command) => {
-      if (!/list-panes -t '=rigged-refresh-/.test(command) || tmux.sessions.has("unrelated")) return;
+      if (!command.includes('list-panes -t \'=rigged-refresh-') || tmux.sessions.has("unrelated")) return;
       tmux.resetServer();
       tmux.create("unrelated"); // the new server hands out the helper's id again
     };

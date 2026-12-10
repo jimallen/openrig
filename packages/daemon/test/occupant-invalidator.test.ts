@@ -59,7 +59,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       log: (m) => logs.push(m),
     });
     inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig") });
-    expect(logs.some((l) => /PENDING atom-B/.test(l) && /NOT name-scoping/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes('PENDING atom-B') && l.includes('NOT name-scoping'))).toBe(true);
   });
 
   it("Class-A always runs even when Class-B is pending (the in-mem/sidecar ghost is closed now)", () => {
@@ -82,7 +82,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     // No queue dep wired, so no park timers are kept.
     expect(dropArmedByRegisteringGeneration).toHaveBeenCalledWith("gen-retired", []);
-    expect(logs.some((l) => /stopped 2 armed watchdog/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes('stopped 2 armed watchdog'))).toBe(true);
   });
 
   it("Class-B: retiringGeneration but no watchdog dep wired → skipped, never throws", () => {
@@ -105,6 +105,6 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       log: (m) => logs.push(m),
     }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     expect(releaseClaimsByGeneration).toHaveBeenCalledWith("gen-retired");
-    expect(logs.some((l) => /released 3 in-progress queue item/.test(l))).toBe(true);
+    expect(logs.some((l) => l.includes('released 3 in-progress queue item'))).toBe(true);
   });
 });

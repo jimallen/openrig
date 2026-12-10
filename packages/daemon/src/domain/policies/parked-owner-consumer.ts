@@ -117,7 +117,7 @@ function idsHashOf(sortedIds: string[]): string {
 
 /** The occupant generation a reserve note recorded, or null when it recorded none. */
 function generationOfNote(note: string): string | null {
-  return note.match(/; generation ([^;\s]+);/)?.[1] ?? null;
+  return (/; generation ([^;\s]+);/.exec(note))?.[1] ?? null;
 }
 
 /** The key sits immediately after the prefix, delimited by ';', ' (' or EOL —
@@ -126,7 +126,7 @@ function keyOfNote(note: string): string | null {
   for (const prefix of [RESERVE_PREFIX, CLOSE_PREFIX, REFUSED_PREFIX, FAILED_PREFIX, DELIVERED_PREFIX]) {
     if (!note.startsWith(prefix)) continue;
     const rest = note.slice(prefix.length).trim();
-    const m = rest.match(/^([^;()]+?)(?:;|\s*\(|$)/);
+    const m = /^([^;()]+?)(?:;|\s*\(|$)/.exec(rest);
     return m ? m[1]!.trim() : null;
   }
   return null;

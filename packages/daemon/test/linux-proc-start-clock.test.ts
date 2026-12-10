@@ -16,7 +16,7 @@ function io(opts: { uptime: () => string; stats: Record<number, string>; now: ()
     now: opts.now,
     readText: (p: string): Promise<string> => {
       if (p === "/proc/uptime") return Promise.resolve(opts.uptime());
-      const m = p.match(/^\/proc\/(\d+)\/stat$/);
+      const m = /^\/proc\/(\d+)\/stat$/.exec(p);
       const stat = m ? opts.stats[Number(m[1])] : undefined;
       if (stat === undefined) return Promise.reject(new Error(`ENOENT ${p}`));
       return Promise.resolve(stat);

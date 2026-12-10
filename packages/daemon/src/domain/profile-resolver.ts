@@ -242,7 +242,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     // a discovered-but-rejected SKILL.md directory. Operators see
     // exactly what to fix instead of a vague pool miss.
     const enhanced = errors.map((err) => {
-      const m = err.match(/^Profile uses skills: "([^"]+)" not found in resource pool$/);
+      const m = /^Profile uses skills: "([^"]+)" not found in resource pool$/.exec(err);
       if (!m) return err;
       const ref = m[1]!;
       const rejection = rejectedSkillsByBasename.get(ref);

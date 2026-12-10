@@ -184,8 +184,8 @@ describe("ContextMonitor", () => {
     settings.set("policies.claude_compaction.enabled", "true");
     settings.set("policies.claude_compaction.threshold_percent", "80");
     const send = vi.fn((_session: string, text: string) => {
-      const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
-      const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
+      const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
+      const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
       if (marker && target) {
         const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");

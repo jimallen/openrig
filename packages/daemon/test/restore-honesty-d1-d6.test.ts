@@ -477,7 +477,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     ];
     for (const rel of surfaces) {
       const bytes = fs.readFileSync(path.join(here, rel), "utf8");
-      const hit = bytes.match(needle);
+      const hit = needle.exec(bytes);
       expect(hit, `${rel} must carry no encoding of the removed opt-in surface (found: ${hit?.[0] ?? "none"})`).toBeNull();
     }
   });

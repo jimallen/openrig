@@ -154,14 +154,14 @@ function tokenizeWithKeywordsAndComments(
       continue;
     }
     // Number.
-    const numMatch = remaining.match(/^-?\d+(\.\d+)?/);
+    const numMatch = /^-?\d+(\.\d+)?/.exec(remaining);
     if (numMatch && (i === 0 || !/[a-zA-Z_]/.test(code[i - 1] ?? ""))) {
       out.push(token("number", numMatch[0]));
       i += numMatch[0].length;
       continue;
     }
     // Identifier — check keyword set.
-    const idMatch = remaining.match(/^[a-zA-Z_][a-zA-Z0-9_]*/);
+    const idMatch = /^[a-zA-Z_][a-zA-Z0-9_]*/.exec(remaining);
     if (idMatch) {
       if (keywords.has(idMatch[0])) out.push(token("keyword", idMatch[0]));
       else out.push(token("plain", idMatch[0]));
@@ -194,7 +194,7 @@ function tokenizeYaml(code: string): Token[] {
 
 function tokenizeYamlLineBody(line: string): Token[] {
   // Match leading indent + key + ": " + value.
-  const m = line.match(/^(\s*)([\w.-]+)(:)(\s*)(.*)$/);
+  const m = /^(\s*)([\w.-]+)(:)(\s*)(.*)$/.exec(line);
   if (m) {
     const out: Token[] = [];
     out.push(token("plain", m[1]!));
@@ -233,13 +233,13 @@ function tokenizeJson(code: string): Token[] {
       i++;
       continue;
     }
-    const numMatch = code.slice(i).match(/^-?\d+(\.\d+)?/);
+    const numMatch = /^-?\d+(\.\d+)?/.exec(code.slice(i));
     if (numMatch) {
       out.push(token("number", numMatch[0]));
       i += numMatch[0].length;
       continue;
     }
-    const wordMatch = code.slice(i).match(/^(true|false|null)\b/);
+    const wordMatch = /^(true|false|null)\b/.exec(code.slice(i));
     if (wordMatch) {
       out.push(token("keyword", wordMatch[0]));
       i += wordMatch[0].length;

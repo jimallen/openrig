@@ -18,7 +18,7 @@ function command(h: TuiHarness, text: string): void {
 /** The content pane's scroll range [first, last, total] once two reads 300 ms apart agree. */
 async function range(h: TuiHarness, what: string): Promise<[number, number, number]> {
   const bound = waitBound(10_000);
-  const read = (screen: string) => screen.match(/scroll ↑\/↓ · (\d+)-(\d+) of (\d+)/)?.slice(1, 4).join(" ") ?? "(no scroll line)";
+  const read = (screen: string) => (/scroll ↑\/↓ · (\d+)-(\d+) of (\d+)/.exec(screen))?.slice(1, 4).join(" ") ?? "(no scroll line)";
   let last = read(h.screen());
   for (;;) {
     await new Promise((r) => setTimeout(r, 300));

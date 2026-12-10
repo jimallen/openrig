@@ -635,7 +635,7 @@ export function evaluateRigUpOutcome(
   const refusal = rigUpRefusal(up.stdout);
   if (refusal !== null) return { kind: "refused", refusal };
   if (upAsStaged(up, members, stagedSpec)) return { kind: "started" };
-  if (UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) return { kind: "poll" };
+  if (`${up.stdout}${up.stderr}`.includes(UP_STILL_IN_PROGRESS)) return { kind: "poll" };
   return { kind: "failed" };
 }
 
@@ -694,7 +694,7 @@ export function screenWaitEvidence(w: { reads: number; changes: number; lastChan
 }
 
 /** The CLI's own `rig up` request is bounded at 120 s (LONG_RUNNING_UP_TIMEOUT_MS) and says the daemon may still be working. */
-const UP_STILL_IN_PROGRESS = /may STILL BE IN PROGRESS/;
+const UP_STILL_IN_PROGRESS = "may STILL BE IN PROGRESS";
 
 /**
  * workspaces-h896: after `rig up`'s CLI stopped waiting (its fixed 120 s request bound; the daemon goes on launching), wait for the

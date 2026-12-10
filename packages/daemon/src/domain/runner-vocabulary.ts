@@ -38,7 +38,7 @@ const PI_ENV_CODE_LOADING_NAMES = new Set([
 export function piEnvPassthroughRefusal(name: string): string | null {
   if (!/^[A-Z_][A-Z0-9_]{0,63}$/.test(name)) return "is not an environment variable name (A-Z, 0-9 and _, at most 64 characters)";
   if (/^(OPENRIG_|RIGGED_)/.test(name)) return "is an OpenRig variable, which the launcher sets and never passes through";
-  if (/^PI_CODING_AGENT_/.test(name)) return "is a Pi isolation variable, which the runner sets";
+  if (name.startsWith("PI_CODING_AGENT_")) return "is a Pi isolation variable, which the runner sets";
   if (PI_ENV_LOADER_PREFIX.test(name) || PI_ENV_CODE_LOADING_NAMES.has(name)) return "changes what a process runs or loads, so it never passes through";
   return null;
 }

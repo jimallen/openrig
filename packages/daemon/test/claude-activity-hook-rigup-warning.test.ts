@@ -124,7 +124,7 @@ describe("rig up — managed activity-hook delivery-gap warning (nonfatal, rc0)"
     expect(result.ok).toBe(true); // rc0 — NOT a hard failure
     if (!result.ok) return;
     const warnings = result.result.warnings ?? [];
-    expect(warnings.some((w) => /managed Claude activity hooks cannot be delivered/.test(w))).toBe(true);
+    expect(warnings.some((w) => w.includes('managed Claude activity hooks cannot be delivered'))).toBe(true);
     expect(warnings.some((w) => w.includes("dev.impl"))).toBe(true);
     db.close();
   });
@@ -138,7 +138,7 @@ describe("rig up — managed activity-hook delivery-gap warning (nonfatal, rc0)"
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const warnings = result.result.warnings ?? [];
-    expect(warnings.some((w) => /activity hooks cannot be delivered/.test(w))).toBe(false);
+    expect(warnings.some((w) => w.includes('activity hooks cannot be delivered'))).toBe(false);
     db.close();
   });
 });

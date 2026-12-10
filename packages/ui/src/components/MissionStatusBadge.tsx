@@ -92,9 +92,9 @@ export function parseMissionStatus(
 ): MissionStatus | "unknown" {
   if (!progressMdContent) return "unknown";
   // Match a YAML frontmatter status field at the top of the file.
-  const fmMatch = progressMdContent.match(/^---\s*\n([\s\S]*?)\n---/);
+  const fmMatch = /^---\s*\n([\s\S]*?)\n---/.exec(progressMdContent);
   const frontmatter = fmMatch?.[1] ?? progressMdContent;
-  const statusMatch = frontmatter.match(/^\s*status:\s*([a-z_-]+)\s*$/im);
+  const statusMatch = /^\s*status:\s*([a-z_-]+)\s*$/im.exec(frontmatter);
   const raw = statusMatch?.[1]?.toLowerCase() ?? "";
   if (raw === "active" || raw === "in_progress" || raw === "in-progress")
     return "active";

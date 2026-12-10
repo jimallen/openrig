@@ -130,11 +130,11 @@ describe("every fresh-start suggestion is a command that works in the state it i
     // `--fresh` at all (that command would be refused), so it is held to the opposite rule: the no-fresh-start remedy.
     expect(inOrchestrator.length + inGates.length, "positive control: the population is the 7 stop-for-decision messages at e493aa62, plus the pda no-token wording").toBe(8);
     expect(inGates.length, "positive control: two of them (the no-token stop, and its pda wording) live in the shared seat gates").toBe(2);
-    const noFreshRemedy = /noFreshStartRemedy\(noFresh, logicalId, input\.rigName\)/;
-    expect([...inOrchestrator, ...inGates].filter((line) => noFreshRemedy.test(line)), "exactly one no-fresh-start wording").toHaveLength(1);
+    const noFreshRemedy = "noFreshStartRemedy(noFresh, logicalId, input.rigName)";
+    expect([...inOrchestrator, ...inGates].filter((line) => line.includes(noFreshRemedy)), "exactly one no-fresh-start wording").toHaveLength(1);
     for (const line of [...inOrchestrator, ...inGates]) {
       expect(line, line).not.toMatch(/Re-run with --fresh/);
-      if (noFreshRemedy.test(line)) { expect(line, line).not.toMatch(/--fresh|freshSeatLaunchCommand|freshStartCommand/); continue; }
+      if (line.includes(noFreshRemedy)) { expect(line, line).not.toMatch(/--fresh|freshSeatLaunchCommand|freshStartCommand/); continue; }
       // OF-32 stage 3: and every one carries the restore's `--startup-from` choice, so the stored escape is not lost.
       // pda L2a round 2 (review N5): the orchestrator's lines go through freshStartAdvice, which builds the same command
       // with the same `--startup-from` choice for every runtime that has a fresh start, and the no-fresh-start remedy otherwise.

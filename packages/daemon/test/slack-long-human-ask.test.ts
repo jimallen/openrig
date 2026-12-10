@@ -127,7 +127,7 @@ describe("long human asks (#897)", () => {
     const opts = { ...stores("resume"), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport };
     expect((await subsystemSlackDeliver(opts)(decision("resume", { body: longBody }))).ok).toBe(false);
     expect(await subsystemSlackDeliver(opts)(decision("resume", { body: longBody }))).toEqual({ ok: true });
-    const markers = posted.map((p) => p.text.match(/\(or-mark:[^)]+\)/)![0]);
+    const markers = posted.map((p) => /\(or-mark:[^)]+\)/.exec(p.text)![0]);
     expect(new Set(markers).size).toBe(markers.length);
     expect(posted.length).toBe(calls - 1);
   });

@@ -49,14 +49,14 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
 
       command(h, "agent dev.refused");
       const refused = await h.waitForScreen(/agent dev\.refused/, SCREEN_MS, "the refused seat's page");
-      expect(content(refused).find((l) => /agent dev\.refused/.test(l)), "its header says blocked").toMatch(/✕ blocked/);
+      expect(content(refused).find((l) => l.includes('agent dev.refused')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(refused), "the daemon's reason").toContain("stub launch failed: the runner exited (code 1)");
       expect(prose(refused), "what the runner said").toContain("[stub-runner] ERROR no seat login");
       expect(prose(refused), "the command that fixes it").toContain("rig seat launch 'dev.refused@tui-blocked' --fresh");
 
       command(h, "agent dev.held");
       const held = await h.waitForScreen(/agent dev\.held/, SCREEN_MS, "the held seat's page");
-      expect(content(held).find((l) => /agent dev\.held/.test(l)), "its header says blocked").toMatch(/✕ blocked/);
+      expect(content(held).find((l) => l.includes('agent dev.held')), "its header says blocked").toMatch(/✕ blocked/);
       expect(prose(held), "the daemon's reason").toContain("timed out waiting for the runner to report ready");
       expect(prose(held), "the command that fixes it").toContain("rig seat continue 'dev-held@tui-blocked'");
     }, BLOCKED_ROW_MS);

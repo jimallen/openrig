@@ -313,7 +313,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         for (const a of data.advisories) console.error(`⚠ spec advisory: ${a}`);
       }
       if (data.valid) {
-        const nameMatch = yaml.match(/^name:\s*(.+)$/m);
+        const nameMatch = /^name:\s*(.+)$/m.exec(yaml);
         const name = nameMatch?.[1]?.replace(/^["']|["']$/g, "").trim() ?? "unknown";
         console.log(`Rig spec valid: ${name}`);
       } else {

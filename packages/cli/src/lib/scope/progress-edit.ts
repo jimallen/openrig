@@ -96,7 +96,7 @@ export function addProgressRow(
   // Locate the target section heading.
   let sectionIdx = -1;
   for (let i = start; i < lines.length; i++) {
-    const h = lines[i]!.match(HEADING_RE);
+    const h = HEADING_RE.exec((lines[i]!));
     if (h && h[1] === "##" && h[2]!.trim() === section) { sectionIdx = i; break; }
   }
 
@@ -117,7 +117,7 @@ export function addProgressRow(
 
   // Idempotency / conflict scan within the section.
   for (let i = sectionIdx + 1; i < blockEnd; i++) {
-    const cb = lines[i]!.match(ROW_RE);
+    const cb = ROW_RE.exec((lines[i]!));
     if (cb && cb[3]!.trim() === text) {
       const current = indicatorToStatus(cb[2]!);
       if (current === opts.status) return { content, changed: false };
@@ -158,7 +158,7 @@ export function setProgressRow(
 
   const matches: number[] = [];
   for (let i = start; i < lines.length; i++) {
-    const cb = lines[i]!.match(ROW_RE);
+    const cb = ROW_RE.exec((lines[i]!));
     if (cb && cb[3]!.trim() === text) matches.push(i);
   }
 
@@ -178,7 +178,7 @@ export function setProgressRow(
   }
 
   const i = matches[0]!;
-  const indMatch = lines[i]!.match(/\[([ xX~])\]/)!;
+  const indMatch = /\[([ xX~])\]/.exec((lines[i]!))!;
   if (indicatorToStatus(indMatch[1]!) === opts.status) {
     return { content, changed: false };
   }

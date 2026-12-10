@@ -222,7 +222,7 @@ missions:
     expect(profileRes.status).toBe(200);
     const profile = await profileRes.json() as { pieces: Array<{ atomId: string; text: string }> };
     const map = profile.pieces.find((piece) => piece.atomId === "coverage-map")?.text ?? "";
-    const address = map.match(/`([^`]+#proof-source)`/)?.[1];
+    const address = (/`([^`]+#proof-source)`/.exec(map))?.[1];
     expect(address).toBe("world/install/world.md#proof-source");
 
     const getRes = await app.request(`/api/context-packs/library/resolve-address?address=${encodeURIComponent(address!)}`);

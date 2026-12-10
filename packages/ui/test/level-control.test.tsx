@@ -30,7 +30,7 @@ function withQC(ui: React.ReactNode) {
 function mockHighlights(posted: Record<string, string>) {
   mockFetch.mockImplementation((url: unknown, init?: RequestInit) => {
     if (typeof url !== "string") return Promise.resolve(new Response("{}", { status: 200 }));
-    const postMatch = url.match(/\/api\/config\/(.+)/);
+    const postMatch = /\/api\/config\/(.+)/.exec(url);
     if (postMatch && init?.method === "POST") {
       posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
       return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));

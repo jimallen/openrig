@@ -32,6 +32,6 @@ describe("restore-own-row-cli.integration's bounds", () => {
   });
 
   it("a process killed by its bound says so (`timedOut`), beside the code 1 and empty output a failed command shows", () => {
-    expect(lines.some((l) => /timedOut: true as const/.test(l))).toBe(true);
+    expect(lines.some((l) => l.includes('timedOut: true as const'))).toBe(true);
   });
 });

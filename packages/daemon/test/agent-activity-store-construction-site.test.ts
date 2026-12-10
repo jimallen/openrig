@@ -58,8 +58,8 @@ describe("AgentActivityStore — single production construction site (W2a-1)", (
         const window = text.slice(match.index, match.index + 400);
         sites.push({
           file: path.relative(srcDir, file),
-          injectsResolver: /resolveOccupantGeneration/.test(window),
-          injectsMembership: /isRegisteredOccupantGeneration/.test(window),
+          injectsResolver: window.includes('resolveOccupantGeneration'),
+          injectsMembership: window.includes('isRegisteredOccupantGeneration'),
         });
       }
     }

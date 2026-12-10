@@ -29,7 +29,7 @@ function fakeExec() {
     calls.push(cmd);
     if (cmd.startsWith("tmux list-windows -a")) return Promise.resolve(WINDOWS.map(([s, a, t], i) => `${a}|${t}|@${i}%${i}|${s}`).join("\n") + "\n");
     if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve(PANES.map(([p, pid, c]) => `${p}|${pid}|${c}`).join("\n") + "\n");
-    const m = cmd.match(/^tmux display-message -p -t (\S+) ["']#\{(\w+)\}["']$/);
+    const m = /^tmux display-message -p -t (\S+) ["']#\{(\w+)\}["']$/.exec(cmd);
     if (!m) return Promise.reject(new Error(`unexpected: ${cmd}`));
     const target = unquote(m[1]!), field = m[2]!;
     if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) return Promise.reject(new Error("no session")); return Promise.resolve(`${w[2]}\n`); }
@@ -115,7 +115,7 @@ describe("SeatActivityService sweep with the batch", () => {
     expect(per.calls).toHaveLength(5);                                   // one display-message per seat before
     expect(bat.calls.filter((c) => c.startsWith("tmux list-windows -a"))).toHaveLength(1);
     // misses fall back: s3 (no valid timestamp) and gone@rig (no such session); s1, s2, s4 come from the batch
-    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => c.match(/-t (\S+)/)![1]!).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
+    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => /-t (\S+)/.exec(c)![1]!).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
     expect(bat.out["s1@rig"]!.isActiveWithinWindow).toBe(true);
     expect(bat.out["s2@rig"]!.isActiveWithinWindow).toBe(false);
   });
@@ -196,6 +196,6 @@ describe("SeatIdentityReconciler with the batch", () => {
     expect(per.calls.filter((c) => c.startsWith("tmux display-message"))).toHaveLength(6);   // 4 pids + 2 commands (no command read once the pid is gone)
     expect(bat.calls.filter((c) => c.startsWith("tmux list-panes -a"))).toHaveLength(1);
     // only the misses (%3 without a pid, %9 unknown) are read per pane
-    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => unquote(c.match(/-t (\S+)/)![1]!)).sort()).toEqual(["%3", "%9"]);
+    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => unquote(/-t (\S+)/.exec(c)![1]!)).sort()).toEqual(["%3", "%9"]);
   });
 });

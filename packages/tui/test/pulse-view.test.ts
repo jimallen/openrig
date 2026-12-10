@@ -251,7 +251,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
   const truecolor = createStyle("truecolor");
   const ESC = "\x1b";
   const INV = new RegExp(`(?:${ESC}\\[|;)7(?:;|m)`); // a standalone inverse SGR param (7), not the "7" inside a color triple
-  const BG = /48;2;/; // a truecolor background SGR
+  const BG = "48;2;"; // a truecolor background SGR
   const OPTS = { cols: 140, rows: 44, nowMs: DEMO_NOW, colorMode: "truecolor" as const };
   const agentKey = (a: Action): string => {
     if (a.type !== "drill" || !a.target || !a.target.rig || !a.target.pod) throw new Error(`expected agent drill action, got ${a.type}`);
@@ -283,7 +283,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     // …and now it RENDERS: in-pane the content segs paint through the split-pane
     // segRows path (the full-width no-op is gone — the bypass no longer exists).
     const painted = stylizeLines(s, truecolor);
-    expect(BG.test(painted[y0 - 1]!)).toBe(true);
+    expect((painted[y0 - 1]!).includes(BG)).toBe(true);
   });
 
   it("F2: a NOW seat's in-window fresh-output flash inverts ITS cell only (per-cell), rendered in the stylized output", () => {
@@ -305,7 +305,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     // the SELECTED cell (row 1) is accent-painted but NOT inverted — flash and
     // selection are visually distinct, co-existing without conflation
     const sy = s.contentTargets[1]!.y;
-    expect(BG.test(painted[sy - 1]!)).toBe(true);
+    expect((painted[sy - 1]!).includes(BG)).toBe(true);
     expect(INV.test(painted[sy - 1]!)).toBe(false);
   });
 
@@ -389,7 +389,7 @@ describe("PULSE view (5.2 Wave B) — tab-strip active PULSE renders bold [P2]",
     let i = 0;
     while (i < styled.length) {
       if (styled[i] === "\x1b" && styled[i + 1] === "[") {
-        const m = styled.slice(i + 1).match(/^\[([0-9;]*)m/);
+        const m = /^\[([0-9;]*)m/.exec(styled.slice(i + 1));
         if (m) {
           for (const p of m[1]!.split(";").filter(Boolean).map(Number)) {
             if (p === 1) bold = true;

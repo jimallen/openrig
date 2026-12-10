@@ -83,7 +83,7 @@ describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launc
       t.corrupt(column, value);
       const refused = await t.refuse();
       expect(refused.code).not.toBe(0);
-      const named = refused.text.match(/rig seat launch '[^']*' --fresh --stop --reason "<why>"/);
+      const named = /rig seat launch '[^']*' --fresh --stop --reason "<why>"/.exec(refused.text);
       expect(named, refused.text).toBeTruthy();
       expect(refused.text).toContain("delivers the spec's current startup files, not the saved ones");
 

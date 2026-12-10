@@ -88,7 +88,7 @@ function createMockDaemon() {
     const url = new URL(req.url!, "http://localhost");
 
     // POST /api/rigs/:rigId/snapshots
-    if (req.method === "POST" && url.pathname.match(/^\/api\/rigs\/[^/]+\/snapshots$/)) {
+    if (req.method === "POST" && (/^\/api\/rigs\/[^/]+\/snapshots$/.exec(url.pathname))) {
       const rigId = url.pathname.split("/")[3]!;
       if (rigId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });
@@ -106,7 +106,7 @@ function createMockDaemon() {
     }
 
     // GET /api/rigs/:rigId/snapshots
-    if (req.method === "GET" && url.pathname.match(/^\/api\/rigs\/[^/]+\/snapshots$/)) {
+    if (req.method === "GET" && (/^\/api\/rigs\/[^/]+\/snapshots$/.exec(url.pathname))) {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify([
         { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
@@ -116,7 +116,7 @@ function createMockDaemon() {
     }
 
     // POST /api/rigs/:rigId/restore/:snapshotId
-    if (req.method === "POST" && url.pathname.match(/^\/api\/rigs\/[^/]+\/restore\/[^/]+$/)) {
+    if (req.method === "POST" && (/^\/api\/rigs\/[^/]+\/restore\/[^/]+$/.exec(url.pathname))) {
       const parts = url.pathname.split("/");
       const snapshotId = parts[5]!;
       if (snapshotId === "missing") {

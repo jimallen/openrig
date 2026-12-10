@@ -130,7 +130,7 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     const prompt = `first message\n[openrig-msg first-7kyy:${"a1".repeat(16)}]`;
     const invoke = async (turn: string) => {
       const outputs: string[] = [];
-      for (let i = 0; i < groups.length; i++) outputs.push(await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt, turn_id: turn }, false));
+      for (let remaining = groups.length; remaining > 0; remaining--) outputs.push(await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt, turn_id: turn }, false));
       return outputs.join("");
     };
     expect(await invoke("turn-1")).not.toContain('"decision":"block"');

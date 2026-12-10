@@ -260,7 +260,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const lines = readFileSync(fileOf("PROGRESS.md"), "utf8").split("\n");
     const expected: Array<{ text: string; line: number; done: boolean }> = [];
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i]!.match(/^\s*-?\s*\[(\s|x|X)\]\s+(.+)$/);
+      const m = /^\s*-?\s*\[(\s|x|X)\]\s+(.+)$/.exec((lines[i]!));
       if (m) expected.push({ text: m[2]!.trim(), line: i + 1, done: m[1]!.toLowerCase() === "x" });
     }
     expect(expected).toHaveLength(7);

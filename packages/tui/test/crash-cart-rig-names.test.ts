@@ -42,7 +42,7 @@ describe("the fleet-restore view reads rigs by name (workspaces-vvpq)", () => {
     const lines = screen(frame("done"));
     const body = lines.join("\n");
     expect(body).toContain("dev.driver@alpha");
-    expect(lines.some((l) => /\bbeta\b/.test(l) && !/01KRIGULID/.test(l))).toBe(true);
+    expect(lines.some((l) => /\bbeta\b/.test(l) && !l.includes('01KRIGULID'))).toBe(true);
     expect(body).not.toContain("01KRIGULID");
   });
 

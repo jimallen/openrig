@@ -36,7 +36,7 @@ describe("Tailwind Foundation", () => {
   it("ALL borderRadius tokens are 0px", () => {
     const config = readFileSync(resolve(__dirname, "../tailwind.config.ts"), "utf-8");
 
-    const radiusMatch = config.match(/borderRadius:\s*\{([^}]+)\}/);
+    const radiusMatch = /borderRadius:\s*\{([^}]+)\}/.exec(config);
     expect(radiusMatch).not.toBeNull();
 
     const pairs = [...radiusMatch![1]!.matchAll(/(\w+):\s*"([^"]+)"/g)];

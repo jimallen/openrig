@@ -33,7 +33,7 @@ function constructions(text: string): string[] {
       else if (c === ")") depth--;
     }
     const lineStart = text.lastIndexOf("\n", m.index) + 1;
-    const line = text.slice(lineStart, text.indexOf("\n", m.index) === -1 ? text.length : text.indexOf("\n", m.index));
+    const line = text.slice(lineStart, !text.includes("\n", m.index) ? text.length : text.indexOf("\n", m.index));
     if (/toContain\(|toMatch\(/.test(line)) continue;   // quoted source in a pin (`toContain("new ClaudeResumeAdapter(...")`), not a call
     out.push(text.slice(start, i - 1));
   }

@@ -48,8 +48,8 @@ export function providerEntryAuth(entry: unknown): "none" | "bearing" | "unknown
  *  `//` line comments outside strings and trailing commas are removed. The same here, so a file Pi reads is read. */
 export function parsePiModelsJson(text: string): unknown {
   const stripped = text.replace(/^\uFEFF/, "")
-    .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (m) => (m[0] === '"' ? m : ""))
-    .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (m, tail: string | undefined) => tail ?? (m[0] === '"' ? m : ""));
+    .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (m) => (m.startsWith('"') ? m : ""))
+    .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (m, tail: string | undefined) => tail ?? (m.startsWith('"') ? m : ""));
   return JSON.parse(stripped);
 }
 

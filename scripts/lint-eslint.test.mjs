@@ -54,7 +54,20 @@ test("no config block turns a rule off, except typescript-eslint's own swap of c
   }
   assert.ok(swaps > 0, "control: the preset's swap blocks are present and were inspected");
   for (const block of config.filter((b) => b.name?.startsWith("openrig/") && !b.name.includes(" > "))) {
-    assert.equal(block.rules, undefined, `${block.name} sets rules of its own`);
+    for (const [rule, value] of Object.entries(block.rules ?? {})) {
+      assert.equal(severity(value), "error", `${block.name} must enable ${rule} at error severity`);
+    }
+  }
+});
+
+test("pattern rules run on typed TypeScript and stay off JavaScript", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const typed = await eslint.calculateConfigForFile(join(ROOT, "packages/daemon/src/server.ts"));
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  for (const rule of ["prefer-regexp-exec", "prefer-includes", "prefer-string-starts-ends-with", "prefer-find", "prefer-for-of"]) {
+    const name = `@typescript-eslint/${rule}`;
+    assert.equal(severity(typed.rules[name]), 2, `${name} must be an error in typed TypeScript`);
+    assert.ok(javascript.rules[name] === undefined || OFF.has(severity(javascript.rules[name])), `${name} must not be added to JavaScript`);
   }
 });
 

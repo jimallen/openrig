@@ -13,7 +13,7 @@ export function detectColorMode(env: NodeJS.ProcessEnv = process.env): ColorMode
   if (term === "dumb" || term === "") return "none";
   const colorterm = env["COLORTERM"] ?? "";
   if (/truecolor|24bit/i.test(colorterm)) return "truecolor";
-  if (/256color/.test(term)) return "256";
+  if (term.includes('256color')) return "256";
   return "16";
 }
 

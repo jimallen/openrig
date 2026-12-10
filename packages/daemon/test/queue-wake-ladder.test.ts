@@ -611,8 +611,8 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     ageMarkers(baton.qitemId, 30);
     await tick({ resolveOrchestrator: () => "worker@r" }); // resolves to the destination itself
     const rungs = markersOf(baton.qitemId, LADDER_RUNG_PREFIX);
-    expect(rungs.some((r) => /orchestrator/.test(r) && /self-skip/i.test(r))).toBe(true);
-    expect(rungs.some((r) => /operator/.test(r))).toBe(true);
+    expect(rungs.some((r) => r.includes('orchestrator') && /self-skip/i.test(r))).toBe(true);
+    expect(rungs.some((r) => r.includes('operator'))).toBe(true);
     expect(calls.some((c) => c.target === "worker@r")).toBe(false); // never escalated INTO the dead seat
   });
 
@@ -651,7 +651,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const posted: string[] = [];
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted) });
     expect(posted).toEqual([baton.qitemId]);
-    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => /dispatched-to-engine/.test(r))).toBe(true);
+    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('dispatched-to-engine'))).toBe(true);
   });
 
   it("HUMAN RUNG EXPLICIT-ONLY: an agent-to-agent baton ends at the escalation row and nothing is posted to a person", async () => {
@@ -660,7 +660,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted), humanRung: "explicit-only", loadHumanRegistry: founderRegistry });
     expect(posted).toEqual([]);
     const rungs = markersOf(baton.qitemId, LADDER_RUNG_PREFIX);
-    expect(rungs.some((r) => /operator floor=escalation view \(human rung explicit-only/.test(r))).toBe(true);
+    expect(rungs.some((r) => r.includes('operator floor=escalation view (human rung explicit-only'))).toBe(true);
     expect(markersOf(baton.qitemId, LADDER_EXHAUSTED_PREFIX)).toHaveLength(1);
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -687,7 +687,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const posted: string[] = [];
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted), humanRung: "explicit-only", loadHumanRegistry: founderRegistry });
     expect(posted).toEqual([baton.qitemId]);
-    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => /human rung explicit-only/.test(r))).toBe(false);
+    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('human rung explicit-only'))).toBe(false);
   });
 
   it("HUMAN RUNG EXPLICIT-ONLY: a handoff to a one-off @external address the registry does not know still posts", async () => {
@@ -695,7 +695,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const posted: string[] = [];
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted), humanRung: "explicit-only", loadHumanRegistry: founderRegistry });
     expect(posted).toEqual([baton.qitemId]);
-    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => /human rung explicit-only/.test(r))).toBe(false);
+    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('human rung explicit-only'))).toBe(false);
   });
 
   it("HUMAN RUNG EXPLICIT-ONLY: a person-shaped address the registry does not know is agent-to-agent", async () => {
@@ -703,7 +703,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const posted: string[] = [];
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted), humanRung: "explicit-only", loadHumanRegistry: founderRegistry });
     expect(posted).toEqual([]);
-    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => /human rung explicit-only/.test(r))).toBe(true);
+    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('human rung explicit-only'))).toBe(true);
   });
 
   it("HUMAN RUNG EXPLICIT-ONLY: an unreadable registry is not evidence of agent-to-agent work, so the rung posts", async () => {
@@ -1166,7 +1166,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     // The parent's CURRENT canonical session binding — never a synthesized logical_id@rig.
     expect(escRows[0]!.destinationSession).toBe("orch-lead@r");
     const rungs = markersOf(row.qitemId, LADDER_RUNG_PREFIX);
-    expect(rungs.some((r) => /orchestrator -> orch-lead@r/.test(r))).toBe(true);
+    expect(rungs.some((r) => r.includes('orchestrator -> orch-lead@r'))).toBe(true);
   });
 
   it("SELF-SKIP IS VISIBLE (operator floor end-to-end): with no orchestrator, the operator rung produces an OPEN escalation row exposed by the escalations view and the health status", async () => {
@@ -1186,7 +1186,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const status = mod.createWakeLadderStatus();
     await tick({ resolveOrchestrator: undefined, status });
     // The rungs recorded and the ladder ended...
-    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => /operator/.test(r))).toBe(true);
+    expect(markersOf(baton.qitemId, LADDER_RUNG_PREFIX).some((r) => r.includes('operator'))).toBe(true);
     expect(markersOf(baton.qitemId, LADDER_EXHAUSTED_PREFIX)).toHaveLength(1);
     // ...and the escalation OBJECT exists: an open row, visible on both floor surfaces.
     const escRows = await escalationRowsFor("worker-c3@r");

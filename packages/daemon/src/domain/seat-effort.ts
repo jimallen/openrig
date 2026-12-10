@@ -228,8 +228,8 @@ function codexTurnOutcome(after: string[], turnId: unknown, level: string, parse
 /** The request rejection Codex's service returns for an unknown effort level (measured on 0.153.4):
  *  "Invalid value: '<level>'. Supported values are: …". Only that, naming this level, is a rejection. */
 function namesRejectedLevel(message: string, level: string): boolean {
-  const named = message.match(/Invalid value: '([^']*)'/);
-  return !!named && named[1] === level && /Supported values/.test(message);
+  const named = /Invalid value: '([^']*)'/.exec(message);
+  return !!named && named[1] === level && message.includes('Supported values');
 }
 
 function errorKind(info: unknown): string {

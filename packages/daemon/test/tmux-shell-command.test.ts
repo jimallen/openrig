@@ -61,7 +61,7 @@ describe("shell launch transport", () => {
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
     const invocation = typed(f.writeFile.mock.calls.at(-1)![1]);
-    const probe = invocation.match(/^if eval '([^']+)';/)?.[1];
+    const probe = (/^if eval '([^']+)';/.exec(invocation))?.[1];
     expect(probe).toBe("OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :");
     expect(execFileSync("/bin/sh", ["-c", probe!], { encoding: "utf8" })).toBe("");
   });

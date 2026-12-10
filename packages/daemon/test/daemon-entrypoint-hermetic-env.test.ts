@@ -190,7 +190,7 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
       await observeFor(() => core.connections() > 0, 20_000);
       return core.connections();
     } catch (error) {
-      if (/may not name/.test(String(error))) return "refused";
+      if (String(error).includes('may not name')) return "refused";
       throw error;
     }
   }

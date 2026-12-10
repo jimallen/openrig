@@ -474,7 +474,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
 
   it("every file that mentions config.toml and a write call is classified; a new one fails here until it is", () => {
     expect(files.length).toBeGreaterThan(100); // positive control: the scan saw the tree
-    const hits = files.filter((f) => { const t = fs.readFileSync(f, "utf-8"); return /config\.toml/.test(t) && write.test(t); })
+    const hits = files.filter((f) => { const t = fs.readFileSync(f, "utf-8"); return t.includes('config.toml') && write.test(t); })
       .map((f) => path.relative(srcRoot, f)).sort();
     // Guarded writers of a Codex config.toml: the adapter (5 upserts) and the seat-home trust mirror.
     // Not Codex-config writers: startup.ts (hands fs ops to the adapter; names a profile file), codex-mcp-servers.ts

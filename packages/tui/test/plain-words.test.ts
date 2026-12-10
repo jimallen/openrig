@@ -139,14 +139,14 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
     const lines = await screen({ drill: [host] }, 160, [HELD, BARE]);
     // the content pane only: the Explorer's bare-rig row shares a screen line with another seat's table row
     // yqr2: the neutral word, which fits the table's 10-cell STATE column
-    expect(lines.some((l) => { const pane = l.split("┃").at(-1) ?? ""; return pane.includes(BARE) && /\battention\b/.test(pane) && !/needs attention|…/.test(pane) && !/needs you/.test(pane); }), lines.join("\n")).toBe(true);
+    expect(lines.some((l) => { const pane = l.split("┃").at(-1) ?? ""; return pane.includes(BARE) && /\battention\b/.test(pane) && !/needs attention|…/.test(pane) && !pane.includes('needs you'); }), lines.join("\n")).toBe(true);
     expect((await screen({ drill: [host] }, 160, [HELD])).join("\n")).toMatch(/1 rig · 3 seats · 1 working · 1 needs attention/);
   });
 
   it("the host OVERVIEW and GRAPH name each rig's state in words", async () => {
     const overview = await screen({ drill: [host], viewTab: "overview" }, 160, [HELD]);
     expect(overview.join("\n")).toMatch(/1 rig · 3 seats/);
-    expect(overview.some((l) => l.includes(HELD) && /\bneeds you\b/.test(l) && /2 pods · 3 seats/.test(l))).toBe(true);
+    expect(overview.some((l) => l.includes(HELD) && /\bneeds you\b/.test(l) && l.includes('2 pods · 3 seats'))).toBe(true);
     expect(overview.filter((l) => SNAKE.test(l))).toEqual([]);
     const graph = await screen({ drill: [host], viewTab: "graph" }, 160, [HELD]);
     expect(graph.some((l) => l.includes(`rig ${HELD} · needs you`))).toBe(true);

@@ -446,8 +446,8 @@ export function frontmatterIntent(raw: string): string | null {
       }
       return block.join(" ") || null;
     }
-    if (value.length >= 2 && value[0] === value.at(-1) && (value[0] === '"' || value[0] === "'")) {
-      if (value[0] === '"') {
+    if (value.length >= 2 && value.endsWith(value.charAt(0)) && (value.startsWith('"') || value.startsWith("'"))) {
+      if (value.startsWith('"')) {
         try { return JSON.parse(value) as string; } catch { /* fall through to a plain strip */ }
       }
       return value.slice(1, -1) || null;

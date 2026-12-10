@@ -88,7 +88,7 @@ export function replyLine(origin: Origin, hosts: HostDirectory): string {
 
 /** The label on the envelope's From line, or null when it names nobody. */
 export function envelopeLabel(body: string): string | null {
-  const first = body.slice(0, body.indexOf("\n") === -1 ? body.length : body.indexOf("\n"));
+  const first = body.slice(0, !body.includes("\n") ? body.length : body.indexOf("\n"));
   if (!first.startsWith(FROM)) return null;
   const label = first.slice(FROM.length).trim();
   return label && label !== NO_SENDER ? label : null;

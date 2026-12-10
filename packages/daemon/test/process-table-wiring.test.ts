@@ -48,7 +48,7 @@ describe("no module-level process-table state in src", () => {
         if (!ts.isVariableStatement(statement)) continue;
         if (statement.declarationList.flags & ts.NodeFlags.Const) continue;
         const declared = statement.declarationList.declarations.map((d) => d.getText(source)).join(" ");
-        if (/ProcessTable/.test(declared)) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
+        if (declared.includes('ProcessTable')) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
       }
     }
     expect(offenders).toEqual([]);

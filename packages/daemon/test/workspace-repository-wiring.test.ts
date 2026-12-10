@@ -70,7 +70,7 @@ describe("no module-level workspace-repository state in src", () => {
       for (const statement of source.statements) {
         if (!ts.isVariableStatement(statement) || statement.declarationList.flags & ts.NodeFlags.Const) continue;
         const declared = statement.declarationList.declarations.map((d) => d.getText(source)).join(" ");
-        if (/WorkspaceRepository/.test(declared)) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
+        if (declared.includes('WorkspaceRepository')) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
       }
     }
     expect(offenders).toEqual([]);

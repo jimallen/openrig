@@ -108,7 +108,7 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
     await makeDeliver(transport)(decision("https://example.invalid/board.png"));
     expect(calls.map((c) => c.url)).toEqual(["https://slack.com/api/chat.postMessage"]);
     const blocks = (calls[0]!.body as { blocks: { type: string; image_url?: string }[] }).blocks;
-    expect(blocks.filter((b) => b.type === "image")[0]!.image_url).toBe("https://example.invalid/board.png");
+    expect(blocks.find((b) => b.type === "image")!.image_url).toBe("https://example.invalid/board.png");
   });
 
   it("a non-uploadable local ref (reader returns null) is a clean skip — text only", async () => {

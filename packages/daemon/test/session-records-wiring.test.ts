@@ -473,7 +473,7 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     const { source } = files.find((f) => f.rel === "adapters/sqlite-lifecycle-b-composition.ts")!;
     const fn = source.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === composerName)!;
     expect(fn, `positive control: ${composerName} found in adapters/sqlite-lifecycle-b-composition.ts`).toBeDefined();
-    const guards = fn.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && /sessionRecords/.test(st.expression.getText(source)));
+    const guards = fn.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && st.expression.getText(source).includes('sessionRecords'));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
     const g = guards[0]!;
     expect(g.expression.getText(source)).toBe("deps.sessionRecords && !sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(deps.db)");

@@ -26,7 +26,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     await h.waitForScreen(/▦ tui-crowd-wide/, SCREEN_MS, "the rig in the Explorer");
     command(h, "rig tui-crowd-wide");
     const table = await h.waitForScreen(/· w01\b/, SCREEN_MS, "the rig's seat table");
-    expect(content(table).some((l) => /scroll ↑/.test(l)), `positive control: the list is longer than the pane at 120x40\n${table}`).toBe(true);
+    expect(content(table).some((l) => l.includes('scroll ↑')), `positive control: the list is longer than the pane at 120x40\n${table}`).toBe(true);
     h.keys("right");
     let screen = await settled(h, "focus on the content pane");
     // At 120 columns a seat row holds two selection stops (the row and its "term ▸" link), so Down runs until the selection

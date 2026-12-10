@@ -60,7 +60,7 @@ describe("S08 — the rig opens as one Herdr space, 16 cells per tab", () => {
     const count = (c: string) => f.commands.filter((x) => x.command === c).length;
     expect([count("openSpace"), count("openTab"), count("splitPane"), count("selectTab")]).toEqual([1, 1, 15, 1]);
     expect(f.commands.at(-1)!.command).toBe("selectTab");
-    const attached = f.commands.filter((c) => c.command !== "selectTab").map((c) => (c.args["argv"] as string[])[2]!.match(/'(s-[0-9a-f]{24})'$/)![1]);
+    const attached = f.commands.filter((c) => c.command !== "selectTab").map((c) => /'(s-[0-9a-f]{24})'$/.exec(((c.args["argv"] as string[])[2]!))![1]);
     expect(new Set(attached).size).toBe(17);
   });
 

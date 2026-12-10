@@ -436,7 +436,7 @@ describe("the seat folders are this user's own (defining test 2: another owner)"
     expect(rows).toHaveLength(2);
     expect(rows[1]!.argv.slice(rows[1]!.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
     expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o700);
-    expect(warn.mock.calls.some(([m]) => /seat_home_unsafe/.test(String(m)))).toBe(false);
+    expect(warn.mock.calls.some(([m]) => String(m).includes('seat_home_unsafe'))).toBe(false);
   });
 
   it("hfdb.3 umask fix: a seat home that is a link launches on paste (seat_home_unsafe); the folder it points at keeps its mode", async () => {
@@ -448,7 +448,7 @@ describe("the seat folders are this user's own (defining test 2: another owner)"
     fs.symlinkSync(target, f.seatHome);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await f.launch("resume", { on: true })).toBe(await f.launch("resume", null));
-    expect(warn.mock.calls.some(([m]) => /Codex socket launch not used \(seat_home_unsafe\)/.test(String(m)))).toBe(true);
+    expect(warn.mock.calls.some(([m]) => String(m).includes('Codex socket launch not used (seat_home_unsafe)'))).toBe(true);
     expect(fs.lstatSync(target).mode & 0o777).toBe(0o775);
     expect(fs.existsSync(path.join(target, "openrig-seat.config.toml"))).toBe(false);
   });

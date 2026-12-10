@@ -35,8 +35,8 @@ function advertised(bodyText: string): Array<{ label: string; ev: RestoreInputEv
   const out: Array<{ label: string; ev: RestoreInputEvent; acts: (a: RestoreAction) => boolean }> = [];
   if (/\bc cancel\b/.test(bodyText)) out.push({ label: "c cancel", ev: { type: "char", ch: "c" }, acts: (a) => a.kind === "cancel" || a.kind === "cancel-reattach" });
   if (/\br reattach\b/.test(bodyText)) out.push({ label: "r reattach", ev: { type: "char", ch: "r" }, acts: (a) => a.kind === "reattach" });
-  if (/scroll/.test(bodyText)) out.push({ label: "scroll", ev: { type: "key", key: "down" }, acts: (a) => a.kind === "scroll" });
-  if (/dismiss/.test(bodyText)) out.push({ label: "dismiss", ev: { type: "char", ch: "x" }, acts: (a) => a.kind === "dismiss" });
+  if (bodyText.includes('scroll')) out.push({ label: "scroll", ev: { type: "key", key: "down" }, acts: (a) => a.kind === "scroll" });
+  if (bodyText.includes('dismiss')) out.push({ label: "dismiss", ev: { type: "char", ch: "x" }, acts: (a) => a.kind === "dismiss" });
   return out;
 }
 
@@ -100,7 +100,7 @@ describe("HIGH-2: advertised scroll is REACHABLE to the action row in running + 
     it(`${phase} / overflow: footer advertises scroll, the reducer scrolls, and the action row is reachable at max`, () => {
       const vm = buildRestoreLifecycleVM(frame({ phase, done: false, rows: 28 }));
       const { body, maxOffset } = renderState(vm);
-      expect(/scroll/.test(body)).toBe(true); // footer advertises it
+      expect(body.includes('scroll')).toBe(true); // footer advertises it
       expect(maxOffset).toBeGreaterThan(0);
       // the reducer honours the advertised scroll key (the input branch, not renderScreen(restoreScroll:max))
       const scrolled = restoreKeyAction({ type: "key", key: "down" }, { phase, cancelled: false, offset: 0, maxOffset });

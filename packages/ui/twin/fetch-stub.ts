@@ -132,12 +132,12 @@ function route(pathname: string, search: URLSearchParams): Response {
   }
 
   // CORRECTIVE — the composed one-structure review contract (§3.1).
-  let cr = pathname.match(/^\/api\/review\/slice\/([^/]+)$/);
+  let cr = /^\/api\/review\/slice\/([^/]+)$/.exec(pathname);
   if (cr) {
     const v = correctiveReviewBySlice[decodeURIComponent(cr[1]!)];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
-  cr = pathname.match(/^\/api\/review\/mission\/([^/]+)$/);
+  cr = /^\/api\/review\/mission\/([^/]+)$/.exec(pathname);
   if (cr) {
     const v = correctiveMissionReview[decodeURIComponent(cr[1]!)];
     return v ? json(v) : json({ error: "not_found" }, 404);
@@ -152,13 +152,13 @@ function route(pathname: string, search: URLSearchParams): Response {
     return m07 ? json({ ...m07.agents, scope }) : json({ error: "not_found" }, 404);
   }
   // Slice-page prerequisite (useSliceDetail) — miss → the page's honest 404.
-  cr = pathname.match(/^\/api\/slices\/([^/]+)$/);
+  cr = /^\/api\/slices\/([^/]+)$/.exec(pathname);
   if (cr) {
     const v = correctiveDetailByName[decodeURIComponent(cr[1]!)] ?? proofDetailByName[decodeURIComponent(cr[1]!)];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
   // useQueueItemMap — feed-card actionability + NeedsYou drill.
-  cr = pathname.match(/^\/api\/queue\/([^/]+)$/);
+  cr = /^\/api\/queue\/([^/]+)$/.exec(pathname);
   if (cr) {
     const v = correctiveQitemById[decodeURIComponent(cr[1]!)];
     return v ? json(v) : json({ error: "not_found" }, 404);
@@ -168,7 +168,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Panel 1: GET /api/steering -> the STEERING.md projection payload.
   if (pathname === "/api/steering") return json(steeringPayload);
   // useMission -> mission root path (Panel 2 reads MISSION_BRIEF.md relative to it).
-  const mm = pathname.match(/^\/api\/missions\/([^/]+)$/);
+  const mm = /^\/api\/missions\/([^/]+)$/.exec(pathname);
   if (mm) {
     const missionId = decodeURIComponent(mm[1]!);
     return json({ missionId, missionPath: `${TWIN_WORKSPACE_ROOT}/missions/${missionId}`, slices: [] });
@@ -195,7 +195,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   }
 
   // Embedded terminal preview (session-keyed).
-  let m = pathname.match(/^\/api\/sessions\/([^/]+)\/preview$/);
+  let m = /^\/api\/sessions\/([^/]+)\/preview$/.exec(pathname);
   if (m) {
     const name = decodeURIComponent(m[1]!);
     const lines = Number(search.get("lines") ?? 100);
@@ -208,14 +208,14 @@ function route(pathname: string, search: URLSearchParams): Response {
     return json({ unavailable: true, reason: "preview_unavailable" }, 404);
   }
 
-  m = pathname.match(/^\/api\/rigs\/([^/]+)\/nodes\/([^/]+)$/);
+  m = /^\/api\/rigs\/([^/]+)\/nodes\/([^/]+)$/.exec(pathname);
   if (m) {
     const detail = nodeDetailByKey[`${decodeURIComponent(m[1]!)}::${decodeURIComponent(m[2]!)}`];
     return detail ? json(detail) : json({ error: "not_found" }, 404);
   }
-  m = pathname.match(/^\/api\/rigs\/([^/]+)\/nodes$/);
+  m = /^\/api\/rigs\/([^/]+)\/nodes$/.exec(pathname);
   if (m) return json(nodeInventoryByRig[decodeURIComponent(m[1]!)] ?? []);
-  m = pathname.match(/^\/api\/rigs\/([^/]+)\/graph$/);
+  m = /^\/api\/rigs\/([^/]+)\/graph$/.exec(pathname);
   if (m) return json(rigGraphByRig[decodeURIComponent(m[1]!)] ?? { nodes: [], edges: [] });
 
   // Benign default: graceful "unavailable", never a rejected fetch.

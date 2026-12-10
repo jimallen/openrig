@@ -447,7 +447,7 @@ describe("the SQLite read ACL reads a seat at one moment", () => {
       const realPrepare = reading.prepare.bind(reading);
       vi.spyOn(reading, "prepare").mockImplementation((sql: string) => {
         const statement = realPrepare(sql);
-        if (/FROM nodes WHERE rig_id = \? AND logical_id = \?/.test(sql)) {
+        if (sql.includes('FROM nodes WHERE rig_id = ? AND logical_id = ?')) {
           const realGet = statement.get.bind(statement);
           vi.spyOn(statement, "get").mockImplementation((...args: unknown[]) => {
             const row = realGet(...args);
@@ -484,7 +484,7 @@ describe("the SQLite read ACL reads every seat of a rig at one moment", () => {
       const realPrepare = reading.prepare.bind(reading);
       vi.spyOn(reading, "prepare").mockImplementation((sql: string) => {
         const statement = realPrepare(sql);
-        if (/FROM nodes WHERE rig_id = \? ORDER BY logical_id/.test(sql)) {
+        if (sql.includes('FROM nodes WHERE rig_id = ? ORDER BY logical_id')) {
           const realAll = statement.all.bind(statement);
           vi.spyOn(statement, "all").mockImplementation((...args: unknown[]) => {
             const rows = realAll(...args);

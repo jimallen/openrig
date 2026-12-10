@@ -107,7 +107,7 @@ beforeEach(() => {
       const rigs = Array.from({ length: RIG_COUNT }, (_, i) => makeRig(i));
       return Promise.resolve(new Response(JSON.stringify(rigs)));
     }
-    const m = url.match(/\/api\/rigs\/rig-(\d+)\/nodes/);
+    const m = /\/api\/rigs\/rig-(\d+)\/nodes/.exec(url);
     if (m) {
       const rigIdx = Number(m[1]);
       const rig = makeRig(rigIdx);
@@ -157,7 +157,7 @@ describe("TopologyTableView large-N smoke (bug-fix slice topology-perf)", () => 
     // query for one rig that drops another (e.g. [0,1,1,2]) keeps nodeCalls at
     // length 4 but collapses the Set to 3 — RED on this line, not vacuously
     // green. (Falsification only covers the axis it perturbs — assert both.)
-    const rigIdxSet = new Set(nodeCalls.map((u) => u.match(NODES_RE)![1]));
+    const rigIdxSet = new Set(nodeCalls.map((u) => NODES_RE.exec(u)![1]));
     expect(nodeCalls).toHaveLength(RIG_COUNT);
     expect(rigIdxSet.size).toBe(RIG_COUNT);
     // No fetches to unexpected paths.

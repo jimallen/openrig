@@ -124,7 +124,7 @@ describe("MobileBottomNav P5-9 — universal-shell.md L135 + L144", () => {
       path.resolve(__dirname, "../src/components/AppShell.tsx"),
       "utf8",
     );
-    const navBlock = src.match(/MobileBottomNav[\s\S]*?^}/m)?.[0] ?? "";
+    const navBlock = (/MobileBottomNav[\s\S]*?^}/m.exec(src))?.[0] ?? "";
     expect(navBlock).not.toMatch(/id:\s*"(advisor|operator|talk)"/);
   });
 

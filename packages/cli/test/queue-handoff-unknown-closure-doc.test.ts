@@ -20,7 +20,7 @@ function section(markdown: string, heading: string): string {
   if (start < 0) return "";
   const rest = markdown.slice(start + heading.length + 1);
   // Ends at the next heading of the same or a higher level.
-  const level = heading.match(/^#+/)![0].length;
+  const level = /^#+/.exec(heading)![0].length;
   const next = rest.search(new RegExp(`^#{1,${level}} `, "m"));
   return next < 0 ? rest : rest.slice(0, next);
 }

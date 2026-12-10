@@ -193,7 +193,7 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
     const out = await runCart(await deadPort());
     expect(out.state).toBe("down");
     // The database step decides from here: the fixture home's database is read, or its absence is the refusal.
-    expect(out.discovery !== undefined || /daemon DB not found/.test(out.refusal ?? "")).toBe(true);
+    expect(out.discovery !== undefined || (out.refusal ?? "").includes('daemon DB not found')).toBe(true);
   });
 
   it("a daemon.json of ours others can change is narrowed (never refused) and judged by", async () => {

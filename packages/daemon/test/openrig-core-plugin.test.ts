@@ -128,7 +128,7 @@ describe("openrig-core plugin — skills (HG-2.1 skill content per agentskills.i
     // Required: name field
     expect(content).toMatch(/^name: \S+/m);
     // Required: description field (≤1024 chars per agentskills.io spec)
-    const descMatch = content.match(/^description:\s*(?:>?-?\s*)?\n?([\s\S]*?)(?=\n\w+:|\n---)/m);
+    const descMatch = /^description:\s*(?:>?-?\s*)?\n?([\s\S]*?)(?=\n\w+:|\n---)/m.exec(content);
     expect(descMatch).toBeTruthy();
     const desc = descMatch?.[1]?.trim() ?? "";
     expect(desc.length).toBeGreaterThan(0);
@@ -150,8 +150,8 @@ describe("openrig-core plugin — skills (HG-2.1 skill content per agentskills.i
       "utf-8",
     );
     const description = (skill: string): string => {
-      const frontmatter = skill.match(/^---\n([\s\S]*?)\n---/m)?.[1] ?? "";
-      const match = frontmatter.match(/(?:^|\n)description:\s*(?:[>|]-?\s*)?\n?([\s\S]*?)(?=\n\w+:|$)/);
+      const frontmatter = (/^---\n([\s\S]*?)\n---/m.exec(skill))?.[1] ?? "";
+      const match = /(?:^|\n)description:\s*(?:[>|]-?\s*)?\n?([\s\S]*?)(?=\n\w+:|$)/.exec(frontmatter);
       return (match?.[1] ?? "").replace(/\s+/g, " ").trim();
     };
 

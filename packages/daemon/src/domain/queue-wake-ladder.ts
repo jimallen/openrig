@@ -321,7 +321,7 @@ function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transi
     if (isAttempt) view.attempts += 1;
     if (isRung && /^escalation-rung:\s*orchestrator/.test(note)) {
       view.orchRung = true;
-      view.orchRungFailed = /outcome=failed:/.test(note);
+      view.orchRungFailed = note.includes('outcome=failed:');
     }
     if (isRung && /^escalation-rung:\s*operator/.test(note)) view.opRung = true;
     if (isRung && note.startsWith(`${LADDER_RUNG_PREFIX} operator unresolved-route decision=`)) {
@@ -329,7 +329,7 @@ function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transi
     }
     if (isRung && /^escalation-rung:\s*operator dispatched-to-engine/.test(note)) {
       view.opEngineDispatched = true;
-      const keyMatch = note.match(/notification_key=(\S+)/);
+      const keyMatch = /notification_key=(\S+)/.exec(note);
       if (keyMatch) view.opEngineKey = keyMatch[1]!;
       // R2 003f4786: the key derives BEFORE any resolution note counts — a
       // receipt that PRECEDES this dispatch belongs to an older episode, so

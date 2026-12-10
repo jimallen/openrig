@@ -54,7 +54,7 @@ describe("the person's `s` key starts the daemon without the seat identity of th
 describe("every place the TUI runs `rig daemon start` uses those options (main.ts is not importable, so its source is read)", () => {
   const main = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "main.ts"), "utf8");
   // A positional predicate: every execFile call line that names the daemon-start argv, not a hand-listed set of three.
-  const startCalls = main.split("\n").filter((line) => /execFile\(/.test(line) && /daemonStartArgs\(|startArgs\)|\["daemon", "start"\]/.test(line));
+  const startCalls = main.split("\n").filter((line) => line.includes('execFile(') && /daemonStartArgs\(|startArgs\)|\["daemon", "start"\]/.test(line));
   it("finds the three start calls (positive control)", () => {
     expect(startCalls).toHaveLength(3);
   });

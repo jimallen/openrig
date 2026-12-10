@@ -178,7 +178,7 @@ const CANDIDATE_TAG = /^candidate:(.+)$/;
 const SHA_TOKEN = /^([0-9a-fA-F]{7,40})(?:\b|$)/;
 function extractShaToken(raw: string | null): string | null {
   if (!raw) return null;
-  const m = raw.trim().match(SHA_TOKEN);
+  const m = SHA_TOKEN.exec(raw.trim());
   return m?.[1] ? m[1].toLowerCase() : null;
 }
 
@@ -275,7 +275,7 @@ function resolveDep(
   if (inMission) return inMission;
   if (cache.has(depId)) return cache.get(depId) ?? null;
   let found: SliceFacts | null = null;
-  const m = depId.match(/^OPR\.(\d+\.\d+\.\d+)\.\d+$/);
+  const m = /^OPR\.(\d+\.\d+\.\d+)\.\d+$/.exec(depId);
   if (m && missionsRoot) {
     const releaseDir = `release-${m[1]}`;
     for (const s of readMissionSlices(missionsRoot, releaseDir, files)) {
@@ -614,7 +614,7 @@ function readWaveMap(items: ExecutionViewDeps["queueItems"], missions: string[],
   const row = items.executionWaveMaps(missions);
   const selectedRow = row.find(r => !project || belongsToProject(r.tags, project));
   if (!selectedRow?.body) return { rowId: INDETERMINATE, waves: [] };
-  const block = selectedRow.body.match(WAVE_MAP_BLOCK);
+  const block = WAVE_MAP_BLOCK.exec(selectedRow.body);
   if (!block) return { rowId: INDETERMINATE, waves: [] };
   try {
     const parsed: unknown = JSON.parse(block[1] ?? "");
@@ -765,7 +765,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
 
   const sliceOfRow = (r: ExecutionMissionCandidate): string | null => {
     for (const t of parseTags(r.tags)) {
-      const m = t.match(SLICE_TAG);
+      const m = SLICE_TAG.exec(t);
       if (m?.[1]) return m[1];
     }
     const bodySlices = [...new Set(
@@ -919,7 +919,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     let candidateRow: string | null = null;
     for (const r of candRows) {
       for (const t of parseTags(r.tags)) {
-        const m = t.match(CANDIDATE_TAG);
+        const m = CANDIDATE_TAG.exec(t);
         if (m?.[1]) {
           candidateSha = m[1];
           candidateRow = r.qitemId;
@@ -1022,7 +1022,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     const fm = s.frontmatter;
     const arranged = typeof s.id === "string" ? arrangementSlice(s.id, s.dir) : null;
     const dependsOn = arranged?.dependsOn ?? parseArrayField(fm["depends_on"]);
-    const softMatch = s.body.match(SOFT_AFTER_LINE);
+    const softMatch = SOFT_AFTER_LINE.exec(s.body);
     const softAfter = softMatch?.[1] ? softMatch[1].split(",").map((x) => x.trim()).filter(Boolean) : [];
     // Only LIVE rows can hold work blocked: stale blockedOn on a terminal row is
     // record, not state, and must not govern dispatchability.

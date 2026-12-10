@@ -187,8 +187,8 @@ describe("OF-146 delivered updates feed marks a damaged row", () => {
     expect(okItem.summary).toBe("Deployed the font");
     expect(okItem.scope).toBe("project alpha (queue tag)");
     const lines = attentionLines({ ...createViewState({ instanceId: "f", getSnapshot: () => ({}) as FleetSnapshot }).get() }, { attentionRead: read } as FleetSnapshot, 120).map(l => l.text);
-    expect(lines.filter(l => l.includes("Deployed the cover"))[0]).toContain(MARK);
-    expect(lines.filter(l => l.includes("Deployed the font"))[0]).not.toContain("DAMAGED");
+    expect(lines.find(l => l.includes("Deployed the cover"))).toContain(MARK);
+    expect(lines.find(l => l.includes("Deployed the font"))).not.toContain("DAMAGED");
   });
 });
 

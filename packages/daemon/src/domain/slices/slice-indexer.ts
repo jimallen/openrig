@@ -692,7 +692,7 @@ export class SliceIndexer implements SliceIndex {
       const fullPath = path.join(slicePath, candidate);
       if (!this.files.exists(fullPath)) continue;
       const content = this.files.readText(fullPath);
-      const m = content.match(/^# (.+?)$/m);
+      const m = /^# (.+?)$/m.exec(content);
       if (m && m[1]) return m[1].trim();
     }
     return fallback;

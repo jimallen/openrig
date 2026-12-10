@@ -80,7 +80,7 @@ describe("unfocused-pane cursor dims (pm-approved nit)", () => {
     s.dispatch({ type: "focus", pane: "content" });
     const screen = renderScreen(s.get(), snap, { cols: 140, rows: 34 });
     styled = stylizeLines(screen, createStyle("truecolor"));
-    const barIndex = screen.lines.findIndex((l) => /^▶/.test(l));
+    const barIndex = screen.lines.findIndex((l) => l.startsWith("▶"));
     expect(styled[barIndex]).toContain("\x1b[38;2;109;116;128;48;2;34;52;82m");
     for (let i = 0; i < styled.length; i++) expect(stripAnsi(styled[i]!)).toBe(screen.lines[i]!);
   });

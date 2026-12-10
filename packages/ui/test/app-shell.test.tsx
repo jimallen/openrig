@@ -345,16 +345,12 @@ describe("AppShell — Phase 2 chrome", () => {
 
     it("VellumSheet wide preset and AppShell workspaceRightOffset use the SAME literal", () => {
       // Pull the wide-preset width from VellumSheet source.
-      const vellumMatch = VELLUM_SHEET_SRC.match(
-        /wide:\s*"w-full\s+lg:w-\[(\d+rem)\]/,
-      );
+      const vellumMatch = /wide:\s*"w-full\s+lg:w-\[(\d+rem)\]/.exec(VELLUM_SHEET_SRC);
       expect(vellumMatch, "VellumSheet wide preset must declare lg:w-[Xrem]").toBeTruthy();
       const vellumWide = vellumMatch![1];
 
       // Pull the open-drawer offset from AppShell source.
-      const offsetMatch = APP_SHELL_SRC.match(
-        /workspaceRightOffset\s*=\s*[^?]*\?\s*"(\d+rem)"\s*:/,
-      );
+      const offsetMatch = /workspaceRightOffset\s*=\s*[^?]*\?\s*"(\d+rem)"\s*:/.exec(APP_SHELL_SRC);
       expect(offsetMatch, "AppShell workspaceRightOffset must declare ternary 'Xrem' : '0rem'")
         .toBeTruthy();
       const offsetOpen = offsetMatch![1];

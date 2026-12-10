@@ -168,7 +168,7 @@ function declaresLoreTaxonomy(path: string, text: string): boolean {
   if (/\.ya?ml$/i.test(path)) {
     yamlText = text;
   } else if (/\.(?:md|markdown)$/i.test(path)) {
-    const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
     yamlText = frontmatter?.[1];
   }
   if (yamlText === undefined) return false;

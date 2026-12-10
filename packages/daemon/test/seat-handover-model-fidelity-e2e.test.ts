@@ -166,7 +166,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
         for (let i = 0; i < 85; i++) {
           await sleep(1000);
           const c = (await host.capturePaneContent(SEAT, 0).catch(() => null)) ?? "";
-          if (/Do you trust the contents of this directory/.test(c)) {
+          if (c.includes('Do you trust the contents of this directory')) {
             await host.sendKeys(SEAT, ["Enter"], undefined, { blocked: "allow" }).catch(() => {});
             return;
           }

@@ -137,7 +137,7 @@ function setupFetchOk(opts: {
     if (url.split("?")[0] === "/api/ps") {
       return Promise.resolve(new Response(JSON.stringify(opts.ps ?? PS_RESPONSE)));
     }
-    const m = url.split("?")[0]!.match(/\/api\/rigs\/([^/]+)\/graph/);
+    const m = /\/api\/rigs\/([^/]+)\/graph/.exec((url.split("?")[0]!));
     if (m) {
       const rigId = decodeURIComponent(m[1]!);
       return Promise.resolve(new Response(

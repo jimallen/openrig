@@ -69,18 +69,18 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
     const slugs = new Map<string, number>();
     let fence: { marker: string; length: number } | null = null;
     const found = sourceRows.findIndex((row) => {
-      const marker = row.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(row);
       if (marker) {
         const run = marker[1]!;
         const tail = marker[2]!;
         if (!fence) {
-          if (run[0] !== "`" || !tail.includes("`")) fence = { marker: run[0]!, length: run.length };
-        } else if (run[0] === fence.marker && run.length >= fence.length && /^[ \t]*$/.test(tail)) {
+          if (!run.startsWith("`") || !tail.includes("`")) fence = { marker: run[0]!, length: run.length };
+        } else if (run.startsWith(fence.marker) && run.length >= fence.length && /^[ \t]*$/.test(tail)) {
           fence = null;
         }
         return false;
       }
-      const heading = !fence && row.match(/^ {0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/);
+      const heading = !fence && (/^ {0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/.exec(row));
       if (!heading) return false;
       const slug = headingSlug(heading[1]!);
       const n = slugs.get(slug) ?? 0; slugs.set(slug, n + 1);

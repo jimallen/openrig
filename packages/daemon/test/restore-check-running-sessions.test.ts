@@ -240,7 +240,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     if (row.seatRemediationOffersRestore !== undefined) {
       const seatRemediations = result.checks.filter((c) => c.check.startsWith("seat.") && c.status !== "green").map((c) => c.remediation);
       expect(seatRemediations.length, "the population of non-green seat checks the remediation claim is read from").toBeGreaterThan(0);
-      expect(seatRemediations.some((r) => /rig up --existing team \(resumes its conversation\)/.test(r)), JSON.stringify(seatRemediations)).toBe(row.seatRemediationOffersRestore);
+      expect(seatRemediations.some((r) => r.includes('rig up --existing team (resumes its conversation)')), JSON.stringify(seatRemediations)).toBe(row.seatRemediationOffersRestore);
     }
     if (row.noRestoreCommand) expect(result.recovery.actions, "recovery must not propose a restore command restore refuses").toEqual([]);
   });

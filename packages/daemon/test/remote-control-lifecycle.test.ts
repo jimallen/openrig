@@ -187,7 +187,7 @@ describe("enumeration guard: every claude seat-launch builder threads remote_con
 
   it("claude-resume (restore): the shell template and the managed argv both carry the fragment", () => {
     const src = read("adapters/claude-resume.ts");
-    const template = src.match(/`\$\{claudeResumeLaunchPrefix[^`]*`/)?.[0] ?? "";
+    const template = (/`\$\{claudeResumeLaunchPrefix[^`]*`/.exec(src))?.[0] ?? "";
     expect(template).toContain("claudeRemoteControlArg(remoteControl, tmuxSessionName)");
     expect(src.match(/managed\.command\(\[/g)).toHaveLength(1);
     expect(src.match(/\.\.\.claudeRemoteControlArgs\(remoteControl, tmuxSessionName\)/g)).toHaveLength(1);

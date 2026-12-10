@@ -56,7 +56,7 @@ export function parseLogicalCheckboxes(block: string | null): LogicalCheckboxIte
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const m = line.match(CHECKBOX_LINE);
+    const m = CHECKBOX_LINE.exec(line);
     if (m) {
       flush();
       current = {

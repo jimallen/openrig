@@ -1563,7 +1563,7 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     expect(after.state).toBe("pending"); // RELEASED, not dropped — the item survives
     expect(col(item.qitemId, "claimed_by_generation_uuid")).toBeNull();
     const notes = repo.transitionLog.listForQitem(item.qitemId).map((t) => t.transitionNote ?? "");
-    expect(notes.some((n) => /claimant generation retired/.test(n))).toBe(true);
+    expect(notes.some((n) => n.includes('claimant generation retired'))).toBe(true);
   });
 
   it("does NOT release the SUCCESSOR's own claim (same seat name, live gen) — gen-scoped, not name-scoped", async () => {

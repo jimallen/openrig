@@ -52,7 +52,7 @@ export function verifyActivatedSeatMcpServers(
     }
     const place = mcpServerPlacementProblem(server.declaration, { seatCwd, specDir: server.specDir }, { requireExecutable: true }, io);
     if (place) {
-      return { ok: false, error: `${label} MCP server "${server.name}" for this seat cannot start: ${place}; ${/does not exist$/.test(place) ? again : remedy}` };
+      return { ok: false, error: `${label} MCP server "${server.name}" for this seat cannot start: ${place}; ${place.endsWith("does not exist") ? again : remedy}` };
     }
     const now = commandBinarySha256(server.declaration.command, io);
     if (now !== server.commandSha256) {

@@ -224,7 +224,7 @@ export function parseQueueFile(sharedDocsRoot: string, queueFile: string): Queue
     meta["id"] = id;
     const body = match[3] ?? "";
     const queueState = normalizeState(meta["state"] ?? "unknown");
-    const title = body.match(/^###\s+(.+)$/m)?.[1]?.trim() ?? id;
+    const title = (/^###\s+(.+)$/m.exec(body))?.[1]?.trim() ?? id;
     entries.push({
       id,
       rig,
@@ -353,7 +353,7 @@ function walk(dir: string, files: string[]): void {
 function parseMetadata(text: string): Record<string, string> {
   const meta: Record<string, string> = {};
   for (const line of text.split("\n")) {
-    const match = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
     if (match) meta[match[1]!.toLowerCase()] = match[2]!.trim();
   }
   return meta;
@@ -374,7 +374,7 @@ function latestProof(body: string, now: Date): HeartbeatProof | null {
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (!/\bproof\b/i.test(line)) continue;
-    const timestamp = line.match(new RegExp(`(${TIMESTAMP_PATTERN})`, "i"))?.[1]?.replace("~", "");
+    const timestamp = (new RegExp(`(${TIMESTAMP_PATTERN})`, "i").exec(line))?.[1]?.replace("~", "");
     if (!timestamp) continue;
     const path = extractEvidencePath(line);
     if (!path) continue;

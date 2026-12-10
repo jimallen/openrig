@@ -19,7 +19,7 @@ function sourceFiles(): string[] {
       if (name === "node_modules" || name === "dist") continue;
       const path = join(dir, name);
       if (statSync(path).isDirectory()) walk(path);
-      else if (/\.(ts|tsx|cjs|mjs)$/.test(name) && !/\.d\.ts$/.test(name)) out.push(path);
+      else if (/\.(ts|tsx|cjs|mjs)$/.test(name) && !name.endsWith(".d.ts")) out.push(path);
     }
   };
   for (const pkg of readdirSync(packagesDir)) {
@@ -90,7 +90,7 @@ describe("the SessionStatus rule has one owner", () => {
   });
 
   it("no source file imports the test-only fixture setter", () => {
-    const hits = files.filter((f) => /force-session-status/.test(f.text)).map((f) => f.rel);
+    const hits = files.filter((f) => f.text.includes('force-session-status')).map((f) => f.rel);
     expect(hits, `files scanned: ${files.length}`).toEqual([]);
   });
 });

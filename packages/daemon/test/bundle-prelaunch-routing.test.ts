@@ -282,7 +282,7 @@ describe("bundle contents are routed before any seat launches", () => {
     expect(result.status).toBe("completed");
     expect(result.bundleRouting?.routingFailures?.[0]).toMatchObject({ kind: "contextPacks" });
     expect(result.bundleRouting?.routingFailures?.[0]?.error).toMatch(/could not load .*demo/);
-    expect(result.warnings.some((w) => /Bundle contextPacks routing failed: the context-pack library could not load/.test(w))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('Bundle contextPacks routing failed: the context-pack library could not load'))).toBe(true);
   });
 
   it("does not route for a rig spec source", async () => {

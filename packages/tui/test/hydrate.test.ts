@@ -799,7 +799,7 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
     view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
     const detail = renderScreen(view.get(), snap, { cols: 120, rows: 60 });
     const detailStyled = stylizeLines(detail, style);
-    const header = detail.lines.findIndex((line) => /agent dev\.launch/.test(line));
+    const header = detail.lines.findIndex((line) => line.includes('agent dev.launch'));
     expect(detail.lines[header]).toContain("agent dev.launch · ✕ blocked");
     expect(detail.lines.join("\n")).not.toContain("launch_blocked");
     expect(detailStyled[header]).toContain(style.paint("error", "blocked"));

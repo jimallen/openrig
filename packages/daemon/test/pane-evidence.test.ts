@@ -36,7 +36,7 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     expect(files.length).toBeGreaterThan(100);
     const tails = files.flatMap((f) => fs.readFileSync(f, "utf8").split("\n")
       .map((line, i) => ({ at: `${path.relative(SRC, f)}:${i + 1}`, line }))
-      .filter(({ line }) => /\.slice\(-12\)/.test(line)));
+      .filter(({ line }) => line.includes('.slice(-12)')));
     expect(tails.map((t) => t.at.replace(/:\d+$/, ""))).toEqual(["adapters/pi-runtime-adapter.ts"]);
     expect(tails[0]!.line).toContain("redactPaneText(paneContent.split");
     const pi = fs.readFileSync(path.join(SRC, "adapters/pi-runtime-adapter.ts"), "utf8");

@@ -252,7 +252,7 @@ describe("ContextPackLibraryService — forged versions rejected live during sca
     const result = lib.scan();
     expect(result.count).toBe(0);
     expect(result.errors).toHaveLength(2);
-    expect(result.errors.every((e) => /version/.test(e.error))).toBe(true);
+    expect(result.errors.every((e) => e.error.includes('version'))).toBe(true);
     expect(lib.getByRef("colonver")).toBeNull();
     expect(lib.getByRef("longver")).toBeNull();
   });

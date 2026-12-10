@@ -484,7 +484,7 @@ function validateSkillFrontmatter(skillPath: string, skillId: string): string[] 
     return errors;
   }
   // Frontmatter: file MUST start with `---\n` and contain a closing `---` line
-  const fmMatch = content.match(/^---\n([\s\S]*?)\n---/);
+  const fmMatch = /^---\n([\s\S]*?)\n---/.exec(content);
   if (!fmMatch) {
     errors.push(`skill "${skillId}": SKILL.md missing frontmatter (must open with --- ... ---)`);
     return errors;

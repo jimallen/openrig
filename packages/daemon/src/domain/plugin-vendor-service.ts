@@ -504,7 +504,7 @@ function hashContent(content: string): string {
  * same reason the reconcile leaves a git work tree alone).
  */
 export function skillVendoringPattern(skillMd: string): string | null {
-  const block = skillMd.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
   if (!block) return null;
   let doc: unknown;
   try { doc = parseYaml(block[1]!); } catch { return null; }

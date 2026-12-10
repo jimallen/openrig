@@ -85,7 +85,7 @@ function createMockDaemon() {
     const url = new URL(req.url!, "http://localhost");
 
     // GET /api/rigs/:rigId/spec -> YAML
-    if (req.method === "GET" && url.pathname.match(/^\/api\/rigs\/[^/]+\/spec$/)) {
+    if (req.method === "GET" && (/^\/api\/rigs\/[^/]+\/spec$/.exec(url.pathname))) {
       const rigId = url.pathname.split("/")[3]!;
       if (rigId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });

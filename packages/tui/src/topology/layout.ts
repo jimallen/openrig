@@ -73,7 +73,7 @@ function rankNodes(agents: GraphNode[], edges: GraphEdge[]): Map<string, number>
   const roots = agents.filter((n) => !hasIncoming.has(n.id));
   for (const root of roots) rank.set(root.id, 0);
   // relax delegation depth (fixture-scale graphs; bounded passes)
-  for (let pass = 0; pass < agents.length; pass++) {
+  for (let remaining = agents.length; remaining > 0; remaining--) {
     let changed = false;
     for (const e of delegates) {
       const from = rank.get(e.source);

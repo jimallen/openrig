@@ -37,7 +37,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     child.stdout?.on("data", (d) => { out += String(d); });
     child.stderr?.on("data", (d) => { out += String(d); });
     const reported = waitBound(10_000);
-    while (!/preseed/.test(out) && child.exitCode === null) {
+    while (!out.includes('preseed') && child.exitCode === null) {
       if (reported.expired()) throw waitTimedOut("the runner reported no preseed line and did not exit", reported, out);
       await new Promise((r) => setTimeout(r, 50));
     }

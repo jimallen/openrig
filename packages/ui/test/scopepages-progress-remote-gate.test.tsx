@@ -34,7 +34,7 @@ function install(hostMode: "local" | "remote-host" | "unknown") {
       return Promise.resolve(json({ ownName: "localhost", selected: hostMode, hosts: [] }));
     }
     if (url.includes("/api/slices")) return Promise.resolve(json({ slices: [], totalCount: 0, filter: "all" }));
-    const m = url.match(/\/api\/missions\/([^/?]+)/);
+    const m = /\/api\/missions\/([^/?]+)/.exec(url);
     if (m) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]!), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
     if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
     if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "not found" }, 404)); // genuine local absence

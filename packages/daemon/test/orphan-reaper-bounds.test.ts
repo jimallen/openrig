@@ -51,7 +51,7 @@ describe("every waitGone caller takes a load-scaled bound", () => {
 describe("the watchdog launcher's kill is a ceiling at the load cap", () => {
   it("helpers/orphan-reaper.ts passes the launcher's spawnSync a timeout of 30 s x 4, not a bare 30_000", () => {
     const lines = code(readFileSync(join(TEST_DIR, "helpers/orphan-reaper.ts"), "utf8"));
-    const at = lines.findIndex((l) => /spawnSync\(process\.execPath, \["-e", WATCHDOG_LAUNCHER/.test(l));
+    const at = lines.findIndex((l) => l.includes('spawnSync(process.execPath, ["-e", WATCHDOG_LAUNCHER'));
     expect(at, "the launcher call is in the helper").toBeGreaterThan(-1);
     const timeout = lines.slice(at, at + 6).find((l) => /^\s*timeout:/.test(l));
     expect(timeout, "the launcher call carries a timeout").toBeDefined();

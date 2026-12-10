@@ -609,8 +609,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(startupSrc).toContain("isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath)");
     expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?workspaceRepository,\s*isSharedCwdAgents\s*\}/);
     expect(startupSrc).toMatch(/new AgyRuntimeAdapter\(\{\s*workspaceRepository,[\s\S]*?isSharedCwdAgents\s*\}\)/);
-    const resumeBlock = startupSrc.match(/new AgyResumeAdapter\([\s\S]*?\);/)?.[0] ?? "";
-    const adapterBlock = startupSrc.match(/new AgyRuntimeAdapter\(\{[\s\S]*?\}\);/)?.[0] ?? "";
+    const resumeBlock = (/new AgyResumeAdapter\([\s\S]*?\);/.exec(startupSrc))?.[0] ?? "";
+    const adapterBlock = (/new AgyRuntimeAdapter\(\{[\s\S]*?\}\);/.exec(startupSrc))?.[0] ?? "";
     expect(resumeBlock).toContain("removeFile:");
     expect(adapterBlock).toContain("removeFile:");
   });

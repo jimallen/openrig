@@ -91,7 +91,7 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
     const broken = { ...baseRig, workspace: { ...workspaceBlock, default_repo: "nonexistent" } };
     const result = RigSpecSchema.validate(broken);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => /default_repo/.test(e))).toBe(true);
+    expect(result.errors.some((e) => e.includes('default_repo'))).toBe(true);
   });
 
   it("normalize resolves relative repo paths against workspace_root", () => {

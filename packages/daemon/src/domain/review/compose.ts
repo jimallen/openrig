@@ -147,7 +147,7 @@ export function parseC1Header(content: string, relPath: string, droppedAtIso: st
     mediaRefs: [],
     droppedAt: droppedAtIso,
   };
-  const m = content.match(/^---\n([\s\S]*?)\n---/);
+  const m = /^---\n([\s\S]*?)\n---/.exec(content);
   out.mediaRefs = extractMediaRefs(m ? content.slice(m[0].length) : content);
   if (!m) return out;
   let fm: Record<string, unknown>;
@@ -413,7 +413,7 @@ export function extractProofContract(prd: string | null): PromisedItem[] {
     const rawText = logical.rawText;
     let text = rawText;
     let plannedRef: string | null = null;
-    const img = text.match(/!\[[^\]]*\]\(([^)]+)\)/);
+    const img = /!\[[^\]]*\]\(([^)]+)\)/.exec(text);
     if (img) {
       plannedRef = img[1]!.trim();
       text = text.replace(img[0], "").replace(/\s{2,}/g, " ").trim();

@@ -91,7 +91,7 @@ describe("registerSession", () => {
       const w = world();
       let n = 0;
       const prepare = w.db.prepare.bind(w.db);
-      vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => { if (/PRAGMA table_info/.test(sql)) n += 1; return prepare(sql); });
+      vi.spyOn(w.db, "prepare").mockImplementation((sql: string) => { if (sql.includes('PRAGMA table_info')) n += 1; return prepare(sql); });
       const records = new SqliteSessionRecords(w.db);
       for (let i = 0; i < registrations; i += 1) records.registerSession(w.a, `dev-impl${i}@rig-r` as SessionName, { kind: "fresh" });
       return n;

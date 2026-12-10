@@ -114,7 +114,7 @@ describe("Up CLI", () => {
         }
         const parsed = JSON.parse(body) as { sourceRef?: string; plan?: boolean };
         if (String(parsed.sourceRef).includes("reinstall-cause")) {
-          const code = String(parsed.sourceRef).match(/reinstall-cause-([\w]+)\.rigbundle$/)?.[1];
+          const code = (/reinstall-cause-([\w]+)\.rigbundle$/.exec(String(parsed.sourceRef)))?.[1];
           res.writeHead(code ? 400 : 500, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ status: "failed", code, errors: ["Install target has different content at README.md"], warnings: ["Original files are kept at /fixture/backup"], stages: [] }));
           return;

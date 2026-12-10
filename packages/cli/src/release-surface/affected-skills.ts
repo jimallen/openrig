@@ -118,7 +118,7 @@ export function computeAffectedSkills(diff: SurfaceDiff, skills: SkillIndexEntry
  * absent/malformed (a skill with no CLI surfaces simply isn't in the index).
  */
 export function parseCliSurfaces(skillMarkdown: string): string[] {
-  const match = skillMarkdown.match(/^---\n([\s\S]*?)\n---/);
+  const match = /^---\n([\s\S]*?)\n---/.exec(skillMarkdown);
   if (!match) return [];
   let meta: unknown;
   try {

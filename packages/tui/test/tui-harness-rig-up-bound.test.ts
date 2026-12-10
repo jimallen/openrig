@@ -45,7 +45,7 @@ describe("the harness's rig up bound (workspaces-oa25)", () => {
   });
 
   it("the CLI's kill bound is the ceiling RIG_UP_MS x MAX_LOAD_SCALE, never a load reading taken at the start", () => {
-    const call = lines.filter((l) => /runRig\(\["up", stagedSpec/.test(l));
+    const call = lines.filter((l) => l.includes('runRig(["up", stagedSpec'));
     expect(call, "the harness makes exactly one `rig up` call of the staged spec").toHaveLength(1);
     expect(call[0]).toContain("RIG_UP_MS * MAX_LOAD_SCALE");
     expect(call[0], "not the scaled bound of a reading taken before the wait").not.toMatch(/\bbound\.ms\b|waitBound\(/);
@@ -57,7 +57,7 @@ describe("the harness's rig up bound (workspaces-oa25)", () => {
     expect(up, "the rig up call is in the harness").toBeGreaterThan(-1);
     expect(bound, "the bound is made in the harness").toBeGreaterThan(-1);
     expect(bound).toBeGreaterThan(up);
-    expect(lines.filter((l) => /const bound = waitBound\(RIG_UP_MS\)/.test(l)), "and made once").toHaveLength(1);
+    expect(lines.filter((l) => l.includes('const bound = waitBound(RIG_UP_MS)')), "and made once").toHaveLength(1);
   });
 
   it("a CLI killed by its ceiling says so (RigResult.timedOut), instead of reading as a failed command", () => {

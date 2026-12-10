@@ -127,7 +127,7 @@ export function readWorkflowGuidance(input: GuidanceInput) {
       const ref = markdown?.["spec"] ?? "SPEC.md";
       const address = resolve(dirname(source.path), string(ref, source.path + ": spec"));
       const text = input.files.readText(address);
-      const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+      const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
       const parsedFrontmatter = frontmatter ? asRecord(parse(frontmatter[1]!)) : undefined;
       const intent = parsedFrontmatter?.["intent"];
       stories.push({address: address + (typeof intent === "string" ? " (frontmatter intent)" : "#intent"),

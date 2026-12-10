@@ -375,6 +375,6 @@ describe("Bundle archive", () => {
     const malArchive = path.join(tmpDir, "mal-scan.rigbundle");
     await tar.create({ gzip: true, file: malArchive, cwd: malDir, prefix: "..\\escape" }, ["evil.txt"]);
     const entries = await collectUnsafeArchiveEntries(malArchive);
-    expect(entries.some((e) => /path traversal/.test(e))).toBe(true);
+    expect(entries.some((e) => e.includes('path traversal'))).toBe(true);
   });
 });

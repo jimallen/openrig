@@ -145,13 +145,13 @@ function parseMarkdown(content: string): ParsedDocument {
 
     // Fenced code block. Language matcher accepts hyphens so 0.3.1
     // slice 06 fenced-block grammars like `risk-table` parse cleanly.
-    const fence = line.match(/^```([\w-]*)\s*$/);
+    const fence = /^```([\w-]*)\s*$/.exec(line);
     if (fence) {
       const language = fence[1] || null;
       const isMermaid = language?.toLowerCase() === "mermaid";
       const start = i + 1;
       let end = start;
-      while (end < lines.length && !lines[end]!.match(/^```\s*$/)) end++;
+      while (end < lines.length && !(/^```\s*$/.exec((lines[end]!)))) end++;
       const text = lines.slice(start, end).join("\n");
       blocks.push({ type: "code", language, text, isMermaid });
       i = end + 1;
@@ -159,7 +159,7 @@ function parseMarkdown(content: string): ParsedDocument {
     }
 
     // Heading.
-    const heading = line.match(/^(#{1,4})\s+(.+?)\s*$/);
+    const heading = /^(#{1,4})\s+(.+?)\s*$/.exec(line);
     if (heading) {
       blocks.push({ type: "heading", level: heading[1]!.length as 1 | 2 | 3 | 4, text: heading[2]! });
       i++;
@@ -167,12 +167,12 @@ function parseMarkdown(content: string): ParsedDocument {
     }
 
     // List (bulleted or ordered).
-    const firstListItem = line.match(LIST_ITEM_LINE);
+    const firstListItem = LIST_ITEM_LINE.exec(line);
     if (firstListItem) {
       const items: Array<{ depth: number; text: string; ordinal: number | null }> = [];
       const ordered = firstListItem[3] !== undefined;
       while (i < lines.length) {
-        const m = lines[i]!.match(LIST_ITEM_LINE);
+        const m = LIST_ITEM_LINE.exec((lines[i]!));
         if (!m) break;
         const indent = m[1]!.length;
         const parts = [m[4]!.trim()];
@@ -200,11 +200,11 @@ function parseMarkdown(content: string): ParsedDocument {
     }
 
     // Table (header + separator + body rows).
-    if (line.match(/^\s*\|.*\|\s*$/) && i + 1 < lines.length && lines[i + 1]!.match(/^\s*\|[\s\-:|]+\|\s*$/)) {
+    if ((/^\s*\|.*\|\s*$/.exec(line)) && i + 1 < lines.length && (/^\s*\|[\s\-:|]+\|\s*$/.exec((lines[i + 1]!)))) {
       const headers = parseTableRow(line);
       i += 2; // skip header + separator
       const rows: string[][] = [];
-      while (i < lines.length && lines[i]!.match(/^\s*\|.*\|\s*$/)) {
+      while (i < lines.length && (/^\s*\|.*\|\s*$/.exec((lines[i]!)))) {
         rows.push(parseTableRow(lines[i]!));
         i++;
       }
@@ -225,7 +225,7 @@ function parseMarkdown(content: string): ParsedDocument {
     while (i < lines.length) {
       const next = lines[i]!;
       if (next.trim() === "") break;
-      if (next.match(/^```/) || next.match(/^#{1,4}\s/) || LIST_ITEM_LINE.test(next) || next.match(/^\s*\|.*\|\s*$/)) break;
+      if ((/^```/.exec(next)) || (/^#{1,4}\s/.exec(next)) || LIST_ITEM_LINE.test(next) || (/^\s*\|.*\|\s*$/.exec(next))) break;
       paragraph.push(next);
       i++;
     }
@@ -239,13 +239,13 @@ function stripFrontmatter(content: string): { frontmatter: Record<string, string
     return { frontmatter: null, body: content };
   }
   const rest = content.slice(content.indexOf("\n") + 1);
-  const endMatch = rest.match(/(^|\n)---(\n|$)/);
+  const endMatch = /(^|\n)---(\n|$)/.exec(rest);
   if (!endMatch || endMatch.index === undefined) return { frontmatter: null, body: content };
   const fmText = rest.slice(0, endMatch.index);
   const body = rest.slice(endMatch.index + endMatch[0].length);
   const frontmatter: Record<string, string> = {};
   for (const line of fmText.split("\n")) {
-    const m = line.match(/^([\w.-]+):\s*(.+?)\s*$/);
+    const m = /^([\w.-]+):\s*(.+?)\s*$/.exec(line);
     if (m) {
       let v = m[2]!;
       if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
@@ -373,7 +373,7 @@ function renderInline(text: string, assetBasePath?: string): React.ReactNode {
   while (i < text.length) {
     const remaining = text.slice(i);
     // Image: ![alt](src)
-    const imgMatch = remaining.match(/^!\[([^\]]*)\]\(([^)]+)\)/);
+    const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)/.exec(remaining);
     if (imgMatch) {
       flushPlain(plainStart, i);
       const src = resolveAssetUrl(imgMatch[2]!, assetBasePath);
@@ -392,7 +392,7 @@ function renderInline(text: string, assetBasePath?: string): React.ReactNode {
       continue;
     }
     // Link: [text](href)
-    const linkMatch = remaining.match(/^\[([^\]]+)\]\(([^)]+)\)/);
+    const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)/.exec(remaining);
     if (linkMatch) {
       flushPlain(plainStart, i);
       nodes.push(

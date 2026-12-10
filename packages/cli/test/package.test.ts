@@ -241,7 +241,7 @@ function createMockDaemon() {
     }
 
     // POST /api/packages/:installId/rollback
-    const rollbackMatch = pathname.match(/^\/api\/packages\/([^/]+)\/rollback$/);
+    const rollbackMatch = /^\/api\/packages\/([^/]+)\/rollback$/.exec(pathname);
     if (rollbackMatch) {
       const installId = rollbackMatch[1];
       if (installId === "missing") {

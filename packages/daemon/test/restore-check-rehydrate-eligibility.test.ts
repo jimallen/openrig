@@ -154,8 +154,8 @@ describe("restore-check current-state eligibility correction", () => {
     const result = await check(rig.name);
     expect(decide).toHaveBeenCalledTimes(1);
     expect(validate).not.toHaveBeenCalled();
-    expect(prepare.mock.calls.filter(([sql]) => /SELECT node_id AS nodeId, resume_token AS resumeToken/.test(sql))).toHaveLength(1);
-    expect(prepare.mock.calls.filter(([sql]) => /SELECT 1 FROM node_startup_context/.test(sql))).toHaveLength(partial ? 2 : 1);
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes('SELECT node_id AS nodeId, resume_token AS resumeToken'))).toHaveLength(1);
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes('SELECT 1 FROM node_startup_context'))).toHaveLength(partial ? 2 : 1);
     expect(result.recovery.actions[0]!.command).toBe("rig up --existing no-snapshot");
     expect(result.checks.find((c) => c.check.endsWith(".restore-preconditions"))!.status).toBe("yellow");
     const status = await rigStatus(rig.id);

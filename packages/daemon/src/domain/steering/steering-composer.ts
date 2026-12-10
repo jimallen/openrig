@@ -227,7 +227,7 @@ export class SteeringComposer {
     let done = 0;
     const lines = content.split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i]!.match(/^\s*(?:[-*]\s+)?\[([ xX])\]\s+(.+)$/);
+      const m = /^\s*(?:[-*]\s+)?\[([ xX])\]\s+(.+)$/.exec((lines[i]!));
       if (!m) continue;
       const isDone = m[1]!.toLowerCase() === "x";
       const text = m[2]!.trim();
@@ -278,7 +278,7 @@ export class SteeringComposer {
     const lanes: LaneRailPayload[] = [];
     for (const file of result.files) {
       // Derive laneId from "mode-N/PROGRESS.md" or fallback to relPath.
-      const m = file.relPath.match(/^(mode-\d+)\/PROGRESS\.md$/);
+      const m = /^(mode-\d+)\/PROGRESS\.md$/.exec(file.relPath);
       const laneId = m ? m[1]! : file.relPath.replace(/\/?PROGRESS\.md$/i, "") || file.relPath;
       lanes.push(this.composeLaneFromFile(laneId, file));
     }
@@ -349,6 +349,6 @@ export class SteeringComposer {
 const RAIL_CODE_REGEX = /\b(PL-\d{2,4})\b/;
 
 export function matchRailItemCode(text: string): string | null {
-  const m = text.match(RAIL_CODE_REGEX);
+  const m = RAIL_CODE_REGEX.exec(text);
   return m ? m[1]! : null;
 }

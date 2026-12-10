@@ -821,7 +821,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
     const calls: Array<{ qitemId: string }> = [];
     await tickWithEngine({ decision: "interrupt", resolved: true }, calls);
     expect(calls.length, "the operator rung must dispatch through the engine").toBe(1);
-    const rungMarkers = markersOf(baton.qitemId, "escalation-rung:").filter((n) => /operator/.test(n));
+    const rungMarkers = markersOf(baton.qitemId, "escalation-rung:").filter((n) => n.includes('operator'));
     expect(rungMarkers.length).toBeGreaterThanOrEqual(1);
     expect(rungMarkers.join("\n")).toContain("dispatched-to-engine");
     expect(rungMarkers.join("\n")).toContain("decision=interrupt");

@@ -21,7 +21,7 @@ export function factsCalls(text: string): { line: number; window: string }[] {
   const lines = text.split("\n");
   const found: { line: number; window: string }[] = [];
   lines.forEach((l, i) => {
-    if (/\.facts\(/.test(l) || /\breader\.snapshot\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
+    if (l.includes('.facts(') || /\breader\.snapshot\(/.test(l)) found.push({ line: i + 1, window: lines.slice(i, i + 8).join("\n") });
   });
   return found;
 }
@@ -40,7 +40,7 @@ export const failsClosed = (window: string): boolean => {
   const bound = /^\s*(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.(?:facts|snapshot)\(/.exec(window);
   if (!bound) return false;
   const v = bound[1] ?? "";
-  return (/\.snapshot\(/.test(window.split("\n")[0] ?? "") && new RegExp(`\\b${v}\\.kind\\s*!==\\s*"read"`).test(window))
+  return ((window.split("\n")[0] ?? "").includes('.snapshot(') && new RegExp(`\\b${v}\\.kind\\s*!==\\s*"read"`).test(window))
     || new RegExp(`\\b${v}\\.kind\\s*(===|!==)\\s*"unreadable"`).test(window)
     || new RegExp(`\\b${v}\\.kind\\s*===\\s*"(directory|file)"`).test(window.replace(rejectsOnPositiveKind(v), ""))
     || new RegExp(`\\b${v}\\.kind\\s*!==\\s*"file"`).test(window);
@@ -51,7 +51,7 @@ describe("a facts() answer of `unreadable` is never read as `exists` (workspaces
     .filter((p) => !EXEMPT.has(relative(SRC, p)))
     .flatMap((p) => factsCalls(readFileSync(p, "utf8")).map((c) => ({ file: relative(SRC, p), ...c })))
     // the health-context interim resolution only forwards the answer (it is a producer, not a consumer)
-    .filter((c) => !/health-context\.ts$/.test(c.file));
+    .filter((c) => !c.file.endsWith("health-context.ts"));
 
   it("positive control: the scan sees the known consumers", () => {
     expect(calls.length).toBeGreaterThanOrEqual(9);

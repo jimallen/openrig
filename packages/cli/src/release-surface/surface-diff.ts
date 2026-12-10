@@ -93,7 +93,7 @@ function listCommandTree(repoRoot: string, ref: string): TreeEntry[] {
   const entries: TreeEntry[] = [];
   for (const line of out.split("\n")) {
     // "<mode> blob <sha>\t<path>"
-    const m = line.match(/^\S+\s+blob\s+(\S+)\t(.+)$/);
+    const m = /^\S+\s+blob\s+(\S+)\t(.+)$/.exec(line);
     if (!m) continue;
     const path = m[2]!;
     if (path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.endsWith("/index.ts")) {

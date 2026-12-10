@@ -73,7 +73,7 @@ export function applyBriefSpine(briefContent: string, spine: BriefSpine): string
   const headerIdx: number[] = [];
   const headerName: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i]!.match(/^##\s+(.+?)\s*$/);
+    const m = /^##\s+(.+?)\s*$/.exec((lines[i]!));
     if (m) {
       headerIdx.push(i);
       headerName.push(m[1]!);

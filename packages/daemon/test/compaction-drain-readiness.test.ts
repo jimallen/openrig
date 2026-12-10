@@ -151,8 +151,8 @@ describe("post-compact drain readiness without a usage sample", () => {
       send: async (name: string, text: string, opts?: Parameters<SessionTransport["send"]>[2]) => {
         if (deliver) return realTransport.send(name, text, opts);
         preparation.push(text);
-        const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
-        const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
+        const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
+        const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
         if (marker && target) {
           const file = JSON.parse(target[1]!) as string;
           mkdirSync(dirname(file), { recursive: true });

@@ -39,7 +39,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   migrate(db, ALL_MIGRATIONS);
   const queueRepo = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
   const prepare = vi.spyOn(db, "prepare");
-  const selectionCount = () => prepare.mock.calls.filter(([sql]) => /SELECT qitem_id FROM queue_items/.test(sql)).length;
+  const selectionCount = () => prepare.mock.calls.filter(([sql]) => sql.includes('SELECT qitem_id FROM queue_items')).length;
   const alert = (id: string) => {
     db.prepare(`INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body)
       VALUES (?, '2026-01-01', '2026-01-01', 'author@rig', 'alex@external', 'pending', 'fixture backlog')`).run(id);

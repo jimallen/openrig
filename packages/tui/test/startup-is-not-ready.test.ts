@@ -53,7 +53,7 @@ describe("workspaces-3xap: the Startup screen is not the TUI being ready for a c
     expect(startup.state.open).toBe(true);
     const screen = screenOf(startup);
     expect(screen).toContain("START AND RETURN");
-    expect(/cmd ▸/.test(screen), "positive control: the command line is on the Startup screen").toBe(true);
+    expect(screen.includes('cmd ▸'), "positive control: the command line is on the Startup screen").toBe(true);
   });
 
   it("the ordinary views' screen is past Startup; the Startup screen is not", () => {

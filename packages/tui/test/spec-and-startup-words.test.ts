@@ -28,7 +28,7 @@ function specScreen(sourceState: "draft" | "file_preview" | "library_item" | und
 describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provenance line)", () => {
   it("review N3: a library read that serves no sourceState says so in words", () => {
     const lines = specScreen(undefined);
-    expect(lines.filter((l) => /provenance/.test(l))).toEqual([expect.stringMatching(/provenance:?\s+user library · source state not served\s*(┃|$)/)]);
+    expect(lines.filter((l) => l.includes('provenance'))).toEqual([expect.stringMatching(/provenance:?\s+user library · source state not served\s*(┃|$)/)]);
   });
 
   it.each([
@@ -37,7 +37,7 @@ describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provena
     ["draft", "draft"],
   ] as const)("sourceState %s reads '%s'", (sourceState, words) => {
     const lines = specScreen(sourceState);
-    const provenance = lines.filter((l) => /provenance/.test(l));
+    const provenance = lines.filter((l) => l.includes('provenance'));
     expect(provenance).toHaveLength(1);
     expect(provenance[0]).toMatch(new RegExp(`provenance:?\\s+user library · ${words}\\s*(┃|$)`));
     expect(lines.filter((l) => SNAKE.test(l))).toEqual([]);

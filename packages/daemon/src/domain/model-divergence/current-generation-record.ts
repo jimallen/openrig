@@ -99,7 +99,7 @@ export async function paneClaudeSessionIdArgument(
   const ids = new Set<string>();
   for (const pid of claudePids) {
     const command = processes.find((p) => p.pid === pid)?.command ?? "";
-    const match = command.match(/--session-id[= ]([0-9a-f-]{36})/) ?? command.match(/--resume[= ]([0-9a-f-]{36})/);
+    const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
     if (match?.[1]) ids.add(match[1]);
   }
   if (ids.size === 1) return { ok: true, id: [...ids][0]! };
@@ -164,7 +164,7 @@ export async function resolveIdentityVerifiedClaudeRecord(
   const paneIds = new Set<string>();
   for (const pid of claudePids) {
     const command = processes.find((process) => process.pid === pid)?.command ?? "";
-    const match = command.match(/--session-id[= ]([0-9a-f-]{36})/) ?? command.match(/--resume[= ]([0-9a-f-]{36})/);
+    const match = (/--session-id[= ]([0-9a-f-]{36})/.exec(command)) ?? (/--resume[= ]([0-9a-f-]{36})/.exec(command));
     if (match?.[1]) paneIds.add(match[1]);
   }
   if (paneIds.size === 0) {

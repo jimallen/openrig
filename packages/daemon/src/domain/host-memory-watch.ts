@@ -323,7 +323,7 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
   for (let i = firstNonEmptyIdx + 1; i < lines.length; i += 1) {
     const trimmed = lines[i]!.trim();
     if (trimmed.length === 0) continue;
-    const match = trimmed.match(PS_MEMORY_WATCH_ROW_RE);
+    const match = PS_MEMORY_WATCH_ROW_RE.exec(trimmed);
     if (!match) {
       if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
         return { ok: false, reason: `malformed_row_at_line_${i + 1}` };
@@ -407,9 +407,9 @@ export interface ParsedSwapUsage {
 /** Parse macOS `sysctl -n vm.swapusage` output, e.g.
  *  `total = 6144.00M  used = 5850.25M  free = 293.75M  (encrypted)`. */
 export function parseDarwinSwapUsage(raw: string): { readonly ok: true; readonly swap: ParsedSwapUsage } | { readonly ok: false; readonly reason: string } {
-  const totalMatch = raw.match(/\btotal\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i);
-  const usedMatch = raw.match(/\bused\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i);
-  const freeMatch = raw.match(/\bfree\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i);
+  const totalMatch = /\btotal\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
+  const usedMatch = /\bused\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
+  const freeMatch = /\bfree\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
   if (!totalMatch || !usedMatch || !freeMatch) {
     return { ok: false, reason: "unparseable_darwin_swapusage" };
   }
@@ -438,7 +438,7 @@ export function parseDarwinSwapUsage(raw: string): { readonly ok: true; readonly
 export function parseDarwinMemoryPressure(
   raw: string,
 ): { readonly ok: true; readonly freePct: number } | { readonly ok: false; readonly reason: string } {
-  const match = raw.match(/System-wide\s+memory\s+free\s+percentage\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*%/i);
+  const match = /System-wide\s+memory\s+free\s+percentage\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*%/i.exec(raw);
   if (!match) {
     return { ok: false, reason: "unparseable_darwin_memory_pressure" };
   }
@@ -463,7 +463,7 @@ export function parseDarwinPressureLevel(raw: string | null | undefined): string
 export function parseLinuxMeminfo(raw: string): HostMemoryObservation {
   const valuesKiB = new Map<string, number>();
   for (const line of raw.split(/\r?\n/)) {
-    const match = line.match(/^([A-Za-z0-9_()]+):\s+(\d+)\s*(kB)?$/);
+    const match = /^([A-Za-z0-9_()]+):\s+(\d+)\s*(kB)?$/.exec(line);
     if (!match) continue;
     const key = match[1]!;
     const num = Number(match[2]);
@@ -528,8 +528,8 @@ export function parseLinuxMemoryPressure(raw: string): LinuxPsiObservation | nul
 
 /** Parse Linux `/proc/<pid>/status` for `VmRSS` and `VmSwap` (KiB -> bytes). */
 export function parseLinuxProcessStatusMemory(raw: string): { readonly vmRssBytes: number; readonly vmSwapBytes: number } | null {
-  const rssMatch = raw.match(/^VmRSS:\s+(\d+)\s+kB$/m);
-  const swapMatch = raw.match(/^VmSwap:\s+(\d+)\s+kB$/m);
+  const rssMatch = /^VmRSS:\s+(\d+)\s+kB$/m.exec(raw);
+  const swapMatch = /^VmSwap:\s+(\d+)\s+kB$/m.exec(raw);
   if (!rssMatch && !swapMatch) return null;
   const vmRssKiB = rssMatch ? Number(rssMatch[1]) : 0;
   const vmSwapKiB = swapMatch ? Number(swapMatch[1]) : 0;

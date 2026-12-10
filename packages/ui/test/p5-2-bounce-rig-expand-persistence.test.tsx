@@ -79,7 +79,7 @@ beforeEach(() => {
         ]),
       ));
     }
-    if (url.match(/\/api\/rigs\/[^/]+\/graph/)) {
+    if (/\/api\/rigs\/[^/]+\/graph/.exec(url)) {
       return Promise.resolve(new Response(JSON.stringify({ nodes: [], edges: [] })));
     }
     return Promise.resolve(new Response("[]"));

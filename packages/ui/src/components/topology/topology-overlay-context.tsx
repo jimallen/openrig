@@ -71,11 +71,11 @@ const TopologyOverlayContext = createContext<TopologyOverlayContextValue>({
  *  highlighting). Returns null when the pathname isn't on a rig-scoped
  *  route. */
 export function parseActiveRigId(pathname: string): string | null {
-  const seat = pathname.match(/^\/topology\/seat\/([^/]+)\//);
+  const seat = /^\/topology\/seat\/([^/]+)\//.exec(pathname);
   if (seat) return decodeURIComponent(seat[1]!);
-  const pod = pathname.match(/^\/topology\/pod\/([^/]+)\//);
+  const pod = /^\/topology\/pod\/([^/]+)\//.exec(pathname);
   if (pod) return decodeURIComponent(pod[1]!);
-  const rig = pathname.match(/^\/topology\/rig\/([^/]+)$/);
+  const rig = /^\/topology\/rig\/([^/]+)$/.exec(pathname);
   if (rig) return decodeURIComponent(rig[1]!);
   return null;
 }

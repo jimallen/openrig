@@ -954,7 +954,7 @@ export class CodexInPlaceRestart {
         entry.payload && typeof entry.payload === "object" && "type" in entry.payload && typeof entry.payload.type === "string"
           ? entry.payload.type
           : "";
-      if (entry.type === "response_item" && /_call_output$/.test(payloadType)) completed += 1;
+      if (entry.type === "response_item" && payloadType.endsWith("_call_output")) completed += 1;
       if (entry.type === "event_msg" && payloadType === "error") errors += 1;
     }
     return { completed, errors, since, state: completed > 0 ? "observed" as const : "not_observed" as const };

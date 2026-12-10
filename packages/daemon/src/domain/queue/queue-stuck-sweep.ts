@@ -723,7 +723,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       }
       const dedupTag = tags.find((t) => typeof t === "string" && t.startsWith("stuck-sweep:"));
       if (!dedupTag || liveDedupTags.has(dedupTag)) continue;
-      const [, kind, stuckId] = dedupTag.match(/^stuck-sweep:([a-z-]+):(.+)$/) ?? [];
+      const [, kind, stuckId] = (/^stuck-sweep:([a-z-]+):(.+)$/.exec(dedupTag)) ?? [];
       if (stuckId && unreadableIds.has(stuckId)) continue; // not detected because unreadable: the finding stays open
       try {
         deps.queueRepo.update({

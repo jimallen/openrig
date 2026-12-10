@@ -404,7 +404,7 @@ function deliverSinglePart(opts: SubsystemSlackDeliveryOpts, markEpisode = true)
     // post and duplicate the human notification (the H red). https refs already rode as Block
     // Kit image blocks above; refs that are not attachments (e.g. a PROOF.md path) are a clean
     // skip, and an attachment that can't be sent is logged.
-    const local = q.evidenceRef && !/^https:\/\//.test(String(q.evidenceRef))
+    const local = q.evidenceRef && !String(q.evidenceRef).startsWith("https://")
       ? opts.readLocalImage(String(q.evidenceRef))
       : null;
     if (local && "skipped" in local) {

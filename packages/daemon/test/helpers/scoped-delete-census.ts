@@ -878,7 +878,7 @@ function paramOnlyRead(callee: ts.Identifier, index: number, ctx: Ctx, seen: Set
       return key === null || NESTED_MODULES.has(key) ? onlyRead(p) : true;
     }
     if (ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isTypeQueryNode(p)) return true; // copied or typed: the module is unchanged
-    if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.indexOf(top as ts.Expression) >= 0) {
+    if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.includes(top as ts.Expression)) {
       return paramOnlyRead(p.expression, p.arguments.indexOf(top as ts.Expression), r.ctx, seen);
     }
     return false;
@@ -1235,7 +1235,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     if (ts.isElementAccessExpression(n)) {
       const k = n.argumentExpression;
       const literal = ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k) ? k.text : null;
-      const onFs = ts.isIdentifier(n.expression) && fsNs.has(n.expression.text) || (moduleOf(n.expression) ?? "").match(FS_MODULES) !== null;
+      const onFs = ts.isIdentifier(n.expression) && fsNs.has(n.expression.text) || (FS_MODULES.exec((moduleOf(n.expression) ?? ""))) !== null;
       const onCp = ts.isIdentifier(n.expression) && cpNs.has(n.expression.text);
       if ((literal !== null && (FS_DELETES.has(literal) || CP_FUNCTIONS.has(literal) && onCp)) || (literal === null && (onFs || onCp))) {
         add(directCallee(n) ?? n, undefined, false, `computed member ${n.getText(source).slice(0, 40)}`);

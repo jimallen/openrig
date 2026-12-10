@@ -52,7 +52,7 @@ function installMock(opts: { emptySlices?: boolean } = {}) {
     if (url.includes("/api/slices?")) {
       return Promise.resolve(json(opts.emptySlices ? { slices: [], totalCount: 0, filter: "all" } : SLICES));
     }
-    const mission = url.match(/\/api\/missions\/([^/?]+)/);
+    const mission = /\/api\/missions\/([^/?]+)/.exec(url);
     if (mission) {
       const id = decodeURIComponent(mission[1]!);
       return Promise.resolve(json({ missionId: id, missionPath: `/ws/missions/${id}`, slices: [], workflow_spec: null, topology: null }));

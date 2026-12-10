@@ -17,7 +17,7 @@ function boldText(styled: string): string {
   let i = 0;
   while (i < styled.length) {
     if (styled[i] === "\x1b" && styled[i + 1] === "[") {
-      const m = styled.slice(i + 1).match(/^\[([0-9;]*)m/);
+      const m = /^\[([0-9;]*)m/.exec(styled.slice(i + 1));
       if (m) {
         const params = m[1]!.split(";").filter(Boolean).map(Number);
         for (const p of params.length ? params : [0]) {

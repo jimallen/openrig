@@ -38,7 +38,7 @@ function useActiveTopologyContext(): {
 } {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   // /topology/seat/$rigId/$logicalId
-  const seatMatch = pathname.match(/^\/topology\/seat\/([^/]+)\/(.+)$/);
+  const seatMatch = /^\/topology\/seat\/([^/]+)\/(.+)$/.exec(pathname);
   if (seatMatch) {
     const rigId = decodeURIComponent(seatMatch[1]!);
     const logicalId = decodeURIComponent(seatMatch[2]!);
@@ -46,7 +46,7 @@ function useActiveTopologyContext(): {
     return { rigId, podName, logicalId };
   }
   // /topology/pod/$rigId/$podName
-  const podMatch = pathname.match(/^\/topology\/pod\/([^/]+)\/([^/]+)$/);
+  const podMatch = /^\/topology\/pod\/([^/]+)\/([^/]+)$/.exec(pathname);
   if (podMatch) {
     return {
       rigId: decodeURIComponent(podMatch[1]!),
@@ -55,7 +55,7 @@ function useActiveTopologyContext(): {
     };
   }
   // /topology/rig/$rigId
-  const rigMatch = pathname.match(/^\/topology\/rig\/([^/]+)$/);
+  const rigMatch = /^\/topology\/rig\/([^/]+)$/.exec(pathname);
   if (rigMatch) {
     return { rigId: decodeURIComponent(rigMatch[1]!), podName: null, logicalId: null };
   }

@@ -114,7 +114,7 @@ export function scanCredentialExposure(fileName: string, source: string): { exec
       if (name !== null && WRITE_CALLEES.has(name) && node.arguments.length >= 1 && ((name !== "open" && name !== "openSync") || fromFs)) {
         const rest = node.arguments.slice(1).map((a) => a.getText(sf)).join(" ");
         const readOnly = (name === "open" || name === "openSync")
-          && (/^["']r["']$/.test(node.arguments[1]?.getText(sf) ?? "") || (/O_RDONLY/.test(rest) && !/O_CREAT|O_WRONLY|O_RDWR|O_APPEND/.test(rest)) || node.arguments.length === 1);
+          && (/^["']r["']$/.test(node.arguments[1]?.getText(sf) ?? "") || (rest.includes('O_RDONLY') && !/O_CREAT|O_WRONLY|O_RDWR|O_APPEND/.test(rest)) || node.arguments.length === 1);
         if (!readOnly) {
           writeCalls++;
           const named = node.arguments.slice(0, 2).some((arg) => namesIn(arg).some((n) => CREDENTIAL_NAME.test(n)));

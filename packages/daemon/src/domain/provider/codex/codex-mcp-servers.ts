@@ -573,7 +573,7 @@ export function prepareSeatMcpLaunchArgs(
     if (!io) return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: this daemon has no path trust configured, so its command cannot be judged; ${remedy}` };
     const place = mcpServerPlacementProblem(server.declaration, { seatCwd, specDir: server.specDir }, { requireExecutable: true }, io);
     if (place) {
-      return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: ${place}; ${/does not exist$/.test(place) ? again : remedy}` };
+      return { ok: false, error: `Codex MCP server "${server.name}" for this seat cannot start: ${place}; ${place.endsWith("does not exist") ? again : remedy}` };
     }
     // The binary pinned at switch-on, recomputed at every launch: an upgrade, an edit or a retargeted link
     // is refused until an operator switches the server on again.

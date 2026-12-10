@@ -86,7 +86,7 @@ function tokens(command: string): string[] {
   const append = (end: number) => {
     if (start === end) return;
     const token = command.slice(start, end);
-    result.push(token[0] === '"' && token.at(-1) === '"'
+    result.push(token.startsWith('"') && token.at(-1) === '"'
       ? token.slice(1, -1) : token);
   };
   for (let index = 0; index < command.length; index += 1) {
@@ -139,7 +139,7 @@ function osNameIs(osName: string, name: string): boolean {
 // Only the wrapped binary inside a claude-code store output, and when a launch froze
 // its executable, only the sibling of that wrapper.
 function nixWrappedClaudeExecutable(path: string, selectedExecutable?: string): boolean {
-  const match = path.match(/^(\/nix\/store\/[0-9a-df-np-sv-z]{32}-claude-code(?:-[^/]+)?\/bin)\/\.claude-(?:un)?wrapped$/);
+  const match = /^(\/nix\/store\/[0-9a-df-np-sv-z]{32}-claude-code(?:-[^/]+)?\/bin)\/\.claude-(?:un)?wrapped$/.exec(path);
   if (!match || path.split("/").some(part => part === "." || part === "..")) return false;
   return !selectedExecutable || selectedExecutable === `${match[1]}/claude`;
 }
@@ -316,7 +316,7 @@ function claudeSessionIdentity(args: string[]): string | null | { unparsed: true
       }
     }
     if (arg === "--fork-session") { fork = true; continue; }
-    const identity = arg.match(/^--(session-id|resume)(?:=(.*))?$/);
+    const identity = /^--(session-id|resume)(?:=(.*))?$/.exec(arg);
     if (!identity) return unparsed; // Unknown argv is not positive identity proof.
     const kind = identity[1] as keyof ClaudeArgvIds;
     const value = identity[2] ?? args[++index];
@@ -491,7 +491,7 @@ export async function listNativeProcesses(table: ProcessTable): Promise<NativePr
       // `node (vitest 1)`). lstart always begins with a weekday word and runs to the year, and
       // ucomm (16 bytes at most) is too short to contain such a date, so matching ucomm lazily
       // up to the first date is exact.
-      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/);
+      const match = /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/.exec(line.trim());
       return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName: match[5]!, startedAt: match[6]!, command: match[7]! }] : [];
     });
     rows = await withTrueStartTimes(rows);

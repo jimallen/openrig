@@ -478,7 +478,7 @@ export const FEED_HOST_RESERVED_SEGMENTS = new Set([
 ]);
 
 export function parseFeedHostSubscriptionKey(key: string): { hostId: string } | null {
-  const m = key.match(FEED_HOST_KEY_RE);
+  const m = FEED_HOST_KEY_RE.exec(key);
   if (!m) return null;
   const hostId = m[1]!;
   if (FEED_HOST_RESERVED_SEGMENTS.has(hostId)) return null;

@@ -123,7 +123,7 @@ export function agentDirRefusal(io: Pick<PiModelOverridesFs, "lstat" | "realpath
 export function hasUnsafeInteger(text: string): boolean {
   for (const m of text.matchAll(/"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g)) {
     const token = m[0];
-    if (token[0] === '"' || /[.eE]/.test(token)) continue;
+    if (token.startsWith('"') || /[.eE]/.test(token)) continue;
     const n = BigInt(token);
     if (n > BigInt(Number.MAX_SAFE_INTEGER) || n < -BigInt(Number.MAX_SAFE_INTEGER)) return true;
   }

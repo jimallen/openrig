@@ -63,7 +63,7 @@ export function parseClaudePermissionModes(help: string): string[] | null {
   const start = help.indexOf("--permission-mode <mode>");
   if (start < 0) return null;
   const block = help.slice(start, start + 600);
-  const choices = block.match(/choices:\s*([^)]+)\)/)?.[1];
+  const choices = (/choices:\s*([^)]+)\)/.exec(block))?.[1];
   if (!choices) return null;
   const values = [...choices.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
   return values.length > 0 ? values : null;

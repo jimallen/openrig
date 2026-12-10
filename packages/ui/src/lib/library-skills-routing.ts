@@ -50,7 +50,7 @@ export function librarySkillSelectionFromPath(pathname: string): {
   skillId: string;
   filePath: string | null;
 } | null {
-  const match = pathname.match(/^\/specs\/skills\/([^/]+)(?:\/file\/([^/]+))?$/);
+  const match = /^\/specs\/skills\/([^/]+)(?:\/file\/([^/]+))?$/.exec(pathname);
   if (!match) return null;
   const skillToken = match[1];
   if (!skillToken) return null;

@@ -31,7 +31,7 @@ vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOrigi
 const witnesses = vi.hoisted(() => new Map<number, string>());
 vi.mock("node:fs/promises", async (importOriginal) => ({ ...(await importOriginal<object>()),
   readlink: vi.fn((path: string) => {
-    const witness = witnesses.get(Number(path.match(/^\/proc\/(\d+)\/exe$/)?.[1]));
+    const witness = witnesses.get(Number((/^\/proc\/(\d+)\/exe$/.exec(path))?.[1]));
     if (witness === undefined) return Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
     return Promise.resolve(witness);
   }) }));

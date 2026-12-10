@@ -796,9 +796,9 @@ describe("Q2c-1: the transition-log readers answer through QueueTransitions, not
     const code = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
     const TABLE = /queue_transitions|queue_items|queue_transition_wakes/;
     expect(TABLE.test(code("domain/finite-telemetry.ts")), "finite-telemetry names a queue table").toBe(false);
-    expect(/queue_transitions/.test(code("domain/health/health-passive-ceremony.ts")), "health-passive-ceremony names queue_transitions").toBe(false);
-    expect(/queue_transitions/.test(code("adapters/sqlite-queue-telemetry.ts"))).toBe(true);
-    expect(/queue_transitions/.test(code("adapters/sqlite-queue-transitions.ts"))).toBe(true);
+    expect(code("domain/health/health-passive-ceremony.ts").includes('queue_transitions'), "health-passive-ceremony names queue_transitions").toBe(false);
+    expect(code("adapters/sqlite-queue-telemetry.ts").includes('queue_transitions')).toBe(true);
+    expect(code("adapters/sqlite-queue-transitions.ts").includes('queue_transitions')).toBe(true);
   });
 });
 

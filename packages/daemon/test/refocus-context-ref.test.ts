@@ -193,7 +193,7 @@ describe("openrig-core refocus hook — S18 trigger and event contract", () => {
       hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>>;
     };
     return Object.entries(config.hooks)
-      .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => /refocus\.cjs/.test(hook.command))))
+      .filter(([, entries]) => entries.some((entry) => entry.hooks.some((hook) => hook.command.includes('refocus.cjs'))))
       .map(([event]) => event)
       .sort();
   }

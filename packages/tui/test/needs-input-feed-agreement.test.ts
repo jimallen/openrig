@@ -21,7 +21,7 @@ function agentDetail(edit: (agent: AgentRow) => void): string {
 
 const needsYouSection = (screen: string) => {
   const lines = screen.split("\n");
-  const at = lines.findIndex((l) => /── NEEDS YOU · /.test(l));
+  const at = lines.findIndex((l) => l.includes('── NEEDS YOU · '));
   return at < 0 ? "" : lines.slice(at, at + 3).join("\n");
 };
 

@@ -24,7 +24,7 @@ export interface NodeSupport {
 const FIX = `Install Node ${OR} via nvm, fnm, or your package manager, then reinstall @openrig/cli.`;
 
 export function classifyNodeVersion(version: string): NodeSupport {
-  const match = version.match(/^v?(\d+)/);
+  const match = /^v?(\d+)/.exec(version);
   const major = match ? parseInt(match[1]!, 10) : 0;
 
   if (SUPPORTED_NODE_MAJORS.includes(major)) {

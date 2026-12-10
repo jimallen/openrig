@@ -96,7 +96,7 @@ function setupFetch(opts: {
     if (url.includes("/api/rigs/summary")) {
       return Promise.resolve(new Response(JSON.stringify(opts.rigs ?? [])));
     }
-    const m = url.match(/\/api\/rigs\/([^/]+)\/nodes/);
+    const m = /\/api\/rigs\/([^/]+)\/nodes/.exec(url);
     if (m) {
       const rigId = decodeURIComponent(m[1]!);
       return Promise.resolve(new Response(JSON.stringify(opts.seatsByRig?.[rigId] ?? [])));
@@ -329,7 +329,7 @@ describe("globals.css pulsing-ring CSS contract (ritual #7 pseudo-element-paint)
       src.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\}\s*\}/g),
     );
     expect(blocks.length).toBeGreaterThan(0);
-    const anyBlockHasTerminal = blocks.some((m) => /\.terminal-card-active/.test(m[0]));
+    const anyBlockHasTerminal = blocks.some((m) => m[0].includes('.terminal-card-active'));
     expect(anyBlockHasTerminal).toBe(true);
   });
 });

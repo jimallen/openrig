@@ -317,7 +317,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       const classes = th.className.split(/\s+/);
       expect(classes, th.textContent ?? "").toContain("text-label-md");
       expect(classes, th.textContent ?? "").toContain("text-foreground-muted");
-      expect(classes.filter((c) => /^text-\[/.test(c)), th.textContent ?? "").toEqual([]);
+      expect(classes.filter((c) => c.startsWith("text-[")), th.textContent ?? "").toEqual([]);
     }
   });
 

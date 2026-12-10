@@ -394,7 +394,7 @@ export class ReviewGatherer {
 
   private parseFrontmatter(content: string | null): Record<string, unknown> {
     if (!content) return {};
-    const m = content.match(/^---\n([\s\S]*?)\n---/);
+    const m = /^---\n([\s\S]*?)\n---/.exec(content);
     if (!m) return {};
     try {
       return (YAML.parse(m[1]!) ?? {}) as Record<string, unknown>;

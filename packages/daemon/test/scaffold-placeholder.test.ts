@@ -33,7 +33,7 @@ function sectionBody(content: string, heading: string): string | null {
 function checkboxTexts(body: string): string[] {
   const out: string[] = [];
   for (const line of body.split("\n")) {
-    const m = line.match(/^\s*-?\s*\[(?:\s|x|X|~)\]\s+(.+)$/);
+    const m = /^\s*-?\s*\[(?:\s|x|X|~)\]\s+(.+)$/.exec(line);
     if (m) out.push(m[1]!.trim());
   }
   return out;
@@ -42,7 +42,7 @@ function checkboxTexts(body: string): string[] {
 function numberedTexts(body: string): string[] {
   const out: string[] = [];
   for (const line of body.split("\n")) {
-    const m = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    const m = /^\s*\d+[.)]\s+(.+)$/.exec(line);
     if (m) out.push(m[1]!.trim());
   }
   return out;

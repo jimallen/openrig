@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 function indexSection(markdown: string): string {
-  return markdown.match(/\n## The index\n([\s\S]*?)\n## Need more than what ships here\?/)?.[1] ?? "";
+  return (/\n## The index\n([\s\S]*?)\n## Need more than what ships here\?/.exec(markdown))?.[1] ?? "";
 }
 
 function namedRows(markdown: string): string[] {
@@ -69,7 +69,7 @@ function namedRows(markdown: string): string[] {
 }
 
 function membershipSelector(markdown: string): string | null {
-  return markdown.match(/^> Membership rule \(`([^`]+)`\):/m)?.[1] ?? null;
+  return (/^> Membership rule \(`([^`]+)`\):/m.exec(markdown))?.[1] ?? null;
 }
 
 function membershipFor(selector: string | null, layout: Layout): string[] {
@@ -96,9 +96,7 @@ function coverage(markdown: string, layout: Layout): { dark: string[]; dead: str
 }
 
 function spine(markdown: string): string[] {
-  const body = markdown.match(
-    /### Always loaded — the universal spine \(open its body when its moment hits\)\n([\s\S]*?)\n### Load when/,
-  )?.[1] ?? "";
+  const body = (/### Always loaded — the universal spine \(open its body when its moment hits\)\n([\s\S]*?)\n### Load when/.exec(markdown))?.[1] ?? "";
   return namedRows(body).sort();
 }
 

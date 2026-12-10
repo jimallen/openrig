@@ -23,7 +23,7 @@ const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name);
-    return e.isDirectory() ? sources(full) : /\.ts$/.test(e.name) && !e.name.endsWith(".d.ts") ? [full] : [];
+    return e.isDirectory() ? sources(full) : e.name.endsWith(".ts") && !e.name.endsWith(".d.ts") ? [full] : [];
   });
 }
 

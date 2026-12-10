@@ -33,7 +33,7 @@ describe("workspaces-8m9u census: one home-token chokepoint", () => {
   it("workspaces-8m9u: no cli/tui src outside client.ts names the retired home-token header source", () => {
     const { files, lines } = srcLines();
     const retired = lines.filter((l) => /\bhomeTerminalHeader(Source|Decision)\b/.test(l.text));
-    const homeFetchUsers = [...new Set(lines.filter((l) => /\.homeFetch\(\)/.test(l.text)).map((l) => l.file))].sort();
+    const homeFetchUsers = [...new Set(lines.filter((l) => l.text.includes('.homeFetch()')).map((l) => l.file))].sort();
     console.log(`8m9u census: ${files.length} cli+tui src files; ${retired.length} lines name the retired header source; homeFetch used in ${homeFetchUsers.length} files`);
     // Positive controls: the population is real, and the census sees the chokepoint and the callers that moved onto it.
     expect(files.length).toBeGreaterThan(200);

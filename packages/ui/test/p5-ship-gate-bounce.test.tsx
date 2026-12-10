@@ -73,7 +73,7 @@ describe("TopologyTableView P0-1 regression: no rules-of-hooks crash on first-re
           };
         });
       }
-      const m = url.match(/\/api\/rigs\/([^/]+)\/nodes/);
+      const m = /\/api\/rigs\/([^/]+)\/nodes/.exec(url);
       if (m) {
         return new Response(JSON.stringify([]));
       }

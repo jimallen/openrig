@@ -251,7 +251,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     expect(refusedLines[0]).toMatch(/unconfirmed/i);
     expect(refusedLines[0]).not.toMatch(/consumed\)|cleared/i);
     expect(all).toContain(`what to do: ${FIXTURE_WHAT_TO_DO}`);
-    expect(stdout.filter((l) => l.startsWith("cleared-recheck:"))[0]).toMatch(/cleared by one guarded Enter \(consumed\)/);
+    expect(stdout.find((l) => l.startsWith("cleared-recheck:"))).toMatch(/cleared by one guarded Enter \(consumed\)/);
     expect(all).toContain("1/2 delivered, 1 unconfirmed");
     expect(exitCode).toBe(1);
   });
@@ -313,7 +313,7 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
     const refused = (await run(["refused-recheck", "hello there", "--verify"])).stdout[0];
     expect(refused).toMatch(/, but the recheck capture was refused \(/);
     expect(refused).not.toContain("could not read the pane");
-    const unreadable = (await run(["unreadable-recheck", "hello there", "--verify"])).stdout.find((l) => /unconfirmed/.test(l)) ?? "";
+    const unreadable = (await run(["unreadable-recheck", "hello there", "--verify"])).stdout.find((l) => l.includes('unconfirmed')) ?? "";
     expect(unreadable).toContain(", but the recheck could not read the pane (capture failed: pane gone)");
     expect(unreadable).not.toContain("was refused");
   });

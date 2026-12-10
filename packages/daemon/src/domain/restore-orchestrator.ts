@@ -816,7 +816,7 @@ export class RestoreOrchestrator {
 
       // Clear stale DB-running rows for non-targets proven tmux-dead so
       // inventory projects heldReason honestly (not masked by stale running status).
-      for (let i = 0; i < sessions.length; i++) {
+      for (let remaining = sessions.length; remaining > 0; remaining--) {
         this.seatWriter.recordDetached(seatId(rigId, node.logicalId));
       }
 

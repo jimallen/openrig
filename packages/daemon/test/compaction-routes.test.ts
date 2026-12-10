@@ -144,8 +144,8 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: idleTmux((_t, text) => {
         sentTexts.push(text);
-        const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
-        const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
+        const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
+        const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
         if (opts?.completeMap !== false && marker && target) { const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "# Fixture map\n" + marker); }
         return Promise.resolve({ ok: true as const });
       }),

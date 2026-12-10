@@ -112,7 +112,7 @@ if (argv[0] === "ls") {
       expect(s.args.argv.slice(0, 2)).toEqual(["sh", "-c"]);
       expect(s.args.argv[2], `pane ${i}`).toMatch(new RegExp(`^'${scratch.hcBin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}' attach -- 's-[0-9a-f]{24}'$`));
     }
-    expect(sent.map((s) => s.args.argv[2]!.match(/'(s-[0-9a-f]{24})'$/)![1]).sort()).toEqual(SEATS.map(hcTerminalName).sort());
+    expect(sent.map((s) => /'(s-[0-9a-f]{24})'$/.exec((s.args.argv[2]!))![1]).sort()).toEqual(SEATS.map(hcTerminalName).sort());
   });
 
   it("the argv handed to the app, run in a pane as the app would, attaches to the seat and shows its screen; closing the viewer leaves the seat running", async () => {

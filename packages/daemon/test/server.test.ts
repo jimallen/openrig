@@ -184,7 +184,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
       const app = createAppWithUiDist(db, NO_UI_BUNDLE);
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       expect(res.status).not.toBe(500);
-      expect(errors.mock.calls.map(([e]) => (e as Error)?.message).filter((m) => /must share the same db handle/.test(m ?? ""))).toEqual([]);
+      expect(errors.mock.calls.map(([e]) => (e as Error)?.message).filter((m) => (m ?? "").includes('must share the same db handle'))).toEqual([]);
     } finally {
       errors.mockRestore(); db.close();
     }

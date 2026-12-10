@@ -131,7 +131,7 @@ export function hcServerUntilUpResult(
     const result = spawn(args);
     if (result.status === 0) return { result, args, attempt };
     const said = `${result.stderr ?? ""}${result.stdout ?? ""}`;
-    if (result.status !== 5 || !/did not start within/.test(said) || attempt > 3) return { result, args, attempt };
+    if (result.status !== 5 || !said.includes('did not start within') || attempt > 3) return { result, args, attempt };
   }
 }
 

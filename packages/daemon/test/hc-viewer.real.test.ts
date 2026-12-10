@@ -193,7 +193,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
         // The instrument can see them: a raw read that asks for history does inject wheel events (SGR mouse reports, 1b5b3c).
         await core.client.call("terminal.read", { terminal: hcTerminalName("wheel@rig"), lines: 100 });
         await waitUntil(() => Promise.resolve(logOf("wheel").filter((line) => line.startsWith("KEY"))), (keys) => keys.length > 0, "the injected wheel events");
-        expect(logOf("wheel").filter((line) => line.startsWith("KEY"))[0]).toMatch(/^KEY 1b5b3c3(?:6|7)/);
+        expect(logOf("wheel").find((line) => line.startsWith("KEY"))).toMatch(/^KEY 1b5b3c3(?:6|7)/);
       } finally {
         broker.dispose();
       }
