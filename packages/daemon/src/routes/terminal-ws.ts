@@ -21,6 +21,9 @@ const MAX_EARLY_TERMINAL_FRAME_BYTES = 256 * 1024;
  * What the live terminal needs to watch seats on herdr-core. Startup injects it (the route builds nothing from the environment):
  * the one client the daemon uses for every other call, and the delivery guard if the daemon has one. The rest is for tests.
  */
+// Wire names are known; their values stay unknown until validated.
+type TerminalInputRecord = Record<string, unknown> & Partial<Record<"type" | "keys" | "text" | "offset", unknown>>;
+
 export interface HcTerminalDeps {
   client: HcClient;
   /** The adapter's delivery guard: a person's typing is marked as human input, and takes the seat's input lease. */
@@ -109,7 +112,7 @@ export function registerTerminalWs(
       const handleFrame = async (data: string): Promise<void> => {
         if (!broker) return;
         try {
-          const msg = JSON.parse(data) as Record<string, unknown>;
+          const msg: TerminalInputRecord = JSON.parse(data) as Record<string, unknown>;
           if (msg.type === "keys" && Array.isArray(msg.keys)) {
             await broker.input({ type: "keys", keys: msg.keys as string[] });
           } else if (msg.type === "text" && typeof msg.text === "string") {

@@ -93,7 +93,7 @@ type ForkStatus = 201 | 400 | 404 | 409 | 500 | 503;
 /** How one fork attempt ended: the status and body it answers with, and the add_member outcome when convergence returned one. */
 interface ForkResult {
   status: ForkStatus;
-  body: Record<string, unknown>;
+  body: Record<string, unknown> & Partial<Record<"ok" | "message", unknown>>;
   outcome?: AddMemberOutcome;
 }
 

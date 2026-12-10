@@ -1131,12 +1131,15 @@ export function queueRoutes(): Hono {
     return c.json(withDestinationNodeMeta(repo, filtered));
   });
 
+  // Hono query parameters are an open map; these two routes use these names.
+  type AttentionQuery = Record<string, string> & Partial<Record<"rig" | "limit" | "compact", string>>;
+
   // GET /overdue — surfaces in-progress qitems past closure_required_at.
   // MUST precede /:qitemId.
   app.get("/overdue", (c) => {
     // Slice 15 (finding 2): rig-scoped + bounded + compact-by-default, mirroring
     // /list — so `rig queue overdue` no longer dumps every rig's full bodies.
-    const q = c.req.query();
+    const q: AttentionQuery = c.req.query();
     const rig = q.rig || undefined;
     const limitRaw = q.limit !== undefined ? Number.parseInt(q.limit, 10) : undefined;
     const limit = limitRaw !== undefined && Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : undefined;
@@ -1150,7 +1153,7 @@ export function queueRoutes(): Hono {
   // Rig-scoped + bounded + compact-by-default, mirroring /overdue.
   // MUST precede /:qitemId. READ-only (no retry — DR-2 is PM-gated on this surface's measurement).
   app.get("/undelivered", (c) => {
-    const q = c.req.query();
+    const q: AttentionQuery = c.req.query();
     const rig = q.rig || undefined;
     const limitRaw = q.limit !== undefined ? Number.parseInt(q.limit, 10) : undefined;
     const limit = limitRaw !== undefined && Number.isInteger(limitRaw) && limitRaw > 0 ? limitRaw : undefined;

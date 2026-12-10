@@ -37,6 +37,13 @@ function capturedAtBound(value: TimeText): string {
   return Number.isFinite(bound) && Math.abs(bound) <= 8.64e15 ? new Date(bound).toISOString() : value;
 }
 
+// Fixed SELECT columns, with each database value untrusted until decoded below.
+type UsageReadRow = Record<string, unknown> & Partial<Record<
+  "id" | "lane" | "seat_session" | "node_id" | "source" | "sampled_at" | "captured_at" |
+  "total_input_tokens" | "total_output_tokens" | "used_percentage" | "window" |
+  "window_used_percent" | "resets_at" | "native_session_id" | "client_cost_estimate_usd", unknown
+>>;
+
 export class SqliteUsageSamples implements UsageSamples {
   private readonly db: Database;
   private costColumns: boolean | null = null;
@@ -114,7 +121,7 @@ export class SqliteUsageSamples implements UsageSamples {
     if (q.untilIso) { where.push("captured_at < ?"); params.push(capturedAtBound(q.untilIso)); }
     const limit = q.limit && q.limit > 0 ? Math.floor(q.limit) : 10_000;
     const withCost = hasClientCostColumns(this.db);
-    const rows = this.db
+    const rows: UsageReadRow[] = this.db
       .prepare(
         `SELECT id, lane, seat_session, node_id, source, sampled_at, captured_at,
                 total_input_tokens, total_output_tokens, used_percentage,

@@ -88,8 +88,8 @@ export function contextPacksRoutes(): Hono {
         typeof source !== "object" ||
         source === null ||
         Array.isArray(source) ||
-        typeof (source as Record<string, unknown>).path !== "string" ||
-        typeof (source as Record<string, unknown>).label !== "string"
+        typeof (source as Record<string, unknown>)["path"] !== "string" ||
+        typeof (source as Record<string, unknown>)["label"] !== "string"
       )
     ) {
       return c.json({

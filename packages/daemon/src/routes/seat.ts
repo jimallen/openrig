@@ -54,6 +54,11 @@ const listProcessesOf = (c: { get(key: "listProcesses"): unknown }): NativeProce
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
+// Known request names are still unknown until each route validates its values.
+type SeatRequestBody = Record<string, unknown> & Partial<Record<
+  "enabled" | "reason" | "operator" | "mode", unknown
+>>;
+
 export const seatRoutes = createRouteApp();
 
 seatRoutes.post("/:seatRef/credential/revoke", (c) => {
@@ -77,7 +82,7 @@ const QUEUED_MAX_LIMIT = 1000;
 seatRoutes.post("/set-typing-guard/:seatRef", async c => {
   const guard = c.get("tmuxAdapter").deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
-  const body = await c.req.json<Record<string, unknown>>();
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>();
   if (typeof body.enabled !== "boolean" || typeof body.reason !== "string" || !body.reason.trim()) {
     return c.json({ error: "enabled boolean and reason required" }, 400);
   }
@@ -165,7 +170,7 @@ seatRoutes.get("/placement", async (c) => {
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
   const guard = c.get("tmuxAdapter").deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
-  const body = await c.req.json<Record<string, unknown>>();
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>();
   const actor = transportSenderSession(c);
   if (!actor || typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "Sender identity and reason required" }, 400);
   try {
@@ -489,7 +494,7 @@ function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
 }
 
 seatRoutes.post("/set-permissions/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ error: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
   if (!body || Array.isArray(body) || typeof body.mode !== "string") return c.json({ error: "mode is required" }, 400);
@@ -545,7 +550,7 @@ seatRoutes.post("/set-claude-home/:seatRef", async (c) => {
 
 // Per-seat Codex MCP servers: switch one declared server on or off for one seat instance (audited, actor required).
 seatRoutes.post("/set-mcp/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ ok: false, code: "missing_actor", message: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
   const result = await seatLifecycleService(c, c.get("specHostSelector")).setMcpServer({
@@ -562,7 +567,7 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
 
 // workspaces-qfjq.3 — set or clear a Pi seat's retained env_passthrough names (audited; names only, never values; no relaunch).
 seatRoutes.post("/set-env-passthrough/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ ok: false, code: "missing_actor", message: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
   const rawNames = body["envPassthrough"];
@@ -585,7 +590,7 @@ seatRoutes.post("/set-env-passthrough/:seatRef", async (c) => {
 // pi.link_operator_models, a Claude Code seat's remote_control, ask_in_modal and code_mode.
 // A dry run unless `yes` is exactly true; only a write needs an audit actor. Never relaunches anything.
 seatRoutes.post("/apply-spec/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
+  const body: SeatRequestBody = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" && body.operator.trim() ? body.operator.trim() : null);
   const result = await seatLifecycleService(c, c.get("specHostSelector")).applySpec({
     seatRef: c.req.param("seatRef"),

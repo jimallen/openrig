@@ -1106,6 +1106,11 @@ const RECORDED_DEPARTURES = Object.keys(DEPARTURE_EVIDENCE) as RecordedDeparture
 const IN_KEY_SCOPE = "sender_session = @sender AND destination_session = @seat AND replace_key = @key AND outbox_id <> @id"
   + " AND rowid < (SELECT rowid FROM outbox_entries WHERE outbox_id = @id)";
 
+// These columns are fixed; the eN fields beside them form a dynamic map.
+type SupersessionRow = Record<string, string | number> & Partial<Record<
+  "outbox_id" | "message_state" | "paused" | "attempts", string | number
+>>;
+
 export class MessageStore implements SeatMessages {
   private readonly db: Database.Database;
   /** A receipt is attributable only to a write this store observed on the first claim. Lost on restart, therefore conservative. */
@@ -1157,7 +1162,7 @@ export class MessageStore implements SeatMessages {
     this.db.prepare("UPDATE outbox_entries SET replace_key = ? WHERE outbox_id = ? AND replace_key IS NULL").run(key, id);
     const scope = { id, sender, seat, key };
     const evidenceColumns = RECORDED_DEPARTURES.map((marker, i) => `(${DEPARTURE_EVIDENCE[marker]}) AS e${i}`).join(", ");
-    const rows = this.db.prepare(`SELECT outbox_id, message_state, message_pause_reason IS NOT NULL AS paused, attempts, ${evidenceColumns}
+    const rows: SupersessionRow[] = this.db.prepare(`SELECT outbox_id, message_state, message_pause_reason IS NOT NULL AS paused, attempts, ${evidenceColumns}
       FROM outbox_entries WHERE ${IN_KEY_SCOPE} AND ${OPEN} ORDER BY rowid`).all(scope) as Array<Record<string, string | number>>;
     const candidates: SupersessionCandidate[] = rows.map((row) => ({
       id: messageId(String(row.outbox_id)),

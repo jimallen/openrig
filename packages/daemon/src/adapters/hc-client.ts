@@ -50,7 +50,7 @@ export function hcSessionOfSocketFileName(name: string): string | null {
 /** The core's socket, as hc itself finds it: HC_SOCKET, else the runtime dir (Linux), else the state dir (macOS, read
  *  from the live core's open files; `<state>/herdr-core/<session>/<session>.sock`). */
 export function resolveHcSocket(env: NodeJS.ProcessEnv = process.env, home?: string): string {
-  if (env.HC_SOCKET) return env.HC_SOCKET;
+  if (env["HC_SOCKET"]) return env["HC_SOCKET"];
   return normalize(hcSocketSpelling(env, home));
 }
 
@@ -61,12 +61,12 @@ export function resolveHcSocket(env: NodeJS.ProcessEnv = process.env, home?: str
  * (HC_SOCKET is returned as given by both).
  */
 export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: string): string {
-  if (env.HC_SOCKET) return env.HC_SOCKET;
-  const session = env.HC_SESSION || "default";
-  if (env.XDG_RUNTIME_DIR) return `${env.XDG_RUNTIME_DIR}/herdr-core/${hcSocketFileName(session)}`;
+  if (env["HC_SOCKET"]) return env["HC_SOCKET"];
+  const session = env["HC_SESSION"] || "default";
+  if (env["XDG_RUNTIME_DIR"]) return `${env["XDG_RUNTIME_DIR"]}/herdr-core/${hcSocketFileName(session)}`;
   // The env names the location or there is none (OF-199): os.homedir() reads the passwd entry when HOME is unset, which is the
   // account's real home, so a daemon started without a HOME joined the account's real core. An empty value is no value.
-  const base = env.XDG_STATE_HOME || (home || env.HOME ? `${home || env.HOME!}/.local/state` : "");
+  const base = env["XDG_STATE_HOME"] || (home || env["HOME"] ? `${home || env["HOME"]!}/.local/state` : "");
   if (!base) throw new HcUnavailableError("refusing to resolve an hc socket: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so there is no named location (the account's home is not assumed)");
   return `${base}/herdr-core/${session}/${hcSocketFileName(session)}`;
 }
@@ -76,9 +76,9 @@ export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: st
  *  with hc 0.1.18: the file holds `{ id, name, machine_id }`, its `id` is the one `hello` answers with, it stays the same across
  *  restarts of that state dir's core, and a core started with another state dir has another, even at the same socket. */
 export function hcCoreIdentityFile(env: NodeJS.ProcessEnv = process.env, home?: string): string | null {
-  const base = env.XDG_STATE_HOME || (home || env.HOME ? join(home || env.HOME!, ".local", "state") : "");
+  const base = env["XDG_STATE_HOME"] || (home || env["HOME"] ? join(home || env["HOME"]!, ".local", "state") : "");
   if (!base) return null;
-  const session = env.HC_SESSION || "default";
+  const session = env["HC_SESSION"] || "default";
   return join(base, "herdr-core", session, "core.json");
 }
 
@@ -189,12 +189,12 @@ export function currentAccount(): CoreAccount | null {
  *  core; the daemon refuses that at start (privateInstanceOnAccountCoreRefusal, workspaces-4t07) unless OPENRIG_SHARE_ACCOUNT_CORE=1.
  *  Never makes `resolveHcSocket` fall back to `/run/user/<uid>`: a scratch daemon would then talk to the host's core. */
 export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, account: CoreAccount | null = currentAccount()): string | null {
-  if (env.HC_SOCKET || env.XDG_RUNTIME_DIR) return hostRuntimeWithOtherState(env, platform, account);
+  if (env["HC_SOCKET"] || env["XDG_RUNTIME_DIR"]) return hostRuntimeWithOtherState(env, platform, account);
   if (platform === "linux") {
     return "refusing to start an hc core: neither XDG_RUNTIME_DIR nor HC_SOCKET is set, so hc would use the host's runtime dir (/run/user/<uid>) "
       + "and could take over, or end the programs of, a core that is not this instance's. Set XDG_RUNTIME_DIR to this instance's runtime dir (or HC_SOCKET to its socket) and start again.";
   }
-  if (env.XDG_STATE_HOME || env.HOME) return null;
+  if (env["XDG_STATE_HOME"] || env["HOME"]) return null;
   return "refusing to start an hc core: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so hc would take the account's own home for "
     + "its state dir and could take over a core that is not this instance's. Set HOME (or XDG_STATE_HOME, or HC_SOCKET) to this instance's and start again.";
 }
@@ -203,11 +203,11 @@ function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Plat
   if (platform !== "linux" || account === null) return null;
   const hostRuntime = `/run/user/${account.uid}`;
   // Paths, not text: `/run/user//1000`, `/run/user/1000/.` and `/run/user/1000/../1000` are the host's runtime dir too (review of 6f813a07, F2).
-  const runtime = env.XDG_RUNTIME_DIR ? resolve(env.XDG_RUNTIME_DIR) : "";
-  const socket = env.HC_SOCKET ? resolve(env.HC_SOCKET) : "";
+  const runtime = env["XDG_RUNTIME_DIR"] ? resolve(env["XDG_RUNTIME_DIR"]) : "";
+  const socket = env["HC_SOCKET"] ? resolve(env["HC_SOCKET"]) : "";
   if (runtime !== hostRuntime && !socket.startsWith(`${hostRuntime}/`)) return null;
   const accountState = resolve(account.home, ".local", "state");
-  const state = resolve(env.XDG_STATE_HOME || join(env.HOME || account.home, ".local", "state"));
+  const state = resolve(env["XDG_STATE_HOME"] || join(env["HOME"] || account.home, ".local", "state"));
   if (state === accountState) return null;
   return `refusing to start an hc core: it names the host's runtime dir (${hostRuntime}) but its state dir is ${state}, not the account's (${accountState}). `
     + "A core with another state dir in the host's runtime dir adopts the host's holders and ends the programs its own registry does not know. "

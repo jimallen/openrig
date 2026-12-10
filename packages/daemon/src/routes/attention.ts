@@ -19,6 +19,9 @@ import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domai
 import { qitemId as mintQitemId } from "../domain/qitem-id.js";
 import { fileIoOf } from "./file-io-of.js";
 
+// The binding's keys are known; their values still require decoding below.
+type LifecycleBindingFields = Record<string, unknown> & Partial<Record<"identity" | "sources", unknown>>;
+
 export function attentionRoutes(): Hono {
   const app = createRouteApp();
   app.get("/", c => {
@@ -145,7 +148,7 @@ export function attentionRoutes(): Hono {
       const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
       for (const id of ids.slice(0, 200)) {
-        const instance = instances.getByIdOrThrow(id), binding = instance.lifecycleBinding!;
+        const instance = instances.getByIdOrThrow(id), binding: LifecycleBindingFields = instance.lifecycleBinding!;
         const identity = binding.identity as { project?: string; mission?: string } | undefined;
         const p = projects.find(p => p.id === identity?.project && !p.error);
         if (!p || !identity?.mission) continue;

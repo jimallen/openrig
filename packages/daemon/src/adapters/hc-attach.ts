@@ -318,7 +318,12 @@ class Wire {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+// These named wire fields remain unknown until the checks below validate them.
+type HcIncomingRecord = Record<string, unknown> & Partial<Record<
+  keyof HcHello | keyof HcTerminal | "channel" | "terminal" | "id", unknown
+>>;
+
+function isRecord(value: unknown): value is HcIncomingRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

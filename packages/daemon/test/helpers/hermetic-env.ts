@@ -381,7 +381,7 @@ export function prepareHermeticEnv(opts: PrepareHermeticEnvOptions = {}): Hermet
   // Test-only command seam: every child `tmux` call gets one explicit private
   // socket. TMUX_TMPDIR remains for compatibility, but is never the selector.
   // workspaces-o9o.77: without a seat's PATH head (its git worktree shim, its own rig).
-  const originalPath = withoutSeatPath(baseEnv.PATH ?? process.env.PATH ?? "") ?? "";
+  const originalPath = withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "") ?? "";
   removeRootOnFailure(() => writeFileSync(
     tmuxWrapperPath,
     `#!/usr/bin/env node
@@ -406,43 +406,43 @@ process.exit(result.status ?? 1);
   // and a selector a later release adds are now withheld by construction. The refusals above still fail closed first; the
   // scaffold's own hc selectors come from `startHcCore()` and its clock only from injectClockNow.
   const env: Record<string, string | undefined> = { ...inheritedTestEnv(baseEnv), ...opts.childEnv };
-  env.HOME = home;
+  env["HOME"] = home;
   // Host-neutral shell: a login shell of zsh with no startup files in the scratch HOME runs
   // the zsh-newuser-install wizard, which eats the first keystroke typed into a seat pane
   // (the stub runner never reports ready). Never inherit the operator's SHELL.
-  env.SHELL = "/bin/bash";
+  env["SHELL"] = "/bin/bash";
   // Ubuntu's /etc/bash.bashrc prints a sudo hint on stdout of interactive bash for a
   // sudo-group user whose HOME has no .hushlogin; seat panes run `bash -i`.
   removeRootOnFailure(() => writeFileSync(join(home, ".hushlogin"), ""));
-  env.XDG_CONFIG_HOME = join(home, ".config");
-  env.XDG_STATE_HOME = join(home, ".local", "state");
-  env.XDG_DATA_HOME = join(home, ".local", "share");
-  env.XDG_CACHE_HOME = join(home, ".cache");
-  env.OPENRIG_HOME = openrigHome;
+  env["XDG_CONFIG_HOME"] = join(home, ".config");
+  env["XDG_STATE_HOME"] = join(home, ".local", "state");
+  env["XDG_DATA_HOME"] = join(home, ".local", "share");
+  env["XDG_CACHE_HOME"] = join(home, ".cache");
+  env["OPENRIG_HOME"] = openrigHome;
   // D5 compatibility half: replace inherited TMUX_TMPDIR. The wrapper's explicit
   // -S socket is the identity-bearing half, so a missing directory cannot make a
   // later invocation fall back to the operator's default server.
-  env.TMUX_TMPDIR = tmuxTmpDir;
-  env.PATH = `${tmuxWrapperDir}${delimiter}${originalPath}`;
+  env["TMUX_TMPDIR"] = tmuxTmpDir;
+  env["PATH"] = `${tmuxWrapperDir}${delimiter}${originalPath}`;
   // Forced-local: never resolve/attach the shared fleet kernel.
-  env.OPENRIG_NO_KERNEL = "1";
+  env["OPENRIG_NO_KERNEL"] = "1";
   // workspaces-xuy: a scenario daemon is a subprocess, outside the P37 fetch guard, so its plugin auto-fetch would be a real
   // request to GitHub. Set after the inherited env was copied, so an inherited value has no say.
-  env.OPENRIG_NO_PLUGIN_FETCH = "1";
+  env["OPENRIG_NO_PLUGIN_FETCH"] = "1";
   // workspaces-goc1 (F3): a scenario daemon must not exercise host-wide kill authority over the test host.
-  env.OPENRIG_HOST_MEMORY_WATCH_KILL = "0";
+  env["OPENRIG_HOST_MEMORY_WATCH_KILL"] = "0";
   // OF-232: a scenario daemon binds loopback only. With no pin the daemon takes its DEFAULT plan, the host's own Tailscale address,
   // which made every scenario daemon reachable on the tailnet and gave it an address to collide on. workspaces-06u5 (D2): the pin is the
   // loopback test listener, OPENRIG_TEST_LISTENER=loopback, which the daemon honours only off the default home (this scaffold's home is
   // private). Set here, after the inherited env was copied, so an ambient value has no say; an inherited OPENRIG_BIND_HOST is removed
   // (both set refuses start). The CLI passes the env through to the daemon it starts (daemon-lifecycle.ts buildDaemonEnv).
-  delete env.OPENRIG_BIND_HOST;
-  env.OPENRIG_TEST_LISTENER = "loopback";
+  delete env["OPENRIG_BIND_HOST"];
+  env["OPENRIG_TEST_LISTENER"] = "loopback";
   // A3-R3 injected clock: the ONLY sanctioned way OPENRIG_TEST_CLOCK_NOW is set —
   // the scaffold's own value, never an inherited one. Omitted => unset => the bridge
   // stamps real-time (production behavior).
   if (opts.injectClockNow !== undefined) {
-    env.OPENRIG_TEST_CLOCK_NOW = opts.injectClockNow;
+    env["OPENRIG_TEST_CLOCK_NOW"] = opts.injectClockNow;
   }
 
   // A worker that is killed or times out never reaches cleanup(): a watchdog armed now stops the scaffold's tmux server (and,
@@ -457,24 +457,24 @@ process.exit(result.status ?? 1);
   });
   const tmuxEnv: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(env)) if (value !== undefined) tmuxEnv[name] = value;
-  tmuxEnv.PATH = originalPath;
+  tmuxEnv["PATH"] = originalPath;
   let hcCore: HcScratch | null = null;
   const startHcCore = (options: { daemonMayStartCore?: boolean } = {}): HcScratch => {
     if (hcCore) return hcCore;
     // Refuses an ambient HC_SOCKET before anything is created; the core's own env is BUILT (PATH only from the caller).
     const core = startHcScratch({ baseEnv });
     try {
-      env.HC_SESSION = core.env.HC_SESSION;
-      env.XDG_RUNTIME_DIR = core.env.XDG_RUNTIME_DIR;
-      env.XDG_STATE_HOME = core.env.XDG_STATE_HOME;
-      if (options.daemonMayStartCore) delete env.OPENRIG_HC_NO_START_CORE; else env.OPENRIG_HC_NO_START_CORE = "1";
+      env["HC_SESSION"] = core.env["HC_SESSION"];
+      env["XDG_RUNTIME_DIR"] = core.env["XDG_RUNTIME_DIR"];
+      env["XDG_STATE_HOME"] = core.env["XDG_STATE_HOME"];
+      if (options.daemonMayStartCore) delete env["OPENRIG_HC_NO_START_CORE"]; else env["OPENRIG_HC_NO_START_CORE"] = "1";
       const resolved = resolveHcSocket(env, home);
       if (resolved !== core.socketPath) {
         throw new Error(`hermetic env refused: the daemon env resolves the hc socket to ${resolved}, not the private core's ${core.socketPath}`);
       }
     } catch (error) {
-      delete env.HC_SESSION; delete env.XDG_RUNTIME_DIR; delete env.OPENRIG_HC_NO_START_CORE;
-      env.XDG_STATE_HOME = join(home, ".local", "state");
+      delete env["HC_SESSION"]; delete env["XDG_RUNTIME_DIR"]; delete env["OPENRIG_HC_NO_START_CORE"];
+      env["XDG_STATE_HOME"] = join(home, ".local", "state");
       try { core.cleanup(); } catch { /* the original refusal is the one to report; the core's guard stays armed if it could not verify */ }
       throw error;
     }

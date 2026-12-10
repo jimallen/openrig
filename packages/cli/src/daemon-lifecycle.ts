@@ -863,7 +863,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       transcriptsPollIntervalSeconds: opts.transcriptsPollIntervalSeconds,
       skipKernelBoot: opts.skipKernelBoot,
     });
-  const transcriptsRoot = daemonEnv.OPENRIG_TRANSCRIPTS_PATH || daemonEnv.RIGGED_TRANSCRIPTS_PATH || getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER);
+  const transcriptsRoot = daemonEnv["OPENRIG_TRANSCRIPTS_PATH"] || daemonEnv["RIGGED_TRANSCRIPTS_PATH"] || getCompatibleOpenRigPath(TRANSCRIPTS_FOLDER);
   const logFd = deps.openForAppend(LOG_FILE);
   let child: ChildProcess;
   try {
@@ -1001,7 +1001,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
     if (!deps.isProcessAlive(pid!)) throw new Error(`Daemon child ${pid} liveness could not be confirmed; state not published`);
     const state: DaemonState = { pid: pid!, port, host: probeHost, db, startedAt: new Date().toISOString(),
       ...(launchCwd !== null ? { launchCwd } : {}),
-      ...(path.isAbsolute(daemonEnv.OPENRIG_DB ?? "") ? { resolvedDb: daemonEnv.OPENRIG_DB } : {}),
+      ...(path.isAbsolute(daemonEnv["OPENRIG_DB"] ?? "") ? { resolvedDb: daemonEnv["OPENRIG_DB"] } : {}),
       ...(path.isAbsolute(transcriptsRoot) ? { transcriptsRoot } : {}) };
     try {
       deps.writeFile(STATE_FILE, JSON.stringify(state, null, 2));

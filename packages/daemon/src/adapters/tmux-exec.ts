@@ -37,7 +37,7 @@ export function resolveOnPath(name: string, pathEnv: string | undefined): string
 // Looked up once per PATH value: a tmux installed earlier on PATH later is seen after a daemon restart.
 let resolved: { name: string; pathEnv: string | undefined; file: string | null } | undefined;
 function resolvedOnPath(name: string): string | null {
-  const pathEnv = process.env.PATH;
+  const pathEnv = process.env["PATH"];
   if (resolved?.name !== name || resolved.pathEnv !== pathEnv) resolved = { name, pathEnv, file: resolveOnPath(name, pathEnv) };
   return resolved.file;
 }

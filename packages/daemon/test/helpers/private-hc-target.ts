@@ -27,9 +27,9 @@ const SESSION_NAME = /^[A-Za-z0-9._-]+$/;
 
 // Read once, at load: a test that later copies a core's env into process.env must not turn that core's dir into "the default".
 // The account's home is the HOME of the run (the passwd entry is asked in trusted-scaffold.ts alone; hc-test-isolation.test.ts).
-const RUNTIME_AT_LOAD = process.env.XDG_RUNTIME_DIR;
-const STATE_AT_LOAD = process.env.XDG_STATE_HOME;
-const HOME_AT_LOAD = process.env.HOME;
+const RUNTIME_AT_LOAD = process.env["XDG_RUNTIME_DIR"];
+const STATE_AT_LOAD = process.env["XDG_STATE_HOME"];
+const HOME_AT_LOAD = process.env["HOME"];
 
 /** The resolved temp roots this process made with mkPrivateHcRoot. */
 const ownRoots = new Set<string>();

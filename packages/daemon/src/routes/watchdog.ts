@@ -36,6 +36,9 @@ function jobResponse(job: WatchdogJob): Record<string, unknown> {
  *   GET  /:job_id/status    job + recent history (compact summary)
  *   POST /:job_id/stop      operator stop
  */
+// Known policy keys remain unknown until the type checks in the route.
+type WatchdogContext = Record<string, unknown> & Partial<Record<"watched_file" | "threshold_bytes" | "requires", unknown>>;
+
 export function watchdogRoutes(deps?: {
   seatTranscripts: Pick<import("../domain/seat/seat-reader.js").SeatReader, "transcriptOfOccupant">;
   sessionRecords: Pick<import("../domain/session-records.js").SessionRecords, "currentGenerationOfSessionName">;
@@ -105,7 +108,7 @@ export function watchdogRoutes(deps?: {
     if (!body.registeredBySession) return c.json({ error: "registeredBySession is required" }, 400);
     try {
       const jobsRepo = getJobsRepo(c);
-      const context = parseWatchdogSpec(body.specYaml).context;
+      const context: WatchdogContext = parseWatchdogSpec(body.specYaml).context;
       const isContextUsageThreshold = body.policy === "context-usage-threshold";
       const specWatchedFile = typeof context.watched_file === "string"
         ? context.watched_file

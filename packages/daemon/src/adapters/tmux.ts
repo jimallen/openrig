@@ -617,14 +617,14 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
 
   async createSession(name: string, cwd?: string, env?: Record<string, string>, _hints?: SeatLaunchHints): Promise<TmuxResult> {
     void _hints;
-    if (this.deliveryGuard && (!env?.OPENRIG_NODE_ID || !this.deliveryGuard.ownsLifecycle(mintNodeId(env.OPENRIG_NODE_ID)))) {
+    if (this.deliveryGuard && (!env?.["OPENRIG_NODE_ID"] || !this.deliveryGuard.ownsLifecycle(mintNodeId(env["OPENRIG_NODE_ID"])))) {
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
     const result = await this.createSessionUnchecked(name, cwd, env);
-    if (result.ok && this.deliveryGuard && env?.OPENRIG_NODE_ID) {
+    if (result.ok && this.deliveryGuard && env?.["OPENRIG_NODE_ID"]) {
       try {
         const panes = await this.listPanes(name);
-        if (panes.length === 1) this.freshManaged.set(name, {nodeId: mintNodeId(env.OPENRIG_NODE_ID), pane: panes[0]!.id});
+        if (panes.length === 1) this.freshManaged.set(name, {nodeId: mintNodeId(env["OPENRIG_NODE_ID"]), pane: panes[0]!.id});
       } catch { /* no fresh pane proof: subsequent writes remain refused */ }
     }
     return result;

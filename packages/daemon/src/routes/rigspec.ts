@@ -89,7 +89,7 @@ rigspecImportRoutes.post("/", async (c) => {
     return c.json({ error: message, errors: [message] }, 400);
   }
 
-  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).pods);
+  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>)["pods"]);
 
   if (isPodAware) {
     const rigRoot = c.req.header("X-Rig-Root");
@@ -197,7 +197,7 @@ rigspecImportRoutes.post("/materialize", async (c) => {
     return c.json({ error: message, errors: [message] }, 400);
   }
 
-  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).pods);
+  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>)["pods"]);
   if (!isPodAware) {
     return c.json({ error: "materialize-only requires a pod-aware RigSpec", code: "pod_aware_required" }, 400);
   }
@@ -257,7 +257,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
     return c.json({ valid: false, errors: [message] }, 400);
   }
 
-  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).pods);
+  const isPodAware = raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>)["pods"]);
   if (isPodAware) {
     const rigRoot = c.req.header("X-Rig-Root");
     if (!rigRoot) return c.json({ ready: false, errors: ["X-Rig-Root header required for pod-aware specs"], warnings: [] }, 400);

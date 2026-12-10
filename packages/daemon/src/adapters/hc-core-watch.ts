@@ -128,7 +128,7 @@ export function startCoreWithCli(options: { env?: NodeJS.ProcessEnv; hcPath?: st
         throw new HcUnavailableError(`hc server start failed: ${(err as Error).message}`, err);
       }
     };
-    const systemdRun = options.systemdRun === undefined ? findOnPath("systemd-run", env.PATH) : options.systemdRun;
+    const systemdRun = options.systemdRun === undefined ? findOnPath("systemd-run", env["PATH"]) : options.systemdRun;
     const unavailable = coreScopeUnavailable(env, options.platform ?? process.platform, systemdRun);
     if (unavailable || !systemdRun) {
       if (!skipLogged) { skipLogged = true; log(`[hc] Seat terminal core not in a systemd user scope (${unavailable ?? "systemd-run is not installed"}); starting it as before.`); }
@@ -174,8 +174,8 @@ export function coreScopeUnavailable(env: NodeJS.ProcessEnv, platform: NodeJS.Pl
   if (platform !== "linux") return "not Linux";
   if (!systemdRun) return "systemd-run is not installed";
   // systemd-run --user reaches the user manager through $XDG_RUNTIME_DIR; without it there is none to ask.
-  if (!env.XDG_RUNTIME_DIR || !isAbsolute(env.XDG_RUNTIME_DIR)) return "no systemd user manager: XDG_RUNTIME_DIR is not an absolute path";
-  if (!env.MANAGERPID) return "the daemon is not a systemd user service: MANAGERPID is unset";
+  if (!env["XDG_RUNTIME_DIR"] || !isAbsolute(env["XDG_RUNTIME_DIR"])) return "no systemd user manager: XDG_RUNTIME_DIR is not an absolute path";
+  if (!env["MANAGERPID"]) return "the daemon is not a systemd user service: MANAGERPID is unset";
   return null;
 }
 
@@ -258,7 +258,12 @@ export interface HcReduction { view: HcView; notices: HcNotice[]; dropped: boole
 
 const SEAT_LABEL_KEY = "openrig.seat";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+// Stream protocol fields stay unknown until their individual checks succeed.
+type HcStreamRecord = Record<string, unknown> & Partial<Record<
+  keyof HcViewTerminal | "seq" | "type" | "terminal" | "data" | "terminals", unknown
+>>;
+
+function isRecord(value: unknown): value is HcStreamRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -841,7 +846,7 @@ export async function connectHcCore(options: ConnectHcCoreOptions): Promise<HcCo
   const log = options.log ?? ((message: string) => console.warn(`[hc] ${message}`));
   const startState: CoreStartState = { why: null };
   const report = (why: string | null): void => { try { options.onCoreStartFailure?.(why); } catch { /* a listener never breaks the watch */ } };
-  const startCore = env.OPENRIG_HC_NO_START_CORE === "1" ? undefined : options.startCore ?? loggingRefusals(startCoreWithCli({ env }), log, startState, report);
+  const startCore = env["OPENRIG_HC_NO_START_CORE"] === "1" ? undefined : options.startCore ?? loggingRefusals(startCoreWithCli({ env }), log, startState, report);
   const watch = new HcCoreWatch({
     socketPath: options.socketPath,
     // workspaces-o9o.165: the core at this socket must be the one this instance's state dir names (the daemon's env, as resolveHcSocket).

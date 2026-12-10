@@ -984,8 +984,8 @@ export function createApp(deps: CreateAppDeps): Hono {
   // (WebSocket upgrades included), before the remote read-through and every route.
   app.use("/api/*", browserBoundary({
     webUiEnabled: deps.webUiEnabled === true,
-    allowedOrigins: process.env.OPENRIG_ALLOWED_ORIGINS,
-    allowedHosts: process.env.OPENRIG_ALLOWED_HOSTS,
+    allowedOrigins: process.env["OPENRIG_ALLOWED_ORIGINS"],
+    allowedHosts: process.env["OPENRIG_ALLOWED_HOSTS"],
     discoverSelfNames: deps.selfNameDiscovery,
     onDecision: deps.browserBoundaryObserver,
   }));

@@ -94,8 +94,25 @@ async function readCappedJson(c: Context, what: string, maxBytes: number, tooLar
   }
 }
 
+// Only the property names are known at this boundary; values remain untrusted.
+type UsageBody = Record<string, unknown> & Partial<Record<
+  "sessionName" | "piSessionId" | "nodeId" | "facts" | "generation" | "wantCharged" | "charges", unknown
+>>;
+type NativeBody = Record<string, unknown> & Partial<Record<
+  "sessionName" | "nodeId" | "socketPath" | "claudePid" | "generation" |
+  "transcriptPath" | "execPath" | "markers" | "promptId", unknown
+>>;
+type QuestionBody = Record<string, unknown> & Partial<Record<
+  "requestId" | "askedAtMs" | "sessionName" | "nodeId" | "generation" | "toolInput", unknown
+>>;
+type HookBody = Record<string, unknown> & Partial<Record<
+  "eventFamily" | "sessionId" | "sessionName" | "runtime" | "nodeId" | "sessionFile" |
+  "generation" | "source" | "resumeLaunch" | "resumeLaunchFirst" | "hookPid" | "challengeId" |
+  "answer" | "hookEvent" | "subtype" | "toolCallId" | "questionKey" | "occurredAt", unknown
+>>;
+
 /** The JSON object body of a usage post (see readCappedJson). */
-async function readUsageBody(c: Context, what: string, notObjectCode: "invalid_pi_usage"): Promise<{ body: Record<string, unknown> } | { error: Response }> {
+async function readUsageBody(c: Context, what: string, notObjectCode: "invalid_pi_usage"): Promise<{ body: UsageBody } | { error: Response }> {
   const read = await readCappedJson(c, what, USAGE_MAX_BODY_BYTES, "usage_body_too_large");
   if ("error" in read) return read;
   const body = read.value;
@@ -115,7 +132,7 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
 /** The shared front of the Pi usage routes: configuration, a JSON object body, and the
  *  managed Pi seat it names. Returns the response to send on any failure. */
 async function piUsageRequest(c: Context, what: string, needs: (usage: PiUsage) => boolean):
-  Promise<{ error: Response } | { body: Record<string, unknown>; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
+  Promise<{ error: Response } | { body: UsageBody; usage: PiUsage; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore");
   const piUsage = c.get("piUsage") as (() => PiUsage) | undefined;
   if (!store || !piUsage || !needs(piUsage())) {
@@ -181,7 +198,7 @@ activityRoutes.post("/pi-usage-charges", async (c) => {
 // Native comms step 3: the routes the activity relay posts a Claude seat's inbox endpoint (SessionStart) and the native
 // markers of a submitted prompt (UserPromptSubmit) to. The seat is resolved from the body and must
 // match the store's current session for that name; nothing here writes to a seat.
-type NativeAuth = { ok: true; store: AgentActivityStore; inbox: import("../domain/claude-native-inbox.js").ClaudeNativeInbox; body: Record<string, unknown> } | { ok: false; response: Response };
+type NativeAuth = { ok: true; store: AgentActivityStore; inbox: import("../domain/claude-native-inbox.js").ClaudeNativeInbox; body: NativeBody } | { ok: false; response: Response };
 async function nativeRequest(c: import("hono").Context): Promise<NativeAuth> {
   const store = c.get("agentActivityStore");
   const inbox = c.get("claudeNativeInbox");
@@ -231,7 +248,7 @@ activityRoutes.post("/question-wait", async (c) => {
   if (!service) return c.json({ ok: false, code: "question_policy_unconfigured", error: "Question handling is not configured for this daemon." }, 503);
   const read = await readCappedJson(c, "question wait", QUESTION_WAIT_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return read.error;
-  const body = read.value as Record<string, unknown>;
+  const body: QuestionBody = read.value as Record<string, unknown>;
   const requestId = stringOrNull(body.requestId);
   const askedAtMs = typeof body.askedAtMs === "number" && Number.isFinite(body.askedAtMs) ? body.askedAtMs : Date.now();
   if (!requestId || !/^[A-Za-z0-9._-]{8,80}$/.test(requestId)) return c.json({ ok: false, code: "invalid_question_request", error: "question-wait requires a requestId of 8-80 safe characters" }, 400);
@@ -260,7 +277,7 @@ activityRoutes.post("/hooks", async (c) => {
   // OF-106: the same byte ceiling as the usage routes. A hook body is a few hundred bytes.
   const read = await readCappedJson(c, "activity hook", ACTIVITY_HOOK_MAX_BODY_BYTES, "hook_body_too_large");
   if ("error" in read) return read.error;
-  const body = read.value as Record<string, unknown>;
+  const body: HookBody = read.value as Record<string, unknown>;
 
   if (body.eventFamily === "session_identity") {
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : null;

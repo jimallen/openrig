@@ -34,6 +34,10 @@ import { checkBundleCompatibility } from "../domain/bundle/bundle-compatibility.
 import { VendoredFileRefused } from "../domain/vendored-file-guard.js";
 import "./path-judge-context.js";
 
+// These wire and manifest names are fixed; the values still need validation.
+type BundleProvenanceInput = Record<string, unknown> & Partial<Record<"source", unknown>>;
+type BundleManifestInput = Record<string, unknown> & Partial<Record<"name" | "version", unknown>>;
+
 /**
  * Extract both the bundle.yaml manifest AND the rig name from the bundle's
  * rig.yaml in one safe pass (Item 3 / slice-05 Checkpoint 4.2). The /install
@@ -257,7 +261,7 @@ bundleRoutes.post("/create", async (c) => {
   const allowDrift = body["allowDrift"] === true;
 
   // Item 1 / slice-05: build provenance from request body + inject daemonVersion server-side
-  const rawProvenance = body["provenance"] as Record<string, unknown> | undefined;
+  const rawProvenance: BundleProvenanceInput | undefined = body["provenance"] as Record<string, unknown> | undefined;
   if (rawProvenance?.source !== undefined && !normalizeBundleSource(rawProvenance.source)) return c.json({ error: "Invalid GitHub bundle source identity" }, 400);
   const clientProvenance = provenanceFromRequestBody(rawProvenance);
   let provenance: BundleProvenance | undefined = clientProvenance
@@ -275,7 +279,7 @@ bundleRoutes.post("/create", async (c) => {
     // Read spec and detect format
     const specYaml = bundleIo.reader.readText(nodePath.resolve(specPath));
     const rawParsed = RigSpecCodec.parse(specYaml);
-    const isPodAware = rawParsed && typeof rawParsed === "object" && Array.isArray((rawParsed as Record<string, unknown>).pods);
+    const isPodAware = rawParsed && typeof rawParsed === "object" && Array.isArray((rawParsed as Record<string, unknown>)["pods"]);
 
     // VALIDATE BEFORE ASSESSING. A malformed spec has no trustworthy topology to compare, and a
     // drift 409 raised on one would blame the rig for what is actually a broken file — sending the
@@ -653,7 +657,7 @@ bundleRoutes.post("/install", async (c) => {
   // source resolver validates them again later — so it runs unconditionally:
   // --skip-version-check and --force override the Item-2 compat check and
   // the Item-3 conflict check, not the safety validation.
-  let installMeta: { bundleManifest: Record<string, unknown>; rigName: string | undefined };
+  let installMeta: { bundleManifest: BundleManifestInput; rigName: string | undefined };
   try {
     installMeta = await extractInstallTimeMetadata(bundleIo, bundlePath);
   } catch (err) {

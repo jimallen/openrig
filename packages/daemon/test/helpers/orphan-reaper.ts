@@ -548,7 +548,7 @@ const realpathOr = (p: string): string => { try { return realpathSync(p); } catc
  * stubs it): the default server and every run's `-L` servers live there, so no test owns a socket in them.
  */
 const SHARED_TMUX_DIRS: ReadonlySet<string> = new Set(
-  ["/tmp", tmpdir(), process.env.TMUX_TMPDIR ?? ""].filter((base) => base !== "")
+  ["/tmp", tmpdir(), process.env["TMUX_TMPDIR"] ?? ""].filter((base) => base !== "")
     .map((base) => join(realpathOr(base), `tmux-${process.getuid?.() ?? 0}`)),
 );
 

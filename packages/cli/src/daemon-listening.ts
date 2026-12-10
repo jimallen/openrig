@@ -16,12 +16,15 @@ export interface DaemonBindHealth {
   tailnet?: "off" | "waiting" | "bound";
 }
 
+// /healthz names these fields, but each value is still checked below.
+type DaemonBindInput = Record<string, unknown> & Partial<Record<keyof DaemonBindHealth, unknown>>;
+
 /** The `bind` block of a /healthz body, or null when there is none or it is malformed. */
 export function bindHealthOf(body: unknown): DaemonBindHealth | null {
   if (typeof body !== "object" || body === null) return null;
   const bind = (body as { bind?: unknown }).bind;
   if (typeof bind !== "object" || bind === null) return null;
-  const b = bind as Record<string, unknown>;
+  const b: DaemonBindInput = bind as Record<string, unknown>;
   if ((b.mode !== "explicit" && b.mode !== "default" && b.mode !== "test") || !Array.isArray(b.hosts) || !b.hosts.every((h) => typeof h === "string")
     || typeof b.tailscaleDetected !== "boolean") return null;
   const tailnet = b.tailnet === "off" || b.tailnet === "waiting" || b.tailnet === "bound" ? b.tailnet : undefined;

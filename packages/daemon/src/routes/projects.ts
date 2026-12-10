@@ -28,6 +28,12 @@ import { fileIoOf } from "./file-io-of.js";
 export function projectsRoutes(): Hono {
   const app = createRouteApp();
 
+  // Classifier request field names are fixed; the incoming values remain unknown.
+  type ClassificationRequestBody = Record<string, unknown> & Partial<Record<
+    "classifierSession" | "streamItemId" | "classifierVersion" | "taxonomyVersion" |
+    "evidenceEpoch" | "leaseId" | "reason" | "executionId", unknown
+  >>;
+
   function getClassifier(c: { get: (key: string) => unknown }): ProjectClassifier {
     return c.get("projectClassifier") as ProjectClassifier;
   }
@@ -251,7 +257,7 @@ export function projectsRoutes(): Hono {
 
   app.post("/attempts/begin", async (c) => {
     // Resolve the acting seat before looking up the ledger.
-    const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
+    const body: ClassificationRequestBody = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
     const actor = sender(c, body.classifierSession);
     if (!actor.ok) return actor.response;
     const ledger = getAttempts(c);
@@ -275,7 +281,7 @@ export function projectsRoutes(): Hono {
       const ledger = getAttempts(c);
       if (!ledger) return attemptsUnavailable(c);
       // The ledger shape-checks the remaining fields (invalid_field).
-      const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
+      const body: ClassificationRequestBody = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}));
       const actor = sender(c, body.classifierSession);
       if (!actor.ok) return actor.response;
       if (body.reason === undefined) return c.json({ error: "reason is required" }, 400);

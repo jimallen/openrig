@@ -176,7 +176,7 @@ export function skillsRoutes(): Hono {
     const { auditSkills, listBundledSkillSources } = await import("../domain/skill/skill-audit.js");
     const { getDefaultOpenRigPath } = await import("../openrig-compat.js");
 
-    const homedir = c.get("homedir") ?? process.env.HOME ?? "/tmp";
+    const homedir = c.get("homedir") ?? process.env["HOME"] ?? "/tmp";
     const cwd = c.get("cwd") ?? process.cwd();
     // The installed plugins the daemon projects bundled skills from (startup's userPluginsDir).
     const pluginsDir = c.get("pluginsDir") ?? getDefaultOpenRigPath("plugins");

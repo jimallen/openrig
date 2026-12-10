@@ -39,7 +39,7 @@ export function createRunnerHcTitleSink(
   write: (text: string) => void,
   title: string,
 ): RunnerHcTitleSink | undefined {
-  const terminal = env.HC_TERMINAL_ID;
+  const terminal = env["HC_TERMINAL_ID"];
   if (typeof terminal !== "string" || terminal === "") return undefined;
   return () => {
     try { write(hcTitleRecord(title)); } catch { /* a refused title or a closed pane must not stop the runner */ }

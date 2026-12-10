@@ -102,6 +102,11 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
 }
 
 /** The queue item reads over queue_items (workspaces-m0u9): the narrow row the waiting view reads, moved here from the domain. */
+// Fixed queue columns read as unknown until the domain decodes them.
+type LifecyclePacketRow = Record<string, unknown> & Partial<Record<
+  "destination_session" | "state" | "blocked_on" | "summary" | "evidence_ref", unknown
+>>;
+
 export class SqliteQueueItems implements QueueItems {
   private readonly db: Database.Database;
   private readonly hasCreatedIndex: boolean;
@@ -967,7 +972,7 @@ export class SqliteQueueItems implements QueueItems {
   }
 
   lifecyclePacketOf(qitemId: QitemId): LifecyclePacketFacts | null {
-    const row = this.db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(qitemId) as Record<string, unknown> | undefined;
+    const row: LifecyclePacketRow | undefined = this.db.prepare("SELECT * FROM queue_items WHERE qitem_id = ?").get(qitemId) as Record<string, unknown> | undefined;
     return row ? { destinationSession: row.destination_session, state: row.state, blockedOn: row.blocked_on, summary: row.summary, evidenceRef: row.evidence_ref } : null;
   }
 

@@ -100,7 +100,11 @@ export interface SizeSource {
 
 interface RpcLine { id?: number; method?: string; params?: unknown; result?: unknown; error?: { code: number; message: string; data?: { kind?: string; hint?: string } } }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+// Stream and snapshot field names are fixed, but their values are untrusted.
+type SizeStreamRecord = Record<string, unknown> & Partial<Record<
+  "type" | "terminal" | "data" | "terminals" | keyof ViewSize, unknown
+>>;
+const isRecord = (value: unknown): value is SizeStreamRecord => typeof value === "object" && value !== null && !Array.isArray(value);
 const isDimension = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value > 0;
 
 /** `events.subscribe` on one terminal over a plain connection of its own: the snapshot's size, then each `size` event

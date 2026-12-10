@@ -14,7 +14,7 @@ it("runs TypeScript children without adding to the shared tsx cache", () => {
       const fixture = path.join(dir, "fixture.ts");
       writeFileSync(fixture, "const n: number = 42; console.log(n);\n");
       const env: NodeJS.ProcessEnv = { ...process.env, TMPDIR: dir, TMP: dir, TEMP: dir };
-      if (mode === "control") delete env.TSX_DISABLE_CACHE;
+      if (mode === "control") delete env["TSX_DISABLE_CACHE"];
       const child = spawnSync(process.execPath, ["--import", "tsx", fixture], { env, encoding: "utf8" });
       expect(child.status, child.stderr).toBe(0);
       expect(child.stdout.trim()).toBe("42");

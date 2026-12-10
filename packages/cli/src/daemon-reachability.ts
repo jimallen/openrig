@@ -28,7 +28,7 @@ export function blockedConnectionGuidance(
     ? `the help guide at ${helpPath}, section "${HELP_SECTION}"`
     : `the help guide (https://www.openrig.dev/help/agents), section "${HELP_SECTION}"`;
   const blocked = `This machine blocked the connection (${code}), so the daemon may still be running.`;
-  if (env.CODEX_SANDBOX_NETWORK_DISABLED === "1") {
+  if (env["CODEX_SANDBOX_NETWORK_DISABLED"] === "1") {
     return {
       consequence: `${blocked} This shell runs in a Codex sandbox with network access off, which blocks the local OpenRig daemon (#275). The seat cannot change its own sandbox.`,
       action: `Do not start another daemon. Tell the user this seat cannot reach OpenRig from its sandbox; whether it gets network access is their choice. See ${guide}.`,

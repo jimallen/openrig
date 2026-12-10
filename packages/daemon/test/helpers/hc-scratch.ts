@@ -148,9 +148,9 @@ export const PRIVATE_CORE_CONFIG = "draft_wait = 0\n";
  *  (workspaces-xquh, verify-screen2 N1: Sparky has no live config file today, so a caller reaching ~/.config would CREATE the live core's).
  *  `realHome` is the account's home; a test hands a stand-in so a mutant of this check can only ever write inside a temp dir. Returns the path. */
 export function ensurePrivateCoreConfig(env: NodeJS.ProcessEnv, realHome: string = homedir()): string {
-  const home = env.HOME;
-  const base = env.XDG_CONFIG_HOME ?? (home !== undefined ? join(home, ".config") : undefined);
-  if (base === undefined || (env.XDG_CONFIG_HOME === undefined && home === realHome)) {
+  const home = env["HOME"];
+  const base = env["XDG_CONFIG_HOME"] ?? (home !== undefined ? join(home, ".config") : undefined);
+  if (base === undefined || (env["XDG_CONFIG_HOME"] === undefined && home === realHome)) {
     throw new Error("a private hc core's config is only written under the core's own config home: XDG_CONFIG_HOME (or a private HOME) is not set, and the host's is never written");
   }
   const resolvedBase = resolveThroughExistingAncestor(base);
@@ -268,7 +268,7 @@ export function assertPrivateHcEnv(env: EnvLike, root: string): void {
   for (const name of ["HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"]) {
     if (env[name]) throw new HcNotPrivateError(`${name} is set: the child would act as a terminal of another core`);
   }
-  const session = env.HC_SESSION;
+  const session = env["HC_SESSION"];
   if (!session) throw new HcNotPrivateError("HC_SESSION is empty, which selects the default core");
   if (session === "default") throw new HcNotPrivateError("HC_SESSION is `default`, the host's own core");
   // TMUX_TMPDIR (workspaces-caj, verify-sec2 F1): a tmux a terminal program runs finds its default server under it; unset, that is
@@ -277,7 +277,7 @@ export function assertPrivateHcEnv(env: EnvLike, root: string): void {
     if (!inside(root, env[name])) throw new HcNotPrivateError(`${name} is not inside the scratch root`);
   }
   // The socket hc will actually use, resolved by the production resolver the daemon's client uses.
-  const socket = resolveHcSocket(env, env.HOME);
+  const socket = resolveHcSocket(env, env["HOME"]);
   if (!inside(root, socket)) throw new HcNotPrivateError(`the resolved socket ${socket} is outside the scratch root`);
 }
 
@@ -324,7 +324,7 @@ function askingTestFile(): string | undefined {
 
 /** The `hc` on PATH, or null (a suite skips on null). */
 export function findHc(env: EnvLike = process.env): string | null {
-  const out = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: withoutSeatPath(env.PATH ?? process.env.PATH ?? "") ?? "" } });
+  const out = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: withoutSeatPath(env["PATH"] ?? process.env["PATH"] ?? "") ?? "" } });
   const path = out.stdout.trim();
   return path.length > 0 ? path : null;
 }
@@ -375,7 +375,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
 
   // BUILT, not copied: only PATH comes from the caller. A seat's HC_* names, DOCKER_HOST, credentials: none reaches the core.
   const env: NodeJS.ProcessEnv = {
-    PATH: withoutSeatPath(baseEnv.PATH ?? process.env.PATH ?? "") ?? "", // workspaces-o9o.77: never a seat's PATH head
+    PATH: withoutSeatPath(baseEnv["PATH"] ?? process.env["PATH"] ?? "") ?? "", // workspaces-o9o.77: never a seat's PATH head
     HOME: dirs.home,
     HC_SESSION: session,
     XDG_CONFIG_HOME: dirs.config,

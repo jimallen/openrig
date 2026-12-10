@@ -223,7 +223,7 @@ export class HcLifecycle {
         return failure(err, seat);
       }
     }
-    const shell = daemon.SHELL || "/bin/sh";
+    const shell = daemon["SHELL"] || "/bin/sh";
     const argv = ["env", ...launch.unset.flatMap((key) => ["-u", key]), ...respawnProgramArgv(command, shell)];
     const cwd = opts?.cwd ?? before.cwd;
     this.options.launches?.remember(seat, { cwd, env: seatEnv, hints });
@@ -404,7 +404,7 @@ export class HcLifecycle {
     } catch (err) {
       return { ok: false, code: "invalid_env", message: (err as Error).message };
     }
-    const argv = ["env", ...launch.unset.flatMap((key) => ["-u", key]), daemon.SHELL || "/bin/sh", "-l"];
+    const argv = ["env", ...launch.unset.flatMap((key) => ["-u", key]), daemon["SHELL"] || "/bin/sh", "-l"];
     try {
       const started = await this.client.call<{ address: string }>("terminal.run", {
         argv, env: launch.env, name: hcTerminalName(name), labels: { [PROBE_LABEL]: name },

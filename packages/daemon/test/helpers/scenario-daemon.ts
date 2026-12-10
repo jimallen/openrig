@@ -136,14 +136,14 @@ export async function spawnScenarioDaemon(
   // every other program stays found. A fake app a test put inside its scaffold stays on PATH. Not hidden from the private hc core or the
   // tmux wrapper: both are started with the PATH the scaffold was made with (hermetic-env.ts, startHcCore and the wrapper). Whether
   // anything they start can reach herdr-app is not checked here.
-  scaffold.env.PATH = pathWithoutHerdrApp(scaffold.env.PATH, scaffold.root, scaffold.root);
+  scaffold.env["PATH"] = pathWithoutHerdrApp(scaffold.env["PATH"], scaffold.root, scaffold.root);
 
   // The seat host is hc, so the daemon needs a core: a private one of the scaffold's, started before the daemon and given to
   // it through the scaffold env (`HC_SESSION` plus the XDG paths that locate the socket). Never the host's default core.
   // The scaffold itself never carries an HC_SOCKET (it drops every inherited HC_ name), so one present here was put there by
   // the test, after `prepareHermeticEnv`, to point the daemon at a core the test started with hc-scratch.ts: that core is
   // the daemon's, and a second one is not started beside it.
-  const hcCore = scaffold.env.HC_SOCKET ? null : scaffold.startHcCore();
+  const hcCore = scaffold.env["HC_SOCKET"] ? null : scaffold.startHcCore();
   const port = opts.port ?? (await findFreePort());
   const db = join(scaffold.stateDir, "scenario.db");
 
