@@ -116,7 +116,7 @@ describe("P5.1-D2 retirement regression: drawer-as-seat-detail removed", () => {
     // Locate the SeatScopePage function body specifically (not the
     // file-wide imports which still reference the SEAT_SCOPE_TABS
     // constant for other surfaces).
-    const seatFn = src.match(/export function SeatScopePage\(\)\s*\{[\s\S]*?^}/m);
+    const seatFn = src.match(/export function SeatScopePage\(\)(?::[^{]*)?\s*\{[\s\S]*?^}/m);
     expect(seatFn).not.toBeNull();
     const body = seatFn![0];
     // No outer ScopeShell tabsNav for seat scope; LiveNodeDetails mounts
