@@ -5,12 +5,14 @@
 // PLUGIN_ROOT and CLAUDE_PLUGIN_ROOT (the installed plugin root) and CODEX_HOME, and no CLAUDE_PROJECT_DIR, so the Claude-side rule of
 // workspaces-o9o.33 never applied. The rows run the REAL relay as two processes against a counting endpoint; the env is built from nothing.
 import { spawn } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { parse as parseToml } from "smol-toml";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
@@ -41,10 +43,10 @@ const relayRecord = () => join(home, "state", "codex-activity-hooks", "relay-pat
 const stanzaAsText = () => ["# BEGIN OPENRIG MANAGED ACTIVITY HOOKS", "[[hooks.Stop]]", "[[hooks.Stop.hooks]]", 'type = "command"',
   `command = 'node "${daemonRelay}"'`, "# END OPENRIG MANAGED ACTIVITY HOOKS"].join("\n");
 
-function runRelay(path: string, payload: Record<string, unknown>, asPlugin: boolean): Promise<string> {
+function runRelay(path: string, payload: Record<string, unknown>, asPlugin: boolean, runtime = "codex"): Promise<string> {
   const env: Record<string, string> = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: join(root, "user-home"),
-    OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", OPENRIG_HOME: home,
+    OPENRIG_URL: baseUrl, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime, OPENRIG_HOME: home,
     CODEX_HOME: codexHome,
     ...(asPlugin ? { PLUGIN_ROOT: pluginRoot, CLAUDE_PLUGIN_ROOT: pluginRoot, PLUGIN_DATA: join(root, "pdata"), CLAUDE_PLUGIN_DATA: join(root, "pdata") } : {}),
   };
@@ -101,6 +103,79 @@ afterEach(async () => {
 });
 
 describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when the openrig-core plugin is also installed", () => {
+  it("a rewritten config with an existing relay lets a first message through and still blocks its duplicate", async () => {
+    const oldGroup = `[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ntype = "command"\ncommand = ${JSON.stringify(`node "${daemonRelay}"`)}\ntimeout = 5\n`;
+    writeConfig(daemonRelay, oldGroup);
+    const config = parseToml(readFileSync(join(codexHome, "config.toml"), "utf8"));
+    const hooks = config.hooks;
+    if (!hooks || typeof hooks !== "object" || Array.isArray(hooks) || hooks instanceof Date) throw new Error("missing hooks");
+    const groups = hooks.UserPromptSubmit;
+    expect(Array.isArray(groups)).toBe(true);
+    if (!Array.isArray(groups)) throw new Error("missing prompt hooks");
+    const prompt = `first message\n[openrig-msg first-7kyy:${"a1".repeat(16)}]`;
+    const invoke = async (turn: string) => {
+      const outputs: string[] = [];
+      for (let i = 0; i < groups.length; i++) outputs.push(await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt, turn_id: turn }, false));
+      return outputs.join("");
+    };
+    expect(await invoke("turn-1")).not.toContain('"decision":"block"');
+    expect(await invoke("turn-2")).toContain('"decision":"block"');
+  });
+
+  it("concurrent copies of the same input pass without creating two records", async () => {
+    const prompt = `message\n[openrig-msg concurrent-7kyy:${"b2".repeat(16)}]`;
+    const input = { hook_event_name: "UserPromptSubmit", prompt, turn_id: "turn-1" };
+    expect((await Promise.all([runRelay(daemonRelay, input, false), runRelay(daemonRelay, input, false)])).join("")).not.toContain('"decision":"block"');
+    expect(readdirSync(join(home, "state", "seat-gates", encodeURIComponent(SEAT), "seen"))).toHaveLength(1);
+    expect(posts("UserPromptSubmit")).toHaveLength(1);
+  });
+
+  it("a keyless old record remains a duplicate", async () => {
+    const id = "old-7kyy"; const nonce = "a5".repeat(16);
+    const name = createHash("sha256").update(`${id}:${nonce}`).digest("hex");
+    const seen = join(home, "state", "seat-gates", encodeURIComponent(SEAT), "seen");
+    mkdirSync(seen, { recursive: true }); writeFileSync(join(seen, name), JSON.stringify({ id, nonce }));
+    const prompt = `message\n[openrig-msg ${id}:${nonce}]`;
+    expect(await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt, turn_id: "turn-1" }, false)).toContain('"decision":"block"');
+  });
+
+  it("Claude copies sharing a prompt id pass, but a new prompt is blocked", async () => {
+    const prompt = `message\n[openrig-msg claude-7kyy:${"f6".repeat(16)}]`;
+    const input = { hook_event_name: "UserPromptSubmit", prompt, prompt_id: "prompt-1" };
+    expect(await runRelay(daemonRelay, input, false, "claude-code")).not.toContain('"decision":"block"');
+    expect(await runRelay(daemonRelay, input, false, "claude-code")).not.toContain('"decision":"block"');
+    expect(await runRelay(daemonRelay, { ...input, prompt_id: "prompt-2" }, false, "claude-code")).toContain('"decision":"block"');
+  });
+
+  it.each([
+    ["another turn", { turn_id: "turn-2" }, ""],
+    ["another session", { session_id: "another-session", turn_id: "turn-1" }, ""],
+    ["a missing turn", {}, ""],
+    ["a missing session", { session_id: null, turn_id: "turn-1" }, ""],
+    ["different input bytes", { turn_id: "turn-1" }, "different "],
+    ["trailing whitespace", { turn_id: "turn-1" }, "\n"],
+  ])("blocks %s even with the same marker", async (_label, fields, variation) => {
+    const prompt = `message\n[openrig-msg repeats-7kyy:${"c3".repeat(16)}]`;
+    await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt, turn_id: "turn-1" }, false);
+    const changed = variation === "\n" ? prompt + variation : variation + prompt;
+    expect(await runRelay(daemonRelay, { hook_event_name: "UserPromptSubmit", prompt: changed, ...fields }, false)).toContain('"decision":"block"');
+  });
+
+  it("concurrent spooled copies show the text and a later submission is blocked", async () => {
+    const id = "spool-7kyy"; const nonce = "d4".repeat(16);
+    const name = createHash("sha256").update(`${id}:${nonce}`).digest("hex");
+    const tag = createHash("sha256").update(`spooled:${id}:${nonce}`).digest("hex").slice(0, 16);
+    const dir = join(home, "state", "seat-gates", encodeURIComponent(SEAT), "spool");
+    mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), "spooled fixture");
+    const prompt = `OpenRig: long message. Its text comes with this prompt as additional context. If you do not see it, OpenRig sends it again. (${tag})\n[openrig-msg ${id}:${nonce}]`;
+    const input = { hook_event_name: "UserPromptSubmit", prompt, turn_id: "turn-1" };
+    const outputs = await Promise.all([runRelay(daemonRelay, input, false), runRelay(daemonRelay, input, false)]);
+    expect(outputs.join("")).toContain("spooled fixture");
+    expect(outputs.join("")).not.toContain('"decision":"block"');
+    expect(await runRelay(daemonRelay, input, false)).toBe("");
+    expect(await runRelay(daemonRelay, { ...input, turn_id: "turn-2" }, false)).toContain('"decision":"block"');
+  });
+
   it.each(EVENTS)("RED: %s, run by both copies, reaches the daemon exactly as the managed copy alone does", async (_event, payload) => {
     writeConfig(daemonRelay);
     await runRelay(daemonRelay, payload, false);

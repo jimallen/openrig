@@ -431,6 +431,26 @@ function writeDurable(file, text) {
   try { fs.writeSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
 }
 
+// Two byte-identical inputs in the same Codex turn cannot be distinguished here;
+// a repeated input can therefore be shown twice, rather than a message being lost.
+function submissionOf(payload, env) {
+  const runtime = firstString(env.OPENRIG_RUNTIME, env.RIGGED_RUNTIME);
+  const session = firstString(payload.session_id);
+  const turn = runtime === "codex" ? firstString(payload.turn_id)
+    : runtime === "claude-code" ? firstString(payload.prompt_id) : null;
+  if (!session || !turn || typeof payload.prompt !== "string") return null;
+  return { runtime, session, turn, promptSha256: crypto.createHash("sha256").update(payload.prompt, "utf8").digest("hex") };
+}
+
+function sameSubmission(seenDir, name, submission) {
+  if (!submission) return false;
+  try {
+    const previous = JSON.parse(fs.readFileSync(path.join(seenDir, name), "utf8")).submission;
+    return !!previous && previous.runtime === submission.runtime && previous.session === submission.session
+      && previous.turn === submission.turn && previous.promptSha256 === submission.promptSha256;
+  } catch { return false; }
+}
+
 function recordSeen(seenDir, marker, record) {
   const name = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
   const tmp = path.join(seenDir, `.${name}.${process.pid}.tmp`);
@@ -476,7 +496,7 @@ function readSpooled(providerPayload, env = process.env) {
   const name = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
   try {
     const seenDir = path.join(dir, "seen");
-    if (fs.existsSync(path.join(seenDir, name))) return { gate: "repeat" };
+    if (fs.existsSync(path.join(seenDir, name))) return { gate: sameSubmission(seenDir, name, submissionOf(providerPayload, env)) ? "same" : "repeat" };
     fs.mkdirSync(seenDir, { recursive: true, mode: 0o700 });
     const text = fs.readFileSync(path.join(dir, "spool", name), "utf8");
     if (text.length === 0) return { gate: "unrecorded" };
@@ -493,6 +513,7 @@ async function deliverSpooled(spooled, providerPayload, env = process.env, now =
   try {
     recordSeen(spooled.seenDir, spooled.marker, {
       ...spooled.marker, recordedAt: now().toISOString(), via: "hook", durable: false,
+      submission: submissionOf(providerPayload, env),
       // A record is written before this process has exited, and an agent takes a hook's output only from an exit it saw (OF-229). So the record names the text
       // it stands for, and the daemon calls the row received when the agent's own file holds that text, not before.
       bodySha256: crypto.createHash("sha256").update(spooled.text, "utf8").digest("hex"),
@@ -513,20 +534,27 @@ function runSeatGate(providerPayload, env = process.env, now = () => new Date())
   if (!dir) return "pass";
   const seenDir = path.join(dir, "seen");
   const made = [];
+  const submission = submissionOf(providerPayload, env);
+  let allSame = true;
   try {
     fs.mkdirSync(seenDir, { recursive: true, mode: 0o700 });
     const agentPid = Number(firstString(env.CLAUDE_PID));
     for (const marker of markers) {
       const name = recordSeen(seenDir, marker, {
         ...marker, recordedAt: now().toISOString(), via: "hook", durable: false,
+        submission,
         agentPid: Number.isInteger(agentPid) && agentPid > 0 ? agentPid : null,
         transcriptPath: firstString(providerPayload.transcript_path),
       });
       if (name) made.push(name);
+      else {
+        const existing = crypto.createHash("sha256").update(`${marker.id}:${marker.nonce}`).digest("hex");
+        if (!sameSubmission(seenDir, existing, submission)) allSame = false;
+      }
     }
     const dirFd = fs.openSync(seenDir, "r");
     try { fs.fsyncSync(dirFd); } finally { fs.closeSync(dirFd); }
-    return made.length > 0 ? "pass" : "repeat";
+    return made.length > 0 ? "pass" : allSame ? "same" : "repeat";
   } catch {
     for (const name of made) { try { fs.rmSync(path.join(seenDir, name), { force: true }); } catch { /* a record stays: a resend is then refused, never doubled */ } }
     return "unrecorded";
@@ -793,6 +821,7 @@ async function main() {
   if (defersToManagedCopy(process.env, hookEventOf(providerPayload), "activity-relay.cjs", __filename)) return;
   const spooled = readSpooled(providerPayload);
   const gate = spooled ? spooled.gate : runSeatGate(providerPayload);
+  if (gate === "same") return;
   if (gate !== "pass") writeBlock(gate === "repeat" ? NATIVE_DUPLICATE_BLOCK_REASON : SEAT_GATE_UNAVAILABLE_REASON);
   declareSeatGate(providerPayload);
   const payload = buildOpenRigPayload(providerPayload);

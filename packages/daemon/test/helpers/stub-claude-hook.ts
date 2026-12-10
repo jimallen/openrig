@@ -19,11 +19,12 @@ export interface StubSeat {
   readonly home: string;
   readonly transcript: string;
   turns: string[];
+  submissions: number;
   pid: number;
 }
 
 export function stubSeat(home: string): StubSeat {
-  return { home, transcript: join(home, "transcript.jsonl"), turns: [], pid: 4242 };
+  return { home, transcript: join(home, "transcript.jsonl"), turns: [], submissions: 0, pid: 4242 };
 }
 
 export function hookEnv(seat: StubSeat, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -32,7 +33,7 @@ export function hookEnv(seat: StubSeat, extra: Record<string, string> = {}): Nod
 }
 
 function promptPayload(seat: StubSeat, prompt: string): string {
-  return JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, transcript_path: seat.transcript, session_id: "s-1", prompt_id: `p-${seat.turns.length}` });
+  return JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt, transcript_path: seat.transcript, session_id: "s-1", prompt_id: `p-${seat.submissions++}` });
 }
 
 export interface HookRun { blocked: boolean; reason: string | null; crashed: boolean; ran: boolean }
