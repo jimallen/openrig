@@ -13,7 +13,7 @@ export function validTimeZone(value: unknown): value is string {
   try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; } catch { return false; }
 }
 
-export function displayTime(value: unknown, timeZone = hostTimeZone()): string {
+export function displayTime(value: unknown, timeZone: string = hostTimeZone()): string {
   if (typeof value !== "string") return "time unknown";
   // SQLite datetime('now') is UTC. Zone-less ISO timestamps are ambiguous, not local time.
   const stamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value)

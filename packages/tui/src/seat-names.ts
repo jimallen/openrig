@@ -1,7 +1,7 @@
 // workspaces-c5y: how a typed name names a seat. The seat table shows each seat by its member name (dev50 · guard), so the agent
 // command accepts that name when it names exactly one seat, beside the logical id and the session it always accepted. One module,
 // so the table, the command and its completion apply the same rule.
-import type { FleetSnapshot } from "./types.js";
+import type { FleetSnapshot, LocatedSeat } from "./types.js";
 
 type SeatTarget = { host: string; rig?: string; pod?: string };
 
@@ -16,7 +16,7 @@ export function seatMemberName(pod: string, name: string): string {
 }
 
 /** Every seat whose logical id or session is exactly `name`. */
-export function agentMatches(snap: FleetSnapshot, name: string, target?: SeatTarget) {
+export function agentMatches(snap: FleetSnapshot, name: string, target?: SeatTarget): LocatedSeat[] {
   const matches = [];
   for (const host of snap.hosts)
     for (const rig of host.rigs)
@@ -28,7 +28,7 @@ export function agentMatches(snap: FleetSnapshot, name: string, target?: SeatTar
 }
 
 /** Every seat a typed name names: its logical id, its session, or the member name the table shows for it. */
-export function agentsNamedBy(snap: FleetSnapshot, name: string, target?: SeatTarget) {
+export function agentsNamedBy(snap: FleetSnapshot, name: string, target?: SeatTarget): LocatedSeat[] {
   const matches = [];
   for (const host of snap.hosts)
     for (const rig of host.rigs)

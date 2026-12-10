@@ -326,7 +326,7 @@ function wrap(label: string, text: string, width: number, token: Token = "bright
   }));
 }
 
-export function healthDetailLines(snap: FleetSnapshot, findingId: string, width: number, timeZone = hostTimeZone()): ContentLine[] {
+export function healthDetailLines(snap: FleetSnapshot, findingId: string, width: number, timeZone: string = hostTimeZone()): ContentLine[] {
   const record = snap.health?.records.find((candidate) => candidate.id === findingId);
   if (!record) return [fitLine([{ text: `HEALTH finding ${findingId} is no longer in the bounded canonical read`, token: "warn" }], width)];
   const lines: ContentLine[] = [

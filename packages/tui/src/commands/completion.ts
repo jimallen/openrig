@@ -1,7 +1,10 @@
 import { COMMAND_REGISTRY, evaluateAvailability, VERB_TABLE, type CompletionContext } from "./registry.js";
 
+/** A completed command line, the candidates it chose between, and a message for the status line. */
+export interface CommandCompletion { line: string; candidates: string[]; message: string }
+
 /** Completion proposes text; execution still goes through parseCommand and dispatch. */
-export function completeCommand(line: string, ctx: CompletionContext, context = "standard") {
+export function completeCommand(line: string, ctx: CompletionContext, context = "standard"): CommandCompletion {
   let head = "";
   let prefix = line;
   let choices: string[];

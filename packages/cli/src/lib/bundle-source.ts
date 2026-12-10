@@ -5,7 +5,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
-import type { DaemonClient } from "../client.js";
+import type { DaemonClient, DaemonResponse } from "../client.js";
 import { getDaemonStatus, getDaemonUrl, GuidedHealthRefusalError, reportGuidedHealthRefusalError } from "../daemon-lifecycle.js";
 import { asPlainRecord, decodeRefusalPayload, isGuidedRedirect, printHumanHealthRefusal, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
@@ -217,7 +217,7 @@ export interface PreparedBundleSource {
   receiptPath: string;
 }
 
-export async function prepareGitHubBundle(input: string, git = bundleGit, importsRoot = path.join(getOpenRigHome(), "bundle-imports")): Promise<PreparedBundleSource> {
+export async function prepareGitHubBundle(input: string, git: typeof bundleGit = bundleGit, importsRoot: string = path.join(getOpenRigHome(), "bundle-imports")): Promise<PreparedBundleSource> {
   const parsed = parseGitHubBundleLink(input);
   mkdirSync(importsRoot, { recursive: true, mode: 0o700 });
   const owned = makeOwnedTemp(path.join(importsRoot, "import-"));  // workspaces-42t: every later delete of it, or inside it, is checked
@@ -306,8 +306,11 @@ export interface BundleLinkOptions {
   provenance?: Record<string, unknown>;
 }
 
+/** A built GitHub bundle: the client that built it, where the archive is, and the daemon's response. */
+export interface ImportedGitHubBundle { client: DaemonClient; bundlePath: string; res: DaemonResponse<Record<string, unknown>> }
+
 /** Four commands share this preparation. The archive and receipt outlive install/history. */
-export async function importGitHubBundle(input: string, deps: StatusDeps, opts: BundleLinkOptions, prepare = prepareGitHubBundle) {
+export async function importGitHubBundle(input: string, deps: StatusDeps, opts: BundleLinkOptions, prepare: typeof prepareGitHubBundle = prepareGitHubBundle): Promise<ImportedGitHubBundle> {
   parseGitHubBundleLink(input); // Refuse credential-bearing input before even contacting a daemon.
   const client = await localBundleClient(deps, opts.host);
   const prepared = await prepare(input);

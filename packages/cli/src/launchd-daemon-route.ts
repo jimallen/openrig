@@ -21,7 +21,7 @@ export const DAEMON_START_PENDING_EXIT_CODE = 75;
 export class DaemonStartupPendingError extends Error {
   readonly supervisorPid: number;
   readonly ceilingMs: number;
-  readonly exitCode = DAEMON_START_PENDING_EXIT_CODE;
+  readonly exitCode: typeof DAEMON_START_PENDING_EXIT_CODE = DAEMON_START_PENDING_EXIT_CODE;
 
   constructor(supervisorPid: number, ceilingMs: number) {
     super(

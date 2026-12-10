@@ -10,7 +10,7 @@ import { resolveHcSocket } from "@openrig/daemon/hc";
 const PROBE_MS = 1_000;
 
 /** Is something listening on the core's socket in this env? A stale socket file (nothing behind it) is not. */
-export function hcCoreListening(env: NodeJS.ProcessEnv = process.env, timeoutMs = PROBE_MS): Promise<boolean> {
+export function hcCoreListening(env: NodeJS.ProcessEnv = process.env, timeoutMs: number = PROBE_MS): Promise<boolean> {
   return new Promise((resolve) => {
     let path: string;
     try { path = resolveHcSocket(env); } catch { resolve(false); return; }
@@ -25,7 +25,7 @@ export function hcCoreListening(env: NodeJS.ProcessEnv = process.env, timeoutMs 
 const SYNC_PROBE = "const s=require('node:net').createConnection(process.argv[1]);s.once('connect',()=>process.exit(0));s.once('error',()=>process.exit(1));setTimeout(()=>process.exit(1),Number(process.argv[2]));";
 
 /** The same question for a caller that cannot wait: a short node child does the connect (the socket path is an argument, never code). */
-export function hcCoreListeningSync(env: NodeJS.ProcessEnv = process.env, timeoutMs = PROBE_MS): boolean {
+export function hcCoreListeningSync(env: NodeJS.ProcessEnv = process.env, timeoutMs: number = PROBE_MS): boolean {
   let path: string;
   try { path = resolveHcSocket(env); } catch { return false; }
   const child = spawnSync(process.execPath, ["-e", SYNC_PROBE, path, String(timeoutMs)], { timeout: timeoutMs + 2_000, stdio: "ignore" });

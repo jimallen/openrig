@@ -166,7 +166,7 @@ function formatTimestamp(date: Date): string {
   return `${yyyy}${mm}${dd}-${hh}${min}${ss}`;
 }
 
-export function buildBackupPath(targetPath: string, exists: (path: string) => boolean, now = new Date()): string {
+export function buildBackupPath(targetPath: string, exists: (path: string) => boolean, now: Date = new Date()): string {
   const stamp = formatTimestamp(now);
   const base = `${targetPath}.backup-${stamp}`;
   if (!exists(base)) return base;
@@ -605,7 +605,7 @@ export function createClaimDatabaseWithoutWaiting(root: () => string): (dbPath: 
   const claim = createDatabaseOwnershipClaim(sqlite, root);
   return (dbPath) => claim(dbPath, { waitMs: 0 });
 }
-export const claimDatabaseWithoutWaiting = createClaimDatabaseWithoutWaiting(databaseOwnershipRoot);
+export const claimDatabaseWithoutWaiting: (dbPath: string) => DatabaseOwnership = createClaimDatabaseWithoutWaiting(databaseOwnershipRoot);
 
 export function findListeningPidWithLsof(port: number): number | null {
   try {

@@ -177,6 +177,9 @@ export function runtimesInSpec(spec: unknown): string[] | null {
   return [...runtimes].sort();
 }
 
+/** The daemon's answer to a host-rows request: the rows, or the refusal and what to do about it. */
+export interface DaemonHostRows { status: number; rows: HostCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> }
+
 /** Ask the daemon for its host rows, through DaemonClient.homeFetch (workspaces-8m9u). The route runs a login shell; since workspaces-06u5
  *  the daemon admits it by the peer's socket address (a tailnet peer), so no token is sent. Null when the daemon cannot be reached. */
 export async function fetchDaemonHostRows(
@@ -184,7 +187,7 @@ export async function fetchDaemonHostRows(
   base: string,
   headers: Record<string, string>,
   input: { seatShell: boolean; runtimes: string[] | null },
-): Promise<{ status: number; rows: HostCheck[] | null; whatToDo?: string; refusal?: Record<string, unknown> } | null> {
+): Promise<DaemonHostRows | null> {
   try {
     const res = await fetchFn(`${base}/api/doctor/host`, {
       method: "POST",

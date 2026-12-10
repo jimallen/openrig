@@ -28,7 +28,7 @@ import { GRAPH_STYLE_NAMES } from "./topology/render-graph.js";
 import { rowStatusGlyph } from "./topology/glyphs.js";
 import { rigStateWord, seatsOf } from "./words.js";
 import { agentMatches, agentsNamedBy, qualifiedAgentForms } from "./seat-names.js";
-import type { SpecEntry } from "./types.js";
+import type { LocatedRig, LocatedSeat, SpecEntry } from "./types.js";
 
 export function defaultSections(): SectionDef[] {
   return SECTION_REGISTRY.map((section) => ({ ...section }));
@@ -483,7 +483,7 @@ function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
 
 // --- snapshot lookups (pure; no daemon calls here) ---
 
-export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string; pod?: string }) {
+export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string; pod?: string }): LocatedSeat | null {
   const matches = agentMatches(snap, name, target);
   return matches.length === 1 ? matches[0]! : null;
 }
@@ -495,7 +495,7 @@ export function findSpec(snap: FleetSnapshot, name: string, kind?: SpecKind): Sp
 }
 
 /** Joins a Needs-You target (a session name) back to the topology agent. */
-export function findAgentBySession(snap: FleetSnapshot, session: string, hostId?: string) {
+export function findAgentBySession(snap: FleetSnapshot, session: string, hostId?: string): LocatedSeat | null {
   const matches = [];
   for (const host of snap.hosts)
     for (const rig of host.rigs)
@@ -511,7 +511,7 @@ function rigMatches(snap: FleetSnapshot, name: string, hostName?: string) {
     .map((rig) => ({ host, rig })));
 }
 
-export function findRig(snap: FleetSnapshot, name: string, hostName?: string) {
+export function findRig(snap: FleetSnapshot, name: string, hostName?: string): LocatedRig | null {
   const matches = rigMatches(snap, name, hostName);
   return matches.length === 1 ? matches[0]! : null;
 }
@@ -520,7 +520,7 @@ export function agentsRunningSpec(snap: FleetSnapshot, specName: string): string
   return agentsRunningSpecTargets(snap, specName).map(({ agent }) => agent.name);
 }
 
-export function agentsRunningSpecTargets(snap: FleetSnapshot, specName: string) {
+export function agentsRunningSpecTargets(snap: FleetSnapshot, specName: string): LocatedSeat[] {
   const out = [];
   for (const host of snap.hosts)
     for (const rig of host.rigs)

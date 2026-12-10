@@ -58,7 +58,7 @@ export interface ControlPlaneRead {
   status?: string; semver?: string; commit?: string; dirty?: boolean; builtAt?: string;
   selfHostId?: string | null; selfHostIdSource?: string;
 }
-export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = hostTimeZone(), expanded: readonly string[] = []): ContentLine[] {
+export function connectionsLines(snap: FleetSnapshot, width: number, timeZone: string = hostTimeZone(), expanded: readonly string[] = []): ContentLine[] {
   const c = snap.connections;
   const h = snap.controlPlane;
   const lines: ContentLine[] = [{ text: "Connections · this daemon's instance" },

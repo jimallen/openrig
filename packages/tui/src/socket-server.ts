@@ -21,12 +21,23 @@ import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import { parseCommand } from "./grammar.js";
 import { serializeCommands } from "./commands/registry.js";
-import type { ViewState, ViewStateStore } from "./types.js";
+import type { RecentTransitionSnap, ViewState, ViewStateStore, ViewTab } from "./types.js";
 
 /** macOS sun_path caps unix-socket paths at ~104 bytes; guard with margin. */
 export const MAX_SOCKET_PATH_BYTES = 100;
 
-export function describeState(state: ViewState) {
+/** Where the view is, as an address the control socket can answer with and accept back. */
+export interface ControlSocketAddress {
+  instance: string; section: string; host?: string; rig?: string; pod?: string; agent?: string; spec?: string; mission?: string; slice?: string; path: string;
+}
+/** The control socket's answer to `state`: what the screen shows and whether a drill is still resolving. */
+export interface ControlSocketState {
+  ok: boolean; resolving?: string; notice?: string; screen: string; drill: string[]; filter: string | undefined; viewTab: ViewTab;
+  timeZone: string; timeZoneWarning: string | null; timeZoneHelp: boolean; recentEvent: RecentTransitionSnap | undefined;
+  address: ControlSocketAddress; copyMode: boolean; error: string | undefined;
+}
+
+export function describeState(state: ViewState): ControlSocketState {
   const named = new Map(state.drill.map((item) => [item.kind, item.name]));
   const mission = state.scopesSelected?.mission ?? state.scopesMission ?? undefined;
   const slice = state.scopesSelected?.slice

@@ -75,7 +75,7 @@ export function resolveTuiPath(baseDir: string, exists: (p: string) => boolean =
   return null;
 }
 
-export const USAGE_LINES = [
+export const USAGE_LINES: string[] = [
   "rig — the OpenRig control plane",
   "",
   "  rig              open the status dashboard (interactive terminal only; not agent chat)",

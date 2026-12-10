@@ -11,6 +11,12 @@ import { resolveLocalDaemonDbPath } from "./local-db-path.js";
 import { getCompatibleOpenRigPath, getLegacyRiggedHome, getOpenRigHome } from "./openrig-compat.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
+/** One readable root or directory entry, or why it cannot be read locally. */
+export interface LocalListingEntry { label: string | undefined; kind: string | undefined; source: string | undefined; root: string; path: string; error?: string }
+/** The configured roots, or one directory's entries, as read from local configuration and disk. */
+export interface LocalListing { source: string; readAt: string; entries: LocalListingEntry[] }
+/** A local read: one allowed file's content, or a listing. */
+export type LocalReading = ReturnType<typeof readAllowedFile> | LocalListing;
 
 /** workspaces-70be review F001: a relative location means the folder `rig daemon start` was run from (daemon-lifecycle.ts rebases it
  *  there), which this reader cannot know. Resolving it here would protect a folder under the reader's own working directory and leave
@@ -29,7 +35,7 @@ function refuseClaudeLoginName(root: string, relative: string, resolved: string)
   }
 }
 
-export function localRead(request: LocalRequest) {
+export function localRead(request: LocalRequest): LocalReading {
   const config = new ConfigStore().resolve();
   const io = createNodeFileIo();
   // workspaces-lxf5 R5: the instance's credential files and its database are refused here as by the daemon's file routes, so a root

@@ -112,7 +112,14 @@ export async function readRosterInventory(opts: { stopOnRefusal?: boolean } = {}
   return { readAt: new Date().toISOString(), nodes, sources, ...(refusal ? { refusal } : {}) };
 }
 
-export function enrichRosterMember(member: RosterMember, inventory: RosterInventory) {
+/** What the live registry reports for a roster member's seat. Registry data, never native model verification. */
+export interface RosterLiveObservation {
+  status: string; reason: string; runtime: string | null; configuredModel: string | null; observedModel: null; sessionStatus: string | null;
+  agentActivity: { state: string; reason: string | null; sampledAt: string | null };
+}
+export type EnrichedRosterMember = RosterMember & { live: RosterLiveObservation };
+
+export function enrichRosterMember(member: RosterMember, inventory: RosterInventory): EnrichedRosterMember {
   const matches = inventory.nodes.filter(n => n.hostSelfId === member.host && n.canonicalSessionName === member.seat);
   // Two aliases can query the same host. Collapse repeated identical identity/configuration,
   // but leave conflicting identities or values ambiguous rather than choosing a route's answer.

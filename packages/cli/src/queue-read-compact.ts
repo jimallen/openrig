@@ -55,7 +55,7 @@ export const TRANSITIONS_SHOWN = 5;
  * including the transition that set the current disposition (its state change or closure, with its
  * note), even when later note-only updates push it past the tail. `earlier` counts what is left out.
  */
-export function compactTransitions(log: Row[], shown = TRANSITIONS_SHOWN): { transitions: Row[]; earlier: number } {
+export function compactTransitions(log: Row[], shown: number = TRANSITIONS_SHOWN): { transitions: Row[]; earlier: number } {
   if (log.length <= shown) return { transitions: log, earlier: 0 };
   let disposition = -1;
   for (let i = log.length - 1; i >= 0; i -= 1) {

@@ -12,8 +12,11 @@ interface Check {
   path?: string;
 }
 
+/** The bundle-standard version checked against, and every rule's outcome. */
+export interface BundleCheckReport { standardVersion: string; checks: Check[] }
+
 /** Advisory filesystem reads only. No daemon, bundler, preflight, provider or launch. */
-export async function checkBundleFolder(folder: string) {
+export async function checkBundleFolder(folder: string): Promise<BundleCheckReport> {
   const { validateRigSpecImport, validateAgentSpecFromYaml, isSensitivePath } = await import("@openrig/daemon/spec-validation");
   const checks: Check[] = [];
   const add = (ruleId: string, status: Check["status"], reason: string, file?: string) => checks.push({ ruleId, status, reason, ...(file ? { path: file } : {}) });

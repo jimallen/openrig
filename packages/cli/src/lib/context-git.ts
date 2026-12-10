@@ -155,7 +155,27 @@ function selectPack(checkout: string, pack: string, target: string, libraryRoot:
   return selection;
 }
 
-export function inspectGitContext(target: string) {
+/** The selection as served, and whether its files were edited after it was selected. */
+export interface ServedContextSelection extends Selection { path: string; currentDigest: string; edited: boolean }
+/** The local checkout behind a selection, read from local refs only. */
+export interface ContextCheckoutState {
+  path: string; revision: string; branch: string | null; remote: string | null; origin: string | null; status: string; conflicts: string;
+  upstream: string | null; ahead: number | null; behind: number | null; selectedRevisionMatches: boolean; selectedPackDiff: string; unavailable?: undefined;
+}
+/** A checkout that could not be read, and why. */
+export interface ContextCheckoutUnavailable {
+  path: string; unavailable: string; revision?: undefined; branch?: undefined; remote?: undefined; origin?: undefined; status?: undefined;
+  conflicts?: undefined; upstream?: undefined; ahead?: undefined; behind?: undefined; selectedRevisionMatches?: undefined; selectedPackDiff?: undefined;
+}
+interface GitContextInspectionCommon { served: ServedContextSelection; remoteAvailability: string; consumption: string }
+/** `rig context inspect` for a git-sourced selection. Both availability fields stay UNVERIFIED by design. */
+export type GitContextInspection =
+  | (GitContextInspectionCommon & { checkout: ContextCheckoutState })
+  | (GitContextInspectionCommon & { checkout: ContextCheckoutUnavailable });
+/** A git-sourced context just installed: where, what was selected, and a retrieval warning if any. */
+export interface GitContextInstall { installedAt: string; selected: Selection; warning?: string }
+
+export function inspectGitContext(target: string): GitContextInspection {
   const selected = readSelection(target);
   const currentDigest = digestTree(target);
   const served = { path: target, ...selected, currentDigest, edited: currentDigest !== selected.digest };
@@ -182,7 +202,7 @@ export function inspectGitContext(target: string) {
   }
 }
 
-export function addGitContext(source: string, opts: { pack?: string; name?: string; checkout?: boolean; onWarning?: (message: string) => void }, targetRoot: string) {
+export function addGitContext(source: string, opts: { pack?: string; name?: string; checkout?: boolean; onWarning?: (message: string) => void }, targetRoot: string): GitContextInstall {
   if (opts.name) assertSafeInstallRef(opts.name);
   let checkout: string;
   let warning: string | undefined;
@@ -249,7 +269,7 @@ export function addGitContext(source: string, opts: { pack?: string; name?: stri
   return { installedAt: target, selected, ...(warning ? { warning } : {}) };
 }
 
-export function updateGitContext(target: string) {
+export function updateGitContext(target: string): GitContextInspection {
   const selected = readSelection(target);
   if (digestTree(target) !== selected.digest) throw new Error(`Served context has local edits. Preserve them in ${selected.checkout}, commit with Git, then restore this selection explicitly before retrying. Nothing overwritten.`);
   const checkout = checkoutRoot(selected.checkout);

@@ -32,4 +32,4 @@ export const SECTION_REGISTRY: readonly SectionDef[] = [
 ];
 
 /** Display grouping only; compatible configuration/connection coordinates remain. */
-export const SYSTEM_SECTIONS = ["system", "config", "connections", "usage", "usage-hosts", "cost"];
+export const SYSTEM_SECTIONS: string[] = ["system", "config", "connections", "usage", "usage-hosts", "cost"];

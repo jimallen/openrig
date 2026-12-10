@@ -177,7 +177,7 @@ export function deriveMissionDependencyGraph(input: MissionDependencyGraphInput)
 // the SAME pinned exact-order schema this audit enforces (parity by
 // construction — the generated output can never trip malformed_mission_brief
 // without this file changing too).
-export const MISSION_BRIEF_HEADERS = ["What & why", "Building", "Progress", "Proven", "Needs you", "Pointers"];
+export const MISSION_BRIEF_HEADERS: string[] = ["What & why", "Building", "Progress", "Proven", "Needs you", "Pointers"];
 
 function childPath(parent: string, child: string): string {
   return parent.endsWith("/") ? `${parent}${child}` : `${parent}/${child}`;

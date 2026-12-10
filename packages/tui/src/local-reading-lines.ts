@@ -16,7 +16,7 @@ export interface LocalReadingState {
   request: LocalRequest; busy: boolean; selected: number; scroll: number; result: LocalResult;
 }
 
-export function localLines(s: LocalReadingState, timeZone = hostTimeZone()): Array<{ text: string; action?: Action }> {
+export function localLines(s: LocalReadingState, timeZone: string = hostTimeZone()): Array<{ text: string; action?: Action }> {
   const r = s.result;
   const lines: Array<{ text: string; action?: Action }> = [
     { text: "LOCAL READING · this machine's configured sources" },

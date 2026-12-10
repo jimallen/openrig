@@ -109,6 +109,11 @@ export interface RigNode {
   lifecycleState?: string;
 }
 
+/** A rig found in the fleet snapshot, with the host it runs on. */
+export interface LocatedRig { host: HostNode; rig: RigNode }
+/** A seat found in the fleet snapshot, with the host, rig and pod that hold it. */
+export interface LocatedSeat extends LocatedRig { pod: PodNode; agent: AgentRow }
+
 export interface HostNode {
   /** Stable transport key (`local` for this daemon); separate from display identity. */
   id?: string;

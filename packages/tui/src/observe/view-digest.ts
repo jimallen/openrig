@@ -52,7 +52,7 @@ export interface ViewDigest {
 }
 
 /** `maxBytes` bounds the digest's own serialized UTF-8 bytes (the socket passes VIEW_REPLY_MAX_BYTES less its envelope). */
-export function describeView(input: { snapshot: FleetSnapshot; load: LoadState | null }, limits = VIEW_DIGEST_LIMITS, maxBytes = VIEW_REPLY_MAX_BYTES): ViewDigest {
+export function describeView(input: { snapshot: FleetSnapshot; load: LoadState | null }, limits: typeof VIEW_DIGEST_LIMITS = VIEW_DIGEST_LIMITS, maxBytes: number = VIEW_REPLY_MAX_BYTES): ViewDigest {
   const { snapshot, load } = input;
   const rigs: ViewDigestRig[] = [];
   let totalRigs = 0, totalAgents = 0, keptAgents = 0, truncated = false;

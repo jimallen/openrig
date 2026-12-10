@@ -6,6 +6,7 @@ import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
 import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin, type RefusalSink } from "./refusal.js";
+import type { ConfigRead } from "./config/config-model.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
 // endpoint table, ONE module by design: the R7 no-new-data source-check is a
 // one-file read (every route below is an EXISTING, web-consumed daemon read).
@@ -315,7 +316,7 @@ export class DaemonClient {
   }
 
   /** Running daemon identity. `selfHostId` may be absent on an older daemon. */
-  async configBrowser() {
+  async configBrowser(): Promise<Partial<ConfigRead>> {
     let res: Response;
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/config?view=browser`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });

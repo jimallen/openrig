@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { parse } from "yaml";
 import { StreamClassificationWorker, ClassifierLeaseError, ClassificationAttemptError, ProjectClassifierError,
-  LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision } from "@openrig/daemon/stream-classifier";
+  LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision, type WakeResult } from "@openrig/daemon/stream-classifier";
 import type { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isDaemonResponseOk, isGuidedRedirect } from "../daemon-refusal.js";
 
@@ -62,8 +62,23 @@ function response<T>(r: {status: number; data: T}): T {
 }
 
 export interface TaxonomyField { question: string; values: Record<string, unknown> }
+/** The stream items still eligible for this classifier version and evidence epoch, one page. */
+export interface EligibleStreamItems { items: { streamItemId: string }[]; nextAfterSortKey: string | null }
+/** The taxonomy a wake classifies against, read from the occupant's own file. */
+export interface PreparedTaxonomy { version: string; source: string; hash: string; questions: Record<string, TaxonomyField> }
+/** Everything one wake needs before it starts: the source snapshot, the candidates, the taxonomy and the eligible page. */
+export interface PreparedWorker { snapshot: SourceSnapshot; candidates: ClassificationCandidates; taxonomy: PreparedTaxonomy; eligible: EligibleStreamItems }
+interface ProjectWakeCommon {
+  occupant: SourceSnapshot["occupant"]; candidateSetVersion: string; evidenceEpoch: string; result: WakeResult;
+  what_to_do?: string; registered: boolean; sourceSnapshot: SourceSnapshot;
+}
+/** A foreground experiment wake: decided by the experiment, never registered for another wake. */
+export interface ExperimentWakeOutcome extends ProjectWakeCommon { nextCommand: null; wakeRequest: null; continuation: string }
+/** A wake on the occupant's decisions packet: the next command to run, and the wake descriptor when a lease was held. */
+export interface DecisionsWakeOutcome extends ProjectWakeCommon { nextCommand: string[]; wakeRequest: unknown }
+export type ProjectWakeOutcome = ExperimentWakeOutcome | DecisionsWakeOutcome;
 
-export async function prepareWorker(client: Client, opts: WakeOptions, read = localText) {
+export async function prepareWorker(client: Client, opts: WakeOptions, read: typeof localText = localText): Promise<PreparedWorker> {
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("limit must be an integer in 1..100");
   const text = read(opts.taxonomy);
@@ -89,15 +104,15 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read = lo
     duplicateCandidates: snapshot.sources.recent.map(x => ({streamItemId: x.streamItemId, evidenceRef: x.evidenceRef})), relatedRefs: [],
   };
   const query = new URLSearchParams({classifierVersion: opts.classifierVersion, taxonomyVersion, evidenceEpoch: opts.evidenceEpoch, limit: opts.limit ?? "20", expectedOccupant: occupant.generation});
-  const eligible = response(await client.get<{items: {streamItemId: string}[]; nextAfterSortKey: string | null}>(`/api/projects/eligible?${query.toString()}`));
+  const eligible = response(await client.get<EligibleStreamItems>(`/api/projects/eligible?${query.toString()}`));
   return {snapshot, candidates, taxonomy: {version: taxonomyVersion, source: opts.taxonomy, hash: hash(text), questions}, eligible};
 }
 
 /** The receiving entry for one occupant-owned bounded wake. No automatic registration. */
-export async function runProjectWake(client: Client, opts: WakeOptions, read = localText, experiment?: {
+export async function runProjectWake(client: Client, opts: WakeOptions, read: typeof localText = localText, experiment?: {
   decide: (prepared: Awaited<ReturnType<typeof prepareWorker>>) => WorkerOptions["classify"];
   signal: AbortSignal; shouldStop: () => boolean; timeoutMs: number;
-}) {
+}): Promise<ProjectWakeOutcome> {
   const prepared = await prepareWorker(client, opts, read);
   const {snapshot, candidates, taxonomy} = prepared;
   const {session, generation} = snapshot.occupant;

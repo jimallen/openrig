@@ -15,9 +15,12 @@ function dependsOn(item: AttentionItem, source: string): boolean {
   return item.id.startsWith(`proof:${item.project.id}:${mission}/${slice ? `slices/${slice}:` : ""}`);
 }
 
+/** An attention read after merging: the read to show, one error per unavailable feed, and whether earlier items were kept. */
+export interface RetainedAttention { read: AttentionRead; errors: string[]; retained: boolean }
+
 /** Merge only unavailable dependencies. A successful empty or bounded partial
  * window is a new answer and must remove old items. The caller owns page scope. */
-export function retainAttentionSources(read: AttentionRead, prior?: AttentionRead) {
+export function retainAttentionSources(read: AttentionRead, prior?: AttentionRead): RetainedAttention {
   const failed = read.sources.filter(s => s.state === "unavailable");
   const affected = (item: AttentionItem) => failed.some(s => dependsOn(item, s.source));
   // An unavailable aggregate can still supply fresh items from its working readers.

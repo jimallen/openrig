@@ -33,7 +33,7 @@ export function workflowOverview(execution: ExecutionViewSnap, width: number): C
 }
 
 /** All claims are served state or attributed records. No receipt is adjudicated here. */
-export function workflowDetail(execution: ExecutionViewSnap, key: string, width: number, timeZone = hostTimeZone()): ContentLine[] | null {
+export function workflowDetail(execution: ExecutionViewSnap, key: string, width: number, timeZone: string = hostTimeZone()): ContentLine[] | null {
   const instances = execution.lifecycle_instances ?? [];
   const packetId = key.startsWith("packet:") ? key.slice(7) : null;
   const instance = packetId ? instances.find((i) => packets(i).some((p) => p.packet_id === packetId)) : instances.find((i) => `workflow:${idText(i.instance_id)}` === key);

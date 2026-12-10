@@ -34,6 +34,7 @@ import {
   piOperatorLoginCheck,
   remoteHostsCheck,
   runtimesInSpec,
+  type DaemonHostRows,
   type LocalHostFacts,
 } from "../host-readiness.js";
 import { realLocalHostFacts } from "../host-readiness-facts.js";
@@ -532,7 +533,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
 }
 
 /** Fetch the daemon's host rows through the same connection-bound credential guard as the CLI. */
-export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership) {
+export async function fetchProtectedDoctorHostRows(base: string, input: { seatShell: boolean; runtimes: string[] | null }, ownership?: ConnectionOwnership): Promise<DaemonHostRows | null> {
   // workspaces-8m9u: through DaemonClient's homeFetch (its origin check and verified transport); workspaces-06u5: no token is sent.
   const client = new DaemonClient(base, ownership ? { connectionOwnership: ownership } : undefined);
   return fetchDaemonHostRows(client.homeFetch(), base, {}, input);

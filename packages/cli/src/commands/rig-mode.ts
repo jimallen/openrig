@@ -544,4 +544,8 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
 }
 
 // Re-export for unit-testability of pure helpers.
-export const __test__ = { disambiguateModeInvocation, formatCitation, normalizeScopeQualifier };
+export const __test__: {
+  disambiguateModeInvocation: typeof disambiguateModeInvocation;
+  formatCitation: typeof formatCitation;
+  normalizeScopeQualifier: typeof normalizeScopeQualifier;
+} = { disambiguateModeInvocation, formatCitation, normalizeScopeQualifier };
