@@ -168,7 +168,7 @@ echo "=== Package Assembled ==="
 report_count() {
   local label=$1 path=$2 unit=$3 count
   shift 3
-  count=$(find "${path}" "$@" | wc -l | tr -d ' ')
+  count=$(find "${path}" "$@" 2>/dev/null | wc -l | tr -d ' ') || true
   printf '%-17s %s %s\n' "${label}" "${count}" "${unit}"
 }
 report_count 'CLI dist:' "${CLI_DIR}/dist" 'JS files' -name '*.js'

@@ -51,10 +51,12 @@ npm test               # repo checks + daemon, cli, tui, ui test suites
 npm run lint           # typecheck every package, then ESLint and ShellCheck
 ```
 
-The lint and repository test gates require ShellCheck 0.11.0 on `PATH`. For example,
-`python3 -m pip install --user shellcheck-py==0.11.0.1` installs that version; make sure
-the user scripts directory is on `PATH`. The shell gate checks every tracked `.sh` file
-and every tracked shell shebang, including extensionless launchers, with all optional checks.
+The shell gate downloads the official pinned ShellCheck 0.11.0 binary on its first run,
+checks its release archive and executable hashes, and caches it under `node_modules/.cache`.
+The pinned binaries support Linux and macOS on x64 and arm64. The first run needs network access;
+later runs verify and reuse that checkout's cache. The gate
+checks every tracked `.sh` file and every tracked shell shebang, including extensionless launchers,
+with all optional checks.
 
 `npm ci` installs the locked versions and never rewrites `package-lock.json`, which is what CI
 runs too. Use `npm install <package>` only when you're adding or changing a dependency, and commit

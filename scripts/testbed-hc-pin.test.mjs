@@ -52,7 +52,9 @@ test("the Dockerfile installs from the pin file with the installer, copied in be
   const run = dockerfile.indexOf("install-pinned-hc.sh /tmp/hc-pin.env", copy);
   assert.ok(copy !== -1 && /^COPY\s+hc-pin\.env\s+install-pinned-hc\.sh\s+\/tmp\/$/m.test(dockerfile), "COPY hc-pin.env install-pinned-hc.sh /tmp/");
   assert.ok(run > copy, "the installer runs after both files are copied in");
-  assert.match(dockerfile, /\. \/tmp\/hc-pin\.env; test "\$\(hc --version\)" = "hc \$\{HC_VERSION\}"/, "the build proves the installed version against the pin file's");
+  assert.doesNotMatch(dockerfile, /\. \/tmp\/hc-pin\.env/, "the Docker build must not execute pin-file contents");
+  assert.match(dockerfile, /HC_VERSION=\$\(awk .*\/tmp\/hc-pin\.env\)/, "the Docker build reads the version as literal data");
+  assert.match(dockerfile, /test "\$\(hc --version\)" = "hc \$\{HC_VERSION\}"/, "the build proves the installed version against the pin file's");
   assert.doesNotMatch(dockerfile, /^ARG\s+HC_VERSION/m, "the version lives in the pin file only");
 });
 
@@ -295,5 +297,22 @@ test("installer: pin values are literal data and duplicate keys fail closed", ()
     const duplicate = install(root, "HC_VERSION=1.0.0\nHC_VERSION=2.0.0\n", "linux-x86_64");
     assert.notEqual(duplicate.run.status, 0);
     assert.match(duplicate.run.stderr, /duplicate HC_VERSION/);
+  });
+});
+
+test("Dockerfile version lookup treats pin contents as data and rejects duplicate versions", () => {
+  withRoot((root) => {
+    const match = /HC_VERSION=\$\((awk [^\n]+\/tmp\/hc-pin\.env)\)/.exec(dockerfile);
+    assert.ok(match, "the Dockerfile's literal version lookup is present");
+    const pin = join(root, "pin.env"), marker = join(root, "executed");
+    const command = match[1].replace("/tmp/hc-pin.env", '"$1"');
+    const run = () => spawnSync("sh", ["-c", `set -e\nvalue=$(${command})\nprintf '%s' "$value"`, "pin-probe", pin], { encoding: "utf8" });
+    writeFileSync(pin, `HC_VERSION=$(touch ${marker})\n`);
+    const literal = run();
+    assert.equal(literal.status, 0, literal.stderr);
+    assert.equal(literal.stdout, `$(touch ${marker})`);
+    assert.equal(existsSync(marker), false);
+    writeFileSync(pin, "HC_VERSION=1.0.0\nHC_VERSION=2.0.0\n");
+    assert.notEqual(run().status, 0);
   });
 });

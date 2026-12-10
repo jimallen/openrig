@@ -48,7 +48,8 @@ RUN set -eux; \
 COPY hc-pin.env install-pinned-hc.sh /tmp/
 RUN set -eux; \
     sh /tmp/install-pinned-hc.sh /tmp/hc-pin.env /usr/local/bin; \
-    . /tmp/hc-pin.env; test "$(hc --version)" = "hc ${HC_VERSION}"; \
+    HC_VERSION=$(awk -F= '$1 == "HC_VERSION" { count++; value = substr($0, length($1) + 2) } END { if (count != 1) exit 1; print value }' /tmp/hc-pin.env); \
+    test "$(hc --version)" = "hc ${HC_VERSION}"; \
     rm -f /tmp/hc-pin.env /tmp/install-pinned-hc.sh
 
 # --- layer 3: the OpenRig package from the LOCAL pack tarball, never the npm registry ---

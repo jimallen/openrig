@@ -12,7 +12,7 @@ FORCE_HOURS="${TRACE_FORCE_HOURS:-72}" # due regardless of activity after this
 now=$(date +%s)
 if [[ ! -f "${STAMP}" ]]; then
   # never traced: due only if the seat shows any life at all
-  recent=$(find "${SEAT_DIR}" "$@" -type f -newermt '-7 days' -print -quit 2>/dev/null)
+  recent=$(find "${SEAT_DIR}" "$@" -type f -newermt '-7 days' -print -quit 2>/dev/null || true)
   if [[ -n "${recent}" ]]; then
     echo "DUE: no trace on record and recent activity exists"; exit 0
   fi
@@ -26,7 +26,7 @@ if (( age_h >= FORCE_HOURS )); then
 fi
 # due only if meaningful work accumulated since the stamp
 for d in "${SEAT_DIR}" "$@"; do
-  recent=$(find "${d}" -type f -newer "${STAMP}" ! -name '.last-trace' -print -quit 2>/dev/null)
+  recent=$(find "${d}" -type f -newer "${STAMP}" ! -name '.last-trace' -print -quit 2>/dev/null || true)
   if [[ -n "${recent}" ]]; then
     echo "DUE: ${age_h}h since last trace and new activity under ${d}"; exit 0
   fi
