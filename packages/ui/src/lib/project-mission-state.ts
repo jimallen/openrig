@@ -57,7 +57,7 @@ export function isRecentProjectActivity(
   return now - ts <= PROJECT_CURRENT_ACTIVITY_WINDOW_MS;
 }
 
-export function isCurrentProjectSlice(slice: ProjectSliceRow, now = Date.now()): boolean {
+export function isCurrentProjectSlice(slice: ProjectSliceRow, now: number = Date.now()): boolean {
   if (slice.readiness?.configured) return true;
   if (slice.qitemCount > 0) return true;
   if (slice.status === "blocked") return true;

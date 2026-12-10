@@ -521,7 +521,12 @@ function normalizeLayout(
   };
 }
 
-export const __test_internals = {
+export const __test_internals: {
+  layoutWithDagre: typeof layoutWithDagre;
+  normalizeLayout: typeof normalizeLayout;
+  dedupeEdges: typeof dedupeEdges;
+  resolveDagrePositions: typeof resolveDagrePositions;
+} = {
   layoutWithDagre,
   normalizeLayout,
   dedupeEdges,

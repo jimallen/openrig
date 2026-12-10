@@ -6,6 +6,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export type SettingSource = "env" | "file" | "default";
 
@@ -81,10 +82,29 @@ export function useSettings(): UseQueryResult<SettingsResponse, Error> {
   });
 }
 
-export function useSetSetting() {
+/** A new value for one setting. */
+export interface SetSettingRequest {
+  key: SettingsKey;
+  value: string;
+}
+
+/** The daemon's reply to a setting change: the value now in force. */
+export interface SettingChangeResult {
+  ok: boolean;
+  resolved: ResolvedSetting;
+}
+
+/** Initialise a workspace root; `dryRun` reports without writing. */
+export interface InitWorkspaceRequest {
+  root?: string;
+  force?: boolean;
+  dryRun?: boolean;
+}
+
+export function useSetSetting(): UseMutationResult<SettingChangeResult, Error, SetSettingRequest, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { key: SettingsKey; value: string }) => {
+    mutationFn: async (input: SetSettingRequest) => {
       const res = await fetch(`/api/config/${encodeURIComponent(input.key)}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -94,7 +114,7 @@ export function useSetSetting() {
         const body = await res.json().catch(() => ({})) as { error?: string };
         throw new Error(body.error ?? `HTTP ${res.status}`);
       }
-      return res.json() as Promise<{ ok: boolean; resolved: ResolvedSetting }>;
+      return res.json() as Promise<SettingChangeResult>;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
@@ -102,7 +122,7 @@ export function useSetSetting() {
   });
 }
 
-export function useResetSetting() {
+export function useResetSetting(): UseMutationResult<SettingChangeResult, Error, SettingsKey, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (key: SettingsKey) => {
@@ -111,7 +131,7 @@ export function useResetSetting() {
         const body = await res.json().catch(() => ({})) as { error?: string };
         throw new Error(body.error ?? `HTTP ${res.status}`);
       }
-      return res.json() as Promise<{ ok: boolean; resolved: ResolvedSetting }>;
+      return res.json() as Promise<SettingChangeResult>;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
@@ -127,10 +147,10 @@ export interface InitWorkspaceResponse {
   dryRun: boolean;
 }
 
-export function useInitWorkspace() {
+export function useInitWorkspace(): UseMutationResult<InitWorkspaceResponse, Error, InitWorkspaceRequest, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { root?: string; force?: boolean; dryRun?: boolean }) => {
+    mutationFn: async (input: InitWorkspaceRequest) => {
       const res = await fetch("/api/config/init-workspace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

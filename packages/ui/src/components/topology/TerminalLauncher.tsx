@@ -86,7 +86,15 @@ export function describeOpenResult(r: OpenViewResult): { ok: boolean; headline: 
 }
 
 export const PANE_CAP = 9;
-export function suggestLayout(n: number) {
+/** A near-square grid for `shown` panes, and how many panes did not fit on the first page. */
+export interface PaneGridLayout {
+  shown: number;
+  cols: number;
+  rows: number;
+  paged: number;
+}
+
+export function suggestLayout(n: number): PaneGridLayout {
   const shown = Math.min(n, PANE_CAP);
   const cols = Math.max(1, Math.ceil(Math.sqrt(shown)));
   const rows = Math.ceil(shown / cols);

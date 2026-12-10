@@ -160,7 +160,12 @@ export function useTopologyEdgeActivity(): EdgeActivityLookup {
 // Test-only helpers exported as named so vitest can drive the lookup
 // without spinning up an EventSource. Mirrors how Phase A tests treat
 // MissionControlReadLayer constructors.
-export const __test_internals = {
+export const __test_internals: {
+  RECENT_TRAFFIC_WINDOW_MS: number;
+  JUST_FIRED_WINDOW_MS: number;
+  normalizeEvent: typeof normalizeEvent;
+  makeKey: typeof makeKey;
+} = {
   RECENT_TRAFFIC_WINDOW_MS,
   JUST_FIRED_WINDOW_MS,
   normalizeEvent,

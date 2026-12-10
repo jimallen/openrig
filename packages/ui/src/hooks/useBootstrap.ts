@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export interface BootstrapPlanResult {
   runId: string;
@@ -50,8 +51,20 @@ class BootstrapHttpError extends Error {
   }
 }
 
-export function useBootstrapPlan() {
-  return useMutation<BootstrapPlanResult, Error, { sourceRef: string }>({
+/** The source a bootstrap plans or applies from. */
+export interface BootstrapPlanRequest {
+  sourceRef: string;
+}
+
+/** Apply a bootstrap plan, approving all of it or the listed action keys. */
+export interface BootstrapApplyRequest {
+  sourceRef: string;
+  autoApprove?: boolean;
+  approvedActionKeys?: string[];
+}
+
+export function useBootstrapPlan(): UseMutationResult<BootstrapPlanResult, Error, BootstrapPlanRequest, unknown> {
+  return useMutation<BootstrapPlanResult, Error, BootstrapPlanRequest>({
     mutationFn: async ({ sourceRef }) => {
       const res = await fetch("/api/bootstrap/plan", {
         method: "POST",
@@ -67,9 +80,9 @@ export function useBootstrapPlan() {
   });
 }
 
-export function useBootstrapApply() {
+export function useBootstrapApply(): UseMutationResult<BootstrapApplyResult, Error, BootstrapApplyRequest, unknown> {
   const queryClient = useQueryClient();
-  return useMutation<BootstrapApplyResult, Error, { sourceRef: string; autoApprove?: boolean; approvedActionKeys?: string[] }>({
+  return useMutation<BootstrapApplyResult, Error, BootstrapApplyRequest>({
     mutationFn: async ({ sourceRef, autoApprove, approvedActionKeys }) => {
       const res = await fetch("/api/bootstrap/apply", {
         method: "POST",

@@ -18,6 +18,7 @@ import { RegistrationMarks } from "../ui/registration-marks.js";
 import { StatusPip } from "../ui/status-pip.js";
 import { cn } from "../../lib/utils.js";
 import type { JSX } from "react";
+import type { MemoExoticComponent } from "react";
 
 export interface RigGroupNodeData {
   rigId: string;
@@ -149,7 +150,7 @@ function RigGroupNodeInner({ data }: { data: RigGroupNodeData }): JSX.Element {
  * node array via `.map(...)` to thread `recentActivity` in. Without
  * memoization, every bump re-renders every rig group. With memo, we
  * skip the re-render unless something user-visible actually changed. */
-export const RigGroupNode = memo(RigGroupNodeInner, (prev, next) => {
+export const RigGroupNode: MemoExoticComponent<typeof RigGroupNodeInner> = memo(RigGroupNodeInner, (prev, next) => {
   const a = prev.data;
   const b = next.data;
   return (

@@ -3,6 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export interface ContextPackEntryFile {
   path: string;
@@ -77,13 +78,19 @@ export function useContextPackPreview(ref: string | null): UseQueryResult<Contex
   });
 }
 
-export function useContextPackSync() {
+/** The context-pack library after a sync. */
+export interface ContextPackSyncResult {
+  count: number;
+  entries: ContextPackEntry[];
+}
+
+export function useContextPackSync(): UseMutationResult<ContextPackSyncResult, Error, void, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/context-packs/library/sync", { method: "POST" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<{ count: number; entries: ContextPackEntry[] }>;
+      return res.json() as Promise<ContextPackSyncResult>;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["context-packs"] });

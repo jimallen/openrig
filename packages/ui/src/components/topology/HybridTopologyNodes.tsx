@@ -21,6 +21,7 @@ import { RuntimeBadge } from "../graphics/RuntimeMark.js";
 import { useSelectedHostId } from "../../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../../lib/host-param.js";
 import type { JSX } from "react";
+import type { MemoExoticComponent } from "react";
 
 interface HybridPodGroupNodeData {
   podDisplayName?: string | null;
@@ -98,7 +99,7 @@ function HybridPodGroupNodeInner({ data }: { data: HybridPodGroupNodeData }): JS
  *  content depends only on label fields + agent count; data reference
  *  churns on every topology-activity bump but the visible content
  *  doesn't. Memoize on the fields the renderer reads. */
-export const HybridPodGroupNode = memo(
+export const HybridPodGroupNode: MemoExoticComponent<typeof HybridPodGroupNodeInner> = memo(
   HybridPodGroupNodeInner,
   (prev, next) => {
     const a = prev.data;
@@ -266,7 +267,7 @@ function HybridAgentNodeInner({ data }: { data: HybridAgentNodeData }): JSX.Elem
  * content + activity-ring shape + flash). The `currentQitems` array is
  * compared by length (sufficient signal; deep-equal would re-introduce
  * work). */
-export const HybridAgentNode = memo(HybridAgentNodeInner, (prev, next) => {
+export const HybridAgentNode: MemoExoticComponent<typeof HybridAgentNodeInner> = memo(HybridAgentNodeInner, (prev, next) => {
   const a = prev.data;
   const b = next.data;
   return (

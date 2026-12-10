@@ -63,7 +63,14 @@ export function useRestoreSnapshot(rigId: string): UseMutationResult<unknown, Er
   });
 }
 
-export function useTeardownRig(rigId: string) {
+/** The daemon's reply to `POST /api/down`; `errors` on a 200 still means the teardown failed. */
+export interface TeardownRigResult {
+  errors?: string[];
+  error?: string;
+  sessionsKilled?: number;
+}
+
+export function useTeardownRig(rigId: string): UseMutationResult<TeardownRigResult, Error, void, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -73,11 +80,7 @@ export function useTeardownRig(rigId: string) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rigId }),
       });
-      const data = await res.json().catch(() => ({})) as {
-        errors?: string[];
-        error?: string;
-        sessionsKilled?: number;
-      };
+      const data = await res.json().catch(() => ({})) as TeardownRigResult;
       if (!res.ok) {
         throw new Error(data.error ?? `Teardown failed (HTTP ${res.status})`);
       }
@@ -94,13 +97,18 @@ export function useTeardownRig(rigId: string) {
   });
 }
 
-export function useStartRig(rigId: string) {
+/** The daemon's reply to a bodyless `POST /api/rigs/:id/up`. */
+export interface StartRigResult {
+  error?: string;
+}
+
+export function useStartRig(rigId: string): UseMutationResult<StartRigResult, Error, void, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: async () => {
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/up`, { method: "POST" });
-      const data = await res.json().catch(() => ({})) as { error?: string };
+      const data = await res.json().catch(() => ({})) as StartRigResult;
       if (!res.ok) {
         throw new Error(data.error ?? `Start failed (HTTP ${res.status})`);
       }
@@ -124,7 +132,13 @@ export function useStartRig(rigId: string) {
  * The modal never routes through `useStartRig`, so the default restore behavior
  * is not silently changed (guard 3).
  */
-export function useLaunchRig(rigId: string) {
+/** The daemon's reply to `POST /api/rigs/:id/up` with a launch policy body. */
+export interface LaunchRigResult {
+  error?: string;
+  code?: string;
+}
+
+export function useLaunchRig(rigId: string): UseMutationResult<LaunchRigResult, Error, string[] | undefined, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -134,7 +148,7 @@ export function useLaunchRig(rigId: string) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(freshLogicalIds && freshLogicalIds.length > 0 ? { freshLogicalIds } : {}),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+      const data = (await res.json().catch(() => ({}))) as LaunchRigResult;
       if (!res.ok) {
         throw new RestoreError(data, res.status);
       }
@@ -149,11 +163,17 @@ export function useLaunchRig(rigId: string) {
   });
 }
 
-export function useImportRig() {
+/** A rig spec to import, with the root its relative paths resolve against. */
+export interface ImportRigRequest {
+  yaml: string;
+  rigRoot?: string;
+}
+
+export function useImportRig(): UseMutationResult<unknown, Error, ImportRigRequest, unknown> {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ yaml, rigRoot }: { yaml: string; rigRoot?: string }) => {
+    mutationFn: async ({ yaml, rigRoot }: ImportRigRequest) => {
       const headers: Record<string, string> = { "Content-Type": "text/yaml" };
       if (rigRoot) headers["X-Rig-Root"] = rigRoot;
       const res = await fetch("/api/rigs/import", {
@@ -188,10 +208,17 @@ export interface ExpandRigResult {
   error?: string;
 }
 
-export function useExpandRig() {
+/** A pod to add to a running rig, with the edges that join it to existing pods. */
+export interface ExpandRigRequest {
+  rigId: string;
+  pod: Record<string, unknown>;
+  crossPodEdges?: unknown[];
+}
+
+export function useExpandRig(): UseMutationResult<ExpandRigResult, Error, ExpandRigRequest, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ rigId, pod, crossPodEdges }: { rigId: string; pod: Record<string, unknown>; crossPodEdges?: unknown[] }) => {
+    mutationFn: async ({ rigId, pod, crossPodEdges }: ExpandRigRequest) => {
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/expand`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -212,12 +239,17 @@ export function useExpandRig() {
   });
 }
 
-export function useRemoveLibrarySpec() {
+/** The daemon's reply to a spec-library change (remove, rename). */
+export interface LibrarySpecChangeResult {
+  error?: string;
+}
+
+export function useRemoveLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, string, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (entryId: string) => {
       const res = await fetch(`/api/specs/library/${encodeURIComponent(entryId)}`, { method: "DELETE" });
-      const data = await res.json().catch(() => ({})) as { error?: string };
+      const data = await res.json().catch(() => ({})) as LibrarySpecChangeResult;
       if (!res.ok) {
         throw new Error(data.error ?? `Remove failed (HTTP ${res.status})`);
       }
@@ -229,16 +261,22 @@ export function useRemoveLibrarySpec() {
   });
 }
 
-export function useRenameLibrarySpec() {
+/** A new display name for one spec-library entry. */
+export interface RenameLibrarySpecRequest {
+  entryId: string;
+  name: string;
+}
+
+export function useRenameLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, RenameLibrarySpecRequest, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ entryId, name }: { entryId: string; name: string }) => {
+    mutationFn: async ({ entryId, name }: RenameLibrarySpecRequest) => {
       const res = await fetch(`/api/specs/library/${encodeURIComponent(entryId)}/rename`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
       });
-      const data = await res.json().catch(() => ({})) as { error?: string };
+      const data = await res.json().catch(() => ({})) as LibrarySpecChangeResult;
       if (!res.ok) {
         throw new Error(data.error ?? `Rename failed (HTTP ${res.status})`);
       }

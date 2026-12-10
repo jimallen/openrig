@@ -28,9 +28,11 @@ const DialogOverlay: React.ForwardRefExoticComponent<Omit<DialogPrimitive.Dialog
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
-const DialogContent = React.forwardRef<
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideCloseButton?: boolean }
+
+const DialogContent: React.ForwardRefExoticComponent<DialogContentProps & React.RefAttributes<React.ElementRef<typeof DialogPrimitive.Content>>> = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { hideCloseButton?: boolean }
+  DialogContentProps
 >(({ className, children, hideCloseButton, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
@@ -54,7 +56,13 @@ const DialogContent = React.forwardRef<
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
-const DialogHeader = ({
+/** A plain layout section of a dialog (header or footer), carrying a React display name. */
+type DialogSection = {
+  (props: React.HTMLAttributes<HTMLDivElement>): JSX.Element
+  displayName: string
+}
+
+const DialogHeader: DialogSection = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>): JSX.Element => (
@@ -68,7 +76,7 @@ const DialogHeader = ({
 )
 DialogHeader.displayName = "DialogHeader"
 
-const DialogFooter = ({
+const DialogFooter: DialogSection = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>): JSX.Element => (

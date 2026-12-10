@@ -10,6 +10,7 @@ import { keepPreviousData, useQueries, useQuery, useMutation, useQueryClient } f
 import { withHostParam } from "../lib/host-param.js";
 import { useSelectedHostId } from "./useHosts.js";
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
 export type SliceFilter = "all" | "active" | "done" | "blocked";
@@ -129,13 +130,18 @@ export function useSlices(filter: SliceFilter, boundToWorkflow: BoundToWorkflowF
 // manual refresh button: POSTs to /api/slices/refresh to drop the
 // daemon-side indexer cache, then invalidates the react-query slices
 // + files caches so the next render hits the fresh data.
-export function useRefreshSlices() {
+/** The daemon's reply to a slice-index refresh. */
+export interface RefreshSlicesResult {
+  ok: boolean;
+}
+
+export function useRefreshSlices(): UseMutationResult<RefreshSlicesResult, Error, void, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
       const res = await fetch("/api/slices/refresh", { method: "POST" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as { ok: boolean };
+      return (await res.json()) as RefreshSlicesResult;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["slices"] });

@@ -20,6 +20,6 @@ export function usePrefersReducedMotion(): boolean {
   return prefersReducedMotion;
 }
 
-export const __test_internals = {
+export const __test_internals: { REDUCED_MOTION_QUERY: string } = {
   REDUCED_MOTION_QUERY,
 };

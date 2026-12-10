@@ -233,7 +233,13 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export function useSliceReview(name: string | null) {
+/** How fresh a composed review is: its source could not be observed, or a write has invalidated it. */
+export interface ReviewFreshness {
+  updatesUnavailable: boolean;
+  basisInvalidated: boolean;
+}
+
+export function useSliceReview(name: string | null): UseQueryResult<ComposedSliceReview, Error> & ReviewFreshness {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "slice", name],
@@ -247,7 +253,7 @@ export function useSliceReview(name: string | null) {
   return { ...query, updatesUnavailable: query.data?.sourceObservation?.state === "unavailable", basisInvalidated: client.getQueryState(["review", "slice", name])?.isInvalidated === true };
 }
 
-export function useMissionReview(name: string | null) {
+export function useMissionReview(name: string | null): UseQueryResult<ComposedMissionReview, Error> & ReviewFreshness {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "mission", name],
@@ -281,7 +287,7 @@ export function useRigAgents(): UseQueryResult<ComposedRigAgents, Error> {
 
 /** Refresh-after-action: every surface action invalidates the review queries
  *  so rows actually LEAVE NEEDS YOU after a durable write (FR-4). */
-export function useInvalidateReview() {
+export function useInvalidateReview(): () => void {
   const qc = useQueryClient();
   return useCallback(() => {
     void qc.invalidateQueries({ queryKey: ["review"] });

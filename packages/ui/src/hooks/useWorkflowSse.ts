@@ -88,7 +88,7 @@ export function useWorkflowSse(): void {
   }, [queryClient]);
 }
 
-export const __test_internals = {
+export const __test_internals: { WORKFLOW_SSE_URL: string; INVALIDATE_FLOOR_MS: number; reset(): void } = {
   WORKFLOW_SSE_URL,
   INVALIDATE_FLOOR_MS,
   reset(): void {

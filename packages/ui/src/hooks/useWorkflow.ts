@@ -121,10 +121,15 @@ export function useWorkflowInstance(instanceId: string | null): UseQueryResult<W
 }
 
 /** GET /api/workflow/specs — cached-spec HEADERS (never the shape). */
-export function useWorkflowSpecs() {
+/** `GET /api/workflow/specs`: the cached workflow-spec headers. */
+export interface WorkflowSpecsResponse {
+  specs: WorkflowSpecSummary[];
+}
+
+export function useWorkflowSpecs(): UseQueryResult<WorkflowSpecsResponse, Error> {
   return useQuery({
     queryKey: ["workflow", "specs"],
-    queryFn: () => fetchJson<{ specs: WorkflowSpecSummary[] }>("/api/workflow/specs"),
+    queryFn: () => fetchJson<WorkflowSpecsResponse>("/api/workflow/specs"),
     staleTime: 15_000,
   });
 }

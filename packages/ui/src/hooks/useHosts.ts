@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LOCAL_HOST_ID } from "../lib/host-param.js";
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export interface HostRow {
   id: string;
@@ -95,13 +96,18 @@ export function useLocalFilesAllowed(): boolean {
   return known && isLocal;
 }
 
+/** The host every host-keyed read should target. */
+export interface SelectHostRequest {
+  hostId: string;
+}
+
 /** Selection WRITE — the same one write path as the CLI (`rig host select`
  *  is a thin client of POST /api/config/host.selected). Invalidate the
  *  hosts query so indicator + all host-keyed reads retarget immediately
  *  instead of waiting out the 5s poll. */
-export function useSelectHost() {
+export function useSelectHost(): UseMutationResult<unknown, Error, SelectHostRequest, unknown> {
   const qc = useQueryClient();
-  return useMutation<unknown, Error, { hostId: string }>({
+  return useMutation<unknown, Error, SelectHostRequest>({
     mutationFn: async ({ hostId }) => {
       const res = await fetch(`/api/config/${encodeURIComponent("host.selected")}`, {
         method: "POST",
@@ -127,8 +133,14 @@ export interface PairStart {
   target: string;
 }
 
-export function usePairHost() {
-  return useMutation<PairStart, Error, { url: string; id?: string }>({
+/** A host to pair with, by URL, under an optional id. */
+export interface PairHostRequest {
+  url: string;
+  id?: string;
+}
+
+export function usePairHost(): UseMutationResult<PairStart, Error, PairHostRequest, unknown> {
+  return useMutation<PairStart, Error, PairHostRequest>({
     mutationFn: async (input) => {
       const res = await fetch("/api/hosts/pair", {
         method: "POST",

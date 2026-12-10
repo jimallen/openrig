@@ -465,7 +465,7 @@ function isPresent<T>(value: T | null): value is T {
   return value !== null;
 }
 
-export const __test_internals = {
+export const __test_internals: { strongestActivityState: typeof strongestActivityState; stringField: typeof stringField } = {
   strongestActivityState,
   stringField,
 };

@@ -4,6 +4,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseMutationResult } from "@tanstack/react-query";
 
 export interface AgentImageEntry {
   id: string;
@@ -94,14 +95,26 @@ export function useAgentImagePreview(id: string | null): UseQueryResult<AgentIma
   });
 }
 
-export function useAgentImagePin() {
+/** Pin or unpin one agent image in the library. */
+export interface AgentImagePinRequest {
+  id: string;
+  pin: boolean;
+}
+
+/** The daemon's reply to an agent-image pin or unpin. */
+export interface AgentImagePinResult {
+  ok: boolean;
+  pinned: boolean;
+}
+
+export function useAgentImagePin(): UseMutationResult<AgentImagePinResult, Error, AgentImagePinRequest, unknown> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { id: string; pin: boolean }) => {
+    mutationFn: async (input: AgentImagePinRequest) => {
       const verb = input.pin ? "pin" : "unpin";
       const res = await fetch(`/api/agent-images/library/${encodeURIComponent(input.id)}/${verb}`, { method: "POST" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json() as Promise<{ ok: boolean; pinned: boolean }>;
+      return res.json() as Promise<AgentImagePinResult>;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["agent-images"] });

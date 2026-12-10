@@ -27,4 +27,4 @@ export function useSliceTimelineMarkdown(
 }
 
 /** Backward-compat alias for the resolver export. */
-export const resolveSlicePathToAllowlist = resolveScopePathToAllowlist;
+export const resolveSlicePathToAllowlist: typeof resolveScopePathToAllowlist = resolveScopePathToAllowlist;
