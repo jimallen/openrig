@@ -48,8 +48,10 @@ function everyFile(dir: string): string[] {
 const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$|(^|[/.])(LICENSE|VENDORED)$/; // a license or vendoring note, also as <name>.LICENSE
 /** Code in another language, read by hand (verify-sec, part 2 #3): none deletes recursively. */
 const OTHER_LANGUAGE: Record<string, string> = {
-  "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
-  "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete); its subprocess bridge runs `node <relay>`, where both come from argv: the callers (delivery-review.real.test.ts, cross-host-messages.real.test.ts) pass process.execPath and assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, whose deletes are non-recursive rmSync(..., { force: true }) of single files (read by hand: assets/ is not a census root)",
+  "daemon/test/fixtures/__init__.py": "package marker; deletes nothing",
+  "daemon/test/fixtures/rig_here_scheme.py": "deletes nothing",
+  "daemon/test/helpers/__init__.py": "package marker; deletes nothing",
+  "daemon/test/helpers/delivery_seat.py": "only os.remove of its own single marker files under its base directory (no tree delete); its subprocess bridge validates the absolute node and relay paths from argv: the callers (delivery-review.real.test.ts, cross-host-messages.real.test.ts) pass process.execPath and assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, whose deletes are non-recursive rmSync(..., { force: true }) of single files (read by hand: assets/ is not a census root)",
   "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
   "daemon/test/helpers/relay-of229.fixture": "frozen d05bcda2 CommonJS relay fixture (sha256 c5885930c3340188f078f7da21e471fe854c01a9e04c479b7289964b3c337940, staged to temp .cjs by delivery-review-harness.ts); read by hand: only two non-recursive single-file fs.rmSync(..., { force: true }) calls (lines 281, 367), zero recursive deletes",
 };
@@ -107,7 +109,7 @@ const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const EXTRA_ROOTS = ["test", "packages/daemon/assets"];
 /** Code in another language under the extra roots, read by hand: none deletes recursively. */
 const OTHER_LANGUAGE_EXTRA: Record<string, string> = {
-  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/compose.py": "deletes nothing; its one subprocess runs `rig config get <key>` (a literal command word)",
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/compose.py": "deletes nothing; its one subprocess resolves rig and runs an allowlisted `config get <key>` query",
   "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/scaffold.sh": "deletes nothing: mkdir -p and cp of its own templates",
   "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-due.sh": "deletes nothing: find, stat and date reads",
   "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-stamp.sh": "deletes nothing: touches one stamp file",

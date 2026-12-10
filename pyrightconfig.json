@@ -1,0 +1,12 @@
+{
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.9",
+  "include": [
+    "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/compose.py",
+    "packages/daemon/assets/plugins/openrig-core/skills/refocusing/scripts/trace-to-root.py",
+    "packages/daemon/test/fixtures/__init__.py",
+    "packages/daemon/test/fixtures/rig_here_scheme.py",
+    "packages/daemon/test/helpers/__init__.py",
+    "packages/daemon/test/helpers/delivery_seat.py"
+  ]
+}

@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -22,6 +23,34 @@ import { codexSeatSocketPath } from "../src/domain/provider/codex/codex-seat-hom
 import { createDeliveryReviewHarness, RUNNER } from "./helpers/delivery-review-harness.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+describe("delivery stub input validation", () => {
+  const seat = resolve(here, "helpers/delivery_seat.py");
+  const relay = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
+
+  it("rejects an unknown runtime before starting the seat", () => {
+    const result = spawnSync("python3", [seat, ".", relay, process.execPath, "unexpected"], { encoding: "utf8" });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("unsupported stub runtime");
+  });
+
+  it("rejects relative executable and relay paths before starting the seat", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "delivery-input-validation-"));
+    try {
+      writeFileSync(join(cwd, "node"), "#!/bin/sh\nexit 0\n");
+      chmodSync(join(cwd, "node"), 0o755);
+      writeFileSync(join(cwd, "relay.cjs"), "");
+      const node = spawnSync("python3", [seat, ".", relay, "node", "codex"], { cwd, encoding: "utf8" });
+      expect(node.status).not.toBe(0);
+      expect(node.stderr).toContain("node must name an absolute executable file");
+      const script = spawnSync("python3", [seat, ".", "relay.cjs", process.execPath, "codex"], { cwd, encoding: "utf8" });
+      expect(script.status).not.toBe(0);
+      expect(script.stderr).toContain("relay must name an absolute .cjs file");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+});
 
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   const { core, HOME, fixture, daemon, failed, hopSaw, healthSays, state, agent, wait, queueItems, http } = createDeliveryReviewHarness("dr");

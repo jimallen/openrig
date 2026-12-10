@@ -10,10 +10,10 @@ import {
 /**
  * rig-here (~/.agents, another repository) places and parks seats in Python with the same scheme as hc-placement.ts. The
  * two must agree, or a seat that rig-here labels is not the seat the daemon expects, and the daemon's tab ids and
- * rig-here's would name different tabs. `fixtures/rig-here-scheme.py` is a verbatim copy of the scheme functions (its
- * header names the commit and line ranges); this test RUNS that copy and compares its answers with the TypeScript ones.
+ * rig-here's would name different tabs. `fixtures/rig_here_scheme.py` is a behavior-preserving port of the scheme functions (its
+ * header names the source commit); this test RUNS the port and compares its answers with the TypeScript ones.
  */
-const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "rig-here-scheme.py");
+const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "rig_here_scheme.py");
 
 const python = (() => {
   const probe = spawnSync("python3", ["-I", "-c", "print(1)"], { encoding: "utf8" });

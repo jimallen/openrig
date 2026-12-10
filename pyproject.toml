@@ -1,0 +1,4 @@
+[tool.mypy]
+strict = true
+# Mypy 2.4.1 does not support a Python 3.9 target; Ruff and Pyright do.
+python_version = "3.10"

@@ -245,6 +245,16 @@ describe("trace-to-root --packet — the work packet as text", () => {
     expect(result.stdout).not.toContain("ORIENTATION");
   });
 
+  it("keeps known queue evidence when rows contain extra fields", () => {
+    const w = world();
+    const evidence = deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse);
+    const extended = { ...evidence, candidates: evidence.candidates.map((candidate) => ({ ...candidate, futureMetadata: { version: 1 } })) };
+    const result = w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], extended);
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("WORK FROM QUEUE EVIDENCE");
+    expect(result.stdout).toContain("intent: Ship A");
+  });
+
   it("asks a message-only seat to name its mission, and the named route then yields its intent as text (W1)", () => {
     const w = world();
     const evidence = deriveWorkCandidates([], w.missions, nothingElse);
