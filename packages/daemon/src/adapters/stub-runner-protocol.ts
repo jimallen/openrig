@@ -106,12 +106,12 @@ export function parseStubRunnerAlive(raw: string): StubRunnerAlive | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    const record = parsed as Record<string, unknown>;
+    const record = parsed as StubRunnerRecord;
     if (typeof record.launchId !== "string" || typeof record.aliveAt !== "string") return null;
     const alive: StubRunnerAlive = { launchId: record.launchId, aliveAt: record.aliveAt };
     if (record.exited === undefined) return alive;
     if (typeof record.exited !== "object" || record.exited === null || Array.isArray(record.exited)) return null;
-    const exited = record.exited as Record<string, unknown>;
+    const exited = record.exited as StubRunnerRecord;
     if (exited.code !== null && typeof exited.code !== "number") return null;
     return { ...alive, exited: { code: exited.code, ...(typeof exited.at === "string" ? { at: exited.at } : {}) } };
   } catch {
@@ -126,7 +126,7 @@ export const STUB_RUNNER_ALIVE_WINDOW_MS = 20_000;
 
 function isStubRunnerState(value: unknown): value is StubRunnerState {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const state = value as Record<string, unknown>;
+  const state = value as StubRunnerRecord;
   return typeof state.ready === "boolean";
 }
 
@@ -175,3 +175,6 @@ export function buildStubRunnerCommand(opts: StubRunnerLaunchOpts): string {
   }
   return parts.join(" ");
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type StubRunnerRecord = Record<string, unknown> & Partial<Record<"aliveAt" | "at" | "code" | "exited" | "launchId" | "ready", unknown>>;

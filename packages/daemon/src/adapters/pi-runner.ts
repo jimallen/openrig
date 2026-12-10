@@ -97,9 +97,9 @@ const MAX_DIAGNOSTIC_TEXT = 160;
  *  `type: error message (key=value ...)` with scalar details only, never the stack, each bounded, one line. Anything else shows nothing. */
 function diagnosticsText(diagnostics: unknown): string {
   if (!Array.isArray(diagnostics)) return "";
-  const shown = (diagnostics as unknown[]).filter((d): d is Record<string, unknown> => d !== null && typeof d === "object" && !Array.isArray(d) && typeof (d as Record<string, unknown>).type === "string")
+  const shown = (diagnostics as unknown[]).filter((d): d is PiRunnerRecord => d !== null && typeof d === "object" && !Array.isArray(d) && typeof (d as PiRunnerRecord).type === "string")
     .slice(-MAX_DIAGNOSTICS_SHOWN).map((d) => {
-      const error = d.error as Record<string, unknown> | undefined;
+      const error = d.error as PiRunnerRecord | undefined;
       const message = typeof error?.message === "string" ? oneLine(error.message) : "";
       const details = d.details !== null && typeof d.details === "object" && !Array.isArray(d.details)
         ? Object.entries(d.details as Record<string, unknown>).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).map(([k, v]) => oneLine(`${k}=${String(v)}`)).join(" ")
@@ -121,11 +121,11 @@ function errorNotice(details: unknown[], _runtime: RunnerRuntime, diagnostics?: 
  *  turn normally; OMP repeats the message on turn_end, and either runtime can
  *  announce it again when automatic retries exhaust. The core coalesces the
  *  repeats into one notice per failure. */
-function modelErrorNotice(event: Record<string, unknown>, runtime: RunnerRuntime): { errorNotice?: string } {
+function modelErrorNotice(event: PiRunnerRecord, runtime: RunnerRuntime): { errorNotice?: string } {
   if (event.type === "auto_retry_end") {
     return event.success === false ? { errorNotice: errorNotice([event.finalError, event.error], runtime) } : {};
   }
-  const message = event.message as Record<string, unknown> | undefined;
+  const message = event.message as PiRunnerRecord | undefined;
   if (message?.role === "assistant" && message.stopReason === "error") {
     return { errorNotice: errorNotice([message.errorMessage, message.error, event.error], runtime, message.diagnostics) };
   }
@@ -135,11 +135,11 @@ function modelErrorNotice(event: Record<string, unknown>, runtime: RunnerRuntime
 /** A tool call made inside another tool call (a sub-agent's, say) names its parent. The runner hides these, and
  *  so does the Pi runner: the parent's line and activity already stand for the work. */
 /** workspaces-o9o.4: a tool event's call id (Pi's and OMP's toolCallId), when it has one. */
-function toolCallIdOf(event: Record<string, unknown>): { toolCallId?: string } {
+function toolCallIdOf(event: PiRunnerRecord): { toolCallId?: string } {
   return typeof event.toolCallId === "string" && event.toolCallId.length > 0 ? { toolCallId: event.toolCallId } : {};
 }
 
-function isNestedToolCall(event: Record<string, unknown>): boolean {
+function isNestedToolCall(event: PiRunnerRecord): boolean {
   return event.parentToolCallId !== undefined && event.parentToolCallId !== null;
 }
 
@@ -148,7 +148,7 @@ function isExtensionDialog(method: unknown): boolean {
   return method === "select" || method === "confirm" || method === "input" || method === "editor";
 }
 
-export function mapPiEvent(event: Record<string, unknown>, runtime: RunnerRuntime = "pi"): MirrorAndActivity {
+export function mapPiEvent(event: PiRunnerRecord, runtime: RunnerRuntime = "pi"): MirrorAndActivity {
   const type = typeof event.type === "string" ? event.type : "";
   switch (type) {
     case "agent_start":
@@ -171,7 +171,7 @@ export function mapPiEvent(event: Record<string, unknown>, runtime: RunnerRuntim
       // same deltas, so appending it repeated the growing text. Thinking and
       // tool-call argument deltas stay out of the pane; tool calls get their
       // own one-line summaries from tool_execution_*.
-      const update = event.assistantMessageEvent as Record<string, unknown> | undefined;
+      const update = event.assistantMessageEvent as PiRunnerRecord | undefined;
       const delta = update?.type === "text_delta" && typeof update.delta === "string" ? update.delta : "";
       return delta ? { mirrorLines: [], mirrorAppend: delta } : { mirrorLines: [] };
     }
@@ -477,11 +477,11 @@ export class RunnerCore {
   handlePiLine(rawLine: string): void {
     const line = rawLine.trim();
     if (!line) return;
-    let record: Record<string, unknown>;
+    let record: PiRunnerRecord;
     try {
       const parsed: unknown = JSON.parse(line);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return;
-      record = parsed as Record<string, unknown>;
+      record = parsed as PiRunnerRecord;
     } catch {
       // Non-JSON noise on pi stdout: mirrored so nothing hides, but a long one (on 2026-11-14 a multi-KB encrypted-reasoning blob) is cut to its
       // length and its two ends, so it cannot push the lines around it, an error among them, off the pane.
@@ -572,7 +572,7 @@ export class RunnerCore {
 
   /** Pi answered a marked command. A refusal means no message will come, so the id is open again. `handled` means an extension or
    *  input handler consumed it: no message_start follows, and that answer is the record. */
-  private settleGateSend(record: Record<string, unknown>): void {
+  private settleGateSend(record: PiRunnerRecord): void {
     const intent = typeof record.id === "string" ? this.gateSends.get(record.id) : undefined;
     if (!intent) return;
     this.gateSends.delete(record.id as string);
@@ -615,7 +615,7 @@ export class RunnerCore {
   /** o9o.13 + HarnessTax 2D: follow the run via the domain StopReason decider. Only a clean answer re-arms the one
    *  automatic continue/reset recovery; incomplete turns share the same single arm as connection_cap_continue (Jim, 2026-11-16);
    *  provider policy refusals are never auto-retried. */
-  private judgeRecovery(event: Record<string, unknown>, message: Record<string, unknown> | undefined): void {
+  private judgeRecovery(event: PiRunnerRecord, message: PiRunnerRecord | undefined): void {
     // A new run (an operator's prompt got in first) supersedes a recovery not yet carried out.
     if (event.type === "agent_start") { this.runOutcome = null; this.pendingRecovery = null; return; }
     if (event.type === "message_end" && message?.role === "assistant") {
@@ -712,7 +712,7 @@ export class RunnerCore {
     this.sendBlock(PI_TRANSPORT_CONTINUE_PROMPT, undefined);
   }
 
-  private handleResponse(record: Record<string, unknown>): void {
+  private handleResponse(record: PiRunnerRecord): void {
     this.settleGateSend(record);
     if (record.success === false || record.error != null) {
       const detail = typeof record.error === "string" ? record.error : "request failed";
@@ -732,12 +732,12 @@ export class RunnerCore {
       return;
     }
     if (record.id === GET_STATE_ID && this.restartingOn !== null) {
-      const data = (record.data ?? record.state ?? record) as Record<string, unknown>;
+      const data = (record.data ?? record.state ?? record) as PiRunnerRecord;
       this.finishRestart(typeof data.sessionFile === "string" ? data.sessionFile : undefined);
       return;
     }
     if (record.id === GET_STATE_ID) {
-      const data = (record.data ?? record.state ?? record) as Record<string, unknown>;
+      const data = (record.data ?? record.state ?? record) as PiRunnerRecord;
       const sessionFile = typeof data.sessionFile === "string" ? data.sessionFile : undefined;
       const sessionId = typeof data.sessionId === "string" ? data.sessionId : undefined;
       this.sessionFile = sessionFile ?? this.sessionFile;
@@ -752,11 +752,11 @@ export class RunnerCore {
       return;
     }
     if (record.id === CURSOR_REFRESH_ID || record.id === CATCH_UP_ID) {
-      const data = (record.data ?? record) as Record<string, unknown>;
+      const data = (record.data ?? record) as PiRunnerRecord;
       const entries: unknown[] = Array.isArray(data.entries) ? data.entries : (Array.isArray(record.entries) ? record.entries : []);
       const last = entries.at(-1);
-      const lastId = last !== null && typeof last === "object" && typeof (last as Record<string, unknown>).id === "string"
-        ? (last as Record<string, unknown>).id as string
+      const lastId = last !== null && typeof last === "object" && typeof (last as PiRunnerRecord).id === "string"
+        ? (last as PiRunnerRecord).id as string
         : undefined;
       if (lastId) {
         this.lastEntryId = lastId;
@@ -904,7 +904,7 @@ export class RunnerCore {
     this.io.mirrorLine(`[pi-runner] unhandled event type=${shown}`);
   }
 
-  private handleEvent(event: Record<string, unknown>): void {
+  private handleEvent(event: PiRunnerRecord): void {
     if (event.type === "extension_ui_request" && isExtensionDialog(event.method)) {
       // RPC does not mount an interactive UI. Reply at once; otherwise the
       // child can wait forever for approval that cannot be given in the pane.
@@ -915,7 +915,7 @@ export class RunnerCore {
       this.raiseAttention("permission_prompt");
       return;
     }
-    const message = event.message as Record<string, unknown> | undefined;
+    const message = event.message as PiRunnerRecord | undefined;
     // OF-286: the flag is rewritten the moment it changes, so a seat that stops after giving up still carries it.
     if (this.modelErrorLoop.observe(event) && this.ready) this.writeSidecar({});
     this.judgeRecovery(event, message);
@@ -1315,11 +1315,11 @@ export function resolveRuntimeExecutable(
   env: NodeJS.ProcessEnv,
   ops: ExecutableResolverOps = nodeResolverOps,
 ): { ok: true; path: string } | { ok: false; error: string } {
-  const onPath = (env.PATH ?? "").split(nodePath.delimiter)
+  const onPath = (env["PATH"] ?? "").split(nodePath.delimiter)
     .filter((dir) => nodePath.isAbsolute(dir))
     .map((dir) => nodePath.join(dir, name))
     .find((candidate) => ops.isExecutable(candidate));
-  if (!onPath) return { ok: false, error: `'${name}' was not found on PATH (${env.PATH ?? ""})` };
+  if (!onPath) return { ok: false, error: `'${name}' was not found on PATH (${env["PATH"] ?? ""})` };
   let real: string;
   try {
     real = ops.realpath(onPath);
@@ -1396,9 +1396,9 @@ export function main(argv = process.argv.slice(2)): Promise<void> {
     model: args.model,
     runtime,
     sessionName: args.sessionName,
-    nodeId: process.env.OPENRIG_NODE_ID,
-    openrigHome: process.env.OPENRIG_HOME,
-    openrigUrl: endpoint?.baseUrl ?? process.env.OPENRIG_URL,
+    nodeId: process.env["OPENRIG_NODE_ID"],
+    openrigHome: process.env["OPENRIG_HOME"],
+    openrigUrl: endpoint?.baseUrl ?? process.env["OPENRIG_URL"],
     extraNames: args.envPassthrough,
   });
   const readMetadata = piSeatMetadataReader(args.operatorLoginDir); // workspaces-o9o.151: auth.json/models.json under the credential rule
@@ -1560,7 +1560,7 @@ export function main(argv = process.argv.slice(2)): Promise<void> {
       return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID, piSessionId, charges }),
+        body: JSON.stringify({ sessionName: args.sessionName, nodeId: process.env["OPENRIG_NODE_ID"], piSessionId, charges }),
         signal: controller.signal,
       }).then(interpretChargesReply, () => false as const).finally(() => clearTimeout(timeout));
     },
@@ -1626,9 +1626,9 @@ export function main(argv = process.argv.slice(2)): Promise<void> {
   };
 
   const core = new RunnerCore(io, {
-    sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID, launchId: args.launchId,
+    sessionName: args.sessionName, nodeId: process.env["OPENRIG_NODE_ID"], launchId: args.launchId,
     // Carry the emitting tenure; never infer it from a later daemon read or Pi event.
-    generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+    generation: process.env["OPENRIG_OCCUPANT_GENERATION"],
   }, { catchUpSince, runtime, usageFacts: args.usageFacts === true, openRouterCharge: args.openRouterCharge === true, launchCredentialEvidence, gate: SeatGateStore.open(seatGateLogPath(paths.seatRoot)) });
 
   const attachStdout = (from: ChildProcessWithoutNullStreams) => readline.createInterface({ input: from.stdout }).on("line", (line) => {
@@ -1718,3 +1718,6 @@ if (invokedDirectly) {
   installPaneGuard();
   void main();
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type PiRunnerRecord = Record<string, unknown> & Partial<Record<"assistantMessageEvent" | "content" | "data" | "delta" | "details" | "diagnostics" | "entries" | "error" | "errorMessage" | "finalError" | "id" | "isError" | "message" | "method" | "name" | "parentToolCallId" | "role" | "sessionFile" | "sessionId" | "state" | "stopReason" | "success" | "toolCallId" | "toolName" | "type", unknown>>;

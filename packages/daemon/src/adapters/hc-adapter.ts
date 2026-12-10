@@ -94,7 +94,7 @@ export class HcAdapter extends TmuxAdapter {
   override async createSession(...a: Parameters<HcHost["createSession"]>): ReturnType<HcHost["createSession"]> {
     const { guard, host, lifecycle } = this.parts();
     const created = await host.createSession(...a);
-    const nodeId = a[2]?.OPENRIG_NODE_ID;
+    const nodeId = a[2]?.["OPENRIG_NODE_ID"];
     if (created.ok && guard && nodeId) lifecycle.noteLaunched(a[0], mintNodeId(nodeId));
     return created;
   }
@@ -149,5 +149,5 @@ export class HcAdapter extends TmuxAdapter {
   override restorePaneOption(_pane: string, _option: string, _value: string | null): Promise<TmuxResult> { void _pane; void _option; void _value; return Promise.resolve({ ok: true }); }
   /** The tmux adapter's cached listing; no poll loop shares one here, so a caller reads it fresh. */
   override peekSessionWindowSnapshot(_maxAgeMs: number): SessionWindowSnapshot | null { void _maxAgeMs; return null; }
-  override getDefaultShell(): Promise<string | null> { return Promise.resolve(process.env.SHELL || null); }
+  override getDefaultShell(): Promise<string | null> { return Promise.resolve(process.env["SHELL"] || null); }
 }

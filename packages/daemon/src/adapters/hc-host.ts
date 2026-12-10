@@ -31,7 +31,7 @@ export class HcHost {
   /** A seat's terminal, running a login shell as a tmux session does. No `keep`: a lost seat reads as lost. */
   async createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TmuxResult> {
     const { ownsLifecycle } = this.options;
-    if (ownsLifecycle && (!env?.OPENRIG_NODE_ID || !ownsLifecycle(mintNodeId(env.OPENRIG_NODE_ID)))) {
+    if (ownsLifecycle && (!env?.["OPENRIG_NODE_ID"] || !ownsLifecycle(mintNodeId(env["OPENRIG_NODE_ID"])))) {
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
     const daemon = this.options.daemonEnv ?? process.env;
@@ -41,7 +41,7 @@ export class HcHost {
     } catch (err) {
       return { ok: false, code: "invalid_env", message: (err as Error).message };
     }
-    const argv = ["env", ...seat.unset.flatMap((key) => ["-u", key]), daemon.SHELL || "/bin/sh", "-l"];
+    const argv = ["env", ...seat.unset.flatMap((key) => ["-u", key]), daemon["SHELL"] || "/bin/sh", "-l"];
     // OF-280: the seat's previous terminal (the core keeps a finished one readable under the seat's name) placed it in the app;
     // its `herdr.space` and `herdr.tab` labels follow to the new one (a restart in place carries all the old labels). Read before the run: the name is free by then.
     const previous = await carriedPlacement(this.client, name);

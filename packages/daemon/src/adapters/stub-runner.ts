@@ -247,7 +247,7 @@ export function buildStubTranscript(
  *  packaged asset relative to this entry — the SAME relative path from src/adapters
  *  (tsx) and dist/adapters (compiled), matching the daemon's asset-resolution idiom. */
 export function resolveStubHookScriptPath(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.OPENRIG_STUB_PRECOMPACT_HOOK;
+  const override = env["OPENRIG_STUB_PRECOMPACT_HOOK"];
   if (typeof override === "string" && override.trim().length > 0) return override;
   return nodePath.resolve(
     import.meta.dirname,
@@ -260,7 +260,7 @@ export function resolveStubHookScriptPath(env: NodeJS.ProcessEnv = process.env):
  *  asset relative to this entry — the SAME relative path from src/adapters (tsx) and
  *  dist/adapters (compiled), matching the daemon's asset-resolution idiom. */
 export function resolveStubRestoreBridgePath(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.OPENRIG_STUB_RESTORE_BRIDGE;
+  const override = env["OPENRIG_STUB_RESTORE_BRIDGE"];
   if (typeof override === "string" && override.trim().length > 0) return override;
   return nodePath.resolve(
     import.meta.dirname,
@@ -273,16 +273,16 @@ export function resolveStubRestoreBridgePath(env: NodeJS.ProcessEnv = process.en
  *  the <OPENRIG_HOME>/activity-endpoint.json fallback. Returns null when neither is
  *  available — activity POSTs then no-op (the sidecar + pane still work). */
 export function resolveStubActivityEndpoint(env: NodeJS.ProcessEnv): { baseUrl: string } | null {
-  let baseUrl = env.OPENRIG_URL?.trim() || null;
-  if (!baseUrl && env.OPENRIG_PORT) {
+  let baseUrl = env["OPENRIG_URL"]?.trim() || null;
+  if (!baseUrl && env["OPENRIG_PORT"]) {
     // workspaces-06u5: with no OPENRIG_HOST, the daemon on this host listens on its tailnet address (none yet: no URL).
-    const rawHost = env.OPENRIG_HOST?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
-    if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env.OPENRIG_PORT.trim()}`;
+    const rawHost = env["OPENRIG_HOST"]?.trim() || tailnetAddressAmong(Object.values(networkInterfaces()).flatMap((a) => a ?? []));
+    if (rawHost) baseUrl = `http://${formatDaemonHostForUrl(rawHost)}:${env["OPENRIG_PORT"].trim()}`;
   }
   if (!baseUrl) {
     // workspaces-o9o.151: the file is read under the credential rule; absent, malformed or refused gives nothing, and activity
     // POSTs no-op (the sidecar + mirror still work).
-    const home = env.OPENRIG_HOME?.trim() || nodePath.join(env.HOME ?? "", ".openrig");
+    const home = env["OPENRIG_HOME"]?.trim() || nodePath.join(env["HOME"] ?? "", ".openrig");
     const fallback = readActivityEndpointFallback(home);
     if (!baseUrl && fallback.baseUrl !== undefined) baseUrl = fallback.baseUrl;
   }
@@ -312,12 +312,12 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   // PRD §5 (no wall-clock in the stub's OWN behavior): the runner's own stamps honor
   // the same A3-R3 injectable clock the compaction assets use — OPENRIG_TEST_CLOCK_NOW
   // (an ISO instant) when set, real wall-clock otherwise (absent = production).
-  const injectedClock = process.env.OPENRIG_TEST_CLOCK_NOW;
+  const injectedClock = process.env["OPENRIG_TEST_CLOCK_NOW"];
   if (typeof injectedClock === "string" && injectedClock.trim().length > 0) {
     console.error(STUB_CLOCK_ANNOUNCEMENT); // loud-on-active; absence stays silent (production)
   }
   const nowIso = () => {
-    const injected = process.env.OPENRIG_TEST_CLOCK_NOW;
+    const injected = process.env["OPENRIG_TEST_CLOCK_NOW"];
     return typeof injected === "string" && injected.trim().length > 0 ? injected : new Date().toISOString();
   };
   // workspaces-o9o.29: the script is read BEFORE readiness, because its readiness can hold the seat short of ready or
@@ -373,10 +373,10 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     // The stub stands in for a Claude seat in scenarios: it says which Claude config home its launch handed it
     // (a seat's own `claude_config_dir`, else whatever the daemon's terminal gives), so a scenario can read it on the pane.
     // `|` ends the value, so a scenario can tell /tmp from /tmp/ or /tmpX.
-    console.log(`[stub-runner] claude-config-dir=${process.env.CLAUDE_CONFIG_DIR ?? "unset"}|`);
+    console.log(`[stub-runner] claude-config-dir=${process.env["CLAUDE_CONFIG_DIR"] ?? "unset"}|`);
     // workspaces-o9o.136 (GAP-7): whether the daemon's preseed for THIS launch reached the HOME this seat runs with. A miss is said, never
     // silent, with the HOME it looked in. `|` ends the value, as above.
-    console.log(preseedLine(process.env.HOME, args.sessionName, args.launchId));
+    console.log(preseedLine(process.env["HOME"], args.sessionName, args.launchId));
   } catch (err) {
     console.error(`${STUB_RUNNER_ERROR_MARKER} ${(err as Error).message}`);
     process.exitCode = 1;
@@ -387,12 +387,12 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   // default) and EXECUTE its steps against the real IO seam. `emit compaction` fires
   // the exact shipped precompact seam (arch R3: TRIGGER, never fabricate). A broken
   // scenario script fails LOUDLY on the pane rather than silently no-opping.
-  const openrigHome = process.env.OPENRIG_HOME?.trim() || nodePath.join(process.env.HOME ?? "", ".openrig");
+  const openrigHome = process.env["OPENRIG_HOME"]?.trim() || nodePath.join(process.env["HOME"] ?? "", ".openrig");
   // The stub compacts its OWN authored transcript (never a foreign one discovered
   // under ~/.claude/projects) — authored below from the resolved script.
   const transcriptPath = nodePath.join(args.cwd, ".openrig", "stub", "transcript.jsonl");
-  const identity: StubActivityIdentity = { sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID,
-    generation: process.env.OPENRIG_OCCUPANT_GENERATION };
+  const identity: StubActivityIdentity = { sessionName: args.sessionName, nodeId: process.env["OPENRIG_NODE_ID"],
+    generation: process.env["OPENRIG_OCCUPANT_GENERATION"] };
   const endpoint = resolveStubActivityEndpoint(process.env);
   const io: StubRunnerIO = {
     mirrorLine: (line) => console.log(line),
@@ -402,7 +402,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       openrigHome,
       cwd: args.cwd,
       transcriptPath,
-      injectClockNow: process.env.OPENRIG_TEST_CLOCK_NOW,
+      injectClockNow: process.env["OPENRIG_TEST_CLOCK_NOW"],
     }),
     fireRestore: () => fireRestore({
       bridgeScriptPath: resolveStubRestoreBridgePath(),
@@ -412,7 +412,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       transcriptPath,
       openrigHome,
       cwd: args.cwd,
-      injectClockNow: process.env.OPENRIG_TEST_CLOCK_NOW,
+      injectClockNow: process.env["OPENRIG_TEST_CLOCK_NOW"],
     }),
     postActivity: (payload) => {
       if (!endpoint || typeof fetch !== "function") return;

@@ -67,11 +67,11 @@ export class NtfyNotificationAdapter implements NotificationAdapter {
       Title: truncateHeader(payload.title, 250),
     };
     if (this.authHeader) {
-      headers.Authorization = this.authHeader;
+      headers["Authorization"] = this.authHeader;
     }
-    if (payload.qitemRef) headers.Click = payload.qitemRef;
+    if (payload.qitemRef) headers["Click"] = payload.qitemRef;
     if (payload.tags && payload.tags.length > 0) {
-      headers.Tags = payload.tags.join(",");
+      headers["Tags"] = payload.tags.join(",");
     }
     try {
       const res = await this.fetchImpl(this.target, {

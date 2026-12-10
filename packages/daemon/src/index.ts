@@ -355,11 +355,11 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // byte-indistinguishable from opt-in (operator baton qitem-20260827070400).
   // workspaces-06u5: the daemon listens only on this host's tailnet address (D1, D6), or on loopback for a test home (D2).
   const bindPlanResult = resolveBindPlan({
-    bindHostEnv: process.env.OPENRIG_BIND_HOST,
+    bindHostEnv: process.env["OPENRIG_BIND_HOST"],
     routingHostEnv: readOpenRigEnv("OPENRIG_HOST", "RIGGED_HOST"),
     tailscaleIp: detectTailscaleInterface(),
     hostTailnetAddresses: detectTailnetAddresses(),
-    testListenerEnv: process.env.OPENRIG_TEST_LISTENER,
+    testListenerEnv: process.env["OPENRIG_TEST_LISTENER"],
     defaultHome: isDefaultOpenRigHome({ userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME, realPath: osResolvedPath }),
   });
   if (!bindPlanResult.ok) throw new Error(`[bind] ${bindPlanResult.reason}`);

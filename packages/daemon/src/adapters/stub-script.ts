@@ -52,7 +52,7 @@ export class StubScriptError extends Error {
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is StubScriptRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -126,3 +126,6 @@ export const DEFAULT_STUB_SCRIPT: StubScript = {
     { kind: "say", text: "[stub] scripted reply: acknowledged" },
   ],
 };
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type StubScriptRecord = Record<string, unknown> & Partial<Record<"behavior" | "error" | "kind" | "readiness" | "steps" | "text", unknown>>;

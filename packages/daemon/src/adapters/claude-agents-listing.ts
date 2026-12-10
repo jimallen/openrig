@@ -25,8 +25,8 @@ export function claudeListingEnv(source: NodeJS.ProcessEnv, home: string): NodeJ
     const value = source[name];
     if (typeof value === "string") env[name] = value;
   }
-  env.CLAUDE_CONFIG_DIR = home;
-  env.DISABLE_AUTOUPDATER = "1";
+  env["CLAUDE_CONFIG_DIR"] = home;
+  env["DISABLE_AUTOUPDATER"] = "1";
   return env;
 }
 
@@ -39,7 +39,7 @@ export function parseClaudeAgentsJson(stdout: string, home: string): ClaudeSessi
   let notPlain = 0;
   for (const row of parsed) {
     if (typeof row !== "object" || row === null) return { status: "unknown", reason: "a row of the listing is not an object" };
-    const record = row as Record<string, unknown>;
+    const record = row as ClaudeAgentRecord;
     if (record.kind !== "background") continue;
     const { id, sessionId, cwd } = record;
     if (typeof id !== "string" || id === "" || typeof sessionId !== "string" || sessionId === "" || typeof cwd !== "string" || !path.isAbsolute(cwd)) {
@@ -85,3 +85,6 @@ export function claudeAgentsListing(options: ClaudeAgentsListingOptions): Claude
     },
   };
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type ClaudeAgentRecord = Record<string, unknown> & Partial<Record<"kind", unknown>>;

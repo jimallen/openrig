@@ -184,7 +184,7 @@ export function piLaunchPending(state: PiRunnerState): boolean {
 
 function isPiRunnerState(value: unknown): value is PiRunnerState {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const state = value as Record<string, unknown>;
+  const state = value as PiReadinessRecord;
   if (typeof state.ready !== "boolean" || typeof state.updatedAt !== "string") return false;
   // OF-148: a present but non-boolean pasteOpen is not a record this reader understands: no runner answer, as for any
   // malformed field (never read as "closed" and acted on).
@@ -286,8 +286,8 @@ export function buildPiChildEnv(
     const value = gitEditors[key];
     if (value !== undefined) env[key] = value;
   }
-  env.PI_CODING_AGENT_DIR = opts.agentDir;
-  env.PI_CODING_AGENT_SESSION_DIR = opts.sessionsDir;
+  env["PI_CODING_AGENT_DIR"] = opts.agentDir;
+  env["PI_CODING_AGENT_SESSION_DIR"] = opts.sessionsDir;
   const provider = providerFromModel(opts.model);
   const providerVar = provider ? PI_PROVIDER_ENV_VARS[provider] : undefined;
   if (providerVar && source[providerVar] !== undefined) {
@@ -408,3 +408,6 @@ export function buildPiChildArgs(opts: {
   }
   return args;
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type PiReadinessRecord = Record<string, unknown> & Partial<Record<"pasteLeftover" | "pasteOpen" | "ready" | "updatedAt", unknown>>;

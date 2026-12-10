@@ -628,9 +628,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private forkHomeRefusal(nodeId: NodeId, parentId: string): string | null {
     const managed = this.claudeManagedLaunch;
     if (!managed) return null;
-    const home = this.fs?.homedir ?? process.env.HOME;
+    const home = this.fs?.homedir ?? process.env["HOME"];
     if (!home) return null;
-    const daemonHome = process.env.CLAUDE_CONFIG_DIR || nodePath.join(home, ".claude");
+    const daemonHome = process.env["CLAUDE_CONFIG_DIR"] || nodePath.join(home, ".claude");
     try {
       const targetHome = managed.seatConfigDir(nodeId) ?? daemonHome;
       return claudeForkHomeRefusal(parentId, targetHome, [daemonHome, ...managed.knownSeatHomes()],
@@ -988,7 +988,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     // OPR.0.4.8.2 agnostic rip-out: provisionRigPermissions (C2) removed — OpenRig no longer
     // authors any config-file permission policy. Trust/onboarding (C3/C4) are neutral plumbing, kept.
-    const home = this.fs.homedir ?? (typeof process !== "undefined" ? process.env.HOME : undefined);
+    const home = this.fs.homedir ?? (typeof process !== "undefined" ? process.env["HOME"] : undefined);
     // Match launchHarness: an explicit permission mode exports the selected home to the child, so
     // only that home is provisioned.
     const managed = binding.permissionMode !== undefined ? this.claudeManagedLaunch : undefined;

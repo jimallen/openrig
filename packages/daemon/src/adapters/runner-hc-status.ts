@@ -63,7 +63,7 @@ export function createRunnerHcStatusSink(
   write: (text: string) => void,
   app: string,
 ): RunnerHcStatusSink | undefined {
-  const terminal = env.HC_TERMINAL_ID;
+  const terminal = env["HC_TERMINAL_ID"];
   if (typeof terminal !== "string" || terminal === "") return undefined;
   let last: RunnerHcState | null = null;
   return (state) => {

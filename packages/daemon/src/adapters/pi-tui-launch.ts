@@ -115,10 +115,10 @@ export function buildPiTuiChildPlan(opts: BuildPiTuiChildPlanOptions): BuildPiTu
   });
   // Non-secret bridge pointers so openrig-tui-bridge.mjs knows where to write
   // runner-state.json and seat-gate.log.
-  env.OPENRIG_PI_SIDECAR_PATH = paths.runnerStatePath;
-  env.OPENRIG_PI_LAUNCH_ID = opts.launchId;
-  env.OPENRIG_PI_SESSION_NAME = opts.sessionName;
-  env.OPENRIG_PI_SEAT_ROOT = paths.seatRoot;
+  env["OPENRIG_PI_SIDECAR_PATH"] = paths.runnerStatePath;
+  env["OPENRIG_PI_LAUNCH_ID"] = opts.launchId;
+  env["OPENRIG_PI_SESSION_NAME"] = opts.sessionName;
+  env["OPENRIG_PI_SEAT_ROOT"] = paths.seatRoot;
 
   const argv: string[] = [
     "--session-dir", paths.sessionsDir,

@@ -1799,7 +1799,7 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
       return Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
   };
-  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (process.env.CODEX_HOME || "~/.codex"));
+  return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (process.env["CODEX_HOME"] || "~/.codex"));
 }
 
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives

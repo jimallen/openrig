@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import { conversationId, turnId, type CodexSeatServer, type ConversationId, type TurnId, type SocketWrite, type SocketWriteGuard } from "../domain/seat-messaging/codex-seat-server.js";
 
-type JsonObject = Record<string, unknown>;
+type JsonObject = Record<string, unknown> & Partial<Record<"data" | "ephemeral" | "error" | "expectedTurnId" | "id" | "input" | "nextCursor" | "path" | "queuedSubmission" | "result" | "status" | "text" | "thread" | "threadSource" | "turnId" | "turns" | "type", unknown>>;
 const object = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);
 class RpcError extends Error {}
 

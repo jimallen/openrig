@@ -210,7 +210,7 @@ export function execPathIfFile(path: string | null): string | null {
 
 /** OF-212: `claude` as the daemon's PATH names it, symlinks resolved, when that is a file. Relative PATH entries are skipped. The name a Claude seat is started
  *  by (argv[0] is the bare `claude`, measured), so the candidate for a process whose own path the OS cannot give. */
-export function claudeOnPath(pathEnv: string | undefined = process.env.PATH): string | null {
+export function claudeOnPath(pathEnv: string | undefined = process.env["PATH"]): string | null {
   for (const dir of (pathEnv ?? "").split(delimiter)) {
     if (!dir || !isAbsolute(dir)) continue; // a relative entry would resolve against the daemon's cwd
     try { return execPathIfFile(realpathSync(join(dir, programOfNative("claude-code")))) ?? null; } catch { /* next directory */ }

@@ -19,7 +19,7 @@ import { PI_MODEL_ERROR_LOOP_THRESHOLD, PI_MODEL_ERROR_LOOP_WINDOW_MS } from "./
 import { MODEL_ERROR_FAILED_TURNS_THRESHOLD, PROVIDER_REJECTED_REASON, classifyPiAssistantMessage, isProviderRejection } from "../domain/model-error-loop-rule.js";
 
 /** Pi marks a non-final agent_end with willRetry:true (its retry's own agent_start/agent_end follow). */
-export function isFinalAgentEnd(event: Record<string, unknown>, runtime: RunnerRuntime = "pi"): boolean {
+export function isFinalAgentEnd(event: PiModelEventRecord, runtime: RunnerRuntime = "pi"): boolean {
   return runtime === "pi" && event.type === "agent_end" && event.willRetry !== true;
 }
 
@@ -58,9 +58,9 @@ export class ModelErrorLoopTracker {
   get current(): PiModelErrorLoop | null { return this.loop; }
 
   /** Feed one runtime event. Returns true when the published flag changed (the runner then rewrites its sidecar). */
-  observe(event: Record<string, unknown>): boolean {
+  observe(event: PiModelEventRecord): boolean {
     const type = event.type;
-    const message = event.message as Record<string, unknown> | undefined;
+    const message = event.message as PiModelEventRecord | undefined;
     if (type === "agent_start" || type === "turn_start") {
       this.openTurn();
       return false;
@@ -159,3 +159,6 @@ export class ModelErrorLoopTracker {
     return true;
   }
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type PiModelEventRecord = Record<string, unknown> & Partial<Record<"content" | "error" | "errorMessage" | "message" | "role" | "stopReason" | "type" | "willRetry", unknown>>;

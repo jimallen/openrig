@@ -128,7 +128,7 @@ export class SlowOpWorkerSink implements SlowOpSink {
     }
   }
 
-  appendSync(record: Record<string, unknown>, barrierTimeoutMs: number): SlowOpSyncBarrierOutcome {
+  appendSync(record: SlowOpRecord, barrierTimeoutMs: number): SlowOpSyncBarrierOutcome {
     if (this.closed) return { kind: "ok" };
     if (this.terminalReason !== null) return { kind: "terminated", reason: this.terminalReason };
     const signal = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
@@ -152,7 +152,7 @@ export class SlowOpWorkerSink implements SlowOpSink {
     return Atomics.load(state, 0) === 1 ? { kind: "ok" } : { kind: "failed" };
   }
 
-  append(record: Record<string, unknown>, onSettled?: (outcome: SlowOpSinkWriteOutcome) => void): void {
+  append(record: SlowOpRecord, onSettled?: (outcome: SlowOpSinkWriteOutcome) => void): void {
     if (this.closed) return;
     if (this.terminalReason !== null) {
       onSettled?.("terminated");
@@ -215,3 +215,6 @@ export class SlowOpWorkerSink implements SlowOpSink {
     }
   }
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type SlowOpRecord = Record<string, unknown> & Partial<Record<"site", unknown>>;

@@ -5,7 +5,7 @@ import type {
   AppServerEnd, AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
 } from "../domain/provider/codex/codex-app-server-conversation.js";
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+const isRecord = (value: unknown): value is CodexMessageRecord =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 async function converse<T>(request: AppServerRequest, script: AppServerScript<T>): Promise<T> {
@@ -36,7 +36,7 @@ function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, s
     // The script hears of the end once: a later event (more output after the bound, an exit after a deadline) is not passed on.
     const end = (reason: AppServerEnd) => { if (!settled) finish(script.onEnd(reason)); };
     const deadline = setTimeout(() => end({ kind: "deadline" }), request.deadlineMs);
-    const send = (message: Record<string, unknown>) => {
+    const send = (message: CodexMessageRecord) => {
       if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
     };
     child.on("error", (error: NodeJS.ErrnoException) =>
@@ -101,3 +101,6 @@ const firstLine = (error: unknown) => String(error instanceof Error ? error.mess
 export function createNodeCodexAppServer(): CodexAppServerConversation {
   return { converse };
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type CodexMessageRecord = Record<string, unknown> & Partial<Record<"id", unknown>>;

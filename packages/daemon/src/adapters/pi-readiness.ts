@@ -11,7 +11,7 @@ export function piVersionNumber(output: string): string | undefined {
   return /^(?:pi\s+)?v?(\d{1,6}\.\d{1,6}\.\d{1,6}(?:[-+][\w.-]{1,40})?)$/i.exec(output.trim())?.[1];
 }
 
-type JsonObject = Record<string, unknown>;
+type JsonObject = Record<string, unknown> & Partial<Record<"access" | "apiKey" | "baseUrl" | "expires" | "headers" | "key" | "modelOverrides" | "models" | "providers" | "refresh" | "type", unknown>>;
 function object(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

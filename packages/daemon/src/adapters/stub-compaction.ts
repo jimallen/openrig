@@ -65,7 +65,7 @@ export function fireCompaction(opts: FireCompactionOpts): CompactionResult {
     throw new StubCompactionError(`precompact hook script not found: ${opts.hookScriptPath}`);
   }
 
-  const hookInput: Record<string, unknown> = { cwd: opts.cwd };
+  const hookInput: StubHookInput = { cwd: opts.cwd };
   if (opts.transcriptPath) hookInput.transcript_path = opts.transcriptPath;
 
   const env: NodeJS.ProcessEnv = {
@@ -104,3 +104,6 @@ export function fireCompaction(opts: FireCompactionOpts): CompactionResult {
   }
   return { markerPath };
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type StubHookInput = Record<string, unknown> & Partial<Record<"transcript_path", unknown>>;

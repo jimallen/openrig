@@ -38,7 +38,7 @@ export function mainFromEnv(env: NodeJS.ProcessEnv = process.env): GatewayProces
     bufferFiles: nodeDispatchBufferFiles,
     socketPath,
     dial: dialConnectorSocket,
-    home: env.OPENRIG_HOME ?? getOpenRigHome(),
+    home: env["OPENRIG_HOME"] ?? getOpenRigHome(),
     reconnectMs,
     onError: (e) => process.stderr.write(`[gateway] socket error: ${e.message}\n`),
     onProtocolError: (m) => process.stderr.write(`[gateway] protocol refuse: ${m}\n`),

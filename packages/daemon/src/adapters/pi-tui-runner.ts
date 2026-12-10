@@ -654,9 +654,9 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     envPassthrough: args.envPassthrough,
     assetsDir: args.assetsDir,
     sourceEnv: process.env,
-    nodeId: process.env.OPENRIG_NODE_ID,
-    openrigHome: process.env.OPENRIG_HOME,
-    openrigUrl: endpoint?.baseUrl ?? process.env.OPENRIG_URL,
+    nodeId: process.env["OPENRIG_NODE_ID"],
+    openrigHome: process.env["OPENRIG_HOME"],
+    openrigUrl: endpoint?.baseUrl ?? process.env["OPENRIG_URL"],
   });
   if (!plan.ok) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${plan.error}`));
@@ -736,7 +736,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             sessionName: args.sessionName,
-            nodeId: process.env.OPENRIG_NODE_ID,
+            nodeId: process.env["OPENRIG_NODE_ID"],
             piSessionId,
             charges,
           }),
@@ -752,8 +752,8 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     seatRoot: paths.seatRoot,
     launchId: args.launchId,
     sessionName: args.sessionName,
-    nodeId: process.env.OPENRIG_NODE_ID,
-    generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+    nodeId: process.env["OPENRIG_NODE_ID"],
+    generation: process.env["OPENRIG_OCCUPANT_GENERATION"],
     postUrl: activityUrl,
   });
 
@@ -766,8 +766,8 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
       await syncPiTuiUsageFacts({
         sessionFile: current.sessionFile,
         sessionName: args.sessionName,
-        nodeId: process.env.OPENRIG_NODE_ID,
-        generation: process.env.OPENRIG_OCCUPANT_GENERATION,
+        nodeId: process.env["OPENRIG_NODE_ID"],
+        generation: process.env["OPENRIG_OCCUPANT_GENERATION"],
         piSessionId: current.sessionId,
         syncState: usageSyncState,
         openRouterCharge: args.openRouterCharge === true,

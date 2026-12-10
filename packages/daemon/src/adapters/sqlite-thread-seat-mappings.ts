@@ -57,7 +57,7 @@ export class SqliteThreadSeatMappings implements ThreadSeatMappings {
 
 function project(value: unknown): StoredThreadMapping | null {
   if (!value) return null;
-  const row = value as Record<string, unknown>;
+  const row = value as ThreadSeatRow;
   return {
     threadTs: String(row.thread_ts), channel: String(row.channel), human: String(row.human), seat: String(row.seat),
     conversationId: String(row.conversation_id), state: row.state === "closed" ? "closed" : "open",
@@ -66,3 +66,6 @@ function project(value: unknown): StoredThreadMapping | null {
       ? storedTimeOf(row.closed_at) : { nonText: row.closed_at },
   };
 }
+
+// Unvalidated wire or storage fields remain unknown until their existing checks.
+type ThreadSeatRow = Record<string, unknown> & Partial<Record<"channel" | "closed_at" | "conversation_id" | "human" | "opened_at" | "seat" | "state" | "thread_ts", unknown>>;
