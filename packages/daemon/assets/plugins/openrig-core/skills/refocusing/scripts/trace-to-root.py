@@ -763,25 +763,21 @@ def _rows_would_fail(value: object, *, missions: bool = False) -> bool:
 
 
 def _candidate_rows_would_fail(candidates: list[object], unknown: object) -> bool:
+    if len(candidates) == 1 and not unknown:
+        row = _object_map(candidates[0])
+        if row is None:
+            return True
+        path = row.get("workNodePath")
+        if row.get("kind") == "tag" and path and not row.get("unresolved"):
+            return not isinstance(path, str)
     for item in candidates:
         row = _object_map(item)
         if row is None:
             return True
         name = row.get("mission") or "?"
-        if row.get("slice") and not isinstance(name, str):
+        if row.get("slice") and not isinstance(name, str) and not _is_list(name):
             return True
-    if len(candidates) != 1 or unknown:
-        return False
-    row = _object_map(candidates[0])
-    if row is None:
-        return True
-    path = row.get("workNodePath")
-    return bool(
-        row.get("kind") == "tag"
-        and path
-        and not row.get("unresolved")
-        and not isinstance(path, str)
-    )
+    return False
 
 
 def _legacy_evidence_would_fail(data: dict[str, object], *, candidates_used: bool) -> bool:

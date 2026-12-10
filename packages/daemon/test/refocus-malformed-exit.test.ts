@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const trace = fileURLToPath(new URL("../assets/plugins/openrig-core/skills/refocusing/scripts/trace-to-root.py", import.meta.url));
 const python = process.env["OPENRIG_TEST_PYTHON"] ?? "/usr/bin/python3";
 
-function runTrace(args: string[], input: string, whoami: string) {
+function runTrace(args: string[], input: string | ((root: string) => string), whoami: string) {
   const root = mkdtempSync(join(tmpdir(), "openrig-trace-test-"));
   try {
     writeFileSync(join(root, "python3"), '#!/bin/sh\nexec "$OPENRIG_TEST_CHILD_PYTHON" "$@"\n', { mode: 0o700 });
@@ -20,7 +20,7 @@ function runTrace(args: string[], input: string, whoami: string) {
     return spawnSync("python3", [trace, ...args], {
       cwd: root,
       env: { ...env, PATH: root, HOME: root, OPENRIG_TEST_CHILD_PYTHON: python, OPENRIG_WORKSPACE_ROOT: root, OPENRIG_TOPOLOGY_ROOT: root },
-      input,
+      input: typeof input === "function" ? input(root) : input,
       encoding: "utf8",
       timeout: 10_000,
     });
@@ -40,6 +40,38 @@ describe("refocus trace malformed input", () => {
     const result = runTrace(["--trees", "work", "--work-candidates", "-"], '{"unknown":null}', "{}");
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("WORK — name it");
+  });
+
+  it("keeps a single resolved tag nonfatal when its mission is not a string", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], (root) => JSON.stringify({
+      candidates: [{ mission: 7, slice: "s1", kind: "tag", workNodePath: root }],
+    }), "{}");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("WORK FROM QUEUE EVIDENCE");
+  });
+
+  it("keeps a list mission with a slice nonfatal when listing multiple candidates", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], JSON.stringify({
+      candidates: [{ mission: ["m1"], slice: "s1" }, { mission: "m2" }],
+    }), "{}");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Candidates (evidence, not a verdict");
+  });
+
+  it("keeps a non-list numeric mission with a slice failing when candidates are listed", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], JSON.stringify({
+      candidates: [{ mission: 7, slice: "s1" }, { mission: "m2" }],
+    }), "{}");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("work candidates have an invalid shape");
+  });
+
+  it("keeps a non-string resolved work path failing", () => {
+    const result = runTrace(["--trees", "work", "--work-candidates", "-"], JSON.stringify({
+      candidates: [{ mission: 7, slice: "s1", kind: "tag", workNodePath: 7 }],
+    }), "{}");
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("work candidates have an invalid shape");
   });
 
   it("fails when queue evidence has an invalid held value", () => {
