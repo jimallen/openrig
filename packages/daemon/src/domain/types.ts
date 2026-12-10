@@ -45,6 +45,8 @@ export interface Node {
   effort?: string | null;
   /** The seat declared `remote_control: true`; persisted so restore and successor launches know it. */
   remoteControl?: boolean;
+  /** Claude in Chrome is enabled for this seat's launches. */
+  chrome?: boolean;
   /** The seat declared `ask_in_modal: true` (nodes.ask_in_modal); persisted so restore and successor launches know it. */
   askInModal?: boolean;
   /** The seat declared `code_mode: true` (nodes.code_mode); persisted so restore, handover and the resume probe know it. */
@@ -197,7 +199,7 @@ export type RigEvent =
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a
   // Claude Code seat's remote_control, ask_in_modal and code_mode). Names only: never an environment value. `fields` are the ones that changed;
   // envAdded and envRemoved are empty for a Claude Code seat.
-  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills" | "remote_control" | "ask_in_modal" | "code_mode" | "chrome">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
       // agent_ref / profile realigned to the spec member, old -> new (present only when one changed). A ref is a path, never a secret.
       identity?: Array<{ field: "agent_ref" | "profile"; from: string | null; to: string | null }>;
       // A surge seat (<member><N>): the spec member it was read from. Its own per-seat fields are not rewritten.
@@ -677,6 +679,8 @@ export interface RigSpecPodMember {
    * Settings cannot do this: claude ignores `remoteControlAtStartup` from project/local scope.
    */
   remoteControl?: boolean;
+  /** Start Claude with --chrome; absent or false leaves it off. */
+  chrome?: boolean;
   /**
    * `ask_in_modal`: every claude launch of this seat (fresh, resume, restore, fork, handover successor) carries a Stop hook
    * (ask-in-modal-guard.cjs) that sends the turn back when it ends with a question to the human in prose. claude-code only,

@@ -25,6 +25,7 @@ interface NodeRow {
   effort: string | null;
   // The seat's declared remote_control (nodes.remote_control, 1/NULL), threaded onto the successor binding.
   remote_control: number | null;
+  chrome: number | null;
   // The seat's declared ask_in_modal (nodes.ask_in_modal, 1/NULL; NULL when the column is missing), threaded onto the successor binding.
   ask_in_modal: number | null;
   // The seat's declared code_mode (nodes.code_mode, migration 133, 1/NULL; NULL when the column is missing), threaded the same way.
@@ -54,8 +55,10 @@ export class SqliteSeatHandoverFacts implements SeatHandoverFacts {
     const hasCodeMode = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'code_mode'").get() !== undefined;
     row.code_mode = hasCodeMode
       ? (this.db.prepare("SELECT code_mode AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
+    const hasChrome = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'chrome'").get() !== undefined;
+    row.chrome = hasChrome ? (this.db.prepare("SELECT chrome AS v FROM nodes WHERE id = ?").get(row.id) as { v: number | null }).v : null;
     return { id: row.id, runtime: row.runtime, cwd: row.cwd, model: row.model,
-      codexConfigProfile: row.codex_config_profile, remoteControl: row.remote_control === 1,
+      codexConfigProfile: row.codex_config_profile, remoteControl: row.remote_control === 1, ...(row.chrome === 1 ? { chrome: true } : {}),
       askInModal: row.ask_in_modal === 1, codeMode: row.code_mode === 1, claudeConfigDir: row.claude_config_dir };
   }
 

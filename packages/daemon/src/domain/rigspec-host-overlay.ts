@@ -43,6 +43,7 @@ export const RUNTIME_SCOPED_MEMBER_KEYS: ReadonlySet<string> = new Set([
   "model_overrides",
   "pi",
   "remote_control",
+  "chrome",
   "code_mode",
   "claude_config_dir",
   "mcp_servers",

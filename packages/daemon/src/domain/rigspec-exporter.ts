@@ -167,6 +167,7 @@ export class RigSpecExporter {
         if (node.effort) member.effort = node.effort;
         // The seat's remote_control declaration round-trips export -> import.
         if (node.remoteControl) member.remoteControl = true;
+        if (node.chrome) member.chrome = true;
         // So does its ask_in_modal declaration.
         if (node.askInModal) member.askInModal = true;
         // And its code_mode declaration (workspaces-o9o.123).

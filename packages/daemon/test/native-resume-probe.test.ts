@@ -30,6 +30,13 @@ describe("default-path consent", () => {
 });
 
 describe("native resume probe", () => {
+  it("holds the Claude in Chrome introduction as an attention blocker", () => {
+    const paneContent = "Claude in Chrome\nClaude can use Chrome through its extension: open sites, fill forms, take screenshots, record GIFs, and read console\nlogs and network requests.\nRequires the Chrome extension. Get started at https://claude.ai/chrome\nFor more info, use /chrome or visit https://code.claude.com/docs/en/chrome\nenter to continue · esc to close";
+    expect(assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent }))
+      .toMatchObject({ status: "attention_required", code: "claude_chrome_intro" });
+    expect(assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent: `${paneContent}\nClaude Code v2.1.341\n❯ Ready` }).code).not.toBe("claude_chrome_intro");
+    expect(assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent: "Claude in Chrome is useful.\n❯ Ready" }).code).not.toBe("claude_chrome_intro");
+  });
   describe("headerless Claude auto-mode requires managed identity proof", () => {
     const screen = "Restored conversation\n❯\u00a0\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
     it("keeps every screen-only caller conservative", () => {

@@ -2117,6 +2117,17 @@ describe("SeatHandoverService", () => {
     expect((respawnPane.mock.calls[0]![2] as Record<string, unknown>).remoteControl).toBe(remoteControl ? true : undefined);
   });
 
+  it.each([[true], [false]])("a seat's handover carries its Chrome declaration (%s) through the persisted lookup to its successor", async (chrome) => {
+    const { node } = seedSeat({ runtime: "codex" });
+    rigRepo.setNodeChrome(node.id, chrome);
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect(launchHarness).toHaveBeenCalledTimes(1);
+    const binding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    if (chrome) expect(binding.chrome).toBe(true);
+    else expect("chrome" in binding).toBe(false);
+  });
+
   it.each([[true], [false]])("a code_mode seat's handover launches the successor with the declaration (%s): the REAL lookupNode, createSuccessor, launchHarness path (workspaces-o9o.123)", async (codeMode) => {
     seedSeat({ runtime: "codex", codeMode });
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });

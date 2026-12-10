@@ -2969,8 +2969,8 @@ describe("RestoreOrchestrator", () => {
   // snapshot's value on the new node (`podId: null`: the live seat is in no pod; `model: null`: it has none). `model`, `codexConfigProfile` and
   // `remoteControl` given at the top level are the SNAPSHOT's values.
   function snapshotThenRegrow(rigName: string, opts?: { podId?: string; runtime?: string; token?: string; cwd?: string; restorePolicy?: string; checkpoint?: boolean; absent?: boolean; livePodId?: string;
-    model?: string; codexConfigProfile?: string; remoteControl?: boolean; startupContext?: boolean;
-    live?: { cwd?: string | null; podId?: string | null; model?: string | null; codexConfigProfile?: string; remoteControl?: boolean } }) {
+    model?: string; codexConfigProfile?: string; remoteControl?: boolean; chrome?: boolean; startupContext?: boolean;
+    live?: { cwd?: string | null; podId?: string | null; model?: string | null; codexConfigProfile?: string; remoteControl?: boolean; chrome?: boolean } }) {
     const runtime = opts?.runtime ?? "claude-code";
     const rig = rigRepo.createRig(rigName);
     if (opts?.podId) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(opts.podId, rig.id, "Dev");
@@ -2978,6 +2978,7 @@ describe("RestoreOrchestrator", () => {
       ...(opts?.model ? { model: opts.model } : {}), ...(opts?.codexConfigProfile ? { codexConfigProfile: opts.codexConfigProfile } : {}) };
     const oldNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), nodeOpts);
     if (opts?.remoteControl) rigRepo.setNodeRemoteControl(oldNode.id, true);
+    if (opts?.chrome) rigRepo.setNodeChrome(oldNode.id, true);
     const sessionName = `dev-impl@${rigName}`;
     const session = sessionRegistry.registerSession(oldNode.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
@@ -3004,6 +3005,7 @@ describe("RestoreOrchestrator", () => {
       ...(opts?.live?.codexConfigProfile ? { codexConfigProfile: opts.live.codexConfigProfile } : {}),
     });
     if (opts?.live?.remoteControl) rigRepo.setNodeRemoteControl(newNode.id, true);
+    if (opts?.live?.chrome) rigRepo.setNodeChrome(newNode.id, true);
     expect(newNode.id).not.toBe(oldNode.id);
     return { rig, snap, oldNode, newNode, sessionName };
   }
@@ -3373,6 +3375,15 @@ describe("RestoreOrchestrator", () => {
     expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
     // attemptResume: a declared remote_control is the 13th argument (the five-slot tail); an undeclared seat keeps the shorter call.
     expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![12]).toBe(expected);
+  });
+
+  it.each([[false, true], [true, false]])("a regrown seat uses live Chrome, not snapshot Chrome (snapshot=%s live=%s)", async (snapshotChrome, liveChrome) => {
+    const { snap } = snapshotThenRegrow("regrown-live-chrome-rig", { chrome: snapshotChrome, live: { chrome: liveChrome } });
+    const claude = mockClaudeResume();
+    const result = await createOrchestrator({ claude, listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id);
+    expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
+    expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![15]).toBe(liveChrome ? true : undefined);
   });
 
   // OF-128 F4 + L7 (review-u14 F4; Jim, 2026-10-27, "when a seat has no live cwd at restore it falls back to the snapshot's").

@@ -274,6 +274,7 @@ const CLAUDE_VALUE_FLAGS: ReadonlySet<string> = new Set([
 
 /** Claude CLI boolean flags emitted by OpenRig (never take a value). */
 const CLAUDE_BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
+  "--chrome",
   "--dangerously-skip-permissions",
   "--strict-mcp-config",
 ]);

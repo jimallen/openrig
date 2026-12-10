@@ -149,7 +149,7 @@ const RIG_KEYS = new Set([
 const POD_KEYS = new Set(["id", "label", "summary", "continuity_policy", "startup", "members", "edges"]);
 export const MEMBER_KEYS: ReadonlySet<string> = new Set([
   "id", "label", "agent_ref", "profile", "runtime", "codex_config_profile",
-  "model", "effort", "remote_control", "role", "permission_policy", "cwd", "restore_policy",
+  "model", "effort", "remote_control", "chrome", "role", "permission_policy", "cwd", "restore_policy",
   "compaction_strategy", "mechanic", "startup", "session_source", "starter_ref", "mcp_servers", "env_passthrough", "model_overrides", "pi",
   "claude_config_dir", "ask_in_modal", "code_mode", "relaunch_checks",
 ]);
@@ -792,6 +792,10 @@ function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string,
     }
   }
   errors.push(...validatePiRetainedMemberFields(member, prefix));
+  if (member["chrome"] !== undefined) {
+    if (typeof member["chrome"] !== "boolean") errors.push(`${prefix}.chrome: must be a boolean (true or false)`);
+    else if (member["chrome"] === true && member["runtime"] !== "claude-code") errors.push(`${prefix}.chrome: only valid when runtime is "claude-code"`);
+  }
   // Claude Code Remote Control: `remote_control: true` makes every claude launch of this seat carry
   // `--remote-control <session name>`. A non-boolean is an error (never silently dropped: the operator
   // asked for a remote seat). `true` on any other runtime is an error too -- only claude has the flag, and
@@ -1490,6 +1494,7 @@ function normalizePod(raw: Record<string, unknown>): RigSpecPod {
     effort: typeof m["effort"] === "string" && m["effort"].trim() ? m["effort"].trim() : undefined,
     // Only a validated `true` survives; false/absent normalize to undefined (the launch is unchanged).
     remoteControl: m["remote_control"] === true ? true : undefined,
+    chrome: m["chrome"] === true ? true : undefined,
     // Only a validated `true` survives, like remote_control.
     askInModal: m["ask_in_modal"] === true ? true : undefined,
     // Only a validated `true` survives, like remote_control.

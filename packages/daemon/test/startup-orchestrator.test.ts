@@ -617,6 +617,20 @@ describe("StartupOrchestrator", () => {
   });
 
   // T1: fresh launch enters pending before startup delivery
+  it("holds fresh startup delivery at the Claude in Chrome introduction without acknowledging it", async () => {
+    const seed = seedSession();
+    const pane = "Claude in Chrome\nClaude can use Chrome through its extension\nenter to continue · esc to close";
+    const adapter = mockAdapter({ checkReady: vi.fn(() => {
+      const probe = assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude", paneContent: pane });
+      return Promise.resolve({ ready: probe.status === "resumed", code: probe.code, reason: probe.detail });
+    }) });
+    const result = await createOrchestrator().startNode(makeInput(seed, { adapter, startupActions: [makeIdentityAction()], includeDurableObligations: true }));
+    expect(result).toMatchObject({ ok: false, startupStatus: "attention_required" });
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.sendKeys).not.toHaveBeenCalled();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM node_startup_context WHERE node_id = ?").get(seed.nodeId)).toEqual({ n: 1 });
+  });
+
   it("marks pending before delivery", async () => {
     const seed = seedSession();
     const adapter = mockAdapter();

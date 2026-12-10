@@ -12,7 +12,7 @@ import type { NodeId } from "../src/domain/node-id.js";
 
 const DECLARATIONS: Record<StorableSeatDeclaration, string> = {
   askInModal: "ask_in_modal", codeMode: "code_mode", taskRef: "task_ref", claudeConfigDir: "claude_config_dir",
-  envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", piSkills: "pi_skills", remoteControl: "remote_control",
+  envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", piSkills: "pi_skills", remoteControl: "remote_control", chrome: "chrome",
 };
 
 describe("SqliteRigRepositoryRecords translates the nodes table into the port's words (workspaces-yn3o.2)", () => {
@@ -39,6 +39,13 @@ describe("SqliteRigRepositoryRecords translates the nodes table into the port's 
       db = createFullTestDb();
       records = new SqliteRigRepositoryRecords(db);
     }
+  });
+
+  it("refuses an enabled Chrome declaration on an older schema while preserving off behavior", () => {
+    db.exec("ALTER TABLE nodes DROP COLUMN chrome");
+    const fields = { remoteControl: false, askInModal: false, codeMode: false };
+    expect(() => records.writeClaudeRetainedFields(node, { ...fields, chrome: true })).toThrow("nodes.chrome migration is missing");
+    expect(records.writeClaudeRetainedFields(node, { ...fields, chrome: false })).toBe(true);
   });
 
   it("model overrides and env names decode as absent, undecodable or the decoded value", () => {

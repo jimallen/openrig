@@ -1336,7 +1336,7 @@ export class PodRigInstantiator {
     const initialRefusal = eligible();
     if (initialRefusal) return refuse(initialRefusal);
 
-    const retainedFields = new Set(["id", "label", "agent_ref", "profile", "runtime", "model", "effort", "remote_control", "ask_in_modal", "code_mode", "claude_config_dir", "cwd", "role", "codex_config_profile", "permission_policy", "restore_policy", "env_passthrough", "model_overrides", "pi"]);
+    const retainedFields = new Set(["id", "label", "agent_ref", "profile", "runtime", "model", "effort", "remote_control", "chrome", "ask_in_modal", "code_mode", "claude_config_dir", "cwd", "role", "codex_config_profile", "permission_policy", "restore_policy", "env_passthrough", "model_overrides", "pi"]);
     if (Object.keys(memberFragment).some(key => !retainedFields.has(key))) return refuse("Retry accepts only retained member fields; topology and startup overrides require a separate change.");
     const rawSpec = { version: "0.2", name: rig.rig.name, pods: [{ id: podRow.namespace, label: podRow.label, members: [memberFragment], edges: [] }], edges: [] };
     const validation = PodRigSpecSchema.validate(rawSpec);
@@ -1363,6 +1363,7 @@ export class PodRigInstantiator {
       // A retry relaunches the seat from this member; one that dropped or added remote_control would
       // silently rewrite the persisted declaration, so it must agree with the retained seat.
       || (member.remoteControl === true) !== (node.remoteControl === true)
+      || (member.chrome === true) !== (node.chrome === true)
       // The same for ask_in_modal: a retry must not silently add or drop the seat's guard.
       || (member.askInModal === true) !== (node.askInModal === true)
       // And for code_mode (workspaces-o9o.123): a retry must not silently start or stop the seat's Code Mode.
@@ -1681,6 +1682,7 @@ export class PodRigInstantiator {
             model: member.model ?? configResult.config.model,
             effort: member.effort ?? configResult.config.effort,
             remoteControl: member.remoteControl,
+            chrome: member.chrome,
             askInModal: member.askInModal,
             codeMode: member.codeMode,
             ...(claudeHome.value ? { claudeConfigDir: claudeHome.value } : {}),
@@ -2046,6 +2048,7 @@ export class PodRigInstantiator {
       model: input.member.model,
       effort: input.member.effort,
       remoteControl: input.member.remoteControl,
+      chrome: input.member.chrome,
       askInModal: input.member.askInModal,
       codeMode: input.member.codeMode,
       ...(input.taskRef !== undefined ? { taskRef: input.taskRef } : {}),
@@ -2218,6 +2221,7 @@ export class PodRigInstantiator {
     // the node, launches with exactly what the spec says. Outside the best-effort block above: a seat
     // that silently lost its remote declaration would restore without it.
     this.deps.rigRepo.setNodeRemoteControl(input.nodeId, input.member.remoteControl === true);
+    this.deps.rigRepo.setNodeChrome(input.nodeId, input.member.chrome === true);
     // The same for ask_in_modal: restore and handover read the node, so it must hold the spec's current declaration.
     this.deps.rigRepo.setNodeAskInModal(input.nodeId, input.member.askInModal === true);
     // And code_mode (workspaces-o9o.123): restore, handover and the resume probe read the node.
@@ -2311,6 +2315,7 @@ export class PodRigInstantiator {
       // updateNodeResolvedConfig; a seat without one launches with exactly that authored value.
       effort: (this.deps.seatEffortReads.savedEffortOf(input.nodeId) ?? { effective: configResult.config.effort ?? null }).effective ?? undefined,
       ...(input.member.remoteControl ? { remoteControl: true } : {}),
+      ...(input.member.chrome ? { chrome: true } : {}),
       ...(input.member.askInModal ? { askInModal: true } : {}),
       ...(input.member.codeMode ? { codeMode: true } : {}),
       codexConfigProfile: input.member.codexConfigProfile,

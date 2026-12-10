@@ -189,6 +189,7 @@ export class RigExpansionService {
             // remote_control: PRESENCE-preserving like permission_policy -- a present-invalid value
             // reaches the canonical validator and rejects there; only an absent key is omitted.
             ...("remoteControl" in member && member.remoteControl !== undefined ? { remote_control: member.remoteControl } : {}),
+            ...("chrome" in member && member.chrome !== undefined ? { chrome: member.chrome } : {}),
             // ask_in_modal: PRESENCE-preserving like remote_control; the canonical validator owns the checks.
             ...("askInModal" in member && member.askInModal !== undefined ? { ask_in_modal: member.askInModal } : {}),
             // code_mode: the same (workspaces-o9o.123).
@@ -305,6 +306,7 @@ export interface ExpansionPodFragment {
      *  permissionPolicy: the ingress preserves RAW presence so the canonical validator rejects a
      *  non-boolean or a non-claude `true`, rather than the ingress erasing it into absence. */
     remoteControl?: unknown;
+    chrome?: unknown;
     /** `ask_in_modal`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */
     askInModal?: unknown;
     /** `code_mode`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */

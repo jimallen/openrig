@@ -22,6 +22,7 @@ import type {
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
+import { claudeChromeIntroductionRemedy } from "../domain/provider/claude/claude-chrome-introduction.js";
 import { claudeCodeModeEnv, claudeCodeModePrefix, codeModeAnswerPlan } from "../domain/provider/claude/claude-code-mode.js";
 import { writeGuardedClaudeState, type GuardedStateFs, type GuardedStateOutcome } from "./claude-state-write.js";
 
@@ -480,6 +481,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // `--remote-control <session name>`. Absent/false → empty → the command is byte-identical.
     const remoteControlArgv = claudeRemoteControlArgs(binding.remoteControl, opts.name);
     const remoteControlArg = claudeRemoteControlArg(binding.remoteControl, opts.name);
+    const chromeArgv = binding.chrome ? ["--chrome"] : [];
+    const chromeArg = binding.chrome ? " --chrome" : "";
 
     // HarnessTax 3C: per-seat activated MCP servers rendered into an isolated file under
     // `<mcpConfigRoot>/<session>.mcp.json` with `--strict-mcp-config` + `--allowedTools`.
@@ -524,12 +527,12 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const forkHomeRefusal = this.forkHomeRefusal(binding.nodeId, parentId);
       if (forkHomeRefusal) return { ok: false, error: forkHomeRefusal };
       const forkSessionId = this.sessionIdFactory();
-      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv, ...lspArgv,
+      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
         "--resume", parentId, "--fork-session", "--session-id", forkSessionId, `--name=${opts.name}`], managedEnv(undefined))
         // The non-managed command text is parsed by the pane shell, so the
         // parent id needs the same quoting as --model/--effort above (and as
         // the codex fork path) — a hostile id must not leave --resume.
-        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
+        : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
       // Every branch stages the command: only the source line is typed into the pane shell.
       const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
         : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -544,11 +547,11 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
 
     const generatedSessionId = opts.resumeToken ? null : this.sessionIdFactory();
-    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...mcpArgv, ...lspArgv,
+    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
       ...(opts.resumeToken ? ["--resume", opts.resumeToken] : ["--session-id", generatedSessionId!]), `--name=${opts.name}`],
       managedEnv(opts.resumeToken ? claudeResumeLaunchEnv(opts.resumeToken) : undefined)) : opts.resumeToken
-      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
-      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${mcpArg}${lspArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
+      ? `${claudeResumeLaunchPrefix(opts.resumeToken)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(opts.resumeToken)} --name=${shellWord(opts.name)}`
+      : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --session-id ${generatedSessionId} --name=${shellWord(opts.name)}`;
 
     const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
       : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
@@ -598,6 +601,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const probe = await this.assessManagedProbe(binding, paneCommand, paneContent);
 
     if (probe.status === "resumed") return { ready: true };
+    if (probe.code === "claude_chrome_intro") {
+      return { ready: false, code: probe.code, reason: `${probe.detail} ${claudeChromeIntroductionRemedy(binding.tmuxSession)}` };
+    }
     return { ready: false, reason: probe.detail, code: probe.code };
   }
 

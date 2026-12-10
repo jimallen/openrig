@@ -37,6 +37,7 @@ export interface ClaudeSeatResume {
     remoteControl?: boolean,
     askInModal?: boolean,
     codeMode?: boolean,
+    chrome?: boolean,
   ): Promise<ResumeResult>;
 }
 

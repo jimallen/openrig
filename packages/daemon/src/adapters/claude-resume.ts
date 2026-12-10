@@ -13,6 +13,7 @@ import type { NodeBinding } from "../domain/runtime-adapter.js";
 import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNameMissing } from "./claude-remote-control.js";
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
+import { claudeChromeIntroductionRemedy } from "../domain/provider/claude/claude-chrome-introduction.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
 import { launchedProcessOf, validateClaudeSingleTokenFlag, verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { observeClaudePermission } from "../domain/permission-drift.js";
@@ -106,6 +107,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     // workspaces-o9o.123: the seat's declared `code_mode` (nodes.code_mode): a Code Mode session resumes only with
     // CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (without it claude exits 1). TRAILING like askInModal; absent/false → byte-identical.
     codeMode?: boolean,
+    chrome?: boolean,
   ): Promise<ResumeResult> {
     if (!this.canResume(resumeType, resumeToken)) {
       return { ok: false, code: "no_resume", message: "Claude resume not available" };
@@ -202,8 +204,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
-      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
+    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...(chrome ? ["--chrome"] : []), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
+      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${chrome ? " --chrome" : ""}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and
     // sendShellCommand owns the Enter and its C-c cleanup.
@@ -268,7 +270,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         return {
           ok: false,
           code: "attention_required",
-          message: probe.detail,
+          message: probe.code === "claude_chrome_intro" ? `${probe.detail} ${claudeChromeIntroductionRemedy(tmuxSessionName)}` : probe.detail,
           evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName),
         };
       }
@@ -301,7 +303,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       return { ok: false, code: "retry_fresh", message: "Claude resume failed: no conversation found for the requested session" };
     }
     if (finalProbe.status === "attention_required") {
-      return { ok: false, code: "attention_required", message: finalProbe.detail, evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName) };
+      return { ok: false, code: "attention_required", message: finalProbe.code === "claude_chrome_intro" ? `${finalProbe.detail} ${claudeChromeIntroductionRemedy(tmuxSessionName)}` : finalProbe.detail, evidence: await joinedPaneEvidence(this.tmux, tmuxSessionName) };
     }
     if (finalProbe.status === "resumed") {
       return { ok: true };

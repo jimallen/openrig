@@ -100,6 +100,27 @@ const sent = (tmux: MockTmux): string => {
   return calls[calls.length - 1]?.[1] ?? "";
 };
 
+describe("Chrome opt-in on each launch", () => {
+  it("reports the introduction and names the exact seat recovery command", async () => {
+    const tmux = mockTmux();
+    tmux.capturePaneContent.mockResolvedValue("Claude in Chrome\nClaude can use Chrome through its extension\nenter to continue · esc to close");
+    const result = await adapterWith(tmux).checkReady(binding({ chrome: true }));
+    expect(result).toMatchObject({ ready: false, code: "claude_chrome_intro" });
+    expect(result.reason).toContain("--dangerously-interact --reason 'acknowledge Claude in Chrome introduction'");
+    expect(result.reason).toContain(SEAT);
+    expect(tmux.sendKeys.mock.calls).toHaveLength(0);
+  });
+  it.each(([
+    ["fresh", {}], ["resume", { resumeToken: "tok-1" }],
+    ["fork", { forkSource: { kind: "native_id" as const, value: "parent-1" } }],
+  ] as const).flatMap(([label, opts]) => [false, true].flatMap((isManaged) => [false, true].map((chrome) => ({ label, opts, isManaged, chrome })))))("$label launch: managed=$isManaged chrome=$chrome", async ({ opts, isManaged, chrome }) => {
+        const tmux = mockTmux();
+        const managed = isManaged ? new FakeManagedLaunch(null, "/fixture/.claude.json") : undefined;
+        await adapterWith(tmux, memFs().ops, managed).launchHarness(binding({ chrome, ...(isManaged ? { permissionMode: "bypassPermissions" as const } : {}) }), { name: SEAT, ...opts });
+        expect(sent(tmux).split(/\s+/).includes("--chrome")).toBe(chrome);
+  });
+});
+
 describe("launchHarness: code_mode sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 on every claude launch of the seat", () => {
   it("FRESH launch", async () => {
     const tmux = mockTmux();
@@ -315,6 +336,15 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
 });
 
 describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on restore too", () => {
+  it.each([false, true])("restore emits Chrome only when requested, managed=%s", async (isManaged) => {
+    for (const chrome of [false, true]) {
+      const tmux = mockTmux();
+      const managed = isManaged ? new FakeManagedLaunch(null, "/fixture/.claude.json") : undefined;
+      const adapter = new ClaudeResumeAdapter(tmux, { ...(managed ? { claudeManagedLaunch: managed } : {}), pollMs: 1, maxWaitMs: 1, sleep: async () => {}, settleMs: 0 });
+      await adapter.resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, isManaged ? "bypassPermissions" : undefined, mintNodeId("n1"), undefined, undefined, undefined, undefined, undefined, undefined, undefined, chrome);
+      expect(sent(tmux).split(/\s+/).includes("--chrome")).toBe(chrome);
+    }
+  });
   // resume(sessionName, resumeType, token, cwd, posture, model, permissionMode, nodeId, effort,
   //        nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl, askInModal, codeMode)
   it("restore sets the variable", async () => {

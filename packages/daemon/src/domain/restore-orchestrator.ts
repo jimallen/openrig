@@ -1675,7 +1675,7 @@ export class RestoreOrchestrator {
         // workspaces-o9o.123, finding 4: the resume continues the conversation, so it runs in the mode that conversation was launched in
         // (recorded on its session row), not the seat's current declaration, which applies to a fresh launch only.
         const resumedCodeMode = resumeToken ? this.sessionRecords.conversationCodeModeOf(resumeToken, launchedSessionId) : false;
-        const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeMode);
+        const resumeOutcome = await this.attemptResume(node.id, sessionName, resumeType, resumeToken, node.cwd ?? "/", node.codexConfigProfile, node.model, this.resolveRestorePosture(node.id, rigId), effortForRestore(), warnings, node.remoteControl === true, node.askInModal === true, resumedCodeMode, node.chrome === true);
         if (resumeOutcome.kind === "resumed") {
           baseStatus = "resumed";
           if (launchedSessionId && this.claudeResume.canResume(resumeType, resumeToken)) this.sessionRecords.recordCodeMode(launchedSessionId, resumedCodeMode);
@@ -1870,6 +1870,7 @@ export class RestoreOrchestrator {
             // The seat's persisted remote_control declaration: restore (`rig up --existing`, rig-here)
             // must start Claude Code Remote Control again, exactly as the first launch did.
             ...(node.remoteControl ? { remoteControl: true } : {}),
+            ...(node.chrome ? { chrome: true } : {}),
             // The same for the seat's ask_in_modal declaration: the fresh relaunch carries the Stop hook again.
             ...(node.askInModal ? { askInModal: true } : {}),
             // And its code_mode declaration (workspaces-o9o.123): the fresh relaunch runs in Code Mode again.
@@ -2187,6 +2188,7 @@ export class RestoreOrchestrator {
     remoteControl?: boolean,
     askInModal?: boolean,
     codeMode?: boolean,
+    chrome?: boolean,
   ): Promise<
     | { kind: "resumed"; launchedProcess?: ClaudeLaunchedProcess }
     | { kind: "retry_fresh" }
@@ -2216,7 +2218,9 @@ export class RestoreOrchestrator {
       // The variable-length launchTail cannot take a trailing positional, so a declared remote_control
       // gets the full five-slot tail, a declared ask_in_modal the six-slot one and a declared code_mode the seven-slot one (o9o.123);
       // an undeclared seat keeps today's exact call shape.
-      const claudeTail: [effort?: string | null, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean, remoteControl?: boolean, askInModal?: boolean, codeMode?: boolean] = codeMode
+      const claudeTail: [effort?: string | null, nonInterruptive?: boolean, kernelAuthority?: boolean, teamPermissionDefault?: boolean, remoteControl?: boolean, askInModal?: boolean, codeMode?: boolean, chrome?: boolean] = chrome
+        ? [effort, nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl === true, askInModal === true, codeMode === true, true]
+        : codeMode
         ? [effort, nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl === true, askInModal === true, true]
         : askInModal
         ? [effort, nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl === true, true]
@@ -2559,10 +2563,11 @@ interface PlanEntry {
 /** OF-25: the snapshot's node with the launch settings Jim ruled the LIVE seat decides (cwd, pod, model, Codex config
  *  profile, remote control). The snapshot's id and everything else stay: `id` keys the snapshot's own records. */
 function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBinding): NodeWithBinding {
-  const { remoteControl: snapshotRemoteControl, askInModal: snapshotAskInModal, codeMode: snapshotCodeMode, ...rest } = snapshotNode;
+  const { remoteControl: snapshotRemoteControl, askInModal: snapshotAskInModal, codeMode: snapshotCodeMode, chrome: snapshotChrome, ...rest } = snapshotNode;
   void snapshotRemoteControl;
   void snapshotAskInModal;
   void snapshotCodeMode;
+  void snapshotChrome;
   return {
     ...rest,
     // OF-128 L7 (Jim, 2026-10-27): a seat with no live cwd falls back to the snapshot's, so it is not started in tmux's
@@ -2572,6 +2577,7 @@ function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBindi
     model: live.model,
     codexConfigProfile: live.codexConfigProfile,
     ...(live.remoteControl ? { remoteControl: true } : {}),
+    ...(live.chrome ? { chrome: true } : {}),
     ...(live.askInModal ? { askInModal: true } : {}),
     ...(live.codeMode ? { codeMode: true } : {}),
   };

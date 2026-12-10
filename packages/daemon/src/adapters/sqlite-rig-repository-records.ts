@@ -56,7 +56,7 @@ export function findLatestUsableSnapshotsForAllRigs(db: Database.Database): Map<
  *  rule, the creation hook) and asks this adapter for rows. */
 /** The nodes column that holds each storable seat declaration: the translation behind RigRepositoryRecords.canStore. */
 const NODE_COLUMN_OF: Readonly<Record<StorableSeatDeclaration, string>> = {
-  askInModal: "ask_in_modal", codeMode: "code_mode", taskRef: "task_ref", claudeConfigDir: "claude_config_dir",
+  askInModal: "ask_in_modal", codeMode: "code_mode", chrome: "chrome", taskRef: "task_ref", claudeConfigDir: "claude_config_dir",
   envPassthrough: "env_passthrough", modelOverrides: "model_overrides", linkOperatorModels: "pi_link_operator_models", piSkills: "pi_skills", remoteControl: "remote_control",
 };
 
@@ -220,6 +220,10 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     }
   }
 
+  storeChrome(id: NodeId): void {
+    this.db.prepare("UPDATE nodes SET chrome = 1 WHERE id = ?").run(id);
+  }
+
   storeAskInModal(id: NodeId): void {
     this.db.prepare("UPDATE nodes SET ask_in_modal = 1 WHERE id = ?").run(id);
   }
@@ -300,6 +304,11 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   }
 
   writeClaudeRetainedFields(nodeId: NodeId, fields: ClaudeRetainedFields): boolean {
+    if (this.hasNodeColumn("chrome")) {
+      return this.db.prepare("UPDATE nodes SET remote_control = ?, ask_in_modal = ?, code_mode = ?, chrome = ? WHERE id = ?")
+        .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, fields.codeMode ? 1 : null, fields.chrome ? 1 : null, nodeId).changes > 0;
+    }
+    if (fields.chrome) throw new Error("Cannot store Chrome opt-in: nodes.chrome migration is missing");
     return this.db.prepare("UPDATE nodes SET remote_control = ?, ask_in_modal = ?, code_mode = ? WHERE id = ?")
       .run(fields.remoteControl ? 1 : null, fields.askInModal ? 1 : null, fields.codeMode ? 1 : null, nodeId).changes > 0;
   }
@@ -637,6 +646,11 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
     return result.changes > 0;
   }
 
+  setNodeChrome(nodeId: NodeId, chrome: boolean): boolean {
+    if (!this.hasNodeColumn("chrome")) return false;
+    return this.db.prepare("UPDATE nodes SET chrome = ? WHERE id = ?").run(chrome ? 1 : null, nodeId).changes > 0;
+  }
+
   /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
    *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
   setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean {
@@ -651,10 +665,10 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
   }
 
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
-  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean } {
-    const read = (column: "remote_control" | "ask_in_modal" | "code_mode") => this.hasNodeColumn(column)
+  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean } {
+    const read = (column: "remote_control" | "ask_in_modal" | "code_mode" | "chrome") => this.hasNodeColumn(column)
       && (this.db.prepare(`SELECT ${column} AS v FROM nodes WHERE id = ?`).get(nodeId) as { v: number | null } | undefined)?.v === 1;
-    return { remoteControl: read("remote_control"), askInModal: read("ask_in_modal"), codeMode: read("code_mode") };
+    return { remoteControl: read("remote_control"), askInModal: read("ask_in_modal"), codeMode: read("code_mode"), chrome: read("chrome") };
   }
 
   /**
@@ -892,6 +906,7 @@ export class SqliteRigRepositoryRecords implements RigRepositoryRecords {
       effort: row.effort ?? null,
       // Present only when declared, so nodes (and the snapshots serialized from them) that never declared it are unchanged.
       ...(row.remote_control === 1 ? { remoteControl: true } : {}),
+      ...(row.chrome === 1 ? { chrome: true } : {}),
       ...(row.ask_in_modal === 1 ? { askInModal: true } : {}),
       ...(row.code_mode === 1 ? { codeMode: true } : {}),
       // Present only when set, so nodes (and their snapshots) on the daemon's own Claude home are unchanged.
@@ -990,6 +1005,7 @@ interface NodeRow {
   model: string | null;
   effort?: string | null;
   remote_control?: number | null;
+  chrome?: number | null;
   ask_in_modal?: number | null;
   code_mode?: number | null;
   claude_config_dir?: string | null;

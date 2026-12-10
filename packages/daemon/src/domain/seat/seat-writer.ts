@@ -68,6 +68,7 @@ export type SeatCommandOutcome =
 /** The retained spec fields apply-spec writes, by the seat's runtime; `none` writes no field (a surge or kernel seat: its own fields stand). */
 export interface ClaudeRetainedFields {
   remoteControl: boolean;
+  chrome?: boolean;
   askInModal: boolean;
   codeMode: boolean;
 }

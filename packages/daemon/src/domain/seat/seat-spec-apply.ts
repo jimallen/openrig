@@ -36,7 +36,7 @@ export interface RetainedPiFields {
 }
 
 export type PiRetainedFieldName = "env_passthrough" | "model_overrides" | "pi.link_operator_models" | "pi.skills";
-export type ClaudeRetainedFieldName = "remote_control" | "ask_in_modal" | "code_mode";
+export type ClaudeRetainedFieldName = "remote_control" | "ask_in_modal" | "code_mode" | "chrome";
 export type RetainedFieldName = PiRetainedFieldName | ClaudeRetainedFieldName;
 
 export interface RetainedFieldDiff {
@@ -170,13 +170,14 @@ export function envNameChanges(retained: string[], spec: string[]): { added: str
 /** A Claude Code seat's three retained launch fields, as booleans: false = not declared. */
 export interface RetainedClaudeFields {
   remoteControl: boolean;
+  chrome?: boolean;
   askInModal: boolean;
   codeMode: boolean;
 }
 
 /** The three fields as the spec member says them: an absent (or false) field withdraws the retained declaration. */
-export function specClaudeFields(member: Pick<RigSpecPodMember, "remoteControl" | "askInModal" | "codeMode">): RetainedClaudeFields {
-  return { remoteControl: member.remoteControl === true, askInModal: member.askInModal === true, codeMode: member.codeMode === true };
+export function specClaudeFields(member: Pick<RigSpecPodMember, "remoteControl" | "askInModal" | "codeMode" | "chrome">): RetainedClaudeFields {
+  return { remoteControl: member.remoteControl === true, chrome: member.chrome === true, askInModal: member.askInModal === true, codeMode: member.codeMode === true };
 }
 
 /** One row per field, in pi.link_operator_models' display form: ["true"] when declared, [] when not. */
@@ -186,7 +187,7 @@ export function diffRetainedClaudeFields(retained: RetainedClaudeFields, spec: R
     const b = read(spec);
     return { field, retained: a ? ["true"] : [], spec: b ? ["true"] : [], changed: a !== b };
   };
-  return [row("remote_control", (r) => r.remoteControl), row("ask_in_modal", (r) => r.askInModal), row("code_mode", (r) => r.codeMode)];
+  return [row("remote_control", (r) => r.remoteControl), row("ask_in_modal", (r) => r.askInModal), row("code_mode", (r) => r.codeMode), row("chrome", (r) => r.chrome === true)];
 }
 
 // A seat's identity fields: agent_ref and profile (nodes.agent_ref, nodes.profile), the same columns for every runtime. A fresh

@@ -146,6 +146,18 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     return rows.map((r) => JSON.parse(r.payload) as Record<string, unknown>);
   }
 
+  it("allows an audited bare Enter to the Claude in Chrome introduction", async () => {
+    const pane = "Claude in Chrome\nClaude can use Chrome through its extension: open sites\nRequires the Chrome extension\nenter to continue · esc to close";
+    const { sendText, sendKeys } = spies();
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(pane), sendText, sendKeys }));
+    expect((await t.send("dev-impl@my-rig", "hello")).reason).toBe("target_needs_input");
+    const result = await t.send("dev-impl@my-rig", "\r", { dangerouslyInteract: true, reason: "acknowledge intro" });
+    expect(result.ok).toBe(true);
+    expect(sendText).not.toHaveBeenCalled();
+    expect(sendKeys).toHaveBeenCalledExactlyOnceWith("dev-impl@my-rig", ["Enter"], undefined, { blocked: "allow" });
+    expect(overrideEvents()).toHaveLength(1);
+  });
+
   // K-1: default send to a pane at an interactive prompt → refused, nothing typed/submitted.
   it("K-1: default send to an AskUserQuestion refuses (target_needs_input) and never types or submits", async () => {
     const { sendText, sendKeys } = spies();

@@ -81,6 +81,7 @@ function multiRuntimeBaseSpec(hosts?: Record<string, unknown>): Record<string, u
             model: "claude-opus-4-6",
             effort: "high",
             remote_control: true,
+            chrome: true,
             claude_config_dir: "~/.claude-seat",
             cwd: ".",
           },
@@ -166,7 +167,7 @@ describe("workspaces-j6qm U1: hosts: allowlist, host keys, and target validation
       "runtime",
     ]);
     expect([...RUNTIME_SCOPED_MEMBER_KEYS].sort()).toEqual(
-      [...HOST_OVERRIDE_MEMBER_KEYS].filter((k) => k !== "runtime").sort(),
+      [...[...HOST_OVERRIDE_MEMBER_KEYS].filter((k) => k !== "runtime"), "chrome"].sort(),
     );
   });
 
@@ -294,6 +295,7 @@ describe("workspaces-j6qm U1: clean-slate strip, same-runtime merge, and whole-m
       env_passthrough: ["TYPESAFE_API_KEY"],
     });
     expect(claudeMember).not.toHaveProperty("remote_control");
+    expect(claudeMember).not.toHaveProperty("chrome");
     expect(claudeMember).not.toHaveProperty("claude_config_dir");
     expect(claudeMember).not.toHaveProperty("effort");
 

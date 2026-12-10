@@ -75,6 +75,7 @@ export interface SuccessorNode {
   /** The seat's declared remote_control (nodes.remote_control): the successor launches with
    *  `--remote-control <its session name>` exactly as the departing occupant did. */
   remoteControl?: boolean;
+  chrome?: boolean;
   /** The seat's declared ask_in_modal (nodes.ask_in_modal): the successor launches with the ask-in-modal Stop hook
    *  exactly as the departing occupant did. */
   askInModal?: boolean;
@@ -531,6 +532,7 @@ export class SuccessorSessionLauncher {
       // #75: the successor reads the seat's resolved effort (saved choice, else authored).
       effort: node.effort ?? undefined,
       ...(node.remoteControl ? { remoteControl: true } : {}),
+      ...(node.chrome ? { chrome: true } : {}),
       ...(node.askInModal ? { askInModal: true } : {}),
       ...(node.codeMode ? { codeMode: true } : {}),
       // 0.5.2-07 A4-profile: the successor reads the seat's SPEC-pinned codex config profile (adapter emits -p).

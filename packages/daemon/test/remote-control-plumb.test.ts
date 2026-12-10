@@ -42,6 +42,23 @@ const rawSpec = (members: Record<string, unknown>[], name = "rc-rig"): Record<st
 });
 
 describe("remote_control: schema validation + normalization", () => {
+  it("retains Claude Chrome opt-in and refuses it on other runtimes", () => {
+    const enabled = rawSpec([rawMember("cos", { chrome: true })]);
+    expect(RigSpecSchema.validate(enabled).valid).toBe(true);
+    expect(RigSpecSchema.normalize(enabled).pods[0]!.members[0]).toMatchObject({ chrome: true });
+    expect(RigSpecSchema.validate(rawSpec([rawMember("cos", { runtime: "codex", chrome: true })])).valid).toBe(false);
+    expect(RigSpecSchema.normalize(rawSpec([rawMember("plain")])).pods[0]!.members[0]!.chrome).toBeUndefined();
+  });
+
+  it.each(["yes", 1, null, {}])("rejects malformed Chrome declarations: %j", (chrome) => {
+    expect(RigSpecSchema.validate(rawSpec([rawMember("cos", { chrome })])).errors.join("\n")).toContain("chrome: must be a boolean");
+  });
+
+  it("round-trips an enabled Chrome declaration", () => {
+    const yaml = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { chrome: true })]))));
+    expect(yaml).toMatch(/^\s+chrome: true$/m);
+    expect(RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>).pods[0]!.members[0]!.chrome).toBe(true);
+  });
   it("accepts `true` on a claude-code member and normalizes it to remoteControl: true", () => {
     const spec = rawSpec([rawMember("cos", { remote_control: true })]);
     expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
@@ -122,6 +139,15 @@ edges: []
 });
 
 describe("remote_control: persistence on the node (rig repository)", () => {
+  it("persists the Chrome declaration on a Claude seat", () => {
+    const db = createFullTestDb();
+    try {
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const rig = repo.createRig("chrome-rig");
+      const node = repo.addNode(rig.id, mintLogicalId("dev.browser"), { runtime: "claude-code", chrome: true });
+      expect(repo.getRig(rig.id)!.nodes.find((item) => item.id === node.id)).toMatchObject({ chrome: true });
+    } finally { db.close(); }
+  });
   let db: Database.Database;
   let rigRepo: RigRepository;
   beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); });
@@ -206,6 +232,14 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     return call!;
   };
 
+  it("materialization stores Chrome on the enabled member and leaves the other off", async () => {
+    const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("cos", { chrome: true }), rawMember("plain")]), RIG_ROOT);
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    expect(db.prepare("SELECT logical_id, chrome FROM nodes ORDER BY logical_id").all()).toEqual([
+      { logical_id: "dev.cos", chrome: 1 }, { logical_id: "dev.plain", chrome: null },
+    ]);
+  });
+
   it("PATH 1 - initial pod materialize: spec -> nodes.remote_control (materialize creates nodes; launch is covered by PATHs 2-4)", async () => {
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("cos", { remote_control: true }), rawMember("plain")]), RIG_ROOT);
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
@@ -233,6 +267,32 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     body: JSON.stringify({ task: TEST_SEAT_TASK_ID, rigRoot: RIG_ROOT, pod: { id: "web", label: "Web", members: [member], edges: [] } }),
   });
   const routeMember = (over: Record<string, unknown>) => ({ id: "m", runtime: "claude-code", agent_ref: "local:agents/impl", profile: "default", cwd: ".", ...over });
+
+  it("HTTP expansion persists Chrome and delivers it to the launch binding", async () => {
+    const rig = setup.rigRepo.createRig("rc-rig");
+    const res = await expandViaRoute(rig.id, routeMember({ chrome: true }));
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
+    expect(db.prepare("SELECT chrome FROM nodes WHERE logical_id = ?").get("web.m")).toEqual({ chrome: 1 });
+    expect(launchedWith("web.m").chrome).toBe(true);
+  });
+
+  it("add-member persists Chrome and delivers it to the launch binding", async () => {
+    const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("seed")]), RIG_ROOT);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const added = await setup.podInstantiator.addMemberToPod(outcome.result.rigId, "dev", rawMember("added", { chrome: true }), RIG_ROOT, { admit: admitAnyTask });
+    expect(added.ok, JSON.stringify(added)).toBe(true);
+    expect(db.prepare("SELECT chrome FROM nodes WHERE logical_id = ?").get("dev.added")).toEqual({ chrome: 1 });
+    expect(launchedWith("dev.added").chrome).toBe(true);
+  });
+
+  it("bootstrap persists Chrome and delivers it only to the enabled member", async () => {
+    const yaml = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { chrome: true }), rawMember("plain")]))));
+    const outcome = await setup.podInstantiator.instantiate(yaml, RIG_ROOT);
+    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
+    expect(launchedWith("dev.cos").chrome).toBe(true);
+    expect(launchedWith("dev.plain").chrome).toBeUndefined();
+  });
 
   it("PATH 2b - the HTTP expand ingress (rigs.ts member remap) carries `remote_control: true` through, snake_case on the wire", async () => {
     const rig = setup.rigRepo.createRig("rc-rig");

@@ -3,6 +3,7 @@ import { claudeCodeModePrefix } from "./provider/claude/claude-code-mode.js";
 import { codexPostureArg } from "./yolo-mode.js";
 import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";
+import { isClaudeChromeIntroduction } from "./provider/claude/claude-chrome-introduction.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
 // Distinct from `inconclusive` (we don't know yet) and `failed` (terminal
@@ -115,6 +116,13 @@ export function assessNativeResumeProbe(
   const paneContent = input.paneContent ?? "";
 
   if (runtime === "claude-code") {
+    if (isClaudeChromeIntroduction(paneContent)) {
+      return {
+        status: "attention_required",
+        code: "claude_chrome_intro",
+        detail: "Claude is showing the Claude in Chrome introduction. Startup context has not been sent; acknowledge the introduction in the seat before continuing.",
+      };
+    }
     if (looksLikeClaudeBypassConsentPrompt(paneContent)) {
       return {
         status: "attention_required",

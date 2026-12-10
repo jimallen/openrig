@@ -15,6 +15,8 @@ export interface NodeBinding extends Binding {
   /** The seat declared `remote_control: true` (nodes.remote_control): every claude launch of it carries
    *  `--remote-control <session name>` (claude-code only; absent/false = command unchanged). */
   remoteControl?: boolean;
+  /** Claude in Chrome is enabled for this seat. */
+  chrome?: boolean;
   /** The seat declared `ask_in_modal: true` (nodes.ask_in_modal): every claude launch of it carries the ask-in-modal Stop hook
    *  in its one `--settings` (claude-code only; never on a kernel-authority launch; absent/false = settings unchanged). */
   askInModal?: boolean;
@@ -95,6 +97,7 @@ export interface ReadinessResult {
 }
 
 export const ATTENTION_REQUIRED_READINESS_CODES = new Set([
+  "claude_chrome_intro",
   "trust_gate",
   "hook_trust_gate",
   "update_gate",

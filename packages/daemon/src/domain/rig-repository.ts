@@ -64,6 +64,7 @@ export interface NodeOptions {
   effort?: string;
   /** `remote_control: true` on the member: persisted so restore and successor launches know it. */
   remoteControl?: boolean;
+  chrome?: boolean;
   /** `ask_in_modal: true` on the member: persisted so restore and successor launches know it. */
   askInModal?: boolean;
   /** `code_mode: true` on the member: persisted so restore, handover and the resume probe know it. */
@@ -305,6 +306,10 @@ export class RigRepository {
     if (opts?.effort) this.records.storeEffort(id, opts.effort);
 
     if (opts?.remoteControl) this.records.storeRemoteControl(id);
+    if (opts?.chrome) {
+      if (!this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
+      this.records.storeChrome(id);
+    }
 
     if (opts?.askInModal) {
       // No silent skip: a seat whose declaration was not stored would lose its guard at the next restore.
@@ -470,6 +475,11 @@ export class RigRepository {
     return this.records.setNodeRemoteControl(nodeId, remoteControl);
   }
 
+  setNodeChrome(nodeId: NodeId, chrome: boolean): boolean {
+    if (chrome && !this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the Chrome declaration cannot be stored");
+    return this.records.setNodeChrome(nodeId, chrome);
+  }
+
   /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
    *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
   setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean {
@@ -482,7 +492,7 @@ export class RigRepository {
   }
 
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
-  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean } {
+  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean } {
     return this.records.getNodeClaudeRetainedFields(nodeId);
   }
 
@@ -495,6 +505,7 @@ export class RigRepository {
     for (const [declaration, column] of [["remoteControl", "remote_control"], ["askInModal", "ask_in_modal"], ["codeMode", "code_mode"]] as const) {
       if (!this.records.canStore(declaration)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
+    if (fields.chrome && !this.records.canStore("chrome")) throw new Error("nodes.chrome is missing; the retained spec field cannot be stored");
     return this.records.writeClaudeRetainedFields(nodeId, fields);
   }
 

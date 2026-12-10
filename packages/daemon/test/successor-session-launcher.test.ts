@@ -427,6 +427,16 @@ describe("SuccessorSessionLauncher", () => {
     else expect("codeMode" in binding).toBe(false);
   });
 
+  it.each([[true], [undefined]])("the Claude successor carries its Chrome declaration (%s)", async (chrome) => {
+    listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
+    const res = await launcher(undefined, undefined, { runtimeAdapters: { "claude-code": fakeAdapter("claude-code") } }).createSuccessor({ beforeReplacement: () => {},
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", ...(chrome ? { chrome } : {}) },
+      departingSessionName: mintSessionName("dev-impl@rig"),
+    });
+    expect(res.ok).toBe(true);
+    expect(launchHarness.mock.calls[0]![0].chrome).toBe(chrome);
+  });
+
   it.each([[true], [undefined]])("the successor's launch binding carries the seat's ask_in_modal declaration (%s)", async (askInModal) => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({ beforeReplacement: () => {},

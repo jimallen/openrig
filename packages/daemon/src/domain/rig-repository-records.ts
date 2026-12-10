@@ -26,7 +26,7 @@ export interface ResolvedSeatSpec {
  *  already chosen. */
 /** A seat declaration the store must hold rather than silently skip, in the domain's words (workspaces-yn3o.2). */
 export type StorableSeatDeclaration =
-  | "askInModal" | "codeMode" | "taskRef" | "claudeConfigDir" | "envPassthrough" | "modelOverrides" | "linkOperatorModels" | "piSkills" | "remoteControl";
+  | "askInModal" | "codeMode" | "chrome" | "taskRef" | "claudeConfigDir" | "envPassthrough" | "modelOverrides" | "linkOperatorModels" | "piSkills" | "remoteControl";
 
 /** A JSON-valued declaration as stored: none (no row, nothing stored), a stored value that does not decode, or the decoded value. */
 export type StoredJson = { readonly kind: "absent" } | { readonly kind: "undecodable" } | { readonly kind: "decoded"; readonly value: unknown };
@@ -66,6 +66,7 @@ export interface RigRepositoryRecords {
   storeSessionSource(id: NodeId, sessionSource: SessionSourceSpec): void;
   storeEffort(id: NodeId, effort: string): void;
   storeRemoteControl(id: NodeId): void;
+  storeChrome(id: NodeId): void;
   /** A declaration the repository has already checked the store can hold. */
   storeAskInModal(id: NodeId): void;
   storeCodeMode(id: NodeId): void;
@@ -197,13 +198,14 @@ export interface RigRepositoryRecords {
   /** Declare (true) or withdraw (false) the seat's Claude Code Remote Control. A relaunch from the spec
    *  writes the member's current declaration, so a spec change takes effect on the next launch. */
   setNodeRemoteControl(nodeId: NodeId, remoteControl: boolean): boolean;
+  setNodeChrome(nodeId: NodeId, chrome: boolean): boolean;
   /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
    *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
   setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean;
   /** Declare (true) or withdraw (false) the seat's Code Mode, like setNodeAskInModal (workspaces-o9o.123). */
   setNodeCodeMode(nodeId: NodeId, codeMode: boolean): boolean;
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
-  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean };
+  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean; chrome: boolean };
   /**
    * `rig seat apply-spec`: rewrite a seat's agent_ref and profile to what its spec member declares, in one UPDATE. Returns
    * false when no row matched, so the caller's transaction rolls back rather than report a write.

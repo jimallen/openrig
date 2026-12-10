@@ -4,6 +4,7 @@ import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
 import { classifyAgyPaneActivity } from "./provider/agy/agy-pane-patterns.js";
+import { isClaudeChromeIntroduction } from "./provider/claude/claude-chrome-introduction.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";
@@ -429,6 +430,9 @@ function withoutWrappedRemoteControlTrailer(paneContent: string): string {
 
 export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPaneOptions = {}): PaneActivityClassification {
   const paneContent = withoutWrappedRemoteControlTrailer(rawPaneContent);
+  if (options.runtime === "claude-code" && isClaudeChromeIntroduction(paneContent)) {
+    return { state: "attention", reason: "claude_chrome_intro", evidence: "Claude in Chrome introduction" };
+  }
   const lastNonBlank = trimPaneLines(paneContent);
   if (lastNonBlank.length === 0) {
     return { state: "unknown", reason: "empty_capture", evidence: null };

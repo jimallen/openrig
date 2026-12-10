@@ -182,6 +182,7 @@ export class RigSpecCodec {
         if (m.model) member["model"] = m.model;
         if (m.effort) member["effort"] = m.effort;
         if (m.remoteControl) member["remote_control"] = true;
+        if (m.chrome) member["chrome"] = true;
         if (m.askInModal) member["ask_in_modal"] = true;
         if (m.codeMode) member["code_mode"] = true;
         if (m.claudeConfigDir) member["claude_config_dir"] = m.claudeConfigDir;

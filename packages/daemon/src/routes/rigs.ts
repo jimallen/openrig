@@ -165,6 +165,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
       const restorePolicy = readMemberSpelling(m, "restore_policy", "restorePolicy");
       const permissionPolicy = readMemberSpelling(m, "permission_policy", "permissionPolicy");
       const remoteControl = readMemberSpelling(m, "remote_control", "remoteControl");
+      const chrome = readMemberSpelling(m, "chrome", "chrome");
       const askInModal = readMemberSpelling(m, "ask_in_modal", "askInModal");
       const codeMode = readMemberSpelling(m, "code_mode", "codeMode");
       const claudeConfigDir = readMemberSpelling(m, "claude_config_dir", "claudeConfigDir");
@@ -198,6 +199,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
         // remote_control: raw presence is preserved (like permissionPolicy above); the canonical
         // RigSpec validator owns the boolean / claude-code-only check.
         ...(remoteControl.present ? { remoteControl: remoteControl.value } : {}),
+        ...(chrome.present ? { chrome: chrome.value } : {}),
         // ask_in_modal: raw presence preserved like remote_control; the canonical validator owns the checks.
         ...(askInModal.present ? { askInModal: askInModal.value } : {}),
         // code_mode: the same (workspaces-o9o.123).
