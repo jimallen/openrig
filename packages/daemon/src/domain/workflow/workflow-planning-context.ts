@@ -21,25 +21,25 @@ export function workflowPlanningContext(
   ];
   try {
     const document = asRecord(parse(files.readText(mission)));
-    const arrangement = asRecord(document?.arrangement);
-    const planningPosture = asRecord(arrangement?.planning_posture);
-    const source = asRecord(arrangement?.source);
-    const integrationExit = asRecord(arrangement?.integration_exit);
+    const arrangement = asRecord(document?.["arrangement"]);
+    const planningPosture = asRecord(arrangement?.["planning_posture"]);
+    const source = asRecord(arrangement?.["source"]);
+    const integrationExit = asRecord(arrangement?.["integration_exit"]);
     const line = (label: string, value: unknown) => {
       if (typeof value === "string" && value.trim()) lines.push("Workflow plan: " + label + ": " + value.trim().replace(/\s+/g, " "));
     };
     line("Snapshot guidance from (inspect current source before deciding)", mission);
-    line("Planning posture", planningPosture?.rule);
-    line("Integration ref", source?.integration_ref);
-    line("Integration/merge decision", source?.rule);
-    for (const rawWave of Array.isArray(arrangement?.waves) ? arrangement.waves : []) {
+    line("Planning posture", planningPosture?.["rule"]);
+    line("Integration ref", source?.["integration_ref"]);
+    line("Integration/merge decision", source?.["rule"]);
+    for (const rawWave of Array.isArray(arrangement?.["waves"]) ? arrangement["waves"] : []) {
       const wave = asRecord(rawWave);
-      const id = typeof wave?.id === "string" ? wave.id : "unnamed wave";
-      line(id + " admission", wave?.admission);
-      line(id + " review", wave?.review);
-      line(id + " exit", wave?.exit);
+      const id = typeof wave?.["id"] === "string" ? wave["id"] : "unnamed wave";
+      line(id + " admission", wave?.["admission"]);
+      line(id + " review", wave?.["review"]);
+      line(id + " exit", wave?.["exit"]);
     }
-    line("Shared integration exit", integrationExit?.rule);
+    line("Shared integration exit", integrationExit?.["rule"]);
   } catch (error) {
     lines.push("Workflow plan: Current authored guidance unavailable: " + (error instanceof Error ? error.message : String(error)));
   }

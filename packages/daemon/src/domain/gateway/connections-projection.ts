@@ -62,8 +62,8 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings?: SettingsStore,
   read = readConnectionConfiguration(home, credentialFiles, env, slackFiles)) {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read;
-  const connector = gateway?.connector as Record<string, unknown> | undefined;
-  const inbound = connector?.inbound as Record<string, unknown> | undefined;
+  const connector = gateway?.["connector"] as Record<string, unknown> | undefined;
+  const inbound = connector?.["inbound"] as Record<string, unknown> | undefined;
   const configuration = cfg ? {
     enabled: cfg.enabled, channel: text(cfg.channel), inboundDestination: text(cfg.inboundDestination),
     outboundDestinations: cfg.outboundDestinations.map(text),
@@ -74,23 +74,23 @@ export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRe
     appToken: secretsAvailable ? (app ? "resolved" : "missing") : "unavailable",
   } : null;
   const digest = cfg ? channelStateDigest(cfg) : null;
-  const applied = !digest || typeof connector?.configurationDigest !== "string" ? "unverified"
-    : connector.configurationDigest === digest ? "matching" : "changed";
+  const applied = !digest || typeof connector?.["configurationDigest"] !== "string" ? "unverified"
+    : connector["configurationDigest"] === digest ? "matching" : "changed";
   const verification = latestVerification(home, digest, audit);
   verification.actor = text(verification.actor);
   // Authored intent describes delivery only after the running wire confirms application.
   const state = !cfg || !secretsAvailable || !gateway ? "unavailable"
-    : gateway.state === "failed" ? "failed" : gateway.state !== "active" ? "unavailable"
+    : gateway["state"] === "failed" ? "failed" : gateway["state"] !== "active" ? "unavailable"
     : applied === "changed" ? "unapplied" : applied === "unverified" ? "unverified"
     : !cfg.enabled ? "disabled" : !bot || !cfg.channel ? "incomplete"
-    : connector?.outboundReady !== true ? "unverified"
+    : connector?.["outboundReady"] !== true ? "unverified"
     : verification.state === "failed" ? "failed" : verification.state === "indeterminate" ? "indeterminate"
     : "unverified"; // Even a successful dated check is not current external reachability.
   // OPR.0.6.0.5: no Slack app yet (neither token resolves) → create one from the shipped manifest first.
   const noSlackApp = !!cfg && secretsAvailable && !bot && !app;
   const nextAction = state !== "unavailable" && state !== "failed" && noSlackApp ? "rig slack manifest --url"
     : state === "disabled" ? "rig slack enable" : state === "incomplete" || !cfg ? "rig slack setup --help"
-    : state === "unavailable" || state === "unapplied" || applied === "unverified" || gateway?.state === "failed" ? "rig daemon logs"
+    : state === "unavailable" || state === "unapplied" || applied === "unverified" || gateway?.["state"] === "failed" ? "rig daemon logs"
     : "rig slack verify --json";
   let registry: ReturnType<typeof loadHumanRegistry>;
   try { registry = loadHumanRegistry(home, humans, { readOnly: true }); } catch { registry = { ok: false, error: "registry unavailable" }; }
@@ -106,12 +106,12 @@ export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRe
       } catch { return { key, value: null, source: "unavailable" }; }
     }),
     configSource: { state: configState, path: text(configPath), sourceState }, configuration,
-    running: { state: text(gateway?.state) ?? "unavailable", activatedAt: text(gateway?.activatedAt),
-      outboundReady: typeof connector?.outboundReady === "boolean" ? connector.outboundReady : null,
-      inboundReady: typeof connector?.inboundReady === "boolean" ? connector.inboundReady : null,
-      inboundState: text(inbound?.state) ?? "unverified",
+    running: { state: text(gateway?.["state"]) ?? "unavailable", activatedAt: text(gateway?.["activatedAt"]),
+      outboundReady: typeof connector?.["outboundReady"] === "boolean" ? connector["outboundReady"] : null,
+      inboundReady: typeof connector?.["inboundReady"] === "boolean" ? connector["inboundReady"] : null,
+      inboundState: text(inbound?.["state"]) ?? "unverified",
       // Delivery health beside the socket state: an open socket is not proof that events arrive.
-      inboundDelivery: text(inbound?.delivery), inboundEventsMissingSince: text(inbound?.eventsMissingSince), applied },
+      inboundDelivery: text(inbound?.["delivery"]), inboundEventsMissingSince: text(inbound?.["eventsMissingSince"]), applied },
     state, nextAction, verification,
     registry: { state: registry.ok ? "available" : "unavailable", path: text(join(home, "gateway", "humans")) },
     humans: registry.ok ? registry.entities.map((h) => ({

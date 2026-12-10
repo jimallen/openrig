@@ -64,33 +64,33 @@ export function decodeGatewayMessage(raw: string): DecodeResult {
     return { ok: false, error: `gateway frame is not valid JSON: ${(err as Error).message}` };
   }
   if (!isObj(parsed)) return { ok: false, error: "gateway frame must be a JSON object" };
-  const kind = parsed.kind;
+  const kind = parsed["kind"];
   if (typeof kind !== "string" || !(GATEWAY_MESSAGE_KINDS as readonly string[]).includes(kind)) {
     return { ok: false, error: `unknown gateway message kind "${String(kind)}" — refused (allowed: ${GATEWAY_MESSAGE_KINDS.join(", ")})` };
   }
 
   if (kind === "capability") {
-    if (!nonEmptyStr(parsed.connectorId)) return { ok: false, error: "capability.connectorId must be a non-empty string" };
-    if (!nonEmptyStr(parsed.platform)) return { ok: false, error: "capability.platform must be a non-empty string" };
-    if (typeof parsed.protocolVersion !== "number") return { ok: false, error: "capability.protocolVersion must be a number" };
-    if (!Array.isArray(parsed.ops) || !parsed.ops.every((o) => nonEmptyStr(o))) return { ok: false, error: "capability.ops must be a non-empty-string array" };
-    const d: CapabilityDescriptor = { kind, connectorId: parsed.connectorId, platform: parsed.platform, protocolVersion: parsed.protocolVersion, ops: parsed.ops };
-    if (parsed.limits !== undefined) { if (!isObj(parsed.limits)) return { ok: false, error: "capability.limits must be an object when present" }; d.limits = parsed.limits; }
+    if (!nonEmptyStr(parsed["connectorId"])) return { ok: false, error: "capability.connectorId must be a non-empty string" };
+    if (!nonEmptyStr(parsed["platform"])) return { ok: false, error: "capability.platform must be a non-empty string" };
+    if (typeof parsed["protocolVersion"] !== "number") return { ok: false, error: "capability.protocolVersion must be a number" };
+    if (!Array.isArray(parsed["ops"]) || !parsed["ops"].every((o) => nonEmptyStr(o))) return { ok: false, error: "capability.ops must be a non-empty-string array" };
+    const d: CapabilityDescriptor = { kind, connectorId: parsed["connectorId"], platform: parsed["platform"], protocolVersion: parsed["protocolVersion"], ops: parsed["ops"] };
+    if (parsed["limits"] !== undefined) { if (!isObj(parsed["limits"])) return { ok: false, error: "capability.limits must be an object when present" }; d.limits = parsed["limits"]; }
     return { ok: true, message: d };
   }
   if (kind === "outbound_decision") {
-    if (!nonEmptyStr(parsed.decisionId)) return { ok: false, error: "outbound_decision.decisionId must be a non-empty string" };
-    if (!nonEmptyStr(parsed.op)) return { ok: false, error: "outbound_decision.op must be a non-empty string" };
-    if (!nonEmptyStr(parsed.entityBindingRef)) return { ok: false, error: "outbound_decision.entityBindingRef must be a non-empty string" };
-    return { ok: true, message: { kind, decisionId: parsed.decisionId, op: parsed.op, entityBindingRef: parsed.entityBindingRef, payload: parsed.payload } };
+    if (!nonEmptyStr(parsed["decisionId"])) return { ok: false, error: "outbound_decision.decisionId must be a non-empty string" };
+    if (!nonEmptyStr(parsed["op"])) return { ok: false, error: "outbound_decision.op must be a non-empty string" };
+    if (!nonEmptyStr(parsed["entityBindingRef"])) return { ok: false, error: "outbound_decision.entityBindingRef must be a non-empty string" };
+    return { ok: true, message: { kind, decisionId: parsed["decisionId"], op: parsed["op"], entityBindingRef: parsed["entityBindingRef"], payload: parsed["payload"] } };
   }
   // ack
-  if (!nonEmptyStr(parsed.decisionId)) return { ok: false, error: "ack.decisionId must be a non-empty string" };
-  if (parsed.ok === true) return { ok: true, message: { kind: "ack", decisionId: parsed.decisionId, ok: true } };
-  if (parsed.ok === false) {
-    const failed = parsed.failed;
-    if (!isObj(failed) || !nonEmptyStr(failed.class)) return { ok: false, error: "ack.failed must be { class, detail? } when ok is false" };
-    return { ok: true, message: { kind: "ack", decisionId: parsed.decisionId, ok: false, failed: { class: failed.class, detail: typeof failed.detail === "string" ? failed.detail : undefined } } };
+  if (!nonEmptyStr(parsed["decisionId"])) return { ok: false, error: "ack.decisionId must be a non-empty string" };
+  if (parsed["ok"] === true) return { ok: true, message: { kind: "ack", decisionId: parsed["decisionId"], ok: true } };
+  if (parsed["ok"] === false) {
+    const failed = parsed["failed"];
+    if (!isObj(failed) || !nonEmptyStr(failed["class"])) return { ok: false, error: "ack.failed must be { class, detail? } when ok is false" };
+    return { ok: true, message: { kind: "ack", decisionId: parsed["decisionId"], ok: false, failed: { class: failed["class"], detail: typeof failed["detail"] === "string" ? failed["detail"] : undefined } } };
   }
   return { ok: false, error: "ack.ok must be a boolean" };
 }

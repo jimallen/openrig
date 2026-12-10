@@ -42,10 +42,10 @@ const graph = (spec: WorkflowSpec) => ({
 const isSourceDigest = (s: unknown): s is LifecycleSourceDigest => {
   if (!s || typeof s !== "object") return false;
   const rec = s as Record<string, unknown>;
-  return typeof rec.path === "string" && typeof rec.sha256 === "string" && typeof rec.kind === "string" && ["project", "mission", "slice"].includes(rec.kind);
+  return typeof rec["path"] === "string" && typeof rec["sha256"] === "string" && typeof rec["kind"] === "string" && ["project", "mission", "slice"].includes(rec["kind"]);
 };
-const sourcesOf = (instance: WorkflowInstance): LifecycleSourceDigest[] => Array.isArray(instance.lifecycleBinding?.sources)
-  ? instance.lifecycleBinding.sources.filter(isSourceDigest)
+const sourcesOf = (instance: WorkflowInstance): LifecycleSourceDigest[] => Array.isArray(instance.lifecycleBinding?.["sources"])
+  ? instance.lifecycleBinding["sources"].filter(isSourceDigest)
   : [];
 // One comparison cache per spec cache: the daemon's runtime, CLI/TUI reads and the execution view share the runtime's spec cache
 // (startup.ts), so they share its comparisons. workspaces-pocg.9.52: it was keyed by the connection handle; the domain holds none now.
@@ -75,7 +75,7 @@ function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, in
 function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
   const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
-  const mode = String((binding?.graphSource as { mode?: string } | undefined)?.mode ?? "unbound");
+  const mode = String((binding?.["graphSource"] as { mode?: string } | undefined)?.mode ?? "unbound");
   const view: GraphReconciliation = {
     status: "unbound", adopted: null, boundDigest: instance.compiledInputDigest, proposedDigest: null,
     boundVersion: instance.workflowVersion, proposedVersion: null, compatible: false,
@@ -94,7 +94,7 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
     view.reasons.push("This is not a manifest-bound lifecycle. Inspect its authored spec; lifecycle revision does not migrate arbitrary workflows.");
     return { view };
   }
-  if (!Array.isArray(binding.sources) || sourcesOf(instance).length !== binding.sources.length) {
+  if (!Array.isArray(binding["sources"]) || sourcesOf(instance).length !== binding["sources"].length) {
     view.status = "unavailable"; view.reasons.push("Retained source bindings are malformed or incomplete; restore their provenance before revision.");
     return { view };
   }
@@ -143,7 +143,7 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
   const newContract = omitKeys(graph(proposed), ["steps", "exception_routing"]);
   if (!same(oldRouting, newRouting)) view.changes.push({ kind: "exception-routing-changed", ref: "exception_routing", fields: ["future occurrences only; existing obligations keep their owners"] });
   if (!same(oldContract, newContract)) view.reasons.push("Workflow-wide routing, entry, policy or context contract changed; restore those fields and revise future steps separately.");
-  const oldRequired = (binding.graphSource as { requiredSteps?: string[] } | undefined)?.requiredSteps ?? [];
+  const oldRequired = (binding["graphSource"] as { requiredSteps?: string[] } | undefined)?.requiredSteps ?? [];
   for (const id of oldRequired) if (!compilation.graphSource.requiredSteps.includes(id))
     view.reasons.push("Required obligation " + id + " cannot be removed.");
   const ancestors = (spec: WorkflowSpec, id: string, seen = new Set<string>()): Set<string> => {
@@ -193,8 +193,8 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
 export function recoverGraphOperation(store: WorkflowInstanceStore, key: string): { kind: string; receipt: Record<string, unknown>; instance: WorkflowInstance } | null {
   const created = store.getByLifecycleOperationKey(key);
   if (created) return { kind: "instantiate", instance: created, receipt: {
-    operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.entryQitemId,
-    compiledInputDigest: created.lifecycleBinding?.initialInputDigest ?? created.compiledInputDigest,
+    operationKey: key, instanceId: created.instanceId, entryQitemId: created.lifecycleBinding?.["entryQitemId"],
+    compiledInputDigest: created.lifecycleBinding?.["initialInputDigest"] ?? created.compiledInputDigest,
     createdAt: created.createdAt, actorSession: created.createdBySession,
     ...(created.createdByProvenance !== null ? { provenance: created.createdByProvenance } : {}),
   } };
@@ -203,9 +203,9 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
     const receipt = JSON.parse(match.receiptJson) as Record<string, unknown>;
     if (
       "provenance" in receipt &&
-      receipt.provenance !== undefined &&
-      receipt.provenance !== null &&
-      (typeof receipt.provenance !== "string" || !isIdentityProvenance(receipt.provenance))
+      receipt["provenance"] !== undefined &&
+      receipt["provenance"] !== null &&
+      (typeof receipt["provenance"] !== "string" || !isIdentityProvenance(receipt["provenance"]))
     ) {
       throw new UnreadableRowError("workflow_instances", match.instanceId, ["lifecycle_binding_json"]);
     }
@@ -230,8 +230,8 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
   const prior = recoverGraphOperation(store, input.operationKey);
   if (prior) {
     if (prior.kind !== "revision" || prior.instance.instanceId !== input.instanceId ||
-        prior.receipt.expectedVersion !== input.expectedVersion || prior.receipt.compiledInputDigest !== input.expectedDigest ||
-        prior.receipt.actorSession !== input.actorSession || prior.receipt.reason !== input.reason)
+        prior.receipt["expectedVersion"] !== input.expectedVersion || prior.receipt["compiledInputDigest"] !== input.expectedDigest ||
+        prior.receipt["actorSession"] !== input.actorSession || prior.receipt["reason"] !== input.reason)
       fail("This operation key already records a different decision. Inspect rig workflow operation " + shellQuote(input.operationKey));
     return { ...prior, replayed: true };
   }
@@ -246,16 +246,16 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
   const binding = instance.lifecycleBinding!;
   const receipt: Record<string, unknown> = { operationKey: input.operationKey, instanceId: input.instanceId, expectedVersion: input.expectedVersion,
     previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
-    previousSources: binding.sources, previousGraphSource: binding.graphSource,
+    previousSources: binding["sources"], previousGraphSource: binding["graphSource"],
     compiledInputDigest: compilation.compiledInputDigest, workflowVersion: workflowSpec.version,
     actorSession: input.actorSession, ...(input.identityProvenance != null ? { provenance: input.identityProvenance } : {}), reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
     preservedFrontier: instance.currentFrontier, changes: view.changes };
   const missionPath = compilation.sources.find(s => s.kind === "mission")!.path;
   const generatedSpec = specCache.prepareGenerated(workflowSpec, missionPath, compilation.compiledInputDigest);
   const nextBinding: Record<string, unknown> = {
-    ...binding, initialInputDigest: binding.initialInputDigest ?? instance.compiledInputDigest,
+    ...binding, initialInputDigest: binding["initialInputDigest"] ?? instance.compiledInputDigest,
     sources: compilation.sources, dependencies: compilation.dependencies, graphSource: compilation.graphSource,
-    revisionHistory: [...(Array.isArray(binding.revisionHistory) ? (binding.revisionHistory as unknown[]) : []), receipt],
+    revisionHistory: [...(Array.isArray(binding["revisionHistory"]) ? (binding["revisionHistory"] as unknown[]) : []), receipt],
   };
   const committed = store.commitLifecycleRevision({
     instanceId: instance.instanceId,

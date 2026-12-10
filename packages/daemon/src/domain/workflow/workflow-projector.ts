@@ -513,7 +513,7 @@ export class WorkflowProjector {
     // the daemon neither reads the referenced prose nor decides its substance.
     if (requiredLifecycleSteps(instance.lifecycleBinding).includes(currentStep.id) &&
         (input.exit === "done" || input.exit === "handoff")) {
-      const receipt = input.closureEvidence?.evidence_ref;
+      const receipt = input.closureEvidence?.["evidence_ref"];
       if (typeof receipt !== "string" || receipt.trim() === "") {
         throw new WorkflowProjectorError("lifecycle_receipt_required",
           `Boundary step "${currentStep.id}" needs an agent-judged receipt. Supply --evidence-ref; a terminal queue row is not acceptance.`,
@@ -1333,15 +1333,15 @@ function matchesStoredWaitingDecision(
 ): boolean {
   const stored = instance.lastContinuationDecision;
   if (!stored) return false;
-  if (stored.exit !== "waiting") return false;
-  if (stored.closedPacket !== input.currentPacketId) return false;
-  if (stored.currentStep !== currentStepId) return false;
-  if (stored.actorSession !== input.actorSession) return false;
-  const storedNote = (stored.resultNote as string | null | undefined) ?? null;
+  if (stored["exit"] !== "waiting") return false;
+  if (stored["closedPacket"] !== input.currentPacketId) return false;
+  if (stored["currentStep"] !== currentStepId) return false;
+  if (stored["actorSession"] !== input.actorSession) return false;
+  const storedNote = (stored["resultNote"] as string | null | undefined) ?? null;
   const inputNote = input.resultNote ?? null;
   if (storedNote !== inputNote) return false;
   const storedBlocker =
-    ((stored.blockedOn as string | null | undefined) ?? null) ?? "external-gate";
+    ((stored["blockedOn"] as string | null | undefined) ?? null) ?? "external-gate";
   const inputBlocker = input.blockedOn ?? "external-gate";
   if (storedBlocker !== inputBlocker) return false;
   // closureEvidence lands in the trail row, not the decision — compare
@@ -1870,7 +1870,7 @@ function validateAcceptance(
   instance: WorkflowInstance,
 ): void {
   if (!step.acceptance || input.exit === "waiting") return;
-  const raw = input.closureEvidence?.acceptance;
+  const raw = input.closureEvidence?.["acceptance"];
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new WorkflowProjectorError(
       "acceptance_payload_required",
@@ -1879,15 +1879,15 @@ function validateAcceptance(
     );
   }
   const payload = raw as Record<string, unknown>;
-  const mismatches: Record<string, { expected: unknown; actual: unknown }> = {};
-  if (payload.candidate !== step.acceptance.candidate) {
-    mismatches.candidate = { expected: step.acceptance.candidate, actual: payload.candidate ?? null };
+  const mismatches: Partial<Record<"candidate" | "verdict" | "evidence_ref", { expected: unknown; actual: unknown }>> = {};
+  if (payload["candidate"] !== step.acceptance.candidate) {
+    mismatches.candidate = { expected: step.acceptance.candidate, actual: payload["candidate"] ?? null };
   }
-  if (typeof payload.verdict !== "string" || !step.acceptance.verdicts.includes(payload.verdict)) {
-    mismatches.verdict = { expected: step.acceptance.verdicts, actual: payload.verdict ?? null };
+  if (typeof payload["verdict"] !== "string" || !step.acceptance.verdicts.includes(payload["verdict"])) {
+    mismatches.verdict = { expected: step.acceptance.verdicts, actual: payload["verdict"] ?? null };
   }
-  if (payload.evidence_ref !== step.acceptance.evidence_ref) {
-    mismatches.evidence_ref = { expected: step.acceptance.evidence_ref, actual: payload.evidence_ref ?? null };
+  if (payload["evidence_ref"] !== step.acceptance.evidence_ref) {
+    mismatches.evidence_ref = { expected: step.acceptance.evidence_ref, actual: payload["evidence_ref"] ?? null };
   }
   if (Object.keys(mismatches).length > 0) {
     throw new WorkflowProjectorError(

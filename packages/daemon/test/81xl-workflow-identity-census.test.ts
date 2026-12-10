@@ -115,8 +115,8 @@ describe("workspaces-81xl AST census (Y1 route header boundary + Y5 actor compar
     const comparisons = files.flatMap((file) => findActorComparisonsInFile(file));
     // Every comparison in workflow-projector and workflow-reconciliation is replay equality.
     const texts = comparisons.map((c) => c.text);
-    expect(texts.some((t) => t.includes("stored.actorSession !== input.actorSession"))).toBe(true);
-    expect(texts.some((t) => t.includes("prior.receipt.actorSession !== input.actorSession"))).toBe(true);
+    expect(texts.some((t) => /stored(?:\.actorSession|\["actorSession"\]) !== input\.actorSession/.test(t))).toBe(true);
+    expect(texts.some((t) => /prior\.receipt(?:\.actorSession|\["actorSession"\]) !== input\.actorSession/.test(t))).toBe(true);
     // No comparison checks actor against a step's owner/seat.
     for (const hit of comparisons) {
       expect(hit.text).not.toMatch(/owner|destination|assigned|preferred_targets/i);

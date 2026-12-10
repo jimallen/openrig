@@ -318,7 +318,7 @@ export class WorkflowRuntime {
     const row = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion);
     if (!row) return null;
     return this.readExceptionReadiness(row.spec, exceptionConfigurationSource(row.sourcePath,
-      instance.lifecycleBinding?.graphSource as LifecycleCompilation["graphSource"] | undefined), instance.boundRig, instanceId);
+      instance.lifecycleBinding?.["graphSource"] as LifecycleCompilation["graphSource"] | undefined), instance.boundRig, instanceId);
   }
 
   /** The instance's exception items. A damaged item is MARKED (`unreadable: [columns]`, nothing else read from it), never left
@@ -479,21 +479,21 @@ export class WorkflowRuntime {
       }
       const existing = this.instanceStore.getByLifecycleOperationKey(input.lifecycle.operationKey);
       if (existing) {
-        if ((existing.lifecycleBinding?.initialInputDigest ?? existing.compiledInputDigest) !== input.lifecycle.compiledInputDigest) {
+        if ((existing.lifecycleBinding?.["initialInputDigest"] ?? existing.compiledInputDigest) !== input.lifecycle.compiledInputDigest) {
           throw new WorkflowProjectorError(
             "lifecycle_operation_conflict",
             `lifecycle operation key ${input.lifecycle.operationKey} already binds different compiled input bytes`,
             {
               operationKey: input.lifecycle.operationKey,
-              expectedDigest: existing.lifecycleBinding?.initialInputDigest ?? existing.compiledInputDigest,
+              expectedDigest: existing.lifecycleBinding?.["initialInputDigest"] ?? existing.compiledInputDigest,
               attemptedDigest: input.lifecycle.compiledInputDigest,
               instanceId: existing.instanceId,
             },
           );
         }
         const spec = this.specCache.getByNameVersion(existing.workflowName, existing.workflowVersion);
-        const entryQitemId = typeof existing.lifecycleBinding?.entryQitemId === "string"
-          ? mintQitemId(existing.lifecycleBinding.entryQitemId)
+        const entryQitemId = typeof existing.lifecycleBinding?.["entryQitemId"] === "string"
+          ? mintQitemId(existing.lifecycleBinding["entryQitemId"])
           : null;
         const entryPacket = entryQitemId ? this.queueRepo.getById(entryQitemId) : null;
         if (!spec || !entryQitemId || !entryPacket) {

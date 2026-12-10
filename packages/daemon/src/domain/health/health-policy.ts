@@ -48,10 +48,13 @@ export function healthHash(value: unknown): string {
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, stable(x)])) : v;
   return createHash("sha256").update(JSON.stringify(stable(value))).digest("hex");
 }
-export function object(value: unknown, keys: string[]): Record<string, unknown> {
+function hasKeys<K extends string>(value: Record<string, unknown>, keys: readonly K[]): value is Record<K, unknown> {
+  return keys.every((key) => key in value);
+}
+export function object<const K extends string>(value: unknown, keys: readonly K[]): Record<K, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Expected an object");
   const result = value as Record<string, unknown>;
-  if (Object.keys(result).some((k) => !keys.includes(k)) || keys.some((k) => !(k in result))) throw new Error(`Expected exactly: ${keys.join(", ")}`);
+  if (Object.keys(result).some((k) => !keys.some((key) => key === k)) || !hasKeys(result, keys)) throw new Error(`Expected exactly: ${keys.join(", ")}`);
   return result;
 }
 function number(value: unknown, min: number, max: number): void {

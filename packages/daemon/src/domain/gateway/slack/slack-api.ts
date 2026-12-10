@@ -144,14 +144,14 @@ export async function callWebApi(
       } catch {
         /* non-JSON */
       }
-      const ok = res.ok && json.ok === true;
+      const ok = res.ok && json["ok"] === true;
       const retryAfter = Number(res.headers.get("retry-after"));
       const errorText = ok
         ? undefined
-        : typeof json.error === "string"
-          ? json.error
-          : json.error !== undefined && json.error !== null
-            ? paramValue(json.error)
+        : typeof json["error"] === "string"
+          ? json["error"]
+          : json["error"] !== undefined && json["error"] !== null
+            ? paramValue(json["error"])
             : `http ${res.status}`;
       return { ok, status: res.status, grantedScopes, json,
         ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}), error: errorText };
@@ -277,7 +277,7 @@ export async function verifyChannelMembership(
 ): Promise<{ ok: boolean; isMember: boolean; name?: string; error?: string }> {
   const r = await callWebApi("conversations.info", token, { channel }, transport, timeoutMs, "get-query");
   if (!r.ok) return { ok: false, isMember: false, error: r.error };
-  const ch = (r.json.channel ?? {}) as { is_member?: boolean; name?: string };
+  const ch = (r.json["channel"] ?? {}) as { is_member?: boolean; name?: string };
   return { ok: true, isMember: ch.is_member === true, name: ch.name };
 }
 
@@ -289,7 +289,7 @@ export async function openSocketConnection(
 ): Promise<{ ok: boolean; url?: string; error?: string }> {
   const r = await callWebApi("apps.connections.open", appToken, {}, transport, timeoutMs);
   if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, url: r.json.url as string };
+  return { ok: true, url: r.json["url"] as string };
 }
 
 // ── S10 outbound images — the EXTERNAL-UPLOAD flow (the only living upload path) ────────────
@@ -308,7 +308,7 @@ export async function getUploadURLExternal(
 ): Promise<{ ok: boolean; uploadUrl?: string; fileId?: string; error?: string }> {
   const r = await callWebApi("files.getUploadURLExternal", token, { filename, length }, transport, timeoutMs, "form-post");
   if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, uploadUrl: r.json.upload_url as string, fileId: r.json.file_id as string };
+  return { ok: true, uploadUrl: r.json["upload_url"] as string, fileId: r.json["file_id"] as string };
 }
 
 /** Leg 2: POST the raw bytes to the pre-signed upload URL (octet-stream, no auth header). The
@@ -342,8 +342,8 @@ export async function completeUploadExternal(
   timeoutMs = DEFAULT_TIMEOUT_MS,
 ): Promise<{ ok: boolean; error?: string }> {
   const body: Record<string, unknown> = { files: input.files, channel_id: input.channelId };
-  if (input.threadTs) body.thread_ts = input.threadTs;
-  if (input.initialComment) body.initial_comment = input.initialComment;
+  if (input.threadTs) body["thread_ts"] = input.threadTs;
+  if (input.initialComment) body["initial_comment"] = input.initialComment;
   const r = await callWebApi("files.completeUploadExternal", token, body, transport, timeoutMs, "form-post");
   return { ok: r.ok, error: r.error };
 }
@@ -381,12 +381,12 @@ export async function fetchRecentMessageTexts(
     const response = await callWebApi(method, token, body, transport, remainingMs, "get-query");
     if (!response.ok) return incomplete(response.error ?? "reconcile request failed");
     usablePages++;
-    const pageMessages = (response.json.messages ?? []) as { text?: string; ts?: string }[];
+    const pageMessages = (response.json["messages"] ?? []) as { text?: string; ts?: string }[];
     messages.push(...pageMessages.map((message) => ({ text: String(message.text ?? ""), ts: String(message.ts ?? "") })));
     if (reconcileMarker && messages.some((message) => message.text.includes(reconcileMarker))) return result(true);
-    const metadata = response.json.response_metadata as { next_cursor?: unknown } | undefined;
+    const metadata = response.json["response_metadata"] as { next_cursor?: unknown } | undefined;
     const nextCursor = typeof metadata?.next_cursor === "string" ? metadata.next_cursor.trim() : "";
-    if (!nextCursor && response.json.has_more !== true) return result(true);
+    if (!nextCursor && response.json["has_more"] !== true) return result(true);
     if (!nextCursor) return incomplete("reconcile pagination has more messages but no next cursor");
     if (cursors.has(nextCursor)) return incomplete("reconcile pagination repeated a cursor");
     cursors.add(nextCursor);
@@ -428,8 +428,8 @@ export async function postChatMessage(
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<PostChatMessageResult> {
   const body: Record<string, unknown> = { channel: input.channel, text: input.text };
-  if (input.blocks?.length) body.blocks = input.blocks;
-  if (input.thread_ts) body.thread_ts = input.thread_ts;
+  if (input.blocks?.length) body["blocks"] = input.blocks;
+  if (input.thread_ts) body["thread_ts"] = input.thread_ts;
   let r = await callWebApi("chat.postMessage", token, body, transport, timeoutMs);
   if (!r.ok && r.status === 429) {
     const waitMs = (r.retryAfterSeconds ?? 0) * 1000;
@@ -439,7 +439,7 @@ export async function postChatMessage(
     }
   }
   if (!r.ok) return { ok: false, status: r.status, error: r.error };
-  const ts = typeof r.json.ts === "string" ? r.json.ts.trim() : "";
+  const ts = typeof r.json["ts"] === "string" ? r.json["ts"].trim() : "";
   if (!ts) {
     return { ok: false, status: r.status, error: "chat.postMessage returned ok without a message ts" };
   }

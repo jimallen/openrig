@@ -148,28 +148,28 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
     if (!isObj(b)) return { ok: false, error: `connectorBindings[${i}] must be a mapping` };
     const ubk = unknownKey(b, ALLOWED_BINDING_KEYS);
     if (ubk) return { ok: false, error: `connectorBindings[${i}] has unknown key "${ubk}" — allowed: ${[...ALLOWED_BINDING_KEYS].join(", ")}` };
-    if (!HUMAN_CONNECTOR_KINDS.has(String(b.kind))) {
-      return { ok: false, error: `connectorBindings[${i}].kind "${String(b.kind)}" is not a known connector kind (M1: ${[...HUMAN_CONNECTOR_KINDS].join(", ")})` };
+    if (!HUMAN_CONNECTOR_KINDS.has(String(b["kind"]))) {
+      return { ok: false, error: `connectorBindings[${i}].kind "${String(b["kind"])}" is not a known connector kind (M1: ${[...HUMAN_CONNECTOR_KINDS].join(", ")})` };
     }
-    if (typeof b.connectorRef !== "string" || b.connectorRef.length === 0) {
+    if (typeof b["connectorRef"] !== "string" || b["connectorRef"].length === 0) {
       return { ok: false, error: `connectorBindings[${i}].connectorRef must be a non-empty string` };
     }
-    if (typeof b.secretsRef !== "string" || b.secretsRef.length === 0) {
+    if (typeof b["secretsRef"] !== "string" || b["secretsRef"].length === 0) {
       return { ok: false, error: `connectorBindings[${i}].secretsRef must be a non-empty vault POINTER (never the secret)` };
     }
-    if (!HUMAN_BINDING_ROLES.has(String(b.role))) {
-      return { ok: false, error: `connectorBindings[${i}].role "${String(b.role)}" must be primary|secondary` };
+    if (!HUMAN_BINDING_ROLES.has(String(b["role"]))) {
+      return { ok: false, error: `connectorBindings[${i}].role "${String(b["role"])}" must be primary|secondary` };
     }
-    if (b.role === "primary") primaryCount++;
+    if (b["role"] === "primary") primaryCount++;
     // A6 v3: handle is OPTIONAL; when present it must be a clean platform id (ref-forgery-safe).
     let handle: string | undefined;
-    if (b.handle !== undefined) {
-      if (typeof b.handle !== "string" || !HANDLE_PATTERN.test(b.handle)) {
-        return { ok: false, error: `connectorBindings[${i}].handle "${formatVal(b.handle)}" must match ${HANDLE_PATTERN} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
+    if (b["handle"] !== undefined) {
+      if (typeof b["handle"] !== "string" || !HANDLE_PATTERN.test(b["handle"])) {
+        return { ok: false, error: `connectorBindings[${i}].handle "${formatVal(b["handle"])}" must match ${HANDLE_PATTERN} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
       }
     }
-    const binding: HumanConnectorBinding = { kind: "slack", connectorRef: b.connectorRef, secretsRef: b.secretsRef, role: b.role as "primary" | "secondary" };
-    if (b.handle !== undefined) { handle = b.handle; binding.handle = handle; }
+    const binding: HumanConnectorBinding = { kind: "slack", connectorRef: b["connectorRef"], secretsRef: b["secretsRef"], role: b["role"] as "primary" | "secondary" };
+    if (b["handle"] !== undefined) { handle = b["handle"]; binding.handle = handle; }
     bindings.push(binding);
   }
   // EXACTLY ONE primary binding per entity = the default delivery channel.
@@ -192,23 +192,23 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   if (!isObj(prefs)) return { ok: false, error: "prefs must be a mapping { deliveryClass, away? }" };
   const upk = unknownKey(prefs, ALLOWED_PREFS_KEYS);
   if (upk) return { ok: false, error: `prefs has unknown key "${upk}" — allowed: ${[...ALLOWED_PREFS_KEYS].join(", ")} (the notifications register selection)` };
-  if (!HUMAN_DELIVERY_CLASSES.has(String(prefs.deliveryClass))) {
-    return { ok: false, error: `prefs.deliveryClass "${String(prefs.deliveryClass)}" must be one of A|B|C|D (the notifications register)` };
+  if (!HUMAN_DELIVERY_CLASSES.has(String(prefs["deliveryClass"]))) {
+    return { ok: false, error: `prefs.deliveryClass "${String(prefs["deliveryClass"])}" must be one of A|B|C|D (the notifications register)` };
   }
-  if (prefs.away !== undefined && typeof prefs.away !== "boolean") {
+  if (prefs["away"] !== undefined && typeof prefs["away"] !== "boolean") {
     return { ok: false, error: "prefs.away must be a boolean when present" };
   }
-  if (prefs.availability !== undefined && (typeof prefs.availability !== "string" || !HUMAN_AVAILABILITY_MODES.has(prefs.availability))) {
-    return { ok: false, error: `prefs.availability "${formatVal(prefs.availability)}" must be one of available|focus|away|off` };
+  if (prefs["availability"] !== undefined && (typeof prefs["availability"] !== "string" || !HUMAN_AVAILABILITY_MODES.has(prefs["availability"]))) {
+    return { ok: false, error: `prefs.availability "${formatVal(prefs["availability"])}" must be one of available|focus|away|off` };
   }
   // Two spellings of one truth are refused: a present availability is the
   // authority; legacy away may only AGREE with it (away:true + availability=away).
-  if (prefs.availability !== undefined && prefs.away === true && prefs.availability !== "away") {
-    return { ok: false, error: `prefs.away=true conflicts with prefs.availability "${formatVal(prefs.availability)}" — set availability alone (away is the legacy spelling)` };
+  if (prefs["availability"] !== undefined && prefs["away"] === true && prefs["availability"] !== "away") {
+    return { ok: false, error: `prefs.away=true conflicts with prefs.availability "${formatVal(prefs["availability"])}" — set availability alone (away is the legacy spelling)` };
   }
-  const validatedPrefs: HumanPrefs = { deliveryClass: prefs.deliveryClass as HumanPrefs["deliveryClass"] };
-  if (prefs.away !== undefined) validatedPrefs.away = prefs.away;
-  if (prefs.availability !== undefined) validatedPrefs.availability = prefs.availability as HumanPrefs["availability"];
+  const validatedPrefs: HumanPrefs = { deliveryClass: prefs["deliveryClass"] as HumanPrefs["deliveryClass"] };
+  if (prefs["away"] !== undefined) validatedPrefs.away = prefs["away"];
+  if (prefs["availability"] !== undefined) validatedPrefs.availability = prefs["availability"] as HumanPrefs["availability"];
 
   return {
     ok: true,
@@ -551,7 +551,7 @@ function readFragment(entityId: string, home: string, files: HumanRegistryFiles)
 export function showHuman(entityId: string, home: string, files: HumanRegistryFiles): ShowHumanResult {
   const f = readFragment(entityId, home, files);
   if (!f.ok) return f;
-  const rawPrefs = isObj(f.raw.prefs) ? f.raw.prefs : {};
+  const rawPrefs = isObj(f.raw["prefs"]) ? f.raw["prefs"] : {};
   return {
     ok: true,
     record: {
@@ -563,7 +563,7 @@ export function showHuman(entityId: string, home: string, files: HumanRegistryFi
         deliveryClass: { value: f.fragment.prefs.deliveryClass, source: "authored" },
         away: {
           value: f.fragment.prefs.away === true,
-          source: rawPrefs.away !== undefined ? "authored" : "default",
+          source: rawPrefs["away"] !== undefined ? "authored" : "default",
         },
       },
       connectorBindings: f.fragment.connectorBindings.map((b) => ({ ...b, inboundResolvable: b.handle !== undefined })),
@@ -606,24 +606,24 @@ export function setHumanField(
   // Edit the RAW mapping (not the normalized fragment) so an unauthored optional field
   // stays unauthored — show's provenance depends on the authored shape surviving edits.
   const raw = f.raw;
-  const rawPrefs = isObj(raw.prefs) ? raw.prefs : {};
+  const rawPrefs = isObj(raw["prefs"]) ? raw["prefs"] : {};
 
   if (field === "display-name") {
     if (value.length === 0) return { ok: false, error: "display-name must be a non-empty string" };
-    raw.displayName = value;
+    raw["displayName"] = value;
   } else if (field === "delivery-class") {
-    rawPrefs.deliveryClass = value; // enum validated below by the SAME add-time validator
-    raw.prefs = rawPrefs;
+    rawPrefs["deliveryClass"] = value; // enum validated below by the SAME add-time validator
+    raw["prefs"] = rawPrefs;
   } else if (field === "away") {
     if (value !== "true" && value !== "false") {
       return { ok: false, error: `away must be true|false (got "${value}")` };
     }
-    rawPrefs.away = value === "true";
-    raw.prefs = rawPrefs;
+    rawPrefs["away"] = value === "true";
+    raw["prefs"] = rawPrefs;
   } else if (field.startsWith("binding.")) {
     const idxRaw = field.slice("binding.".length);
     const idx = /^\d+$/.test(idxRaw) ? Number.parseInt(idxRaw, 10) : NaN;
-    const bindings = Array.isArray(raw.connectorBindings) ? (raw.connectorBindings as unknown[]) : [];
+    const bindings = Array.isArray(raw["connectorBindings"]) ? (raw["connectorBindings"] as unknown[]) : [];
     if (!Number.isInteger(idx) || idx < 0 || idx >= bindings.length) {
       const valid = bindings.map((_, i) => `binding.${i}`).join(", ");
       return { ok: false, error: `"${field}" is out of range — this human has ${bindings.length} binding(s): ${valid || "(none)"}` };
@@ -631,7 +631,7 @@ export function setHumanField(
     const parsed = parseBindingSpec(value);
     if (!parsed.ok) return parsed;
     bindings[idx] = parsed.binding;
-    raw.connectorBindings = bindings;
+    raw["connectorBindings"] = bindings;
   } else {
     return { ok: false, error: `unknown field "${field}" — ${SETTABLE_FIELDS_TEACHING}` };
   }
@@ -763,13 +763,13 @@ function canonicalProjectionSnapshot(body: string, expectedEntityBody: string): 
   } catch (err) {
     return { ok: false, error: `the generated YAML does not parse: ${(err as Error).message}` };
   }
-  if (!isObj(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw.entities)) {
+  if (!isObj(raw) || Object.keys(raw).length !== 1 || !Array.isArray(raw["entities"])) {
     return { ok: false, error: "the generated body must contain exactly one entities list" };
   }
 
   const entities: HumanFragment[] = [];
-  for (let i = 0; i < raw.entities.length; i++) {
-    const validated = validateHumanFragment(raw.entities[i]);
+  for (let i = 0; i < raw["entities"].length; i++) {
+    const validated = validateHumanFragment(raw["entities"][i]);
     if (!validated.ok) {
       return { ok: false, error: `generated entities[${i}] is invalid: ${validated.error}` };
     }

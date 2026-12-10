@@ -41,34 +41,34 @@ export class HealthCheckpointSource implements HealthObservationSource {
   }
   private validate(value: unknown, allowDerive = false): HealthCheckpoint {
     const c = object(value, ["schema", "lineageQitemId", "scope", "startedAt", "observedAt", "transitionIds", "productOutcomes", "productCensusRef", "boundedAuthority", "authorityPaths", ...["includeHandoffs", "sdlc"].filter((key) => Object.hasOwn(value ?? {}, key))]);
-    if (c.schema !== "openrig.health-checkpoint/v0alpha1") throw new Error("Unsupported checkpoint schema");
-    text(c.lineageQitemId); text(c.productCensusRef); scope(c.scope);
-    const start = timestamp(c.startedAt); const end = timestamp(c.observedAt);
+    if (c["schema"] !== "openrig.health-checkpoint/v0alpha1") throw new Error("Unsupported checkpoint schema");
+    text(c["lineageQitemId"]); text(c["productCensusRef"]); scope(c["scope"]);
+    const start = timestamp(c["startedAt"]); const end = timestamp(c["observedAt"]);
     if (end < start || end > Date.parse(this.now())) throw new Error("Checkpoint window is reversed or future");
-    if (c.includeHandoffs !== undefined && typeof c.includeHandoffs !== "boolean") throw new Error("includeHandoffs must be boolean");
-    const lineageQitemId = mintQitemId(c.lineageQitemId);
-    const windowQuery = { lineageQitemId, startedAt: c.startedAt as string, observedAt: c.observedAt as string, includeHandoffs: c.includeHandoffs };
+    if (c["includeHandoffs"] !== undefined && typeof c["includeHandoffs"] !== "boolean") throw new Error("includeHandoffs must be boolean");
+    const lineageQitemId = mintQitemId(c["lineageQitemId"]);
+    const windowQuery = { lineageQitemId, startedAt: c["startedAt"] as string, observedAt: c["observedAt"] as string, includeHandoffs: c["includeHandoffs"] };
     // Resolve once on explicit submission, then retain exact IDs in the audit.
     // Reads and stored checkpoints never silently acquire later traffic.
-    if (allowDerive && c.transitionIds === "derive") c.transitionIds = this.transitions(windowQuery).map((t) => t.transitionId);
-    if (!Array.isArray(c.transitionIds) || c.transitionIds.length > 10000 || !(c.transitionIds as unknown[]).every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1) || new Set(c.transitionIds).size !== c.transitionIds.length) throw new Error("Invalid, duplicate, or excessive transition IDs");
-    const transitionIds = c.transitionIds as number[];
-    if (!Array.isArray(c.productOutcomes) || c.productOutcomes.length > 1000) throw new Error("Invalid product outcomes");
+    if (allowDerive && c["transitionIds"] === "derive") c["transitionIds"] = this.transitions(windowQuery).map((t) => t.transitionId);
+    if (!Array.isArray(c["transitionIds"]) || c["transitionIds"].length > 10000 || !(c["transitionIds"] as unknown[]).every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1) || new Set(c["transitionIds"]).size !== c["transitionIds"].length) throw new Error("Invalid, duplicate, or excessive transition IDs");
+    const transitionIds = c["transitionIds"] as number[];
+    if (!Array.isArray(c["productOutcomes"]) || c["productOutcomes"].length > 1000) throw new Error("Invalid product outcomes");
     const ids = new Set<string>();
     const productOutcomes: HealthCheckpoint["productOutcomes"] = [];
-    for (const outcome of c.productOutcomes) {
+    for (const outcome of c["productOutcomes"]) {
       const o = object(outcome, ["id", "observedAt", "evidenceRef"]); text(o.id); text(o.evidenceRef);
       const at = timestamp(o.observedAt); if (at < start || at > end || ids.has(o.id)) throw new Error("Product outcome is duplicate or outside the lineage window"); ids.add(o.id);
       productOutcomes.push({ id: o.id, observedAt: o.observedAt as string, evidenceRef: o.evidenceRef });
     }
-    const authority = object(c.boundedAuthority, ["applies", "evidenceRef"]); text(authority.evidenceRef);
+    const authority = object(c["boundedAuthority"], ["applies", "evidenceRef"]); text(authority.evidenceRef);
     if (authority.applies !== null && typeof authority.applies !== "boolean") throw new Error("Authority must be true, false or unknown");
     let sdlc: HealthCheckpoint["sdlc"];
-    if (c.sdlc !== undefined) {
-      const parsedSdlc = object(c.sdlc, ["expectation", "evidenceRef"]); text(parsedSdlc.expectation); text(parsedSdlc.evidenceRef);
+    if (c["sdlc"] !== undefined) {
+      const parsedSdlc = object(c["sdlc"], ["expectation", "evidenceRef"]); text(parsedSdlc.expectation); text(parsedSdlc.evidenceRef);
       sdlc = { expectation: parsedSdlc.expectation, evidenceRef: parsedSdlc.evidenceRef };
     }
-    const paths = object(c.authorityPaths, ["project", "mission", "slice"]);
+    const paths = object(c["authorityPaths"], ["project", "mission", "slice"]);
     const parsePathList = (list: unknown): string[] => {
       if (!Array.isArray(list) || list.length > 10) throw new Error("Invalid authority path list");
       const out: string[] = [];
@@ -85,9 +85,9 @@ export class HealthCheckpointSource implements HealthObservationSource {
     const transitions = this.transitions(windowQuery);
     const members = [...new Set(transitions.map((t) => t.qitemId))].map((id) => this.queue.getById(id)!);
     if (members.some((member) => member.tags?.some((tag) => tag === "health-diagnosis" || tag === "health-human"))) throw new Error("Checkpoint excludes health traffic");
-    if (c.includeHandoffs) {
-      const expected = c.scope.type === "slice" ? { "mission:": c.scope.missionId, "slice:": c.scope.sliceId }
-        : c.scope.type === "mission" ? { "mission:": c.scope.missionId } : {};
+    if (c["includeHandoffs"]) {
+      const expected = c["scope"].type === "slice" ? { "mission:": c["scope"].missionId, "slice:": c["scope"].sliceId }
+        : c["scope"].type === "mission" ? { "mission:": c["scope"].missionId } : {};
       if (members.some((member) => member.tags?.some((tag) => Object.entries(expected).some(([prefix, id]) => tag.startsWith(prefix) && tag !== `${prefix}${id}`)))) throw new Error("Handoff lineage crosses the declared checkpoint scope");
     }
     const actual = new Set(transitions.map((t) => t.transitionId));
@@ -95,13 +95,13 @@ export class HealthCheckpointSource implements HealthObservationSource {
     const validated: HealthCheckpoint = {
       schema: "openrig.health-checkpoint/v0alpha1",
       lineageQitemId,
-      ...(c.includeHandoffs !== undefined ? { includeHandoffs: c.includeHandoffs } : {}),
-      scope: c.scope,
-      startedAt: c.startedAt as string,
-      observedAt: c.observedAt as string,
+      ...(c["includeHandoffs"] !== undefined ? { includeHandoffs: c["includeHandoffs"] } : {}),
+      scope: c["scope"],
+      startedAt: c["startedAt"] as string,
+      observedAt: c["observedAt"] as string,
       transitionIds,
       productOutcomes,
-      productCensusRef: c.productCensusRef,
+      productCensusRef: c["productCensusRef"],
       boundedAuthority: { applies: authority.applies, evidenceRef: authority.evidenceRef },
       ...(sdlc !== undefined ? { sdlc } : {}),
       authorityPaths,

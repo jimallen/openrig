@@ -53,7 +53,7 @@ const describeScalar = (value: unknown): string => {
 /** Current authored advice. No component cursor, scheduler, cache or adoption write. */
 export function readWorkflowGuidance(input: GuidanceInput) {
   const unknowns: string[] = [], sources: Source[] = [], stories: Array<{ address: string; text: string }> = [];
-  const bound = Array.isArray(input.binding?.sources) ? input.binding.sources as Array<{kind: string; path: string; sha256: string}> : [];
+  const bound = Array.isArray(input.binding?.["sources"]) ? input.binding["sources"] as Array<{kind: string; path: string; sha256: string}> : [];
   const refs = [...new Set([...(input.contextRefs ?? []), ...bound.filter(s => s.kind !== "slice").map(s => s.path)])];
   const manifests: Array<{kind: string; path: string; document: Mapping}> = [];
   let components: Component[] = [], edges: Array<{from: string; to: string; when?: string}> = [];
@@ -78,11 +78,11 @@ export function readWorkflowGuidance(input: GuidanceInput) {
     // Bound members are membership, not the active slice. Only an explicit
     // context or a legacy slice's exact executable identity establishes it.
     const slicePaths = refs.filter(ref => ref.endsWith("/slice.yaml"));
-    if (asRecord(input.binding?.graphSource)?.mode === "legacy-slices" && input.stepId) {
+    if (asRecord(input.binding?.["graphSource"])?.["mode"] === "legacy-slices" && input.stepId) {
       for (const source of bound.filter(s => s.kind === "slice")) {
         const doc = mapping(parse(input.files.readText(source.path)), source.path);
-        const metadata = asRecord(doc.metadata);
-        if ((metadata?.id ?? dirname(source.path).split("/").at(-1)) === input.stepId) slicePaths.push(source.path);
+        const metadata = asRecord(doc["metadata"]);
+        if ((metadata?.["id"] ?? dirname(source.path).split("/").at(-1)) === input.stepId) slicePaths.push(source.path);
       }
     }
     const slices = [...new Set(slicePaths)];
@@ -91,13 +91,13 @@ export function readWorkflowGuidance(input: GuidanceInput) {
     for (const source of manifests) {
       if (!("sdlc" in source.document)) continue;
       selected = true;
-      const at = source.path + "#sdlc", sdlc = mapping(source.document.sdlc, at);
-      if ("catalog" in sdlc) { catalog = sdlc.catalog; catalogSource = source.path; }
+      const at = source.path + "#sdlc", sdlc = mapping(source.document["sdlc"], at);
+      if ("catalog" in sdlc) { catalog = sdlc["catalog"]; catalogSource = source.path; }
       if ("components" in sdlc) {
-        rawComponents = sdlc.components; selectionSource = source.path;
+        rawComponents = sdlc["components"]; selectionSource = source.path;
         rawEdges = []; // Replacement never appends ancestor gates or edges.
       }
-      if ("edges" in sdlc) rawEdges = sdlc.edges;
+      if ("edges" in sdlc) rawEdges = sdlc["edges"];
     }
     if (selected && !selectionSource) throw Error("Explicit SDLC selection has no components list; no default gates selected.");
     if (selected) {
@@ -105,16 +105,16 @@ export function readWorkflowGuidance(input: GuidanceInput) {
       if (!Array.isArray(rawComponents)) throw Error(selectionSource + "#sdlc.components: expected a list");
       components = rawComponents.map(raw => {
         const c = mapping(raw, selectionSource + "#sdlc.components");
-        return {id: string(c.id, selectionSource + "#sdlc.components.id"),
-          ...(c.owner === undefined ? {} : {owner: string(c.owner, selectionSource + "#sdlc.components.owner")}),
-          ...(c.admission === undefined ? {} : {admission: string(c.admission, selectionSource + "#sdlc.components.admission")})};
+        return {id: string(c["id"], selectionSource + "#sdlc.components.id"),
+          ...(c["owner"] === undefined ? {} : {owner: string(c["owner"], selectionSource + "#sdlc.components.owner")}),
+          ...(c["admission"] === undefined ? {} : {admission: string(c["admission"], selectionSource + "#sdlc.components.admission")})};
       });
       if (new Set(components.map(c => c.id)).size !== components.length) throw Error(selectionSource + "#sdlc.components: duplicate IDs");
       if (!Array.isArray(rawEdges)) throw Error("Effective sdlc.edges: expected a list");
       edges = rawEdges.map(raw => {
         const e = mapping(raw, "sdlc.edges");
-        return {from: string(e.from, "sdlc.edges.from"), to: string(e.to, "sdlc.edges.to"),
-          ...(e.when === undefined ? {} : {when: string(e.when, "sdlc.edges.when")})};
+        return {from: string(e["from"], "sdlc.edges.from"), to: string(e["to"], "sdlc.edges.to"),
+          ...(e["when"] === undefined ? {} : {when: string(e["when"], "sdlc.edges.when")})};
       });
     }
     for (const edge of edges) if (![edge.from, edge.to].every(id => components.some(c => c.id === id))) throw Error("SDLC edge names an unselected component: " + edge.from + " -> " + edge.to);
@@ -122,14 +122,14 @@ export function readWorkflowGuidance(input: GuidanceInput) {
 
   if (selected) for (const source of manifests) {
     try {
-      const composition = asRecord(source.document.composition);
+      const composition = asRecord(source.document["composition"]);
       const markdown = asRecord(composition?.[source.kind + "_markdown"]);
-      const ref = markdown?.spec ?? "SPEC.md";
+      const ref = markdown?.["spec"] ?? "SPEC.md";
       const address = resolve(dirname(source.path), string(ref, source.path + ": spec"));
       const text = input.files.readText(address);
       const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
       const parsedFrontmatter = frontmatter ? asRecord(parse(frontmatter[1]!)) : undefined;
-      const intent = parsedFrontmatter?.intent;
+      const intent = parsedFrontmatter?.["intent"];
       stories.push({address: address + (typeof intent === "string" ? " (frontmatter intent)" : "#intent"),
         text: typeof intent === "string" ? intent : resolveAddress(text, ["intent"]).text});
     } catch (error) { unknowns.push(source.path + ": original intent unavailable: " + String(error)); }
@@ -140,10 +140,10 @@ export function readWorkflowGuidance(input: GuidanceInput) {
     try {
       if (!catalog || !catalogSource) throw Error("Selected SDLC catalog is missing; no fallback catalog chosen.");
       catalogMapping = mapping(catalog, catalogSource + "#sdlc.catalog");
-      const catalogAddress = string(catalogMapping.address, catalogSource + "#sdlc.catalog.address");
+      const catalogAddress = string(catalogMapping["address"], catalogSource + "#sdlc.catalog.address");
       const {ref, headerPath} = parseAddress(catalogAddress);
-      if (catalogMapping.root !== undefined && catalogMapping.root !== "repository") throw Error("Unknown SDLC catalog root: " + describeScalar(catalogMapping.root));
-      if (catalogMapping.root === "repository") {
+      if (catalogMapping["root"] !== undefined && catalogMapping["root"] !== "repository") throw Error("Unknown SDLC catalog root: " + describeScalar(catalogMapping["root"]));
+      if (catalogMapping["root"] === "repository") {
         const top = input.repository.topLevel(dirname(catalogSource), 2000);
         if (top.kind !== "root") throw Error(top.kind === "not_a_repository" ? "not a git repository: " + dirname(catalogSource) : top.message);
         const repository = top.path;
@@ -181,7 +181,7 @@ export function readWorkflowGuidance(input: GuidanceInput) {
   if (input.component && !relevant.length) unknowns.push("Requested component is not available in the effective selection: " + input.component);
   const expanded = input.full ? (input.component ? relevant : (owned.length ? owned : teaching)) : (input.component ? relevant : owned.length ? owned : teaching).slice(0,1);
   const position = "UNKNOWN: component position is not authored. Exact owner matches establish relevance, not a stage; choose from selected components and explicit edges using current evidence. Array order is presentation only.";
-  const catalogAddressDisplay = catalogMapping?.address == null ? "" : describeScalar(catalogMapping.address);
+  const catalogAddressDisplay = catalogMapping?.["address"] == null ? "" : describeScalar(catalogMapping["address"]);
   const blocks = [
     ...unknowns.map(u => "UNKNOWN: " + u),
     selected ? "Selected SDLC advice from " + selectionSource + "; catalog from " + catalogSource + ": " + catalogAddressDisplay : "No SDLC composition selected in the available authored context.",
