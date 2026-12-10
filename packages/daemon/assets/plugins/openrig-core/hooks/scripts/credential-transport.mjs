@@ -182,6 +182,7 @@ function connectionOwnership(inspection) {
   };
 }
 var InspectionError = class extends Error {
+  reason;
   constructor(reason) {
     super(reason);
     this.reason = reason;
@@ -263,6 +264,12 @@ function withheldNextStep(reason) {
   return "Check the daemon's ownership, its seat credential and local socket inspection permissions.";
 }
 var PeerUidUnverifiedError = class extends Error {
+  reason;
+  source;
+  code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
+  attempts;
+  elapsedMs;
+  budgetMs;
   /** workspaces-clkz / workspaces-ng4h: why it was withheld, where the credential came from, and how long verification tried. */
   constructor(origin, afterRedirect = false, reason = "inspection-unavailable", source, timing) {
     const tried = timing ? `; tried ${timing.attempts} attempt${timing.attempts === 1 ? "" : "s"} over ${timing.elapsedMs}ms (budget ${timing.budgetMs}ms)` : "";
@@ -276,10 +283,6 @@ var PeerUidUnverifiedError = class extends Error {
       this.budgetMs = timing.budgetMs;
     }
   }
-  code = "ERR_CREDENTIAL_OWNER_UNVERIFIED";
-  attempts;
-  elapsedMs;
-  budgetMs;
 };
 function unverifiedConnection(origin = "the requested destination", reason = "inspection-unavailable", timing) {
   return new PeerUidUnverifiedError(origin, false, reason, void 0, timing);
