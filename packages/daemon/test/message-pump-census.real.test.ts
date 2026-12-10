@@ -400,6 +400,9 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       const s = await seatFixture(["compacting"]);
       s.accept("m1");
       daemon(s);
+      // workspaces-e0y5: the child boots first; hopSaw bounds that. The default 8 s on the seat's log covered the boot and
+      // nothing in the log moves during it.
+      await hopSaw(s, "claimed m1");
       await until(() => s.log(), (l) => l.includes("refused"), "a refusal");
       spawnSync("/bin/rm", ["-f", join(s.dir, "compacting")]);
       await received(s, "m1");
