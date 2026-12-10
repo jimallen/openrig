@@ -18,7 +18,7 @@ if [[ ! -f "${STAMP}" ]]; then
   fi
   exit 1
 fi
-last=$(stat -f %m "${STAMP}" 2>/dev/null || stat -c %Y "${STAMP}")  # BSD then GNU; date -r means different things on the two OSes
+last=$(stat -c %Y "${STAMP}" 2>/dev/null || stat -f %m "${STAMP}")  # GNU then BSD; date -r means different things on the two OSes
 age_h=$(( (now - last) / 3600 ))
 (( age_h < MIN_HOURS )) && exit 1
 if (( age_h >= FORCE_HOURS )); then

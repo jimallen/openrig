@@ -72,7 +72,7 @@
       "openrig-operating-model/SKILL.md": "164d79eed15ec037efebf3754cdbced6fb8f1a5ff1889fc7d1b3d25e440bc5a7",
       "openrig-operating-model/scripts/compose.py": "f71065de92b1ef4ce3ca78a8bc0cfe07bcf54ed84bb8ec5359d3889674fe385d",
       "openrig-operating-model/scripts/scaffold.sh": "25848063bd53e17aeb03a75d2992c881482e942530af85f84cc86e992eb4fb27",
-      "openrig-operating-model/scripts/trace-due.sh": "afb5099ce73fadd887e8e302889e736490635dbacbca9a896ad3bb7a461ec63c",
+      "openrig-operating-model/scripts/trace-due.sh": "d2f2fcfcfeadb7d355fa125fbf4551431b8582150e1e3d044b92be15323bc12f",
       "openrig-operating-model/scripts/trace-stamp.sh": "14c32e7e684860e0d44406fee858a49389e9e91cf6403b79fcdc2eafeab7dc05",
       "openrig-operating-model/scripts/trunk-diff.sh": "f6fa1e139d2c68605a4300284ccf7f233d245b60b5c06dd6173aaf559a8be3af",
       "openrig-operating-model/templates/LEARNED.md": "ea98ca9280f37f2b3f65c892e32c70a073d5b3bfd12d127e2a6ba64f00e57af2",
