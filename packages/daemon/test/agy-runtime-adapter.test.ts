@@ -364,6 +364,34 @@ describe("agy-protocol", () => {
     }
   });
 
+  it("explains each blocking global setting and how to preserve other settings", () => {
+    const settingsPath = "/home/op/.gemini/antigravity-cli/settings.json";
+    const reasons = [
+      ["statusLine", { type: "command", command: "echo hi" }, "statusLine runs a command"],
+      ["useG1Credits", true, "useG1Credits can spend G1 credits"],
+      ["permissions", { allow: ["command(echo hi)"] }, "permissions can widen authority"],
+    ] as const;
+    for (const [key, value, reason] of reasons) {
+      const result = checkAmbientAgyCliSettings(JSON.stringify({ [key]: value, theme: "dark" }), settingsPath);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain(settingsPath);
+        expect(result.error).toContain(reason);
+        expect(result.error).toContain("inspect");
+        expect(result.error).toContain("remove only the blocking keys");
+        expect(result.error).toContain("keep all other settings");
+        for (const [otherKey, , otherReason] of reasons) {
+          if (otherKey !== key) expect(result.error).not.toContain(otherReason);
+        }
+      }
+    }
+    const result = checkAmbientAgyCliSettings(JSON.stringify({
+      statusLine: { type: "command", command: "echo hi" }, useG1Credits: true, permissions: {},
+    }), settingsPath);
+    expect(result.ok).toBe(false);
+    if (!result.ok) for (const [, , reason] of reasons) expect(result.error).toContain(reason);
+  });
+
   it("classifies ready panes, early-boot panes, silent keyring sign-in, login/trust gates, and missing conversations", () => {
     expect(isAgyPaneReady("? for shortcuts    auto · Gemini 4 Neon · low")).toBe(true);
     expect(isAgyPaneReady("? for shortcuts    accept-edits · Gemini 4 Neon · low")).toBe(true);

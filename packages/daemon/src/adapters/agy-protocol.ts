@@ -571,9 +571,18 @@ function checkAmbientAgyJsonAllowlist(
   }
   const disallowed = findDisallowedAmbientConfigKeys(parsed as Record<string, unknown>, opts);
   if (disallowed.length > 0) {
+    const reasons = disallowed.flatMap((key) => {
+      switch (key) {
+        case "statusLine": return ["statusLine runs a command"];
+        case "useG1Credits": return ["useG1Credits can spend G1 credits"];
+        case "permissions": return ["permissions can widen authority"];
+        default: return [];
+      }
+    });
+    const explanation = reasons.length > 0 ? `; ${reasons.join("; ")}` : "";
     return {
       ok: false,
-      error: `${filePath} contains disallowed global settings (${disallowed.join(", ")}) that agy cannot exclude per workspace; clear them before launching isolated agy seats`,
+      error: `${filePath} contains disallowed global settings (${disallowed.join(", ")}) that agy cannot exclude per workspace${explanation}; inspect the file and, if you choose, remove only the blocking keys; keep all other settings`,
     };
   }
   return { ok: true };
